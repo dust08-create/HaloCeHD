@@ -44,6 +44,7 @@
     "src/asm/35_hybrid_480w.asm",
     "src/asm/36_tex_filter.asm",
     "src/asm/40_gpu_timing.asm",
+    "src/gpu_timing.c",
     "src/asm/41_clear.asm",
     "src/asm/48_alpha_test.asm",
     "src/asm/49_gpu_markers.asm",

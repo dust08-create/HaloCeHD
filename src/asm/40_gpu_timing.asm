@@ -98,50 +98,42 @@ GSPAN_AA1_SLOT0 equ 0x640                     ; span meter (gpu_span.c GSPAN_AA1
 ; XS_BEGIN / XS_END : CPU time of one stretch of OUR work inside a phase (the culler's occ_fhook in CLR, occ_cull in
 ; BSP1, the upscale in HUD): the net time (TSC minus the waits inside it) goes to the accumulator AND to g_wait_run, which the
 ; phase CPU subtracts, so the work shows in its own column (CULL / UPSC) and not in the phase it ran in. FULL stats only
-; (set_pstats): while hidden each site costs one compare. Keeps eax / edx (flags only in TELEM builds, for T0D_PT).
-%macro XS_BEGIN 0                         ; TELEM: keeps every register and EFLAGS (T0D_PT 'a' sits right before the bracketed call)
-%ifdef TELEM
+; (set_pstats): while hidden each site is one C call that returns on the compare (twice a window, not a hot loop).
+; The bracket logic is C now (src/gpu_timing.c xs_begin_c / xs_end_c, #55): integer-only, the TSC
+; read through pf.h. The macros are the register-preserving stubs: eax / ecx / edx and EFLAGS kept
+; (the asm bracket kept eax / edx, and EFLAGS in TELEM builds; keeping them always is strictly
+; safer), g_wait_run (49_gpu_markers.asm) passed by pointer. The accumulators are C-owned; the
+; equ aliases keep the asm names 42_gov_glue_ab.asm / 49_gpu_markers.asm read and write.
+g_xs_cull  equ OCC_xs_cull                    ; TSC: culler work this stats period (taken by gpu_frame)
+g_xs_upsc  equ OCC_xs_upsc                    ; TSC: dynamic-resolution upscale CPU (hy_gmark)
+%macro XS_BEGIN 0
     pushfd
-%endif
-    cmp     byte [set_pstats], 0
-    je      %%n
+    cld
     push    eax
+    push    ecx
     push    edx
-    rdtsc
-    mov     [xs_c0], eax
-    mov     eax, [g_wait_run]
-    mov     [xs_w0], eax
+    push    g_wait_run
+    call    OCC_xs_begin_c
+    add     esp, 4
     pop     edx
+    pop     ecx
     pop     eax
-%%n:
-%ifdef TELEM
     popfd
-%endif
 %endmacro
-%macro XS_END 1
-    cmp     byte [set_pstats], 0
-    je      %%n
+%macro XS_END 1                               ; %1 = g_xs_cull (the only bracketed accumulator; kept for the call sites)
+    pushfd
+    cld
     push    eax
+    push    ecx
     push    edx
-    rdtsc
-    sub     eax, [xs_c0]
-    mov     edx, [g_wait_run]
-    sub     edx, [xs_w0]
-    cmp     edx, eax
-    jbe     %%k
-    mov     edx, eax
-%%k:sub     eax, edx
-    add     [%1], eax
-    add     [g_wait_run], eax
+    push    g_wait_run
+    call    OCC_xs_end_c
+    add     esp, 4
     pop     edx
+    pop     ecx
     pop     eax
-%%n:
+    popfd
 %endmacro
-ALIGN 4
-xs_c0:      dd 0
-xs_w0:      dd 0
-g_xs_cull:  dd 0                              ; TSC: culler work this stats period (taken by gpu_frame)
-g_xs_upsc:  dd 0                              ; TSC: dynamic-resolution upscale CPU (hy_gmark)
 %ifdef TELEM
 ; (governor T0d, src/dev/t0d.c): a C point, only while the PC poke OCC_t0d_on != 0; every register and flag kept.
 ; Args (cdecl): g_slow_pm, g_gcal, g_tl_burn (this frame's slow-down burn so far: native = wall - burn).
@@ -275,11 +267,18 @@ gm_wb:
     popfd
 %endif
     call    hy_rtt_begin                      ; governor 3D into the hybrid temp (before window begin sets the target)
-    mov     byte [g_wb_flag], 1
-    cmp     byte [OCC_arena_act], 0           ; RT 2..5 share RT 6's memory in the arena -> every window
-    je      .noar                             ; regenerates the water ripple map at its first water draw (stock: once per frame)
-    mov     byte [0x2E350D], 1
-.noar:
+    pushfd                                    ; C (src/gpu_timing.c gm_wb_c): g_wb_flag = 1, and while the arena is in
+    cld                                       ; force re-arm the water ripple flag (RT 2..5 share RT 6's memory);
+    push    eax                               ; every register and EFLAGS kept for the stock window begin
+    push    ecx
+    push    edx
+    push    g_wb_flag
+    call    OCC_gm_wb_c
+    add     esp, 4
+    pop     edx
+    pop     ecx
+    pop     eax
+    popfd
     push    dword 0x0800E0
     push    dword GM_WB
     jmp     gm_common
@@ -377,14 +376,8 @@ gm_post:
     call    occ_xsave
     cmp     byte [OCC_g_seam_on], 0           ; SEAM lines (src/seam.c), before burst_post (.after is also reached for
     je      .nsm                              ; burst_hook with SEAM off)
-    xor     eax, eax                          ; vis: the stats overlay shows SEAM's ms (st_lv DETAILED / DEV, or set_pstats);
-    cmp     byte [set_pstats], 0              ; FPS-only level (1) shows no SEAM field, so no timers / sums for it
-    setne   al
-    cmp     byte [st_lv], 2
-    jb      .nvis
-    mov     al, 1
-.nvis:
-    push    eax
+    call    OCC_gm_seam_vis_c                 ; vis (src/gpu_timing.c): the stats overlay shows SEAM's ms
+    push    eax                               ; (st_lv DETAILED / DEV, or set_pstats; FPS-only level: no SEAM field)
     push    dword [g_gcal]
     push    dword [g_res_H]
     push    dword [g_res_W]
@@ -436,62 +429,40 @@ scope_wrap:
 ; (SEAM stage 0; the fix), every flavour: the mod mirror of the view constants hw 0..7. The device is
 ; PUREDEVICE (CreateDevice 0x40 -> 0x50), so D3D keeps no constant shadow (0x1904C0 stays zero). The only writer
 ; of hw 0..7 is rasterizer_set_view_constants 0x7E2F0 (static scan, review ): its one call
-; SetVertexShaderConstant(-96, rows, 8) at 0x7E40B comes here (PATCH_D32). The stub copies the 32 dwords D3D is about to push
+; SetVertexShaderConstant(-96, rows, 8) at 0x7E40B comes here (PATCH_D32). The C body (src/gpu_timing.c vsm_hook_c, #55) copies the 32 dwords
+; D3D is about to push
 ; (the same source buffer: bit-identical by construction) into g_vsm, records 0x7E2F0's (z0, z1), the window words 0x2FC6C0
 ; (mirror pass, window index) and a sequence number (g_vsm_inf), keeps window 0's (-1, -1) upload outside the mirror pass in
-; g_vsm_win too, then tail-jumps to 0x183F90 with the stack as the call left it. No float, nothing pushed for D3D. ESI / EDI /
-; ECX are restored; EAX / EDX / flags are dead (0x183F90 reads only its stack arguments; 0x7E2F0 pops EDI / ESI / EBX next).
-; Cost: ~70 instructions per call, a handful of calls per frame (window begins, depth-hack set / reset pairs): < 2 us.
+; g_vsm_win too; the stub then tail-jumps to 0x183F90 with the stack as the call left it. No float, nothing pushed for D3D.
+; ESI / EDI are callee-saved in C and ECX is kept by the stub; EAX / EDX / flags are dead (0x183F90 reads only its stack
+; arguments; 0x7E2F0 pops EDI / ESI / EBX next). A handful of calls per frame (window begins, depth-hack set / reset pairs).
 ; Entry stack: [esp] 0x7E410, +4 -96, +8 rows, +0xC 8; 0x7E2F0's own arguments z0 / z1 at +0xA0 / +0xA4.
 vsm_hook:
-    push    esi
-    push    edi
-    push    ecx
-    mov     esi, [esp + 0x14]                 ; rows (source of the push)
-    mov     edi, OCC_g_vsm
-    mov     ecx, 32
-    rep     movsd
-    mov     ecx, [esp + 0xAC]                 ; z0
-    mov     esi, [esp + 0xB0]                 ; z1
-    mov     edi, [0x2FC6C0]                   ; +0 mirror pass, +2 window index
-    mov     [OCC_g_vsm_inf], ecx
-    mov     [OCC_g_vsm_inf + 4], esi
-    mov     [OCC_g_vsm_inf + 8], edi
-    inc     dword [OCC_g_vsm_inf + 12]
-    test    edi, edi
-    jnz     .x
-    cmp     ecx, 0xBF800000                   ; (-1.0f, -1.0f): window begin's upload (0x801C2)
-    jne     .x
-    cmp     esi, ecx
-    jne     .x
-    mov     esi, OCC_g_vsm
-    mov     edi, OCC_g_vsm_win
-    mov     ecx, 32
-    rep     movsd
-.x: pop     ecx
-    pop     edi
-    pop     esi
+    push    ecx                               ; ESI / EDI are callee-saved in C, ECX kept here, EAX / EDX / flags dead
+    push    dword [esp + 0xA8]                ; z1 (entry [esp + 0xA4], one push down)
+    push    dword [esp + 0xA8]                ; z0 (entry [esp + 0xA0], two pushes down)
+    push    dword [esp + 0x14]                ; rows (entry [esp + 8], three pushes down)
+    call    OCC_vsm_hook_c                    ; src/gpu_timing.c: the copy + stamp (integer only, no xsave)
+    add     esp, 12
+    pop     ecx
     jmp     0x183F90
 
 ; every flavour: the node-row upload stamp. Halo's node conversion 0x7E530 (ESI = ctx {node array, u16 n @+4}; the only
 ; static writer of its row buffer 0x278258..0x278A97, 44 nodes x 48 B) ends with SetVertexShaderConstant(-36 = hw 60, 0x278258, 3n)
-; at 0x7E5C9 (PATCH_D32 0x7E5CA), followed by RET. The stub only stamps {sequence, ctx, node array, n} into g_nup (seam_model.c:
-; sem_record copies Halo's converted rows instead of converting the matrices itself when the stamp is its draw's) and tail-jumps to
-; 0x183F90 with the stack as the call left it. CPU only: no D3D state, no copy, no float. EAX is kept; flags are dead (0x183F90
-; reads only its stack arguments, 0x7E530 returns next). ~12 instructions per object (+ the hw 60.. row coverage, g_c36[0]).
+; at 0x7E5C9 (PATCH_D32 0x7E5CA), followed by RET. The C body (src/gpu_timing.c nup_hook_c, #55) only stamps
+; {sequence, ctx, node array, n} into g_nup (seam_model.c:
+; sem_record copies Halo's converted rows instead of converting the matrices itself when the stamp is its draw's); the stub
+; tail-jumps to 0x183F90 with the stack as the call left it. CPU only: no D3D state, no copy, no float. EAX / ECX / EDX are
+; kept by the stub; flags are dead (0x183F90 reads only its stack arguments, 0x7E530 returns next).
 nup_hook:
-    push    eax
-    mov     [OCC_g_nup + 4], esi
-    mov     eax, [esi]
-    mov     [OCC_g_nup + 8], eax
-    movzx   eax, word [esi + 4]
-    mov     [OCC_g_nup + 12], eax
-    inc     dword [OCC_g_nup]
-    lea     eax, [eax + eax * 2]                ; g_c36[0] = max rows 0x7E530 uploaded since 0x7B742's last (the hw 60.. mirror)
-    cmp     eax, [OCC_g_c36]
-    jbe     .c36
-    mov     [OCC_g_c36], eax
-.c36:
+    push    eax                               ; EAX / ECX / EDX kept (the asm body kept them too), flags dead
+    push    ecx
+    push    edx
+    push    esi                               ; ctx
+    call    OCC_nup_hook_c                    ; src/gpu_timing.c: the stamp (integer only, no xsave)
+    add     esp, 4
+    pop     edx
+    pop     ecx
     pop     eax
     jmp     0x183F90
 
