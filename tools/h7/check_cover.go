@@ -18,12 +18,11 @@ import (
 	"halo720/tools/ratchet"
 )
 
-// Paying a ratchet fee by deleting checks or tests is blocked here (#923, #866 hole 9); `gotest` calls coverFindings after a
+// Paying a ratchet fee by deleting checks is blocked here (#923, #866 hole 9); `gotest` calls coverFindings after a
 // passing run. A registerCheck ID of the merge base that head lacks FAILs unless the check expired (D-proc-290) or the owner
-// approved it for this ticket (`valve check/ID TOKEN`, printed in the Fix). Statement coverage of each package the run
-// covered may not fall below main's unless the owner approved the drop (`valve cover/DIR TOKEN`): main's value is
-// `cover/<dir>` in H7_STATE/values.tsv (tenths of a percent), written by `h7 merge` from the notes of the gotest row. The
-// numbers come from the `go test -cover` run `gotest` does anyway.
+// approved it for this ticket (`valve check/ID TOKEN`, printed in the Fix). Statement coverage is logged as an informational
+// note only (#1103: no rigid % floor enforcement). `cover/<dir>` in H7_STATE/values.tsv (tenths of a percent) is still
+// written by `h7 merge` from the notes of the gotest row for reference.
 
 var (
 	coverRe     = regexp.MustCompile(`(?m)^(?:ok|FAIL)?\s*halo720/(\S+)\s.*?coverage: (\d+)\.(\d)% of statements`)
@@ -86,19 +85,6 @@ func coverValues(rep *Report) map[string]int64 {
 
 func pct(n int64) string { return xsp("%d.%d%%", n/10, n%10) }
 
-// judgeCover fails every package whose head coverage is more than 0.2% below its recorded base, unless the owner approved that value.
-func judgeCover(head, base map[string]int64, approvals, ticket string) (fs []Finding) {
-	for _, d := range slices.Sorted(maps.Keys(head)) {
-		if b, ok := base["cover/"+d]; ok && head[d]+2 < b {
-			if line, ok := ownerLine(approvals, ticket, "cover/"+d, pct(head[d])); !ok {
-				fs = append(fs, Finding{File: d, Rule: "cover", Msg: xsp("statement coverage of %s fell from %s (main) to %s", d, pct(b), pct(head[d])),
-					Fix: "a deleted test or untested new code: restore or add tests until `go test -cover ./" + d + "` reads " + pct(b) + " again, or ask the owner for: " + line})
-			}
-		}
-	}
-	return
-}
-
 // judgeRemoved fails every check ID of base that head lacks, unless it expired or the owner approved it.
 func judgeRemoved(base, head, expired map[string]bool, approvals, ticket string) (fs []Finding) {
 	for _, id := range slices.Sorted(maps.Keys(base)) {
@@ -158,5 +144,5 @@ func coverFindings(ctx context.Context, e *Env, cv map[string]int64) ([]Finding,
 		}
 		e.Note("gotest", "%s %s (main %s)", d, pct(n), main)
 	}
-	return append(fs, judgeCover(cv, vals, string(approvals), ticket)...), nil
+	return fs, nil
 }

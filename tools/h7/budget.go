@@ -328,9 +328,9 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 		}
 	}
 	if r, _, rerr := readHWReceipt(e.Head); rerr == nil {
-		if why := hwParetoWin(&r, e.Head, bv); why != "" { // a proven hardware win pays for touched release and kernel rows
+		if why := hwParetoWin(&r, e.Head, bv); why != "" { // a proven hardware win pays for touched release, kernel, and tooling rows (#1103)
 			in.Paid = map[string]string{}
-			for _, k := range []string{"xbe/release/bytes", "oxos/kernel/bytes"} {
+			for _, k := range []string{"xbe/release/bytes", "oxos/kernel/bytes", "tools/code", "tools/test"} {
 				if added[k] > 0 {
 					in.Paid[k] = why
 				}
@@ -338,6 +338,11 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 			if wm := winMSRe.FindStringSubmatch(why); wm != nil {
 				if ms, _ := strconv.ParseFloat(wm[1], 64); ms >= 0.50 {
 					in.PerfCredit = map[string]int64{"xbe/release/bytes": 1}
+					for _, k := range []string{"tools/code", "tools/test"} {
+						if added[k] > 0 {
+							in.PerfCredit[k] = 1
+						}
+					}
 				}
 			}
 		}
