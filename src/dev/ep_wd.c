@@ -7,6 +7,7 @@ u32 ep_wd_en;          /* opt-in default 0 until Slice 1d hardware audio gate pa
 u32 ep_wd_dsp_live_en; /* opt-in live DSP SRAM upload gate (default 0) */
 u32 ep_wd_st;
 u32 ep_wd_ac3_active;
+u32 ep_wd_ac3_probed;
 u32 ep_wd_ep_base = H7_EPWD_EP_BASE;
 ep_wd_mmio_rd_fn ep_wd_mmio_rd;
 ep_wd_mmio_wr_fn ep_wd_mmio_wr;
@@ -141,6 +142,8 @@ void ep_wd_pet_mb(struct h7_epwd_mailbox *m, u32 frame, u32 stage, u32 now_ms)
     m->stage = stage;
     m->last_kick_ms = now_ms;
     ep_wd_seal(m);
+    if (g_h7_epwd_stat.dsp_live_ok)
+        ep_wd_reg_write(ep_wd_ep_base + H7_EPWD_EP_XMEM_OFF + H7_EPWD_X_HOST_SEQ * 4u, m->seq);
 }
 
 void ep_wd_disarm_mb(struct h7_epwd_mailbox *m)
@@ -185,7 +188,7 @@ void ep_wd_pause_load(u32 now_ms)
 void ep_wd_resume_arm(u32 now_ms)
 {
     if (g_h7_epwd_mb.ep_state == EPWD_ST_FIRED) return; /* preserve FIRED latch until boot_check */
-    if (ep_wd_ac3_active) {
+    if (ep_wd_ac3_active || g_h7_epwd_mb.ep_state == EPWD_ST_AC3_SKIP) {
         ep_wd_init(&g_h7_epwd_mb, 1u, now_ms);
         g_h7_epwd_stat.ac3_skips++;
         g_h7_epwd_stat.dsp_loaded = 0u;
@@ -219,11 +222,21 @@ void ep_wd_set_ac3_active(u32 ac3_active, u32 now_ms)
 
 void ep_wd_frame_tick(u32 frame, u32 stage, u32 ac3_active, u32 now_ms)
 {
-    if ((ac3_active ? 1u : 0u) != ep_wd_ac3_active)
-        ep_wd_set_ac3_active(ac3_active, now_ms);
-    if (!ep_wd_en || ep_wd_ac3_active) return;
-    if (g_h7_epwd_mb.ep_state == EPWD_ST_IDLE)
-        (void)ep_wd_arm_with_dsp(&g_h7_epwd_mb, &g_h7_epwd_dsp_stub, ep_wd_ac3_active, 0u, now_ms);
+    u32 eff_ac3 = (ac3_active || ep_wd_ac3_active) ? 1u : 0u;
+    if (g_h7_epwd_mb.ep_state == EPWD_ST_FIRED) return; /* preserve FIRED latch until boot_check */
+    if (eff_ac3) {
+        if (g_h7_epwd_mb.ep_state != EPWD_ST_AC3_SKIP) {
+            ep_wd_init(&g_h7_epwd_mb, 1u, now_ms);
+            g_h7_epwd_stat.ac3_skips++;
+            g_h7_epwd_stat.dsp_loaded = 0u;
+            g_h7_epwd_stat.dsp_live_ok = 0u;
+            ep_wd_stat_sync(&g_h7_epwd_mb);
+        }
+        return;
+    }
+    if (!ep_wd_en) return;
+    if (g_h7_epwd_mb.ep_state == EPWD_ST_AC3_SKIP || g_h7_epwd_mb.ep_state == EPWD_ST_IDLE)
+        (void)ep_wd_arm_with_dsp(&g_h7_epwd_mb, &g_h7_epwd_dsp_stub, 0u, 0u, now_ms);
     ep_wd_pet(frame, stage, now_ms);
     ep_wd_stat_sync(&g_h7_epwd_mb);
 }
@@ -343,24 +356,31 @@ u32 ep_wd_service_tick(struct h7_epwd_mailbox *m, u32 frame, u32 stage, u32 ac3_
     return 0u;
 }
 
-/* Slice 1d real MCPX APU AC3 / EP-busy probe. Fail-closed: returns 1 whenever the
- * manual override is set, EP scatter-gather/FIFO registers are non-zero, or the EP
- * is out of reset running a foreign microprogram (i.e. X_MAGIC != 'H7E'). */
+/* Slice 1d real MCPX APU AC3 / EP-busy probe.
+ * Strictly separate from the manual override (ep_wd_ac3_active): never reads it,
+ * updates ep_wd_ac3_probed, and checks EP reset/run state rather than stale
+ * EPSADDR/EPOFBASE0/EPOFCUR0 address registers. Partial reset (RST ^ DSPRST)
+ * and running foreign microprogram (X_MAGIC != 'H7E') fail closed (return 1). */
 u32 ep_wd_probe_ac3_active(void)
 {
-    u32 epsaddr, epfaddr, epofbase0, epofcur0, eprst, xmagic;
-    if (ep_wd_ac3_active) return 1u;
-    if (!ep_wd_en && !ep_wd_mmio_rd) return 0u;
-    epsaddr   = ep_wd_reg_read(H7_EPWD_APU_BASE + H7_EPWD_REG_EPSADDR);
-    epfaddr   = ep_wd_reg_read(H7_EPWD_APU_BASE + H7_EPWD_REG_EPFADDR);
-    epofbase0 = ep_wd_reg_read(H7_EPWD_APU_BASE + H7_EPWD_REG_EPOFBASE0);
-    epofcur0  = ep_wd_reg_read(H7_EPWD_APU_BASE + H7_EPWD_REG_EPOFCUR0);
-    if (epsaddr || epfaddr || epofbase0 || epofcur0) return 1u;
+    u32 eprst, rst_bits, xmagic;
+    if (!ep_wd_en && !ep_wd_mmio_rd) { ep_wd_ac3_probed = 0u; return 0u; }
     eprst = ep_wd_reg_read(ep_wd_ep_base + H7_EPWD_EP_RST_OFF);
-    if ((eprst & (H7_EPWD_EPRST_RST | H7_EPWD_EPRST_DSPRST)) == 0u) {
-        xmagic = ep_wd_reg_read(ep_wd_ep_base + H7_EPWD_EP_XMEM_OFF + H7_EPWD_X_MAGIC * 4u);
-        if (xmagic != H7_EPWD_X_MAGIC_VAL) return 1u; /* foreign EP firmware (e.g. AC3) running */
+    rst_bits = eprst & (H7_EPWD_EPRST_RST | H7_EPWD_EPRST_DSPRST);
+    if (rst_bits == (H7_EPWD_EPRST_RST | H7_EPWD_EPRST_DSPRST)) {
+        ep_wd_ac3_probed = 0u; /* cleanly halted in reset */
+        return 0u;
     }
+    if (rst_bits != 0u) {
+        ep_wd_ac3_probed = 1u; /* partial reset (RST ^ DSPRST): fail closed */
+        return 1u;
+    }
+    xmagic = ep_wd_reg_read(ep_wd_ep_base + H7_EPWD_EP_XMEM_OFF + H7_EPWD_X_MAGIC * 4u);
+    if (xmagic != H7_EPWD_X_MAGIC_VAL) {
+        ep_wd_ac3_probed = 1u; /* foreign EP firmware (e.g. AC3) running */
+        return 1u;
+    }
+    ep_wd_ac3_probed = 0u; /* our own watchdog microprogram is running */
     return 0u;
 }
 
@@ -376,7 +396,7 @@ u32 ep_wd_dsp_upload_and_start(struct h7_epwd_mailbox *m, const struct h7_epwd_d
     if (!m) return 0u;
     if (m->ep_state == EPWD_ST_FIRED || ep_wd_st == EPWD_ST_FIRED) return 0u;
     if (!ep_wd_en || !ep_wd_dsp_live_en) return 0u;
-    if (ac3_override || ep_wd_probe_ac3_active()) {
+    if (ac3_override || ep_wd_ac3_active || ep_wd_probe_ac3_active()) {
         ep_wd_init(m, 1u, now_ms);
         g_h7_epwd_stat.ac3_skips++;
         g_h7_epwd_stat.dsp_loaded = 0u;
@@ -384,7 +404,8 @@ u32 ep_wd_dsp_upload_and_start(struct h7_epwd_mailbox *m, const struct h7_epwd_d
         ep_wd_stat_sync(m);
         return 0u;
     }
-    if (!ep_wd_dsp_validate_ex(dsp, ep_wd_dsp_live_en)) {
+    if (!ep_wd_dsp_validate_ex(dsp, ep_wd_dsp_live_en) ||
+        !(dsp->flags & H7_EPWD_DSP_FLAG_LIVE_OK)) {
         ep_wd_disarm_mb(m);
         g_h7_epwd_stat.dsp_loaded = 0u;
         g_h7_epwd_stat.dsp_live_ok = 0u;

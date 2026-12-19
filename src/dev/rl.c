@@ -132,6 +132,9 @@ void rl_boot(void)
         u32 ew_fired = ep_wd_boot_check(&g_h7_epwd_mb, ew_ac3, ew_now, &ew_seq, &ew_frame, &ew_stage, &ew_ms);
         if (ep_wd_en || ew_ac3)
             (void)ep_wd_arm_with_dsp(&g_h7_epwd_mb, &g_h7_epwd_dsp_stub, ew_ac3, 0u, ew_now);
+        if (ep_wd_en && ep_wd_dsp_live_en && !g_h7_epwd_stat.dsp_live_ok &&
+            g_h7_epwd_mb.ep_state != EPWD_ST_FIRED && !ew_ac3)
+            (void)ep_wd_dsp_upload_and_start(&g_h7_epwd_mb, &g_h7_epwd_dsp_prog, ep_wd_ac3_active, ew_now, 16u);
         ep_wd_stat_sync(&g_h7_epwd_mb);
         if (ew_fired) h7_crumb_push(ew_ms, (u16)RL_CRUMB_EPWD, (u16)EPWD_ST_FIRED, ew_seq, ew_frame);
         rl_snap_take(mask, 0);
@@ -167,10 +170,14 @@ void rl_ep_wd_map_load(u32 start)
  * and preserve active timeout_ms (PAUSED -> 30 s, ARMED -> 5 s) on self-reset. */
 void rl_ep_wd_tick(u32 frame)
 {
-    u32 ew_now, ew_to = 0u, ew_rst = 0u;
+    u32 ew_now, ew_ac3, ew_to = 0u, ew_rst = 0u;
     if (!ep_wd_en) return;
     ew_now = rl_now_ms();
-    if (ep_wd_service_tick(&g_h7_epwd_mb, frame, RL_CRUMB_FRAME, ep_wd_ac3_active || ep_wd_probe_ac3_active(), ew_now, &ew_to, &ew_rst) && ew_rst) {
+    ew_ac3 = (ep_wd_ac3_active || ep_wd_probe_ac3_active()) ? 1u : 0u;
+    if (ep_wd_dsp_live_en && !g_h7_epwd_stat.dsp_live_ok &&
+        g_h7_epwd_mb.ep_state != EPWD_ST_FIRED && !ew_ac3)
+        (void)ep_wd_dsp_upload_and_start(&g_h7_epwd_mb, &g_h7_epwd_dsp_prog, ep_wd_ac3_active, ew_now, 16u);
+    if (ep_wd_service_tick(&g_h7_epwd_mb, frame, RL_CRUMB_FRAME, ew_ac3, ew_now, &ew_to, &ew_rst) && ew_rst) {
         h7_crumb_push(ew_now, (u16)RL_CRUMB_EPWD, (u16)EPWD_ST_FIRED, g_h7_epwd_mb.fired_seq, g_h7_epwd_mb.fired_frame);
         rl_seal_record(RL_CRUMB_EPWD, g_h7_epwd_mb.fired_stage, rl_stk_in[1], rl_shell_mode);
         g_h7_crash_record.telem[H7_TELEM_FRAME] = g_h7_epwd_mb.fired_frame;

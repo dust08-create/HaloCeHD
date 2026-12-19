@@ -66,7 +66,8 @@ typedef void (*ep_wd_mmio_wr_fn)(u32 addr, u32 val);
 extern u32 ep_wd_en;          /* opt-in knob (default 0) */
 extern u32 ep_wd_dsp_live_en; /* opt-in live DSP SRAM upload gate (default 0) */
 extern u32 ep_wd_st;          /* mirrored enum ep_wd_state */
-extern u32 ep_wd_ac3_active;  /* manual override: 1 forces AC3_SKIP (fail-closed) */
+extern u32 ep_wd_ac3_active;  /* manual override ONLY: never overwritten by probe */
+extern u32 ep_wd_ac3_probed;  /* last live MMIO probe result (separate from manual override) */
 extern u32 ep_wd_ep_base;     /* MCPX APU EP MMIO base (default H7_EPWD_EP_BASE) */
 extern ep_wd_mmio_rd_fn ep_wd_mmio_rd; /* injectable MMIO read hook (hosttests / bring-up) */
 extern ep_wd_mmio_wr_fn ep_wd_mmio_wr; /* injectable MMIO write hook (hosttests / bring-up) */
@@ -84,8 +85,8 @@ struct h7_epwd_status {
     u32 dsp_loaded;    /* 1 when a validated DSP header was accepted */
     u32 dsp_live_ok;   /* 1 only after Slice 1d SRAM upload verified EP tick progress */
     u32 dsp_validated; /* accepted validate-only DSP header checks */
-    u32 dsp_loads;     /* completed Slice 1d SRAM uploads with verified EP tick progress */
     u32 self_resets;   /* self-reset triggers latched after timeout */
+    u32 dsp_loads;     /* completed Slice 1d SRAM uploads with verified EP tick progress */
 };
 
 extern struct h7_epwd_mailbox g_h7_epwd_mb;
