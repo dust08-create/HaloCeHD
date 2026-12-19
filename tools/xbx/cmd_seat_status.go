@@ -2,7 +2,8 @@ package main
 
 import (
 	"flag"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 )
@@ -67,10 +68,7 @@ Exit codes: 0 state shown; 1 failed (cannot read agent/ or the data files).`,
 				res["state"] = state
 				tickets := []string{}
 				if *all {
-					for k := range used {
-						tickets = append(tickets, k)
-					}
-					sort.Strings(tickets)
+					tickets = slices.Sorted(maps.Keys(used))
 				} else if c.Ticket != "" {
 					tickets = []string{c.Ticket}
 				} else if cur != nil {

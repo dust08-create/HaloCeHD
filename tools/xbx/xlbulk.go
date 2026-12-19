@@ -352,18 +352,27 @@ func (x *XL) sendRaw(op byte, payload []byte) {
 // missing, grow the window by WinStep after a clean round, shrink it after a lossy one (Wi-Fi loss
 // is not congestion) and not at all after a console transmit shortfall. consume gets the stream
 // bytes strictly in order.
-func (x *XL) getStream(id uint32, total, bs int, cfg bulkCfg, consume func([]byte) error, st *xferStats, deadline time.Time) error {
-	dataOp, err := x.op("getdata")
+func (x *XL) openSink(dataName, reqName string, buf int) (*bulkSink, func(), error) {
+	dataOp, err := x.op(dataName)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
-	reqOp, err := x.op("getreq")
+	reqOp, err := x.op(reqName)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
-	sink := &bulkSink{dataOp: dataOp, reqOp: reqOp, ch: make(chan bulkPkt, 8192)}
+	sink := &bulkSink{dataOp: dataOp, reqOp: reqOp, ch: make(chan bulkPkt, buf)}
 	x.sink.Store(sink)
-	defer x.sink.Store(nil)
+	return sink, func() { x.sink.Store(nil) }, nil
+}
+
+func (x *XL) getStream(id uint32, total, bs int, cfg bulkCfg, consume func([]byte) error, st *xferStats, deadline time.Time) error {
+	sink, closeSink, err := x.openSink("getdata", "getreq", 8192)
+	if err != nil {
+		return err
+	}
+	defer closeSink()
+	dataOp, reqOp := sink.dataOp, sink.reqOp
 	nblk := (total + bs - 1) / bs
 	blocks := make([][]byte, cfg.WinMax)
 	W, ack := cfg.WinInit, 0
@@ -433,12 +442,7 @@ func (x *XL) getStream(id uint32, total, bs int, cfg bulkCfg, consume func([]byt
 					timer.Reset(rem)
 					select {
 					case p = <-sink.ch:
-						if !timer.Stop() {
-							select {
-							case <-timer.C:
-							default:
-							}
-						}
+						timer.Stop()
 					case <-timer.C:
 						break recv
 					case <-x.done:
@@ -647,10 +651,8 @@ func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulk
 		if miss > 0 {
 			st.Lossy++
 			st.Resent += miss
-			W = cfg.nextWin(W, true)
-		} else {
-			W = cfg.nextWin(W, false)
 		}
+		W = cfg.nextWin(W, miss > 0)
 		if err := stalled(); err != nil {
 			return err
 		}

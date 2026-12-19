@@ -218,17 +218,12 @@ func (x *XL) FetchGrab(gid uint32, total, bs int, cfg grabCfg) ([]byte, error) {
 	if bs <= 0 {
 		bs = 1280
 	}
-	dataOp, err := x.op("gdata")
+	sink, closeSink, err := x.openSink("gdata", "gblk", 4096)
 	if err != nil {
 		return nil, err
 	}
-	reqOp, err := x.op("gblk")
-	if err != nil {
-		return nil, err
-	}
-	sink := &bulkSink{dataOp: dataOp, reqOp: reqOp, ch: make(chan bulkPkt, 4096)}
-	x.sink.Store(sink)
-	defer x.sink.Store(nil)
+	defer closeSink()
+	dataOp, reqOp := sink.dataOp, sink.reqOp
 	nb := (total + bs - 1) / bs
 	buf := make([]byte, total)
 	got := make([]bool, nb)
@@ -276,12 +271,7 @@ func (x *XL) FetchGrab(gid uint32, total, bs int, cfg grabCfg) ([]byte, error) {
 		timer.Reset(20 * time.Millisecond)
 		select {
 		case p := <-sink.ch:
-			if !timer.Stop() {
-				select {
-				case <-timer.C:
-				default:
-				}
-			}
+			timer.Stop()
 			for {
 				if err := x.takeBlock(p, dataOp, gid, bs, total, buf, got, &ngot); err != nil {
 					return nil, err

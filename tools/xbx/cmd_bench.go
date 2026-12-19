@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"crypto/sha1"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -198,12 +197,8 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 				}
 				return c.withSession(func(s *Session) int {
 					if ab {
-						var rot []string
-						if rc := c.makeRoomFor(s, putFiles, &rot); rc != ExitOK {
+						if _, _, rc := c.putWithRoom(s, putFiles, true); rc != ExitOK {
 							return rc
-						}
-						if _, err := s.PutFiles(putFiles, true); err != nil {
-							return c.TransferFail(s, err, "put")
 						}
 						for i, f := range srcs {
 							keepDeploySyms(filepath.Dir(f), ftags[i]) // the originals' dir: the armed copy has no symbols beside it
@@ -215,6 +210,9 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 					covPCs := map[uint32]bool{}
 					var covOverflow uint32
 					peekCov := func() error {
+						if *covElf == "" {
+							return nil
+						}
 						t, err := s.Symbols()
 						if err != nil {
 							return err
@@ -223,23 +221,18 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 						if err != nil {
 							return xef("dv_cov_tbl missing: running build is not a --cov-branch dev build (%v)", err)
 						}
-						hdr, ok, err := s.X.peek1(addr, 8, s.Soon())
+						msg := xsp("dv_cov_tbl peek failed at %#x", addr)
+						hdr, err := s.X.peekMust(addr, 8, s.Soon(), msg)
 						if err != nil {
 							return err
 						}
-						if !ok || len(hdr) < 8 {
-							return xef("dv_cov_tbl peek failed at %#x", addr)
-						}
-						n := binary.LittleEndian.Uint32(hdr)
+						n := le32(hdr, 0)
 						if n > covN {
 							return xef("dv_cov_tbl n=%d exceeds DV_COV_N=%d (running build not the coverage build?)", n, covN)
 						}
-						tbl, ok, err := s.X.peek1(addr, 8+4*int(n), s.Soon())
+						tbl, err := s.X.peekMust(addr, 8+4*int(n), s.Soon(), msg)
 						if err != nil {
 							return err
-						}
-						if !ok {
-							return xef("dv_cov_tbl peek failed at %#x", addr)
 						}
 						pcs, overflow, err := parseCovTable(tbl)
 						if err != nil {
@@ -317,11 +310,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 						if *covElf == "" {
 							return nil
 						}
-						pcs := make([]uint32, 0, len(covPCs))
-						for pc := range covPCs {
-							pcs = append(pcs, pc)
-						}
-						slices.Sort(pcs)
+						pcs := slices.Sorted(maps.Keys(covPCs))
 						hitLines, err := covAddr2line(*covElf, pcs)
 						if err != nil {
 							return err
@@ -341,10 +330,8 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 							if err := runPass(headAcc); err != nil {
 								return c.Fatal(s, err)
 							}
-							if *covElf != "" {
-								if err := peekCov(); err != nil {
-									return c.Fatal(s, err)
-								}
+							if err := peekCov(); err != nil {
+								return c.Fatal(s, err)
 							}
 						}
 						r := summarizeBench(s.Hello.Tag, targets, headAcc, *ramCap)
@@ -382,17 +369,13 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 							if err == nil && arm != nil && k == 1 {
 								// Read dv_hit back after a head pass: armed names that ran join
 								// ran (the union over passes: every relaunch reloads the armed file).
-								tbl, ok, e := s.X.peek1(arm.TableVA, 4+len(arm.VAs)*hitEnt, s.Soon())
-								switch {
-								case e != nil:
+								if tbl, e := s.X.peekMust(arm.TableVA, 4+len(arm.VAs)*hitEnt, s.Soon(), xsp("dv_hit peek failed at %#x", arm.TableVA)); e != nil {
 									err = e
-								case !ok:
-									err = xef("dv_hit peek failed at %#x", arm.TableVA)
-								default:
+								} else {
 									err = arm.mark(tbl, ran)
 								}
 							}
-							if err == nil && *covElf != "" && k == 1 {
+							if err == nil && k == 1 {
 								err = peekCov()
 							}
 							if err != nil {
@@ -694,7 +677,7 @@ func hitStrip(sym string) string {
 
 // hitDigest is the XBE section digest: SHA-1 over the raw size (u32 LE), then the raw bytes.
 func hitDigest(raw []byte) [20]byte {
-	return sha1.Sum(append(binary.LittleEndian.AppendUint32(nil, uint32(len(raw))), raw...))
+	return sha1.Sum(append(appendU32(nil, uint32(len(raw))), raw...))
 }
 
 // armHits writes an armed copy of xbe: each function in funcs starts with `call dv_hit_stub`
@@ -712,17 +695,12 @@ func armHits(xbe, nm string, funcs []string) (*hitArm, error) {
 	if len(img) < 0x124 || string(img[:4]) != "XBEH" {
 		return nil, xef("%s: not an XBE image", xbe)
 	}
-	var cave XSection
-	for _, sec := range parseXBESections(img) {
-		if sec.Name == ".cave" {
-			cave = sec
-			break
-		}
-	}
-	if cave.Name == "" {
+	secs := parseXBESections(img)
+	ci := slices.IndexFunc(secs, func(sec XSection) bool { return sec.Name == ".cave" })
+	if ci < 0 {
 		return nil, xef("%s: no .cave section", xbe)
 	}
-	le := binary.LittleEndian
+	cave := secs[ci]
 	h, cva, raw, rs := cave.hdrOff, cave.VA, cave.Raw, cave.RawSize
 	if uint64(raw)+uint64(rs) > uint64(len(img)) {
 		return nil, xef("%s: .cave runs past the end of the file", xbe)
@@ -803,7 +781,6 @@ func armHits(xbe, nm string, funcs []string) (*hitArm, error) {
 // mark records, from a dv_hit read-back (at least 4+n*12 bytes), which armed names ran.
 // A name armed at several VAs (clones) counts as run if any of them ran.
 func (a *hitArm) mark(tbl []byte, ran map[string]bool) error {
-	le := binary.LittleEndian
 	if n := len(a.VAs); len(tbl) < 4+n*hitEnt || le.Uint32(tbl) != uint32(n) {
 		return xef("dv_hit does not hold the armed table (running build not the armed copy?)")
 	}
@@ -841,7 +818,6 @@ func parseCovTable(tbl []byte) (pcs []uint32, overflow uint32, err error) {
 	if len(tbl) < 8 {
 		return nil, 0, xef("dv_cov_tbl read-back is %d bytes, want at least 8", len(tbl))
 	}
-	le := binary.LittleEndian
 	n, overflow := le.Uint32(tbl), le.Uint32(tbl[4:])
 	if n > covN {
 		return nil, 0, xef("dv_cov_tbl n=%d exceeds DV_COV_N=%d", n, covN)
@@ -988,7 +964,6 @@ func parseXBESections(d []byte) []XSection {
 	if len(d) < 0x124 || string(d[:4]) != "XBEH" {
 		return nil
 	}
-	le := binary.LittleEndian
 	base := int64(le.Uint32(d[0x104:]))
 	n := int64(le.Uint32(d[0x11C:]))
 	tab := int64(le.Uint32(d[0x120:])) - base
@@ -1017,9 +992,7 @@ func parseXBESections(d []byte) []XSection {
 func covBlocks(changed, hitLines map[string]bool) (hit, missed []string) {
 	hit, missed = []string{}, []string{}
 	if changed == nil {
-		for l := range hitLines {
-			hit = append(hit, l)
-		}
+		hit = slices.AppendSeq(hit, maps.Keys(hitLines))
 	} else {
 		for l := range changed {
 			if hitLines[l] {

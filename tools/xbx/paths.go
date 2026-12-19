@@ -76,6 +76,17 @@ func agentPath(parts ...string) (string, error) {
 	return filepath.Join(append([]string{a}, parts...)...), nil
 }
 
+func copyFile(src, dst string) error {
+	b, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(dst, b, 0o644)
+}
+
 func readJSON(path string, dst any) bool {
 	b, err := os.ReadFile(path)
 	return err == nil && json.Unmarshal(b, dst) == nil

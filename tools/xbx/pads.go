@@ -1,8 +1,9 @@
 package main
 
 import (
+	"maps"
 	"math"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -63,12 +64,7 @@ func loadPads() (PadMap, error) {
 
 // names lists the known names for an error message.
 func (m PadMap) names() string {
-	var out []string
-	for n := range m {
-		out = append(out, n)
-	}
-	sort.Strings(out)
-	return strings.Join(out, " ")
+	return strings.Join(slices.Sorted(maps.Keys(m)), " ")
 }
 
 // Stick is a stick position, each axis in -1..1 (1 = right / forward, as XInput).

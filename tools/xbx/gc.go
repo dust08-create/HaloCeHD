@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -72,14 +71,7 @@ func keepBuildSyms(dir string, u gcUnit) error {
 		if src == "" || exists(dst) {
 			continue
 		}
-		b, err := os.ReadFile(src)
-		if err != nil {
-			return err
-		}
-		if err := os.MkdirAll(d, 0o755); err != nil {
-			return err
-		}
-		if err := os.WriteFile(dst, b, 0o644); err != nil {
+		if err := copyFile(src, dst); err != nil {
 			return err
 		}
 		if fi, err := os.Stat(src); err == nil { // keep the build's age: the syms rule orders by it
@@ -408,7 +400,7 @@ func gcProtectedTags() map[string]bool {
 	for _, e := range readImageMap(a, "xbx_images.json") {
 		imgs = append(imgs, e)
 	}
-	sort.Slice(imgs, func(i, j int) bool { return imgs[i].At > imgs[j].At })
+	slices.SortFunc(imgs, func(a, b imageEntry) int { return cmp.Compare(b.At, a.At) })
 	for _, e := range imgs[:min(3, len(imgs))] {
 		p[e.Tag] = true
 	}
@@ -627,7 +619,7 @@ func staleSyms(buildsDir, symsRoot string) []string {
 			}
 		}
 	}
-	sort.Strings(stale)
+	slices.Sort(stale)
 	return stale
 }
 

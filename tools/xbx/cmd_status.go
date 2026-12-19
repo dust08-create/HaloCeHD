@@ -75,19 +75,17 @@ Exit codes: 0 answered (soak: 0 lost); 1 failed (soak: some polls lost); 2 refus
 						c.Emit(out, txt)
 						return ExitOK
 					}
-					if *hz <= 0 {
-						n, err := s.Timings.Int("soak_hz")
+					if *hz <= 0 || *slow <= 0 {
+						in, err := s.Timings.Ints("soak_hz", "soak_slow_ms")
 						if err != nil {
 							return c.FailErr(err)
 						}
-						*hz = n
-					}
-					if *slow <= 0 {
-						d, err := s.Timings.Millis("soak_slow_ms")
-						if err != nil {
-							return c.FailErr(err)
+						if *hz <= 0 {
+							*hz = in[0]
 						}
-						*slow = d
+						if *slow <= 0 {
+							*slow = time.Duration(in[1]) * time.Millisecond
+						}
 					}
 					var progress func(string)
 					if !c.JSON {

@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 )
@@ -76,7 +75,7 @@ func (s *Session) RmTree(e LsEntry) error {
 			return xef("left alone, not deleted: %w", err)
 		}
 	}
-	sort.Slice(es, func(i, j int) bool { return len(es[i].Path) > len(es[j].Path) }) // deepest first
+	slices.SortFunc(es, func(a, b LsEntry) int { return len(b.Path) - len(a.Path) }) // deepest first
 	for _, x := range es {
 		if err := s.Rm(x.Path, x.Dir, s.Soon()); err != nil {
 			return err

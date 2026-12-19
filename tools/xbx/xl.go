@@ -362,6 +362,14 @@ func (x *XL) peek1(addr uint32, n int, deadline xtm) (xbs, bool, error) {
 	return r[0].Data, true, nil
 }
 
+func (x *XL) peekMust(addr uint32, n int, dl xtm, what string) (xbs, error) {
+	b, ok, err := x.peek1(addr, n, dl)
+	if err == nil && !ok {
+		err = xef("%s", what)
+	}
+	return b, err
+}
+
 func (x *XL) peekU32s(addrs xus, deadline xtm) (xus, int, error) {
 	var reqs xpr
 	for _, a := range addrs {

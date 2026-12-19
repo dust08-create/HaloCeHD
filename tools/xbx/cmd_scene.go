@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -185,20 +186,16 @@ Exit codes: 0 saved; 1 the console failed the save (not in a level, core save bu
 					if !s.NewLayout() {
 						// the build predates the h720dev folders: its scenes sit in the root, no cap of ours applies
 					} else if es, lerr := s.Ls(devRoot+"/scenes", s.Soon()); lerr == nil {
-						have := false
-						for _, e := range es {
-							have = have || strings.EqualFold(e.Path, devRoot+"/scenes/"+name+".bin")
-						}
-						if !have {
-							if rr, merr := s.MakeRoom("scenes", 1, 0, protectedScenes(name)); merr != nil {
+						if !slices.ContainsFunc(es, func(e LsEntry) bool { return strings.EqualFold(e.Path, devRoot+"/scenes/"+name+".bin") }) {
+							rr, merr := s.MakeRoom("scenes", 1, 0, protectedScenes(name))
+							if merr != nil {
 								return c.Fatal(s, merr)
-							} else {
-								if len(rr.Removed) > 0 {
-									warn += xsp("removed %s (the oldest scene no table lists: the folder keeps %d)\n", strings.Join(rr.Removed, ", "), devFolders[0].Entries)
-								}
-								for _, n := range rr.Notes {
-									warn += "note: " + n + "\n"
-								}
+							}
+							if len(rr.Removed) > 0 {
+								warn += xsp("removed %s (the oldest scene no table lists: the folder keeps %d)\n", strings.Join(rr.Removed, ", "), devFolders[0].Entries)
+							}
+							for _, n := range rr.Notes {
+								warn += "note: " + n + "\n"
 							}
 						}
 					} else if !missingFolder(lerr) {

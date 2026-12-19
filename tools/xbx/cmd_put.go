@@ -131,13 +131,9 @@ Exit codes: 0 sent (or nothing to send); 1 the console refused or failed; 2 refu
 					return ExitOK
 				}
 				return c.withSession(func(s *Session) int {
-					var rotated []string
-					if rc := c.makeRoomFor(s, files, &rotated); rc != ExitOK {
+					res, rotated, rc := c.putWithRoom(s, files, *resume)
+					if rc != ExitOK {
 						return rc
-					}
-					res, err := s.PutFiles(files, *resume)
-					if err != nil {
-						return c.TransferFail(s, err, "put")
 					}
 					var b strings.Builder
 					writeRotated(&b, rotated)
@@ -163,6 +159,18 @@ Exit codes: 0 sent (or nothing to send); 1 the console refused or failed; 2 refu
 			}
 		},
 	})
+}
+
+func (c *Ctx) putWithRoom(s *Session, files []PutFile, resume bool) (*PutResult, []string, int) {
+	var rotated []string
+	if rc := c.makeRoomFor(s, files, &rotated); rc != ExitOK {
+		return nil, nil, rc
+	}
+	res, err := s.PutFiles(files, resume)
+	if err != nil {
+		return nil, nil, c.TransferFail(s, err, "put")
+	}
+	return res, rotated, ExitOK
 }
 
 // TransferFail reports a failed put or get: no reply is exit 3, the console's refusal or any

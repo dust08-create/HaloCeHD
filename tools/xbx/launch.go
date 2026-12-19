@@ -54,14 +54,11 @@ func stepDeadline(end time.Time) time.Time {
 // given, runs about every 2 s while the old boot is still answering after the request: a non-nil error ends the
 // wait (the console refused the request and will not go down).
 func (s *Session) waitBoot(old uint32, wantTag string, t0 time.Time, stuck func() error) (*BootResult, error) {
-	limit, err := s.Timings.Seconds("deploy_boot_s")
+	in, err := s.Timings.Ints("deploy_boot_s", "deploy_hello_ms")
 	if err != nil {
 		return nil, err
 	}
-	pause, err := s.Timings.Millis("deploy_hello_ms")
-	if err != nil {
-		return nil, err
-	}
+	limit, pause := time.Duration(in[0])*time.Second, time.Duration(in[1])*time.Millisecond
 	end := time.Now().Add(limit)
 	nextCheck := t0.Add(stuckEvery)
 	for time.Now().Before(end) {

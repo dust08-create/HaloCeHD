@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"flag"
 	"os"
 	"os/exec"
@@ -168,12 +169,7 @@ func findCodemapDir(tag string) string {
 // mapNote is "commit X, source Y" of a map folder.
 func mapNote(dir string) string {
 	c, s := mapMeta(dir)
-	if c == "" {
-		c = "unknown"
-	}
-	if s == "" {
-		s = "unknown"
-	}
+	c, s = cmp.Or(c, "unknown"), cmp.Or(s, "unknown")
 	return "commit " + c[:min(12, len(c))] + ", source " + s
 }
 
@@ -193,9 +189,7 @@ func makeCodemap(tag, root string) (dir, out string, code int) {
 	if err != nil {
 		return "", err.Error(), ExitRefused
 	}
-	if root == "" {
-		root = checkoutRoot()
-	}
+	root = cmp.Or(root, checkoutRoot())
 	if root == "" {
 		return "", "no checkout found (no docs/modules/modules.json above the working directory or in the project's HaloCeHD): pass --root", ExitRefused
 	}
