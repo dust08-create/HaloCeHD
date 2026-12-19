@@ -248,3 +248,100 @@ func TestLoadImageD3D(t *testing.T) {
 		t.Error("unknown d3d key accepted")
 	}
 }
+
+func TestPatchConditions(t *testing.T) {
+	t.Parallel()
+	m := nasmMap{Labels: []fSym{{Name: "hook", VA: 0x3b5000}, {Name: "alt", VA: 0x3b6000}}}
+	mk := func(kind, s string) BytePatch {
+		p, err := parsePatch(s, kind)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	// Valid @cond suffixes.
+	for _, c := range []struct{ kind, want string }{
+		{"rel32@TELEM", "TELEM"}, {"patch@!TELEM", "!TELEM"}, {"rel32@PLAYTEST", "PLAYTEST"}, {"rel32@DETCTR", "DETCTR"},
+	} {
+		s := "0x1000:0x2000:hook"
+		if strings.HasPrefix(c.kind, "patch") {
+			s = "0x1000:75,08:90,90"
+		}
+		if p, err := parsePatch(s, c.kind); err != nil || p.Cond != c.want {
+			t.Errorf("%s: cond=%q err=%v", c.kind, p.Cond, err)
+		}
+	}
+	// Unknown / empty condition names are refused.
+	for _, kind := range []string{"rel32@TELE", "patch@!FOO", "rel32@", "d32@DBG"} {
+		if _, err := parsePatch("0x1000:0:hook", kind); err == nil {
+			t.Errorf("%s accepted", kind)
+		}
+	}
+	mkXBE := func() []byte {
+		d := make([]byte, 0x2000)
+		put := func(o int, v uint32) { binary.LittleEndian.PutUint32(d[o:], v) }
+		const base = uint32(0x10000)
+		put(0x104, base)
+		put(0x108, 0x400)
+		put(0x11c, 1)
+		put(0x120, base+0x200)
+		put(0x200, 7)
+		put(0x204, 0x16f000)
+		put(0x208, 0x1000)
+		put(0x20c, 0x400)
+		put(0x210, 0x1000)
+		put(0x214, base+0x380)
+		copy(d[0x380:], ".text")
+		return d
+	}
+	// TELEM vs !TELEM at the same VA are mutually exclusive and allowed.
+	im := &Image{Patches: []BytePatch{
+		mk("d32@TELEM", "0x16f100:0:hook"),
+		mk("d32@!TELEM", "0x16f100:0:alt"),
+		mk("patch@PLAYTEST", "0x16f110:75,08:90,90"),
+	}}
+	// With TELEM active, hook wins and PLAYTEST patch is skipped.
+	x := mkXBE()
+	copy(x[0x510:], []byte{0x75, 0x08})
+	if err := applyBytePatchesFor(x, im, []string{"TELEM"}, m); err != nil {
+		t.Fatal(err)
+	}
+	errIf(t, !bytes.Equal(x[0x500:0x504], le32(0x3b5000-0x16f104)) || x[0x510] != 0x75, "TELEM: bad bytes")
+
+	// Without TELEM and with PLAYTEST, alt wins and PLAYTEST patch applies.
+	y := mkXBE()
+	copy(y[0x510:], []byte{0x75, 0x08})
+	if err := applyBytePatchesFor(y, im, []string{"PLAYTEST"}, m); err != nil {
+		t.Fatal(err)
+	}
+	errIf(t, !bytes.Equal(y[0x500:0x504], le32(0x3b6000-0x16f104)) || y[0x510] != 0x90, "PLAYTEST: bad bytes")
+
+	// Overlapping conditions at the same VA are refused even if only one is active.
+	for name, ps := range map[string][]BytePatch{
+		"TELEM vs PLAYTEST": {mk("d32@TELEM", "0x16f100:0:hook"), mk("d32@PLAYTEST", "0x16f100:0:alt")},
+		"uncond vs TELEM":   {mk("d32", "0x16f100:0:hook"), mk("d32@TELEM", "0x16f100:0:alt")},
+		"same cond":         {mk("d32@DETCTR", "0x16f100:0:hook"), mk("d32@DETCTR", "0x16f100:0:alt")},
+	} {
+		z := mkXBE()
+		if err := applyBytePatchesFor(z, &Image{Patches: ps}, []string{"DETCTR"}, m); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+	// loadImage accepts @cond rows and refuses typos.
+	hdr := "# key\tvalue\nstock_sha\t" + strings.Repeat("a", 64) +
+		"\norg\t0x3b5000\nhook_va\t0x15cb1\nhook_orig\te8,aa,0c,04,00\ninit_flags_off\t0x124\ninit_flags_clear\t0x4\n" +
+		"text_va\t0x11000\ntext_raw\t0x1000\nocc_max\t0x24000\n"
+	load := func(extra string) error {
+		tb, err := parseTSV("image.tsv", hdr+extra, []string{"key", "value"})
+		if err != nil {
+			return err
+		}
+		return (&Recipe{}).loadImage(tb)
+	}
+	if err := load("d32@TELEM\t0x16f100:0:hook\npatch@!TELEM\t0x16f100:01,02:03,04\n"); err != nil {
+		t.Errorf("loadImage @cond: %v", err)
+	}
+	if err := load("d32@TYPO\t0x16f100:0:hook\n"); err == nil {
+		t.Error("loadImage typo accepted")
+	}
+}

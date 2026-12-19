@@ -12,7 +12,7 @@ import (
 // holds no hash of h7.exe (#873), so a change to these files that alters the bytes needs a hand bump of cacheVersion.
 const (
 	cacheDigestFor = 9
-	cacheDigest    = "e232da375313600b" // #1072 S3: section-generic applyBytePatches (existing builds byte-identical)
+	cacheDigest    = "bfe78f2c9c95c531" // #1072 S3: section-generic applyBytePatches (existing builds byte-identical)
 )
 
 func byteProducers(t *testing.T) string {
