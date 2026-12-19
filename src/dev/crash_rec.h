@@ -20,7 +20,7 @@
  * writer never touches MMIO in fault context, and the register list/order
  * still needs the #987 section 1.1 ratification (indices are stable, the
  * meanings are the caller's until then). Reserved words are zeroed by seal. */
-#ifdef TELEM
+#if defined(TELEM) || defined(PLAYTEST)
 #ifndef H7_CRASH_REC_H
 #define H7_CRASH_REC_H
 #include <stddef.h>
@@ -102,5 +102,50 @@ void h7_crash_set_stack(struct h7_crash_record *r, const u32 *sp, u32 n);
  * fault regs come from its trap frame, not from the writer's own context. */
 void h7_crash_seal(struct h7_crash_record *r);
 
+
+/* Playtest self-contained crash packet (#987 PR 1, TELEM || PLAYTEST -> 0 B release):
+ * 1,536 B H7PK = verbatim 1,024 B H7CR v1 + 512 B H7CP repro trailer. */
+#define H7_PKT_EXT_MAGIC   0x50433748u   /* 'H7CP' little-endian */
+#define H7_PKT_EXT_VERSION 1u
+#define H7_PKT_EXT_SIZE    512u
+#define H7_PKT_SIZE        (H7_CRASH_SIZE + H7_PKT_EXT_SIZE)
+
+struct h7_crash_ext {
+    u32 ext_magic;                       /* 0x000 H7_PKT_EXT_MAGIC */
+    u16 ext_version, ext_size;           /* 0x004 1, 512 */
+    u32 ext_crc32;                       /* 0x008 over 0x010..0x1FF */
+    u32 report_id;                       /* 0x00C 32-bit GitHub issue report ID */
+    char map_name[32];                   /* 0x010 NUL-padded active map */
+    char build_tag[16];                  /* 0x030 mirrors rec.build_tag */
+    float cam_pos[3], cam_fwd[3];        /* 0x040 camera0 pos + forward */
+    float player_pos[3], player_vel[3];  /* 0x058 player origin + velocity */
+    float player_yaw_pitch[2];           /* 0x070 yaw, pitch */
+    u32 bsp_idx, scene_flags;            /* 0x078 BSP/cluster, scene flags */
+    u32 gov_lv[6];                       /* 0x080 governor levers */
+    u32 gov_allow, gov_res_steps;        /* 0x098 governor allow + res steps */
+    u32 ft_last[16];                     /* 0x0A0 last 16 frame times */
+    u32 ext_reserved[72];                /* 0x0E0 zeroed */
+};
+
+struct h7_crash_packet {
+    struct h7_crash_record rec;          /* 0x000..0x3FF (1,024 B) */
+    struct h7_crash_ext ext;             /* 0x400..0x5FF (512 B) */
+};
+
+_Static_assert(sizeof(struct h7_crash_ext) == 512, "h7_crash_ext must be 512 B");
+_Static_assert(sizeof(struct h7_crash_packet) == 1536, "h7_crash_packet must be 1536 B");
+_Static_assert(offsetof(struct h7_crash_ext, map_name) == 0x010, "ext crc range start");
+_Static_assert(offsetof(struct h7_crash_ext, cam_pos) == 0x040, "ext cam_pos offset");
+_Static_assert(offsetof(struct h7_crash_ext, player_pos) == 0x058, "ext player_pos offset");
+_Static_assert(offsetof(struct h7_crash_ext, gov_lv) == 0x080, "ext gov_lv offset");
+_Static_assert(offsetof(struct h7_crash_ext, ft_last) == 0x0A0, "ext ft_last offset");
+_Static_assert(offsetof(struct h7_crash_ext, ext_reserved) == 0x0E0, "ext reserved offset");
+_Static_assert(offsetof(struct h7_crash_packet, ext) == 0x400, "packet ext offset");
+
+u32 h7_crash_ext_crc32(const struct h7_crash_ext *e);
+u32 h7_crash_report_id(const struct h7_crash_packet *p);
+void h7_crash_packet_seal(struct h7_crash_packet *p);
+int h7_crash_packet_valid(const struct h7_crash_packet *p);
+
 #endif /* H7_CRASH_REC_H */
-#endif /* TELEM */
+#endif /* TELEM || PLAYTEST */

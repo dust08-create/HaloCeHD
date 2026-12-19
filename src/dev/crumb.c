@@ -1,7 +1,7 @@
 /* crumb.c - breadcrumb ring + crash-record CRC/seal (#987 S2/S3, TELEM
  * only, so release and playtest get 0 bytes). occ.c includes this file in
  * the dev TU (u8/u16/u32/u64 already provided) before dev/rl.c. */
-#ifdef TELEM
+#if defined(TELEM) || defined(PLAYTEST)
 #include "crash_rec.h"
 
 struct h7_crumb g_h7_crumbs[H7_CRUMB_N];
@@ -77,4 +77,67 @@ void h7_crash_seal(struct h7_crash_record *r)
     __asm__ volatile("" ::: "memory");   /* body + crc complete before magic */
     r->magic = H7_CRASH_MAGIC;
 }
-#endif /* TELEM */
+
+static u32 h7_crc32_slice(const u8 *p, u32 start, u32 end)
+{
+    u32 crc = 0xFFFFFFFFu, i;
+    int bit;
+    for (i = start; i < end; i++) {
+        crc ^= p[i];
+        for (bit = 0; bit < 8; bit++)
+            crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+    }
+    return crc ^ 0xFFFFFFFFu;
+}
+
+u32 h7_crash_ext_crc32(const struct h7_crash_ext *e)
+{
+    if (!e)
+        return 0;
+    return h7_crc32_slice((const u8 *)e, 0x010u, H7_PKT_EXT_SIZE);
+}
+
+u32 h7_crash_report_id(const struct h7_crash_packet *p)
+{
+    if (!p)
+        return 0;
+    return p->rec.crc32 ^ p->ext.ext_crc32 ^ (p->rec.boot_id * 0x9E3779B1u);
+}
+
+void h7_crash_packet_seal(struct h7_crash_packet *p)
+{
+    u32 i;
+    if (!p)
+        return;
+    p->ext.ext_magic = 0;
+    __asm__ volatile("" ::: "memory");
+    h7_crash_seal(&p->rec);
+    for (i = 0; i < 16u; i++)
+        p->ext.build_tag[i] = p->rec.build_tag[i];
+    for (i = 0; i < 72u; i++)
+        p->ext.ext_reserved[i] = 0;
+    p->ext.ext_version = H7_PKT_EXT_VERSION;
+    p->ext.ext_size = H7_PKT_EXT_SIZE;
+    p->ext.ext_crc32 = h7_crash_ext_crc32(&p->ext);
+    p->ext.report_id = h7_crash_report_id(p);
+    __asm__ volatile("" ::: "memory");
+    p->ext.ext_magic = H7_PKT_EXT_MAGIC;
+}
+
+int h7_crash_packet_valid(const struct h7_crash_packet *p)
+{
+    if (!p)
+        return 0;
+    if (p->rec.magic != H7_CRASH_MAGIC || p->rec.version != H7_CRASH_VERSION || p->rec.size != H7_CRASH_SIZE)
+        return 0;
+    if (h7_crash_crc32(&p->rec) != p->rec.crc32)
+        return 0;
+    if (p->ext.ext_magic != H7_PKT_EXT_MAGIC || p->ext.ext_version != H7_PKT_EXT_VERSION || p->ext.ext_size != H7_PKT_EXT_SIZE)
+        return 0;
+    if (h7_crash_ext_crc32(&p->ext) != p->ext.ext_crc32)
+        return 0;
+    if (p->ext.report_id != h7_crash_report_id(p))
+        return 0;
+    return 1;
+}
+#endif /* TELEM || PLAYTEST */

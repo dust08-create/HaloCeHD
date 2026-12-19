@@ -95,6 +95,38 @@ int main(void) {
 	  h7_crash_seal(0); h7_crash_set_stack(0, sp, 3); /* null no-ops */
 	  eq("global_zero_magic", g_h7_crash_record.magic, 0);
 	}
+	/* #987 PR 1: 1,536 B H7PK packet (1,024 B H7CR + 512 B H7CP trailer) */
+	{ struct h7_crash_packet pkt;
+	  eq("pkt_sz", sizeof pkt, 1536);
+	  eq("ext_sz", sizeof pkt.ext, 512);
+	  eq("pkt_ext_off", (u32)offsetof(struct h7_crash_packet, ext), 0x400u);
+	  memset(&pkt, 0, sizeof pkt);
+	  pkt.rec.boot_id = 7u;
+	  pkt.rec.build_tag[0] = 'p'; pkt.rec.build_tag[1] = 't';
+	  pkt.ext.map_name[0] = 'b'; pkt.ext.map_name[1] = '3'; pkt.ext.map_name[2] = '0';
+	  pkt.ext.cam_pos[0] = 1.0f; pkt.ext.player_pos[2] = 2.0f;
+	  pkt.ext.gov_lv[0] = 3u; pkt.ext.gov_allow = 0x3Fu; pkt.ext.ft_last[15] = 166u;
+	  pkt.ext.ext_reserved[0] = 0xDEADBEEFu; pkt.ext.ext_reserved[71] = 0xCAFEBABEu;
+	  h7_crash_packet_seal(&pkt);
+	  eq("pkt_valid", (u32)h7_crash_packet_valid(&pkt), 1u);
+	  eq("pkt_ext_magic", pkt.ext.ext_magic, H7_PKT_EXT_MAGIC);
+	  eq("pkt_ext_ver", pkt.ext.ext_version, 1u);
+	  eq("pkt_ext_size", pkt.ext.ext_size, 512u);
+	  eq("pkt_tag_mirror", (u32)pkt.ext.build_tag[0], (u32)'p');
+	  eq("pkt_res0_zero", pkt.ext.ext_reserved[0], 0u);
+	  eq("pkt_res71_zero", pkt.ext.ext_reserved[71], 0u);
+	  eq("pkt_report_id", pkt.ext.report_id, h7_crash_report_id(&pkt));
+	  ((u8 *)&pkt.ext)[0x1FF] ^= 1u; /* 1-bit flip in trailer */
+	  eq("pkt_flip_ext", (u32)h7_crash_packet_valid(&pkt), 0u);
+	  ((u8 *)&pkt.ext)[0x1FF] ^= 1u;
+	  eq("pkt_restored", (u32)h7_crash_packet_valid(&pkt), 1u);
+	  ((u8 *)&pkt.rec)[0x200] ^= 1u; /* 1-bit flip in base H7CR */
+	  eq("pkt_flip_rec", (u32)h7_crash_packet_valid(&pkt), 0u);
+	  eq("pkt_null_valid", (u32)h7_crash_packet_valid(0), 0u);
+	  eq("ext_crc_null", h7_crash_ext_crc32(0), 0u);
+	  eq("report_id_null", h7_crash_report_id(0), 0u);
+	  h7_crash_packet_seal(0);
+	}
 	if (fails) return 1;
 	puts("ok");
 	return 0;
