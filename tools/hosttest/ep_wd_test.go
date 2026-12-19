@@ -775,10 +775,38 @@ int main(void) {
 		eq("prc_ok_ovl", coh_xram[H7_EPWD_COHOST_X_BASE + H7_EPWD_COHOST_X_OVERLAY_OFF], H7_EPWD_OVERLAY_AC3_51);
 		eq("prc_ok_jmp", coh_pram[hook], 0x0C0000u | H7_EPWD_COHOST_P_BASE);
 		eq("prc_ok_nop", coh_pram[hook + 1u], 0x000000u);
-		eq("prc_ok_patch", coh_pram[H7_EPWD_COHOST_P_BASE + H7_EPWD_COHOST_RET_PATCH_OFF], hook + 2u);
+		eq("prc_ok_replay0", coh_pram[H7_EPWD_COHOST_P_BASE + H7_EPWD_COHOST_RET_JMP_OFF], orig0);
+		eq("prc_ok_replay1", coh_pram[H7_EPWD_COHOST_P_BASE + H7_EPWD_COHOST_RET_JMP_OFF + 1u], orig1);
+		eq("prc_ok_ret_jmp", coh_pram[H7_EPWD_COHOST_P_BASE + H7_EPWD_COHOST_RET_JMP_OFF + 2u], 0x0AF080u);
+		eq("prc_ok_patch", coh_pram[H7_EPWD_COHOST_P_BASE + H7_EPWD_COHOST_RET_JMP_OFF + 3u], hook + 2u);
 		eq("prc_ok_live1", g_h7_epwd_stat.dsp_live_ok, 1u);
 		eq("prc_ok_loads", g_h7_epwd_stat.dsp_loads, 1u);
 		eq("prc_ok_ticks", mb.ep_ticks, 1u);
+
+		/* 19f2. 1-word hook case: orig_w[0] at +61, jmp >hook+1 at +62..+63; plus shipped descs check */
+		{
+			u32 hk1 = 0x0060u, w1 = 0x13579Bu;
+			struct h7_epwd_cohost_desc d1;
+			memset(coh_pram + H7_EPWD_COHOST_P_BASE, 0, H7_EPWD_COHOST_P_WORDS * sizeof(u32));
+			memset(coh_xram + H7_EPWD_COHOST_X_BASE, 0, H7_EPWD_COHOST_X_WORDS * sizeof(u32));
+			coh_pram[hk1] = w1;
+			d1.overlay_id = H7_EPWD_OVERLAY_STEREO;
+			d1.hook_word_off = (u16)hk1;
+			d1.orig_word_len = 1u;
+			d1.crc32_expected = ep_wd_crc32_pram_excl(coh_pram, H7_EPWD_COHOST_P_BASE, H7_EPWD_COHOST_P_WORDS, hk1, 1u);
+			d1.orig_crc32 = ep_wd_dsp_words_crc32(&w1, 1u);
+			eq("prc_1w_ret", ep_wd_cohost_splice(&mb, &d1, 1u, &coh_prog, 0x123u, 4u, 500u), 1u);
+			eq("prc_1w_jmp", coh_pram[hk1], 0x0C0000u | H7_EPWD_COHOST_P_BASE);
+			eq("prc_1w_replay0", coh_pram[H7_EPWD_COHOST_P_BASE + H7_EPWD_COHOST_RET_JMP_OFF], w1);
+			eq("prc_1w_ret_jmp", coh_pram[H7_EPWD_COHOST_P_BASE + H7_EPWD_COHOST_RET_JMP_OFF + 1u], 0x0AF080u);
+			eq("prc_1w_patch", coh_pram[H7_EPWD_COHOST_P_BASE + H7_EPWD_COHOST_RET_JMP_OFF + 2u], hk1 + 1u);
+			eq("prc_descs_st_id", g_h7_epwd_cohost_descs[0].overlay_id, H7_EPWD_OVERLAY_STEREO);
+			eq("prc_descs_st_crc", g_h7_epwd_cohost_descs[0].crc32_expected, 0x8a9220dbu);
+			eq("prc_descs_ac_id", g_h7_epwd_cohost_descs[1].overlay_id, H7_EPWD_OVERLAY_AC3_51);
+			eq("prc_descs_ac_crc", g_h7_epwd_cohost_descs[1].crc32_expected, 0x07029347u);
+			eq("prc_descs_off", g_h7_epwd_cohost_descs[0].hook_word_off, 0x01a7u);
+			eq("prc_descs_orig", g_h7_epwd_cohost_descs[0].orig_crc32, 0xe39d3835u);
+		}
 
 		/* 19g. Restore defaults */
 		ep_wd_set_mmio_hooks(NULL, NULL);

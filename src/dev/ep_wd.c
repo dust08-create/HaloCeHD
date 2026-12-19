@@ -610,11 +610,14 @@ u32 ep_wd_cohost_splice(struct h7_epwd_mailbox *m,
     ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + (H7_EPWD_COHOST_X_BASE + H7_EPWD_X_FAULT_SEQ) * 4u, 0u);
     ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + (H7_EPWD_COHOST_X_BASE + H7_EPWD_COHOST_X_OVERLAY_OFF) * 4u, d->overlay_id);
 
+    /* Write prog[0..60] to P:$012E..$016A, replay displaced orig_w[], then emit jmp >hook+orig_len. */
     ret_target = ((u32)d->hook_word_off + d->orig_word_len) & H7_EPWD_COHOST_WORD_MASK;
-    for (i = 0u; i < prog->word_count; i++) {
-        u32 w = (i == H7_EPWD_COHOST_RET_PATCH_OFF) ? ret_target : (prog->words[i] & H7_EPWD_COHOST_WORD_MASK);
-        ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (H7_EPWD_COHOST_P_BASE + i) * 4u, w);
-    }
+    for (i = 0u; i < H7_EPWD_COHOST_RET_JMP_OFF; i++)
+        ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (H7_EPWD_COHOST_P_BASE + i) * 4u, prog->words[i] & H7_EPWD_COHOST_WORD_MASK);
+    for (i = 0u; i < d->orig_word_len; i++)
+        ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (H7_EPWD_COHOST_P_BASE + H7_EPWD_COHOST_RET_JMP_OFF + i) * 4u, orig_w[i] & H7_EPWD_COHOST_WORD_MASK);
+    ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (H7_EPWD_COHOST_P_BASE + H7_EPWD_COHOST_RET_JMP_OFF + d->orig_word_len) * 4u, 0x0AF080u);
+    ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (H7_EPWD_COHOST_P_BASE + H7_EPWD_COHOST_RET_JMP_OFF + d->orig_word_len + 1u) * 4u, ret_target);
 
     jmp_word = 0x0C0000u | (H7_EPWD_COHOST_P_BASE & 0x0FFFu); /* 1-word jmp $012E */
     ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + d->hook_word_off * 4u, jmp_word);
