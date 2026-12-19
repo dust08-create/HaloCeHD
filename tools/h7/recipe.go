@@ -100,13 +100,13 @@ type Source struct {
 
 // Image is image.tsv.
 type Image struct {
-	StockSHA                                                                      string
-	Org, HookVA                                                                   int64
-	HookOrig, SavesOrig, SavesNew                                                 []byte
-	InitFlagsOff, InitFlagsClear, TextVA, TextRaw, OccMax, D3DVA, D3DRaw, D3DSize int64
-	SavesVA                                                                       int64 // #778: the stock call skipped when the flavour defines SavesDefine
-	SavesDefine                                                                   string
-	Patches                                                                       []BytePatch // #833: image.tsv `patch` rows, applied to the stock image at build time in every flavour
+	StockSHA                                              string
+	Org, HookVA                                           int64
+	HookOrig, SavesOrig, SavesNew                         []byte
+	InitFlagsOff, InitFlagsClear, TextVA, TextRaw, OccMax int64
+	SavesVA                                               int64 // #778: the stock call skipped when the flavour defines SavesDefine
+	SavesDefine                                           string
+	Patches                                               []BytePatch // #833: image.tsv `patch` rows, applied to the stock image at build time in every flavour
 }
 
 // BytePatch is one build-time patch of the stock image: Stock at VA becomes New, or a dword to Sym (rel32/d32: Sym-(VA+4); abs32: Sym).
@@ -156,30 +156,45 @@ func parsePatch(s, kind string) (p BytePatch, err error) {
 }
 
 // applyBytePatches applies every patch to a copy of x in file order and copies it back only if all succeed, so a
-// mismatch, duplicate VA, out-of-section VA or missing symbol is refused with x unchanged. In-order application
-// lets a d32/abs32 row verify the zero placeholder an earlier paired patch row wrote. A patch VA maps through
-// .text ([TextVA, 0x170000), where the .d3d hooks of 11_patch_table.asm start) via TextRaw, or through .d3d
-// ([D3DVA, D3DVA+D3DSize), when image.tsv gives the d3d_* rows) via D3DRaw; loadImage keeps .d3d after .text.
+// mismatch, duplicate VA, out-of-section/BSS-tail/header/.cave/kernel-thunk VA or missing symbol is refused with x
+// unchanged. Patch VAs resolve through file-backed stock XBE sections from xbeSections(x).
 func applyBytePatches(x []byte, im *Image, m ...nasmMap) error {
+	if len(im.Patches) == 0 {
+		return nil
+	}
+	base, _, secs, err := xbeSections(x)
+	if err != nil {
+		return err
+	}
+	hdr, _ := u32At(x, 0x108)
+	base += int64(hdr)
+	th := int64(xbeOrigThunkVA)
 	y, seen := slices.Clone(x), map[int64]bool{}
 	for _, p := range im.Patches {
-		va, raw, end := im.TextVA, im.TextRaw, int64(0x170000)
-		if im.D3DSize > 0 && p.VA >= im.D3DVA {
-			va, raw, end = im.D3DVA, im.D3DRaw, im.D3DVA+im.D3DSize
+		at, n := -1, len(p.Stock)
+		end := p.VA + int64(n)
+		if p.VA >= base && (end <= th || p.VA >= th+(xbeOrigThunkCnt+1)*4) {
+			for _, s := range secs {
+				va := int64(s.words[1])
+				if p.VA >= va && end <= va+min(int64(s.words[2]), int64(s.words[4])) && !strings.Contains(" .cave H7BOOT H7KRNL ", " "+string(s.name)+" ") {
+					at = int(int64(s.words[3]) + p.VA - va)
+					break
+				}
+			}
 		}
-		at, n := int(raw+p.VA-va), len(p.Stock)
-		if seen[p.VA] || p.VA < va || p.VA > end-int64(n) || at < 0 || at+n > len(y) || !bytes.Equal(y[at:at+n], p.Stock) {
-			return ef("image.tsv: patch at 0x%x duplicated, out of range, or stock bytes != % x", p.VA, p.Stock)
+		if seen[p.VA] || at < 0 || at+n > len(y) || !bytes.Equal(y[at:at+n], p.Stock) {
+			return ef("image.tsv: patch 0x%x invalid or stock != % x", p.VA, p.Stock)
 		}
 		seen[p.VA] = true
 		new := p.New
 		if p.Sym != "" {
-			if len(m) == 0 {
-				return ef("image.tsv: patch %s: missing map", p.Sym)
+			var sym int64
+			var ok bool
+			if len(m) > 0 {
+				sym, ok = m[0].sym(p.Sym)
 			}
-			sym, ok := m[0].sym(p.Sym)
 			if !ok {
-				return ef("image.tsv: patch at 0x%x: symbol %q not in map", p.VA, p.Sym)
+				return ef("image.tsv: patch 0x%x: missing %q", p.VA, p.Sym)
 			}
 			if !p.Abs {
 				sym -= p.VA + 4
@@ -398,9 +413,6 @@ func (r *Recipe) loadImage(t *tsv) error {
 	im.Org, im.HookVA = re.num(m["org"]), re.num(m["hook_va"])
 	im.InitFlagsOff, im.InitFlagsClear = re.num(m["init_flags_off"]), re.num(m["init_flags_clear"])
 	im.TextVA, im.TextRaw, im.OccMax = re.num(m["text_va"]), re.num(m["text_raw"]), re.num(m["occ_max"])
-	if m["d3d_va"] != "" {
-		im.D3DVA, im.D3DRaw, im.D3DSize = re.num(m["d3d_va"]), re.num(m["d3d_raw"]), re.num(m["d3d_size"])
-	}
 	hexBytes := func(key string) (out []byte) {
 		for _, h := range strings.Split(m[key], ",") {
 			out = append(out, byte(re.num("0x"+h)))
@@ -417,9 +429,6 @@ func (r *Recipe) loadImage(t *tsv) error {
 	}
 	if len(im.StockSHA) != 64 || len(im.HookOrig) != 5 {
 		return ef("image.tsv: stock_sha must be 64 hex digits and hook_orig five bytes")
-	}
-	if m["d3d_va"] == "" && m["d3d_raw"]+m["d3d_size"] != "" || m["d3d_va"] != "" && (im.D3DSize <= 0 || im.D3DVA < 0x170000 || im.D3DRaw < 0) {
-		return ef("image.tsv: d3d_va/d3d_raw/d3d_size together, size > 0, .d3d after .text")
 	}
 	for _, f := range r.Flavours {
 		for _, d := range f.CDefines {
