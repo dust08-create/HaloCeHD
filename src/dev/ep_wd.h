@@ -145,5 +145,9 @@ u32 ep_wd_cohost_splice(struct h7_epwd_mailbox *m,
                         const struct h7_epwd_dsp_hdr *prog,
                         u32 timeout_iters, u32 max_tick_polls, u32 now_ms);
 
+/* Task-283 (#763 Recovery PR 1): read-only 3-word EP P-RAM fault harvest.
+ * Returns 1u iff ep_wd_cohost_live && P_MAGIC == H7_EPWD_X_MAGIC_VAL; zero writes. */
+u32 ep_wd_harvest_fault(u32 *out_flag, u32 *out_seq, u32 *out_ticks);
+
 #endif /* H7_EP_WD_H */
 #endif /* TELEM */
