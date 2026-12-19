@@ -17,13 +17,13 @@ struct h7_epwd_status g_h7_epwd_stat;
 static u32 ep_wd_reg_read(u32 addr)
 {
     if (ep_wd_mmio_rd) return ep_wd_mmio_rd(addr);
-    return *(volatile const u32 *)(unsigned long)addr;
+    return *(volatile const u32 *)(__UINTPTR_TYPE__)addr;
 }
 
 static void ep_wd_reg_write(u32 addr, u32 val)
 {
     if (ep_wd_mmio_wr) { ep_wd_mmio_wr(addr, val); return; }
-    *(volatile u32 *)(unsigned long)addr = val;
+    *(volatile u32 *)(__UINTPTR_TYPE__)addr = val;
 }
 
 void ep_wd_set_mmio_hooks(ep_wd_mmio_rd_fn rd, ep_wd_mmio_wr_fn wr)
@@ -366,12 +366,12 @@ u32 ep_wd_probe_ac3_active(void)
     u32 eprst, rst_bits, xmagic;
     if (!ep_wd_en && !ep_wd_mmio_rd) { ep_wd_ac3_probed = 0u; return 0u; }
     eprst = ep_wd_reg_read(ep_wd_ep_base + H7_EPWD_EP_RST_OFF);
-    rst_bits = eprst & (H7_EPWD_EPRST_RST | H7_EPWD_EPRST_DSPRST);
-    if (rst_bits == (H7_EPWD_EPRST_RST | H7_EPWD_EPRST_DSPRST)) {
-        ep_wd_ac3_probed = 0u; /* cleanly halted in reset */
+    rst_bits = eprst & H7_EPWD_EPRST_RUN;
+    if (rst_bits == H7_EPWD_EPRST_HALT) {
+        ep_wd_ac3_probed = 0u; /* active-low: cleanly halted in reset */
         return 0u;
     }
-    if (rst_bits != 0u) {
+    if (rst_bits != H7_EPWD_EPRST_RUN) {
         ep_wd_ac3_probed = 1u; /* partial reset (RST ^ DSPRST): fail closed */
         return 1u;
     }
@@ -411,8 +411,8 @@ u32 ep_wd_dsp_upload_and_start(struct h7_epwd_mailbox *m, const struct h7_epwd_d
         ep_wd_stat_sync(m);
         return 0u;
     }
-    /* Halt EP cleanly before writing P-RAM and X-RAM mailbox scratch. */
-    ep_wd_reg_write(base + H7_EPWD_EP_RST_OFF, H7_EPWD_EPRST_RST | H7_EPWD_EPRST_DSPRST);
+    /* Halt EP cleanly (active-low: 0) before writing P-RAM and X-RAM mailbox scratch. */
+    ep_wd_reg_write(base + H7_EPWD_EP_RST_OFF, H7_EPWD_EPRST_HALT);
     for (i = 0u; i < dsp->word_count; i++)
         ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + i * 4u, dsp->words[i] & 0x00FFFFFFu);
     ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + H7_EPWD_X_MAGIC * 4u, H7_EPWD_X_MAGIC_VAL);
@@ -423,14 +423,14 @@ u32 ep_wd_dsp_upload_and_start(struct h7_epwd_mailbox *m, const struct h7_epwd_d
     ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + H7_EPWD_X_TIMEOUT_ITERS * 4u, H7_EPWD_DEFAULT_TIMEOUT_ITERS);
     ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + H7_EPWD_X_FAULT_FLAG * 4u, 0u);
     ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + H7_EPWD_X_FAULT_SEQ * 4u, 0u);
-    /* Release EP reset and verify heartbeat tick progress before claiming live OK. */
-    ep_wd_reg_write(base + H7_EPWD_EP_RST_OFF, 0u);
+    /* Release EP reset (active-low: RST | DSPRST = 3) and verify heartbeat tick progress. */
+    ep_wd_reg_write(base + H7_EPWD_EP_RST_OFF, H7_EPWD_EPRST_RUN);
     for (i = 0u; i < polls; i++) {
         ticks = ep_wd_reg_read(base + H7_EPWD_EP_XMEM_OFF + H7_EPWD_X_EP_TICKS * 4u);
         if (ticks != 0u) break;
     }
     if (ticks == 0u) {
-        ep_wd_reg_write(base + H7_EPWD_EP_RST_OFF, H7_EPWD_EPRST_RST | H7_EPWD_EPRST_DSPRST);
+        ep_wd_reg_write(base + H7_EPWD_EP_RST_OFF, H7_EPWD_EPRST_HALT);
         ep_wd_disarm_mb(m);
         g_h7_epwd_stat.dsp_loaded = 0u;
         g_h7_epwd_stat.dsp_live_ok = 0u;
