@@ -101,7 +101,18 @@ bool WdIsArmed() {
     if (WdInHandoff)
         HalReturnToFirmware(4); // re-entrant fault during handoff: immediate fatal reset (no FS wait under cli())
     WdInHandoff = 1;
+    // Read-only pre-quiesce EP fault harvest (before KiQuickRebootQuiesce halts the APU; store nothing to MMIO).
+    bool haveEpFault = false;
+    wd_u32 epFlag = 0, epSeq = 0, epTicks = 0;
+    if ((*(const volatile wd_u32 *)WD_EP_MMIO_MAGIC & 0x00FFFFFFu) == WD_EP_MAGIC_VALUE) {
+        epFlag = *(const volatile wd_u32 *)WD_EP_MMIO_FAULT_FLAG & 0x00FFFFFFu;
+        epSeq = *(const volatile wd_u32 *)WD_EP_MMIO_FAULT_SEQ & 0x00FFFFFFu;
+        epTicks = *(const volatile wd_u32 *)WD_EP_MMIO_TICKS & 0x00FFFFFFu;
+        haveEpFault = true;
+    }
     wd_rb_record_fault(&H720WdRb, (wd_u8)Cause, Code, Eip, Esp, Cr2, Extra);
+    if (haveEpFault)
+        wd_rb_store_ep_fault(&H720WdRb, epFlag, epSeq, epTicks);
     const char *src = XeImageFileName.Buffer;
     ULONG n = XeImageFileName.Length;
     if (src && n && n < sizeof(H720WdRelaunchPath)) {
@@ -110,8 +121,8 @@ bool WdIsArmed() {
         if (WdFolderLen && WdFolderLen < n && H720WdRelaunchPath[WdFolderLen] == '\\')
             H720WdRelaunchPath[WdFolderLen] = ';';
     }
-    if ((H720WdRb.flags & WD_FLAG_PLAYTEST) && H720WdRb.fails >= WD_RB_MAX_FAILS) {
-        HalReturnToFirmware(4); // fatal cold reset: safe with interrupts off (skips HDDFSPublishAll)
+    if ((H720WdRb.flags & (WD_FLAG_PLAYTEST | WD_FLAG_COLD_OPT_IN)) == (WD_FLAG_PLAYTEST | WD_FLAG_COLD_OPT_IN) && H720WdRb.fails >= WD_RB_MAX_FAILS) {
+        HalReturnToFirmware(4); // fatal cold reset only when explicitly opted in; warm recovery is default
     }
     hardware::ide::SettleDisk(false);
     KiQuickReboot();

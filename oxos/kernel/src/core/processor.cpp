@@ -107,6 +107,8 @@ extern "C" void KiFaultTaskReport(ULONG Kind) {
 #if H720_PROBE1 && !defined(XK_HOST_TEST)
     if (Kind == 8 && diagnostics::WdIsArmed())
         diagnostics::WdHandoff(WD_CAUSE_DF, 8, KiTss.Eip, KiTss.Esp, read_cr2(), 0);
+    if (Kind == 2 && diagnostics::WdIsArmed())
+        diagnostics::WdHandoff(WD_CAUSE_EXC, 2, KiTss.Eip, KiTss.Esp, read_cr2(), 0);
 #endif
 }
 

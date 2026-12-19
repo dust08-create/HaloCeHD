@@ -46,7 +46,9 @@ typedef unsigned int   wd_u32;
 /* Runtime arming & flavour flags (release never arms RB -> 0 release impact) */
 #define WD_FLAG_ARMED     (1u << 0)   /* dev/playtest armed L1 OXOS handoff */
 #define WD_FLAG_PLAYTEST  (1u << 1)   /* playtest flavour: cold reboot on fails >= 3 */
-#define WD_FLAG_HEALTHY   (1u << 2)   /* current boot reached healthy steady state */
+#define WD_FLAG_HEALTHY     (1u << 2)   /* current boot reached healthy steady state */
+#define WD_FLAG_COLD_OPT_IN (1u << 3)   /* explicit opt-in: cold reset on fails >= 3 (warm recovery is default) */
+#define WD_FLAG_EP_FAULT    (1u << 4)   /* eip_ring[1..3] hold harvested EP fault words (flag, seq, ticks) */
 
 typedef struct wd_rb {
     /* Header: 16 bytes (0x00..0x0F) */
@@ -75,6 +77,13 @@ typedef struct wd_rb {
 
 typedef char wd_rb_size_check_[(sizeof(wd_rb_t) == WD_RB_SIZE) ? 1 : -1];
 typedef char wd_rb_u32_check_[(sizeof(wd_u32) == 4u) ? 1 : -1];
+
+/* #763 Recovery PR 2: EP co-host P: RAM MMIO apertures (read-only harvest before APU quiesce). */
+#define WD_EP_MMIO_MAGIC      0xFE85A5C4u /* P_MAGIC (P:$0171) */
+#define WD_EP_MMIO_TICKS      0xFE85A5D0u /* P_EP_TICKS (P:$0174) */
+#define WD_EP_MMIO_FAULT_FLAG 0xFE85A5DCu /* P_FAULT_FLAG (P:$0177) */
+#define WD_EP_MMIO_FAULT_SEQ  0xFE85A5E0u /* P_FAULT_SEQ (P:$0178) */
+#define WD_EP_MAGIC_VALUE     0x00483745u /* 'H7E' (24-bit zero-extended) */
 
 /* Compact bitwise IEEE 802.3 CRC-32 over 64-byte RB (magic bytes read as WD_RB_MAGIC, crc32 field as 0). */
 static inline wd_u32 wd_rb_crc32(const wd_rb_t *rb)
@@ -177,9 +186,20 @@ static inline void wd_rb_record_fault(wd_rb_t *rb, wd_u8 cause, wd_u32 code,
     rb->esp = esp;
     rb->cr2 = cr2;
     rb->fault_extra = extra;
-    rb->flags &= ~WD_FLAG_HEALTHY;
+    rb->flags &= ~(WD_FLAG_HEALTHY | WD_FLAG_EP_FAULT);
     if (rb->fails < 255u) rb->fails++;
     if (rb->fails >= WD_RB_MAX_FAILS) rb->mode = (wd_u8)WD_MODE_RECOVERY_SHELL;
+    wd_rb_seal(rb);
+}
+
+/* Store harvested EP fault snapshot into H7RB eip_ring[1..3] (preserves 64 B layout and eip_ring[0]) and reseal. */
+static inline void wd_rb_store_ep_fault(wd_rb_t *rb, wd_u32 fault_flag, wd_u32 fault_seq, wd_u32 ep_ticks)
+{
+    if (!rb || !wd_rb_valid(rb)) return;
+    rb->eip_ring[1] = fault_flag;
+    rb->eip_ring[2] = fault_seq;
+    rb->eip_ring[3] = ep_ticks;
+    rb->flags |= WD_FLAG_EP_FAULT;
     wd_rb_seal(rb);
 }
 
