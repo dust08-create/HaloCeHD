@@ -289,7 +289,7 @@ void occ_cull_ranges(void)
     for (r = 0; r < nrng; r++) {
         u16 *ix = rng[r].idx;
         u32 n = rng[r].ntri > 20000 ? 20000 : rng[r].ntri;
-        vc_cur++;
+        vc_bind(rng[r].vb, rng[r].stride);
         occ_st.ptris += n;
         for (i = 0; i < n; i++, ix += 3) {
             if (ix[0] == ix[1] && ix[1] == ix[2]) continue;      /* already degenerate */
