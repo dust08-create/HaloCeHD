@@ -23,6 +23,44 @@ typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32;
 @HEADER@
 @IMPL@
 static int fails;
+static u32 fake_epsaddr, fake_epfaddr, fake_epofbase0, fake_epofcur0, fake_eprst;
+static u32 fake_ep_xmem[16], fake_ep_pmem[64];
+static u32 fake_mmio_writes, fake_tick_auto, fake_first_rst_wr, fake_rst_wr_seen;
+static u32 fake_rd(u32 addr) {
+	if (addr == H7_EPWD_APU_BASE + H7_EPWD_REG_EPSADDR) return fake_epsaddr;
+	if (addr == H7_EPWD_APU_BASE + H7_EPWD_REG_EPFADDR) return fake_epfaddr;
+	if (addr == H7_EPWD_APU_BASE + H7_EPWD_REG_EPOFBASE0) return fake_epofbase0;
+	if (addr == H7_EPWD_APU_BASE + H7_EPWD_REG_EPOFCUR0) return fake_epofcur0;
+	if (addr == H7_EPWD_EP_BASE + H7_EPWD_EP_RST_OFF) return fake_eprst;
+	if (addr >= H7_EPWD_EP_BASE + H7_EPWD_EP_XMEM_OFF && addr < H7_EPWD_EP_BASE + H7_EPWD_EP_XMEM_OFF + 64u) {
+		u32 idx = (addr - (H7_EPWD_EP_BASE + H7_EPWD_EP_XMEM_OFF)) / 4u;
+		if (idx == H7_EPWD_X_EP_TICKS && fake_tick_auto && fake_eprst == 0u) fake_ep_xmem[idx]++;
+		return fake_ep_xmem[idx];
+	}
+	return 0u;
+}
+static void fake_wr(u32 addr, u32 val) {
+	fake_mmio_writes++;
+	if (addr == H7_EPWD_EP_BASE + H7_EPWD_EP_RST_OFF) {
+		if (!fake_rst_wr_seen) { fake_first_rst_wr = val; fake_rst_wr_seen = 1u; }
+		fake_eprst = val;
+		return;
+	}
+	if (addr >= H7_EPWD_EP_BASE + H7_EPWD_EP_PMEM_OFF && addr < H7_EPWD_EP_BASE + H7_EPWD_EP_PMEM_OFF + 256u) {
+		fake_ep_pmem[(addr - (H7_EPWD_EP_BASE + H7_EPWD_EP_PMEM_OFF)) / 4u] = val;
+		return;
+	}
+	if (addr >= H7_EPWD_EP_BASE + H7_EPWD_EP_XMEM_OFF && addr < H7_EPWD_EP_BASE + H7_EPWD_EP_XMEM_OFF + 64u) {
+		fake_ep_xmem[(addr - (H7_EPWD_EP_BASE + H7_EPWD_EP_XMEM_OFF)) / 4u] = val;
+	}
+}
+static void fake_reset(void) {
+	fake_epsaddr = fake_epfaddr = fake_epofbase0 = fake_epofcur0 = 0u;
+	fake_eprst = H7_EPWD_EPRST_RST | H7_EPWD_EPRST_DSPRST;
+	memset(fake_ep_xmem, 0, sizeof fake_ep_xmem);
+	memset(fake_ep_pmem, 0, sizeof fake_ep_pmem);
+	fake_mmio_writes = fake_tick_auto = fake_first_rst_wr = fake_rst_wr_seen = 0u;
+}
 static void eq(const char *n, u32 got, u32 want) {
 	if (got != want) { printf("FAIL %s got=0x%x want=0x%x\n", n, got, want); fails++; }
 }
@@ -229,7 +267,7 @@ int main(void) {
                 eq("live_ac3_clear_valid", ep_wd_valid(&g_h7_epwd_mb), 1);
         }
 
-        /* 15. Slice 1c (PR #1082 R2): validate-only DSP56300 skeleton, AC3_SKIP, FIRED latch, poll-before-pet */
+        /* 15. Slice 1c/1d: DSP56300 mailbox-poll prog, live gate, AC3_SKIP, FIRED latch, poll-before-pet */
         {
                 u32 reset_req = 0, to_ms = 0;
                 u32 prev_fseq, prev_fms;
@@ -241,18 +279,24 @@ int main(void) {
                 ep_wd_dsp_live_en = 0;
                 ep_wd_ac3_active = 0;
                 eq("s1c_prog_crc", ep_wd_dsp_words_crc32(g_h7_epwd_dsp_prog.words, g_h7_epwd_dsp_prog.word_count), g_h7_epwd_dsp_prog.crc32);
-                eq("s1c_prog_not_live", g_h7_epwd_dsp_prog.flags & H7_EPWD_DSP_FLAG_LIVE_OK, 0);
+                eq("s1c_prog_val_only", g_h7_epwd_dsp_prog.flags, 0u);
+                eq("s1c_prog_jeq", g_h7_epwd_dsp_prog.words[6], 0x0EA00Bu);
+                eq("s1c_prog_store_x0", g_h7_epwd_dsp_prog.words[7], 0x460002u);
+                eq("s1c_prog_dec_cd", g_h7_epwd_dsp_prog.words[12], 0x200024u);
+                eq("s1c_prog_fault_wr", g_h7_epwd_dsp_prog.words[18], 0x4E0006u);
+                eq("s1c_prog_tick_inc", g_h7_epwd_dsp_prog.words[20], 0x200026u);
+                eq("s1c_loads_after_rst", offsetof(struct h7_epwd_status, dsp_loads) > offsetof(struct h7_epwd_status, self_resets), 1);
                 eq("s1c_live_gate_off", ep_wd_dsp_validate_ex(&live_hdr, 0), 0);
                 eq("s1c_live_gate_on", ep_wd_dsp_validate_ex(&live_hdr, 1), 1);
-                eq("s1c_try_load_gated", ep_wd_dsp_try_load(&g_h7_epwd_mb, &g_h7_epwd_dsp_prog, 0, 0, 1000), 0);
+                eq("s1c_try_load_gated", ep_wd_dsp_try_load(&g_h7_epwd_mb, &live_hdr, 0, 0, 1000), 0);
                 eq("s1c_validated_0", g_h7_epwd_stat.dsp_validated, 0);
 
                 ep_wd_dsp_live_en = 1;
-                eq("s1c_try_load_ac3", ep_wd_dsp_try_load(&g_h7_epwd_mb, &g_h7_epwd_dsp_prog, 1, 0, 1000), 0);
+                eq("s1c_try_load_ac3", ep_wd_dsp_try_load(&g_h7_epwd_mb, &live_hdr, 1, 0, 1000), 0);
                 eq("s1c_try_load_ac3_st", g_h7_epwd_mb.ep_state, EPWD_ST_AC3_SKIP);
-                eq("s1c_try_load_busy", ep_wd_dsp_try_load(&g_h7_epwd_mb, &g_h7_epwd_dsp_prog, 0, 1, 1000), 0);
+                eq("s1c_try_load_busy", ep_wd_dsp_try_load(&g_h7_epwd_mb, &live_hdr, 0, 1, 1000), 0);
                 eq("s1c_try_load_busy_st", g_h7_epwd_mb.ep_state, EPWD_ST_AC3_SKIP);
-                eq("s1c_try_load_ok", ep_wd_dsp_try_load(&g_h7_epwd_mb, &g_h7_epwd_dsp_prog, 0, 0, 1000), 1);
+                eq("s1c_try_load_ok", ep_wd_dsp_try_load(&g_h7_epwd_mb, &live_hdr, 0, 0, 1000), 1);
                 eq("s1c_try_load_ok_st", g_h7_epwd_mb.ep_state, EPWD_ST_ARMED);
                 eq("s1c_validated_1", g_h7_epwd_stat.dsp_validated, 1);
                 eq("s1c_live_ok_0", g_h7_epwd_stat.dsp_live_ok, 0);
@@ -279,11 +323,11 @@ int main(void) {
                 eq("s1c_fired_keep_resume", g_h7_epwd_mb.ep_state, EPWD_ST_FIRED);
                 ep_wd_set_ac3_active(1, 6800);
                 eq("s1c_fired_keep_ac3", g_h7_epwd_mb.ep_state, EPWD_ST_FIRED);
-                eq("s1c_fired_refuse_try0", ep_wd_dsp_try_load(&g_h7_epwd_mb, &g_h7_epwd_dsp_prog, 0, 0, 6900), 0);
+                eq("s1c_fired_refuse_try0", ep_wd_dsp_try_load(&g_h7_epwd_mb, &live_hdr, 0, 0, 6900), 0);
                 eq("s1c_fired_keep_try0_st", g_h7_epwd_mb.ep_state, EPWD_ST_FIRED);
-                eq("s1c_fired_refuse_try1", ep_wd_dsp_try_load(&g_h7_epwd_mb, &g_h7_epwd_dsp_prog, 1, 0, 6950), 0);
+                eq("s1c_fired_refuse_try1", ep_wd_dsp_try_load(&g_h7_epwd_mb, &live_hdr, 1, 0, 6950), 0);
                 eq("s1c_fired_keep_try1_st", g_h7_epwd_mb.ep_state, EPWD_ST_FIRED);
-                eq("s1c_fired_refuse_arm", ep_wd_arm_with_dsp(&g_h7_epwd_mb, &g_h7_epwd_dsp_prog, 0, 0, 6960), 0);
+                eq("s1c_fired_refuse_arm", ep_wd_arm_with_dsp(&g_h7_epwd_mb, &live_hdr, 0, 0, 6960), 0);
                 eq("s1c_fired_keep_seq", g_h7_epwd_mb.fired_seq, prev_fseq);
                 eq("s1c_fired_keep_ms", g_h7_epwd_mb.fired_ms, prev_fms);
 
@@ -296,6 +340,117 @@ int main(void) {
                 eq("s1c_p_fire", ep_wd_service_tick(&g_h7_epwd_mb, 11, 8, 0, 70000, &to_ms, &reset_req), 1);
                 eq("s1c_p_fire_req", reset_req, 1);
                 eq("s1c_p_fire_to", to_ms, H7_EPWD_LOAD_TIMEOUT_MS);
+                ep_wd_dsp_live_en = 0;
+        }
+
+        /* 16. Slice 1d: fake-MMIO APU AC3 probe (no override latch) + SRAM loader + X_HOST_SEQ pet */
+        {
+                u32 i, to_ms = 0u, reset_req = 0u;
+                struct h7_epwd_dsp_hdr live_hdr = g_h7_epwd_dsp_prog;
+                live_hdr.flags = H7_EPWD_DSP_FLAG_LIVE_OK;
+                ep_wd_set_mmio_hooks(fake_rd, fake_wr);
+                memset(&g_h7_epwd_stat, 0, sizeof g_h7_epwd_stat);
+                ep_wd_en = 1;
+                ep_wd_dsp_live_en = 0;
+                ep_wd_ac3_active = 0;
+                ep_wd_ac3_probed = 0;
+                ep_wd_st = EPWD_ST_IDLE;
+                ep_wd_init(&g_h7_epwd_mb, 0, 100);
+
+                /* 16a. live_en == 0 OR validate-only (flags==0): ZERO MMIO writes, dsp_live_ok == 0 */
+                fake_reset();
+                eq("s1d_gated_ret", ep_wd_dsp_upload_and_start(&g_h7_epwd_mb, &live_hdr, 0, 200, 4), 0);
+                eq("s1d_gated_wr", fake_mmio_writes, 0);
+                eq("s1d_gated_live", g_h7_epwd_stat.dsp_live_ok, 0);
+                eq("s1d_gated_loads", g_h7_epwd_stat.dsp_loads, 0);
+
+                ep_wd_dsp_live_en = 1;
+                fake_reset();
+                eq("s1d_valonly_ret", ep_wd_dsp_upload_and_start(&g_h7_epwd_mb, &g_h7_epwd_dsp_prog, 0, 205, 4), 0);
+                eq("s1d_valonly_wr", fake_mmio_writes, 0);
+
+                /* 16b. Stale EPSADDR/EPOFBASE0 while cleanly halted in reset -> idle (0); partial reset -> fail closed (1) */
+                fake_reset(); fake_epsaddr = 0x1000u; fake_epofbase0 = 0x2000u;
+                eq("s1d_stale_halted_ok", ep_wd_probe_ac3_active(), 0);
+                eq("s1d_stale_probed_0", ep_wd_ac3_probed, 0);
+
+                fake_reset(); fake_eprst = H7_EPWD_EPRST_RST;
+                eq("s1d_part_rst_1", ep_wd_probe_ac3_active(), 1);
+                fake_reset(); fake_eprst = H7_EPWD_EPRST_DSPRST;
+                eq("s1d_part_rst_2", ep_wd_probe_ac3_active(), 1);
+
+                /* 16b2. Manual override vs live probe separation: busy -> clear -> re-arms! */
+                fake_reset(); fake_eprst = 0u; fake_ep_xmem[H7_EPWD_X_MAGIC] = 0x123456u;
+                eq("s1d_foreign_probe", ep_wd_probe_ac3_active(), 1);
+                eq("s1d_foreign_ov_0", ep_wd_ac3_active, 0);
+                ep_wd_service_tick(&g_h7_epwd_mb, 1, 8, ep_wd_probe_ac3_active(), 210, &to_ms, &reset_req);
+                eq("s1d_busy_skip_st", g_h7_epwd_mb.ep_state, EPWD_ST_AC3_SKIP);
+                eq("s1d_busy_ov_still_0", ep_wd_ac3_active, 0);
+                /* EP goes idle (halted in reset) -> probe clears to 0 -> next tick cleanly re-arms */
+                fake_reset();
+                eq("s1d_clear_probe_0", ep_wd_probe_ac3_active(), 0);
+                ep_wd_service_tick(&g_h7_epwd_mb, 2, 8, ep_wd_probe_ac3_active(), 226, &to_ms, &reset_req);
+                eq("s1d_clear_rearm_st", g_h7_epwd_mb.ep_state, EPWD_ST_ARMED);
+                eq("s1d_clear_pet_seq", g_h7_epwd_mb.seq, 1u);
+
+                /* Override argument forces AC3_SKIP with ZERO writes */
+                fake_reset();
+                eq("s1d_ov_ret", ep_wd_dsp_upload_and_start(&g_h7_epwd_mb, &live_hdr, 1, 230, 4), 0);
+                eq("s1d_ov_st", g_h7_epwd_mb.ep_state, EPWD_ST_AC3_SKIP);
+                eq("s1d_ov_wr", fake_mmio_writes, 0);
+
+                /* 16c. FIRED latch refuses upload, ZERO writes, fired_* intact */
+                fake_reset();
+                g_h7_epwd_mb.ep_state = EPWD_ST_FIRED;
+                g_h7_epwd_mb.fired_seq = 55u;
+                g_h7_epwd_mb.fired_ms = 9999u;
+                ep_wd_st = EPWD_ST_FIRED;
+                ep_wd_seal(&g_h7_epwd_mb);
+                eq("s1d_fired_ret", ep_wd_dsp_upload_and_start(&g_h7_epwd_mb, &live_hdr, 0, 240, 4), 0);
+                eq("s1d_fired_wr", fake_mmio_writes, 0);
+                eq("s1d_fired_seq", g_h7_epwd_mb.fired_seq, 55u);
+                eq("s1d_fired_ms", g_h7_epwd_mb.fired_ms, 9999u);
+
+                /* 16d. Idle EP with stalled ticks fails closed and re-halts EP */
+                ep_wd_init(&g_h7_epwd_mb, 0, 300);
+                fake_reset(); fake_tick_auto = 0u;
+                eq("s1d_stall_ret", ep_wd_dsp_upload_and_start(&g_h7_epwd_mb, &live_hdr, 0, 310, 4), 0);
+                eq("s1d_stall_halted", fake_eprst, H7_EPWD_EPRST_RST | H7_EPWD_EPRST_DSPRST);
+                eq("s1d_stall_live", g_h7_epwd_stat.dsp_live_ok, 0);
+
+                /* 16e. Full happy path: halt -> P-RAM words -> X-RAM scratch -> release -> tick verified -> X_HOST_SEQ pet */
+                ep_wd_init(&g_h7_epwd_mb, 0, 400);
+                fake_reset(); fake_tick_auto = 1u;
+                eq("s1d_ok_ret", ep_wd_dsp_upload_and_start(&g_h7_epwd_mb, &live_hdr, 0, 410, 4), 1);
+                eq("s1d_ok_first_halt", fake_first_rst_wr, H7_EPWD_EPRST_RST | H7_EPWD_EPRST_DSPRST);
+                eq("s1d_ok_running", fake_eprst, 0u);
+                eq("s1d_ok_xmagic", fake_ep_xmem[H7_EPWD_X_MAGIC], H7_EPWD_X_MAGIC_VAL);
+                eq("s1d_ok_live", g_h7_epwd_stat.dsp_live_ok, 1);
+                eq("s1d_ok_loads", g_h7_epwd_stat.dsp_loads, 1);
+                eq("s1d_ok_ticks", g_h7_epwd_mb.ep_ticks, 1u);
+                for (i = 0u; i < live_hdr.word_count; i++)
+                        eq("s1d_ok_pmem", fake_ep_pmem[i], live_hdr.words[i]);
+                /* Subsequent service_tick pets advance X_HOST_SEQ in fake EP X-RAM */
+                ep_wd_service_tick(&g_h7_epwd_mb, 10, 8, 0, 426, &to_ms, &reset_req);
+                eq("s1d_pet_xhost_1", fake_ep_xmem[H7_EPWD_X_HOST_SEQ], 1u);
+                ep_wd_service_tick(&g_h7_epwd_mb, 11, 8, 0, 442, &to_ms, &reset_req);
+                eq("s1d_pet_xhost_2", fake_ep_xmem[H7_EPWD_X_HOST_SEQ], 2u);
+
+                /* 16f. Shipped validate-only program (flags==0) + live_en==1 over 5 wired ticks:
+                 * validation refusal must NOT disarm mailbox; seq advances 1..5, valid stays 1, 0 MMIO writes */
+                ep_wd_init(&g_h7_epwd_mb, 0, 500);
+                g_h7_epwd_stat.dsp_live_ok = 0u;
+                fake_reset(); fake_tick_auto = 0u;
+                for (i = 1u; i <= 5u; i++) {
+                        eq("s1d_ship_up", ep_wd_dsp_upload_and_start(&g_h7_epwd_mb, &g_h7_epwd_dsp_prog, 0, 500u + i * 16u, 4), 0u);
+                        eq("s1d_ship_valid", ep_wd_valid(&g_h7_epwd_mb), 1u);
+                        eq("s1d_ship_st", g_h7_epwd_mb.ep_state, EPWD_ST_ARMED);
+                        eq("s1d_ship_tick", ep_wd_service_tick(&g_h7_epwd_mb, i, 8, 0, 500u + i * 16u, &to_ms, &reset_req), 0u);
+                        eq("s1d_ship_seq", g_h7_epwd_mb.seq, i);
+                }
+                eq("s1d_ship_wr", fake_mmio_writes, 0u);
+
+                ep_wd_set_mmio_hooks(0, 0);
                 ep_wd_dsp_live_en = 0;
         }
 
