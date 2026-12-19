@@ -71,7 +71,8 @@
     "src/interp.c",
     "src/fctx.c",
     "src/fctx.h",
-    "src/asm/31_present_pacing.asm"
+    "src/asm/31_present_pacing.asm",
+    "src/present_pacing.c"
   ],
   "dev": [
     "src/dev/telem.c",
