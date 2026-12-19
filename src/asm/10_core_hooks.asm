@@ -1307,4 +1307,38 @@ sweep_uv_scaled:
     ret     8                       ; clean 2 float params (x, y)
 
 
+; ---------------------------------------------------------------------------
+; #1101 child 1 (task-241): batch NtYieldExecution in q_predict_model_textures
+; (0x17A750, AX = tag, sole caller q_predicted_resources_precache 0x17A840).
+; Stock loop: per bitmap, request 0x32A70, then yield 0x12AA3 at 0x17A7FF if
+; still non-resident. ptex_yield replaces that in-loop call: it only records
+; that a yield is owed (eax = 0, every other register kept, as the stock call
+; already clobbers eax/flags). ptex_wrap replaces the precache call site: it
+; clears the flag, runs the stock loop so every request is issued first, then
+; yields exactly once if any bitmap was non-resident, preserving eax.
+; No stack args are assumed (AX = tag only, plain ret): PM to confirm the
+; call-site VA, ret form and that the in-loop yield return is ignored, then
+; set PTEX_CALL in 11_patch_table.asm (assembly is blocked until then, so the
+; yield suppression can never land without its flush).
+; ---------------------------------------------------------------------------
+
+ptex_yield:
+    mov     byte [ptex_need], 1
+    xor     eax, eax
+    ret
+
+ptex_wrap:
+    mov     byte [ptex_need], 0
+    call    0x17A750                    ; q_predict_model_textures (AX = tag)
+    cmp     byte [ptex_need], 0
+    je      .done
+    mov     byte [ptex_need], 0
+    push    eax
+    call    0x12AA3                     ; q_SwitchToThread / NtYieldExecution
+    pop     eax
+.done:
+    ret
+
+ptex_need: db 0
+
 ; ============================================================================
