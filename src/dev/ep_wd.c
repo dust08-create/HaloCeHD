@@ -578,7 +578,8 @@ u32 ep_wd_cohost_splice(struct h7_epwd_mailbox *m,
     if (!m || !descs || !desc_count || !prog) return 0u;
     if (m->ep_state == EPWD_ST_FIRED || ep_wd_st == EPWD_ST_FIRED) return 0u;
     if (!ep_wd_en || !ep_wd_dsp_live_en) return 0u;
-    if (!ep_wd_dsp_validate_ex(prog, ep_wd_dsp_live_en)) return 0u;
+    if (!ep_wd_dsp_validate_ex(prog, ep_wd_dsp_live_en) ||
+        !(prog->flags & H7_EPWD_DSP_FLAG_LIVE_OK)) return 0u;
     if (prog->word_count != H7_EPWD_COHOST_PROG_WORDS ||
         prog->words[H7_EPWD_COHOST_RET_JMP_OFF] != 0x0AF080u)
         return 0u;
@@ -633,6 +634,8 @@ u32 ep_wd_cohost_splice(struct h7_epwd_mailbox *m,
             ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (d->hook_word_off + i) * 4u, orig_w[i] & H7_EPWD_COHOST_WORD_MASK);
         for (i = 0u; i < H7_EPWD_COHOST_P_WORDS; i++)
             ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + (H7_EPWD_COHOST_P_BASE + i) * 4u, 0u);
+        for (i = 0u; i < H7_EPWD_COHOST_X_WORDS; i++)
+            ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + (H7_EPWD_COHOST_X_BASE + i) * 4u, 0u);
         ep_wd_reg_write(base + H7_EPWD_EP_RST_OFF, H7_EPWD_EPRST_RUN);
         ep_wd_disarm_mb(m);
         g_h7_epwd_stat.dsp_loaded = 0u;
