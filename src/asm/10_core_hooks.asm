@@ -1341,4 +1341,57 @@ ptex_wrap:
 
 ptex_need: db 0
 
+
+; ---------------------------------------------------------------------------
+; #1101 child 2 (task-248): 30 Hz refresh gate for q_hud_motion_sensor_draw
+; (0x000DA1E0, sole caller 0x000DCC40 @0x000DD691).
+; Redirects RT4 bind/clear/redraw sub-call (@0x000DA287 -> 0x0006E840) and
+; both projectile-trajectory sub-calls (@0x000DA37E, @0x000DA41A -> 0x000DA060)
+; via PATCH_D32 rel32 call-site redirects only (no prologue rewrites).
+; Leaves motion_sensor_composite (@0x000DA45B -> 0x0006DED0) untouched so the
+; radar composites every frame without flickering or disappearing.
+; g_radar_30hz defaults to 0 (safe pass-through for live A/B testing).
+; Local RE should confirm stdcall/cdecl stack cleanup (RADAR_RENDER_RET /
+; RADAR_PROJ_RET) and that @0x000DA2FD (thunk_FUN_0001d372) does not assume
+; RT4 is freshly bound before flipping g_radar_30hz to 1.
+; ---------------------------------------------------------------------------
+
+%ifndef RADAR_RENDER_RET
+%define RADAR_RENDER_RET 0
+%endif
+%ifndef RADAR_PROJ_RET
+%define RADAR_PROJ_RET 0x14
+%endif
+
+radar_render_wrap:
+    cmp     dword [g_radar_30hz], 0
+    je      .call_render
+    xor     byte [radar_skip], 1
+    je      .call_render                ; even frame (0): redraw RT4
+    xor     eax, eax                    ; odd frame (1): skip RT4 redraw
+%if RADAR_RENDER_RET == 0
+    ret
+%else
+    ret     RADAR_RENDER_RET
+%endif
+.call_render:
+    jmp     0x0006E840                  ; motion_sensor_render
+
+radar_proj_wrap:
+    cmp     dword [g_radar_30hz], 0
+    je      .call_proj
+    cmp     byte [radar_skip], 0
+    je      .call_proj                  ; even frame (0): run trajectory draw
+    xor     eax, eax                    ; odd frame (1): skip trajectory draw
+%if RADAR_PROJ_RET == 0
+    ret
+%else
+    ret     RADAR_PROJ_RET
+%endif
+.call_proj:
+    jmp     0x000DA060                  ; q_calculate_projectile_trajectory_da060
+
+g_radar_30hz: dd 0                      ; A/B toggle (0=60 Hz stock, 1=30 Hz)
+radar_skip:   db 0                      ; toggled once per 0x000DA287 call
+
 ; ============================================================================
