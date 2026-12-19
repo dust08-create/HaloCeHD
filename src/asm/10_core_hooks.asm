@@ -66,9 +66,6 @@ kernel_init:
     ; Install Widget scaling hook
     call    install_widget_hook
 
-    ; Install Text UV Inset hook
-    call    install_text_uv_hook
-
     ; Install render_quad_generic hook
     call    install_render_quad_hook
 
@@ -82,20 +79,13 @@ kernel_init:
 
     ; split screen dividers -> resolution site table (HD modes only)
 
-    ; Install sniper scope fix hook
-    call    install_element_hook
-
     ; Suppress scope text/numbers in split-screen
     call    install_scope_text_suppress
-
-    ; Install meter/number render hook
-    call    install_meter_hook
 
     ; Install loading screen hooks (v139)
     call    install_loading_hook
 
-    ; Conditional Vec2/Vec3 2x (v256)
-    call    install_geometry_wrapper
+    ; Conditional Vec2/Vec3 2x (v256): CALL 0x6C7EA baked in image.tsv (#1072 Slice 1)
 
     ; v259: scope overlay render skip
     call    install_render_skip_hook
@@ -320,33 +310,6 @@ install_widget_hook:
 ;   Vertex 1 (TR): u -= inset, v += inset
 ;   Vertex 2 (BR): u -= inset, v -= inset
 ;   Vertex 3 (BL): u += inset, v -= inset
-
-install_text_uv_hook:
-    push    eax
-    push    edi
-    mov     edi, TEXT_GLYPH_CALL
-    pushfd
-    cli
-    mov     eax, cr0
-    push    eax
-    and     eax, 0xFFFEFFFF
-    mov     cr0, eax
-
-    ; Patch the CALL instruction at 0x5E964
-    ; Original: E8 57 AE 00 00 (call 0x697C0)
-    ; New: E8 xx xx xx xx (call text_uv_inset_hook)
-    mov     byte [edi], 0xE8
-    mov     eax, text_uv_inset_hook
-    sub     eax, edi
-    sub     eax, 5
-    mov     [edi + 1], eax
-
-    pop     eax
-    mov     cr0, eax
-    popfd
-    pop     edi
-    pop     eax
-    ret
 
 text_uv_inset_hook:
     ; inset per axis, from the effective glyph magnification (UI scale
@@ -828,31 +791,6 @@ cinematic_title_hook:
 ; thank god for Cluade to spit out test versions this index system is a cluster
 ; ============================================================================
 
-install_element_hook:
-    push    eax
-    push    edi
-    pushfd
-    cli
-    mov     eax, cr0
-    push    eax
-    and     eax, 0xFFFEFFFF
-    mov     cr0, eax
-
-    ; Replace CALL 0xE1830 at 0xDBE9F with CALL element_wrapper
-    mov     edi, ELEMENT_RENDER_CALL
-    mov     byte [edi], 0xE8
-    mov     eax, element_wrapper
-    sub     eax, edi
-    sub     eax, 5
-    mov     [edi + 1], eax
-
-    pop     eax
-    mov     cr0, eax
-    popfd
-    pop     edi
-    pop     eax
-    ret
-
 ; HUD element render hook: the sniper scope overlay (3 elements, except
 ; element 0 = ammo flash) is drawn with the bounds fix so it covers the HD
 ; screen; everything else goes to the original function.
@@ -918,39 +856,6 @@ element_wrapper:
 ; METER/NUMBER RENDER HOOK (v105)
 ; dont even know how to comment this but FML and used a ruler to measure pixels
 ; ============================================================================
-
-install_meter_hook:
-    push    eax
-    push    edi
-    pushfd
-    cli
-    mov     eax, cr0
-    push    eax
-    and     eax, 0xFFFEFFFF
-    mov     cr0, eax
-
-    ; Patch CALL E1A60 at 0xDC011 -> CALL meter_wrapper
-    mov     edi, METER_RENDER_CALL_1
-    mov     byte [edi], 0xE8
-    mov     eax, meter_wrapper
-    sub     eax, edi
-    sub     eax, 5
-    mov     [edi + 1], eax
-
-    ; Patch CALL E1A60 at 0xDC0F0 -> CALL meter_wrapper
-    mov     edi, METER_RENDER_CALL_2
-    mov     byte [edi], 0xE8
-    mov     eax, meter_wrapper
-    sub     eax, edi
-    sub     eax, 5
-    mov     [edi + 1], eax
-
-    pop     eax
-    mov     cr0, eax
-    popfd
-    pop     edi
-    pop     eax
-    ret
 
 ; HUD meter/number render hook: same scope-overlay bounds fix as
 ; element_wrapper, for the meter elements (zoom level numbers).
@@ -1126,13 +1031,7 @@ install_loading_hook:
     ; Patch 1: texture descriptor at 0xD4F90 -> 0x4F2CF4FF (1280x720)
     ; V2: now applied by apply_static_patches (static_patch_table)
 
-    ; Patch 2: Redirect CALL at 0x5D30B -> loading_screen_wrapper
-    mov     edi, LOADING_WRAPPER_SITE
-    mov     byte [edi], 0xE8
-    mov     eax, loading_screen_wrapper
-    sub     eax, edi
-    sub     eax, 5
-    mov     [edi + 1], eax
+    ; Patch 2 (CALL 0x5D30B -> loading_screen_wrapper): baked in image.tsv (#1072 Slice 1)
 
     ; Patch 3: Hook sweep UV helper at 0xD3EE0
     ; Original first instruction: D9 05 5C B9 21 00 (FLD [0x21B95C]) = 6 bytes
