@@ -281,9 +281,12 @@ static const struct h7_epwd_cohost_desc g_h7_epwd_cohost_descs[2] = {
     { H7_EPWD_OVERLAY_AC3_51, 0xA14F63ECu, 0x01A7u, 1u, 0xE39D3835u }
 };
 
-/* Task-276/277 (#763): 5-site clean-room runtime hook selector table (all verified 1w,
+/* Task-276/277/279 (#763): 5-site clean-room runtime hook selector table (all verified 1w,
  * non-PC-rel, non-SR/stack, immutable across 5.1 AC3 + 2 Stereo boots; 0 stock bytes).
- * Index 4 (P:$0008) is the guaranteed-executed reset-entry test site hit on EPRST=0->3. */
+ * Site 2 (P:$002B, P7 += 1, 187.5 Hz) is silicon-proven live on lock-free splice
+ * (31,254 ticks, 5.1 AC3 listen PASS, stall latch PASS; P_COUNTDOWN wraps past zero
+ * to 0x00FFFF9B after latch). Site 4 (P:$0008) is an inert probe pending no-reset /
+ * scratch-mirror commit (EPRST=0->3 boot ROM overwrites P:$0000..$07FF). */
 #define H7_EPWD_COHOST_SITE_COUNT 5u
 static const struct h7_epwd_cohost_desc g_h7_epwd_cohost_sites[H7_EPWD_COHOST_SITE_COUNT] = {
     { H7_EPWD_OVERLAY_STEREO, 0xA14F63ECu, 0x01A7u, 1u, 0xE39D3835u },
