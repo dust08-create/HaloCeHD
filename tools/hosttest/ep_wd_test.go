@@ -554,6 +554,121 @@ int main(void) {
 		ep_wd_set_mmio_hooks(0, 0);
 	}
 
+	/* 18. Slice 2b PR B: register-preserving co-host routine sim (63 words at ORG P:$012E) */
+	{
+		static u32 xmem[64];
+		static u32 prog[H7_EPWD_COHOST_PROG_WORDS];
+		u32 i, sp, pc, steps, sr, a2, a1, a0, x0, y0;
+		u32 init_sr = 0x00D3B5u; /* non-zero CCR, S1:S0, I1:I0 bits */
+		u32 init_a2 = 0x00005Au, init_a1 = 0xABCDEFu, init_a0 = 0x123456u;
+		u32 init_x0 = 0x765432u, init_y0 = 0xFEDCB9u;
+		const u32 ret_va = 0x000456u;
+		int pass;
+
+		eq("coh_words", g_h7_epwd_cohost_prog.word_count, 63u);
+		eq("coh_fit_max", g_h7_epwd_cohost_prog.word_count <= H7_EPWD_DSP_MAX_WORDS, 1u);
+		eq("coh_fit_cave", g_h7_epwd_cohost_prog.word_count <= H7_EPWD_COHOST_P_WORDS, 1u);
+		eq("coh_flags0", g_h7_epwd_cohost_prog.flags, 0u);
+		eq("coh_live0", ep_wd_dsp_live_en, 0u);
+		eq("coh_valid", ep_wd_dsp_validate(&g_h7_epwd_cohost_prog), 1u);
+		eq("coh_valid_live", ep_wd_dsp_validate_ex(&g_h7_epwd_cohost_prog, 1u), 1u);
+		eq("coh_crc", g_h7_epwd_cohost_prog.crc32, 0x20C0F0A1u);
+		eq("coh_ret_op", g_h7_epwd_cohost_prog_words[H7_EPWD_COHOST_RET_JMP_OFF], 0x0AF080u);
+		eq("coh_ret_zero", g_h7_epwd_cohost_prog_words[H7_EPWD_COHOST_RET_PATCH_OFF], 0x000000u);
+		for (i = 0u; i < H7_EPWD_COHOST_PROG_WORDS; i++) {
+			u32 w = g_h7_epwd_cohost_prog_words[i];
+			eq("coh_24bit", w & 0xFF000000u, 0u);
+			eq("coh_no_wait", w == 0x000086u, 0u); /* no WAIT instruction */
+			eq("coh_no_omr", w == 0x05703Au || w == 0x05F03Au, 0u);
+			eq("coh_no_ori_mr", w == 0x0003F8u, 0u);
+		}
+		memcpy(prog, g_h7_epwd_cohost_prog_words, sizeof prog);
+		prog[H7_EPWD_COHOST_RET_PATCH_OFF] = ret_va;
+
+		/* Run 3 passes: 0=reload, 1=countdown dec, 2=fault latch */
+		for (pass = 0; pass < 3; pass++) {
+			memset(xmem, 0, sizeof xmem);
+			xmem[H7_EPWD_X_MAGIC] = H7_EPWD_X_MAGIC_VAL;
+			xmem[H7_EPWD_X_TIMEOUT_ITERS] = 2u;
+			if (pass == 0) {
+				xmem[H7_EPWD_X_HOST_SEQ] = 7u;
+				xmem[H7_EPWD_X_LAST_SEQ] = 6u;
+				xmem[H7_EPWD_X_COUNTDOWN] = 99u;
+				xmem[H7_EPWD_X_EP_TICKS] = 10u;
+			} else if (pass == 1) {
+				xmem[H7_EPWD_X_HOST_SEQ] = 7u;
+				xmem[H7_EPWD_X_LAST_SEQ] = 7u;
+				xmem[H7_EPWD_X_COUNTDOWN] = 2u;
+				xmem[H7_EPWD_X_EP_TICKS] = 11u;
+			} else {
+				xmem[H7_EPWD_X_HOST_SEQ] = 7u;
+				xmem[H7_EPWD_X_LAST_SEQ] = 7u;
+				xmem[H7_EPWD_X_COUNTDOWN] = 1u;
+				xmem[H7_EPWD_X_EP_TICKS] = 12u;
+			}
+			sr = init_sr; a2 = init_a2; a1 = init_a1; a0 = init_a0;
+			x0 = init_x0; y0 = init_y0; sp = 0u;
+			pc = H7_EPWD_COHOST_P_BASE;
+			for (steps = 0u; steps < 64u && pc != ret_va; steps++) {
+				u32 idx = pc - H7_EPWD_COHOST_P_BASE;
+				u32 op = prog[idx];
+				u32 ea = (idx + 1u < H7_EPWD_COHOST_PROG_WORDS) ? prog[idx + 1u] : 0u;
+				u32 off = ea - H7_EPWD_COHOST_X_BASE;
+				if (op == 0x057039u) { xmem[off] = sr & 0xFFFFFFu; pc += 2u; }
+				else if (op == 0x05F039u) { sr = xmem[off] & 0xFFFFFFu; pc += 2u; }
+				else if (op == 0x547000u) { xmem[off] = a1 & 0xFFFFFFu; pc += 2u; }
+				else if (op == 0x507000u) { xmem[off] = a0 & 0xFFFFFFu; pc += 2u; }
+				else if (op == 0x527000u) { xmem[off] = a2 & 0xFFu; pc += 2u; }
+				else if (op == 0x447000u) { xmem[off] = x0 & 0xFFFFFFu; pc += 2u; }
+				else if (op == 0x467000u) { xmem[off] = y0 & 0xFFFFFFu; pc += 2u; }
+				else if (op == 0x54F000u) { a1 = xmem[off] & 0xFFFFFFu; a0 = 0u; a2 = (a1 & 0x800000u) ? 0xFFu : 0x00u; pc += 2u; }
+				else if (op == 0x50F000u) { a0 = xmem[off] & 0xFFFFFFu; pc += 2u; }
+				else if (op == 0x52F000u) { a2 = xmem[off] & 0xFFu; pc += 2u; }
+				else if (op == 0x44F000u) { x0 = xmem[off] & 0xFFFFFFu; pc += 2u; }
+				else if (op == 0x46F000u) { y0 = xmem[off] & 0xFFFFFFu; pc += 2u; }
+				else if (op == 0x200041u) { a1 = x0 & 0xFFFFFFu; a0 = 0u; a2 = (a1 & 0x800000u) ? 0xFFu : 0x00u; pc += 1u; }
+				else if (op == 0x200055u) { sr = (a1 == y0 && a0 == 0u) ? (sr | 4u) : (sr & ~4u); pc += 1u; }
+				else if (op == 0x200013u) { a2 = a1 = a0 = 0u; pc += 1u; }
+				else if (op == 0x200003u) { sr = (a2 == 0u && a1 == 0u && a0 == 0u) ? (sr | 4u) : (sr & ~4u); pc += 1u; }
+				else if (op == 0x00000Au) {
+					uint64_t v = (((uint64_t)a2 << 48) | ((uint64_t)a1 << 24) | a0) - 1ull;
+					a2 = (u32)((v >> 48) & 0xFFu); a1 = (u32)((v >> 24) & 0xFFFFFFu); a0 = (u32)(v & 0xFFFFFFu);
+					pc += 1u;
+				} else if (op == 0x000008u) {
+					uint64_t v = (((uint64_t)a2 << 48) | ((uint64_t)a1 << 24) | a0) + 1ull;
+					a2 = (u32)((v >> 48) & 0xFFu); a1 = (u32)((v >> 24) & 0xFFFFFFu); a0 = (u32)(v & 0xFFFFFFu);
+					pc += 1u;
+				} else if (op == 0x0AF080u) { pc = ea; }
+				else if (op == 0x0AF0AAu) { pc = (sr & 4u) ? ea : (pc + 2u); }
+				else if (op == 0x0AF0A2u) { pc = (sr & 4u) ? (pc + 2u) : ea; }
+				else { eq("coh_bad_op", op, 0u); break; }
+			}
+			eq("coh_ret_pc", pc, ret_va);
+			eq("coh_sp_zero", sp, 0u);
+			eq("coh_sr_pres", sr, init_sr);
+			eq("coh_a2_pres", a2, init_a2);
+			eq("coh_a1_pres", a1, init_a1);
+			eq("coh_a0_pres", a0, init_a0);
+			eq("coh_x0_pres", x0, init_x0);
+			eq("coh_y0_pres", y0, init_y0);
+			if (pass == 0) {
+				eq("coh_p0_last", xmem[H7_EPWD_X_LAST_SEQ], 7u);
+				eq("coh_p0_cd", xmem[H7_EPWD_X_COUNTDOWN], 2u);
+				eq("coh_p0_tick", xmem[H7_EPWD_X_EP_TICKS], 11u);
+				eq("coh_p0_flt", xmem[H7_EPWD_X_FAULT_FLAG], 0u);
+			} else if (pass == 1) {
+				eq("coh_p1_cd", xmem[H7_EPWD_X_COUNTDOWN], 1u);
+				eq("coh_p1_tick", xmem[H7_EPWD_X_EP_TICKS], 12u);
+				eq("coh_p1_flt", xmem[H7_EPWD_X_FAULT_FLAG], 0u);
+			} else {
+				eq("coh_p2_cd", xmem[H7_EPWD_X_COUNTDOWN], 0u);
+				eq("coh_p2_tick", xmem[H7_EPWD_X_EP_TICKS], 13u);
+				eq("coh_p2_flt", xmem[H7_EPWD_X_FAULT_FLAG], 1u);
+				eq("coh_p2_fseq", xmem[H7_EPWD_X_FAULT_SEQ], 7u);
+			}
+		}
+	}
+
 	if (!fails) printf("TEST_EP_WD OK\n");
 	return fails ? 1 : 0;
 }
