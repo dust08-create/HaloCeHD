@@ -113,16 +113,19 @@ void __attribute__((noreturn)) smc_reset_polled(void)
     u32 n;
     u8 s;
     __asm__ volatile("cli");
-    for (n = 0x20000; n; n--) {                         /* a transfer of the kernel's still running: wait for the host to go idle */
+    n = 0x20000;
+    do {                                                /* a transfer of the kernel's still running: wait for the host to go idle */
         u16 w;
         __asm__ volatile("inw %w1, %0" : "=a"(w) : "Nd"((u16)SMB_IO));
         if (!(w & 0x0800)) break;
-    }
+    } while (--n);
     kio_out16(SMB_IO, 0xFFFF);                          /* clear every status / error bit */
-    kio_out8(SMB_IO + 4, 0x20);                         /* SMC, write */
-    kio_out8(SMB_IO + 8, 0x02);                         /* register 2: power / reset control */
-    kio_out8(SMB_IO + 6, 0x01);                         /* 1 = reset */
-    kio_out8(SMB_IO + 2, 0x1A);                         /* start, byte-data protocol */
+    {
+        /* SMC write (0x20), reg 2 (power/reset), val 1 (reset), start byte-data (0x1A) */
+        static const u8 smb_ops[8] = { 4, 0x20, 8, 0x02, 6, 0x01, 2, 0x1A };
+        for (n = 0; n < 8; n += 2)
+            kio_out8((u16)(SMB_IO + smb_ops[n]), smb_ops[n + 1]);
+    }
     for (n = 0x100000; n; n--) {                        /* ~1 s of status reads at most */
         s = kio_in8(SMB_IO);
         if (!(s & 0x36)) continue;                      /* done (0x10) or an error bit */
