@@ -307,6 +307,22 @@ static inline void ip_node(float *d, const float *p, const float *c, float a)
     ip_q2m(q, d + 1);
 }
 
+/* #291 S3 (#1067 C2): a node bit-identical prev -> cur needs no blend. The
+ * caller's nd already holds cur, and ip_node would only renormalize the basis
+ * through the quaternion round-trip. Bitwise, as ip_h: +0/-0 differ (the blend
+ * runs, preserving its exact result) and an identical NaN payload is unchanged
+ * and stays exactly as cur (no arithmetic propagates it). Position first: a
+ * translating node's basis is usually identical, so it fails fast; a rotating
+ * node fails in the basis loop. Per-frame (mk) nodes are unaffected: ip_follow
+ * / the cur copy still runs after this loop and overwrites them. */
+static inline int ip_same(const float *p, const float *c)
+{
+    const u32 *pw = (const u32 *)p, *cw = (const u32 *)c; u32 k;
+    if (pw[10] != cw[10] || pw[11] != cw[11] || pw[12] != cw[12]) return 0;
+    for (k = 0; k < 10; k++) if (pw[k] != cw[k]) return 0;   /* scale + basis */
+    return 1;
+}
+
 static inline u32 ip_h(const float *v)
 {
     const u32 *w = (const u32 *)v; u32 h = 0x811C9DC5u, k;
@@ -531,8 +547,9 @@ void ip_begin(void)
         ip_copy(cs, nd, m);
         sv += m + 3;
         pc[0] = e->c[0] + dx * a; pc[1] = e->c[1] + dy * a; pc[2] = e->c[2] + dz * a;
-        for (k = 0; k < n; k++)
-            ip_node(nd + k * IP_NODEF, pn + k * IP_NODEF, cs + k * IP_NODEF, a);
+        for (k = 0; k < n; k++)                          /* #291 S3: unchanged nodes already hold cur in nd */
+            if (!ip_same(pn + k * IP_NODEF, cs + k * IP_NODEF))
+                ip_node(nd + k * IP_NODEF, pn + k * IP_NODEF, cs + k * IP_NODEF, a);
         if (mk && ip_pffix) {
             if (!(mk[0] & 1u)) {                          /* per-frame nodes ride on the blended root */
                 for (k = 1; k < n; k++)
