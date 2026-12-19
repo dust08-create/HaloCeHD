@@ -360,6 +360,7 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "gpu_markers.c"                /* GPU phase markers, frame readback, clock calibration (was 49_gpu_markers.asm, #55) */
 #include "dyn_res.c"                    /* dynamic resolution controller / level apply (was 33_dyn_res.asm, #55) */
 #include "res_switch.c"                 /* resolution / D3D mode switch and Halo fixups (was 32_res_switch.asm, #55) */
+#include "res_modes.c"                  /* resolution mode tables, site patching, res_compute / res_apply_sites / res_request_for_map (was 30_res_modes.asm, #55) */
 #include "gpu_quad.c"                   /* screen quad via Begin / SetVertexData / End (every flavour; used by seam_ctr.c downsample and burst.c) */
 #include "gpu_rs.c"                     /* render-state / pixel-shader encodings shared by seam.c and burst.c (every flavour) */
 #include "fsx.c"                        /* the shared file layer, the Z: cache home and the ini (every flavour) */

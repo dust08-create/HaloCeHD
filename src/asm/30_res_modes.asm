@@ -228,297 +228,86 @@ res_site_table:
     dd  0
 
 ; ---------------------------------------------------------------------------
-; res_compute: EAX = effective mode index -> fill g_res_* + hook variables
+; Ctx-Bridge table for src/res_modes.c (field order MUST match struct rm_ctx)
+; ---------------------------------------------------------------------------
+ALIGN 4
+rm_ctx:
+    dd res_modes
+    dd res_site_table
+    dd ms_types
+    dd ms_ss
+    dd RES_MODE_COUNT
+    dd RES_BOOT_MODE
+    dd MS_IDX_COUNT
+    dd SEAM_IDX
+    dd g_res_W
+    dd g_res_H
+    dd g_res_physW
+    dd g_res_physH
+    dd g_res_flags
+    dd g_hd
+    dd g_ir
+    dd g_ana
+    dd g_res_UIw
+    dd g_res_xoff
+    dd g_res_343
+    dd g_res_msidx
+    dd g_res_ms
+    dd g_res_pitchW
+    dd g_res_bbcount
+    dd g_res_forced
+    dd g_res_caps
+    dd g_res_pending
+    dd g_res_site_mismatch
+    dd g_req_msaa
+    dd g_force_plain
+    dd g_ir_flip
+    dd set_filter
+    dd g_bbscale_x
+    dd g_bbscale_y
+    dd scale_factor
+    dd loading_scale
+    dd x_offset
+    dd loading_x_off
+    dd scale_x
+    dd g_uv_inset_u
+    dd g_uv_inset_v
+    dd g_uv_inset_on
+    dd g_ana_k
+    dd g_ana_ik
+    dd g_ana_1mik
+    dd g_sun_hx
+    dd viewport_scaled
+    dd viewport_loading
+    dd viewport_full
+    dd viewport_phys
+    dd viewport_sniper
+    dd viewport_sniper_numbers
+    dd constants_vec23_2x
+    dd OCC_g_seam_on
+    dd OCC_g_seam_menu
+%ifdef TELEM
+    dd OCC_g_seam_force
+%else
+    dd 0
+%endif
+    dd D3D_CAPS_CACHE
+%ifdef TELEM
+    dd 1
+%else
+    dd 0
+%endif
+
+; ---------------------------------------------------------------------------
+; res_compute: EAX = effective mode index -> OCC_rm_compute_c(rm_ctx, eax)
 ; ---------------------------------------------------------------------------
 res_compute:
     pushad
-    imul    esi, eax, RM_SIZE
-    add     esi, res_modes
-    mov     eax, [esi + 0]
-    mov     [g_res_physW], eax
-    mov     eax, [esi + 4]
-    mov     [g_res_physH], eax
-    mov     eax, [esi + 8]
-    mov     [g_res_flags], eax
-    mov     al, [esi + 12]
-    mov     [g_hd], al
-    mov     eax, [esi + 28]
-    mov     [g_ir], eax
-    mov     eax, [esi + 36]
-    mov     [g_ana], eax
-    ; anamorphic pixel aspect for screen-space circles (flares, sun glow,
-    ; zoom masks): 640 px span 16:9 -> each pixel is 4/3 wide -> x extents * 3/4
-    mov     dword [g_ana_k], 0x3F800000       ; 1.0
-    mov     dword [g_ana_ik], 0x3F800000
-    mov     dword [g_ana_1mik], 0
-    mov     dword [g_sun_hx], 0x42000000      ; 32.0 (stock 0x1F0CB8)
-    test    eax, eax
-    jz      .noana
-    mov     dword [g_ana_k], 0x3F400000       ; 0.75
-    mov     dword [g_ana_ik], 0x3FAAAAAB      ; 1.3333334
-    mov     dword [g_ana_1mik], 0xBEAAAAAB    ; -0.3333333
-    mov     dword [g_sun_hx], 0x41C00000      ; 24.0
-.noana:
-    mov     eax, [esi + 20]
-    mov     [g_res_W], eax
-    mov     ebx, [esi + 24]
-    mov     [g_res_H], ebx
-    ; UIw = 4:3 region of the DISPLAY: widescreen signal -> W*3/4, else W
-    ; (square-pixel 16:9 modes give H*4/3; anamorphic 640 -> 480), xoff=(W-UIw)/2
-    mov     eax, [g_res_W]
-    test    dword [g_res_flags], 0x10
-    jz      .uiw
-    lea     eax, [eax + eax*2]
-    shr     eax, 2
-.uiw:
-    mov     [g_res_UIw], eax
-    mov     edx, [g_res_W]
-    sub     edx, eax
-    sar     edx, 1
-    mov     [g_res_xoff], edx
-    ; viewports (logical): scaled = (xoff,0,UIw,H), full = (0,0,W,H)
-    mov     [viewport_scaled + 0], edx
-    mov     [viewport_scaled + 8], eax
-    mov     [viewport_scaled + 12], ebx
-    mov     [viewport_loading + 0], edx
-    mov     [viewport_loading + 8], eax
-    mov     [viewport_loading + 12], ebx
-    mov     ecx, [g_res_W]
-    mov     [viewport_full + 8], ecx
-    mov     [viewport_full + 12], ebx
-    ; physical full viewport for the upscale pass
-    mov     ecx, [g_res_physW]
-    mov     [viewport_phys + 8], ecx
-    mov     ecx, [g_res_physH]
-    mov     [viewport_phys + 12], ecx
-    ; sniper viewports (720p tuned 272,100,640,480 at 1:1):
-    ;   w = 640*UIw/(H*4/3) (anamorphic squeeze), x = (W-w)/2 - (W-640)*3/40,
-    ;   y = (H-480)/2 - (H-480)/12
-    mov     eax, [g_res_UIw]
-    imul    eax, eax, 640*3
-    mov     ecx, ebx
-    shl     ecx, 2
-    xor     edx, edx
-    div     ecx                               ; w
-    mov     [viewport_sniper + 8], eax
-    mov     [viewport_sniper_numbers + 8], eax
-    mov     ecx, [g_res_W]
-    sub     ecx, eax
-    sar     ecx, 1
-    ; horizontal correction is 3/40 of the EXTRA WIDTH, not (H-480)/5:
-    ; measured on hw the scope ticks/numbers sit (W-640)*0.075 right of the
-    ; viewport x (720: 48 = the old value; 1080I: 96 not 120; ANA 854: 16 not 0)
-    mov     eax, [g_res_W]
-    sub     eax, 640
-    imul    eax, eax, 3
-    cdq
-    mov     edi, 40
-    idiv    edi                               ; (W-640)*3/40
-    sub     ecx, eax
-    mov     [viewport_sniper + 0], ecx
-    mov     [viewport_sniper_numbers + 0], ecx
-    mov     ecx, ebx
-    sub     ecx, 480
-    mov     eax, ecx
-    sar     ecx, 1
-    xor     edx, edx
-    mov     edi, 12
-    div     edi                               ; (H-480)/12 = 40*(s-1)
-    sub     ecx, eax
-    mov     [viewport_sniper + 4], ecx
-    add     ecx, 2
-    mov     [viewport_sniper_numbers + 4], ecx
-    ; 343GS overlay (stage 1 bitmap) mapping for this W x H:
-    ;   u = x * 0.625/W + 0.188, v = y * 1.125/H - 0.02 (V1 tuned 720p values)
-    fld     dword [k_343_u]
-    fidiv   dword [g_res_W]
-    fstp    dword [constants_vec23_2x + 0]
-    fld     dword [k_343_v]
-    fidiv   dword [g_res_H]
-    fstp    dword [constants_vec23_2x + 20]
-    ; 343GS cutscene overlay constants are tuned for 720 only
-    xor     eax, eax
-    cmp     ebx, 720
-    sete    al
-    mov     [g_res_343], eax
-    ; present params extras: MSAA setting, IR -> 1x1 AA copy path, triple buffering
-    mov     eax, [g_req_msaa]                 ; MSAA setting for this map type
-    cmp     eax, MS_IDX_COUNT
-    jb      .msidx
-    xor     eax, eax
-.msidx:
-    cmp     dword [g_force_plain], 0          ; loading screen override: no MSAA
-    je      .noforce
-    xor     eax, eax
-.noforce:
-    mov     [g_res_msidx], eax
-    ; 1080-class: no MSAA (governor the boot pool is always FB_POOL_HUGE, so 720-class 4x always fits)
-    cmp     dword [g_res_physH], 1080
-    jb      .msclamped
-    cmp     eax, SEAM_IDX                   ; (owner D3): SEAM kept at 1080I (no D3D type, no pool)
-    je      .msclamped
-    xor     eax, eax
-.msclamped:
-    cmp     dword [g_ir], 0                   ; supersample AA only in the
-    je      .msnir                            ; direct modes (the hybrid / dynamic upscale
-    cmp     byte [ms_ss + eax], 0             ; paths are built for multisample) -> 2X
-    je      .msnir
-    mov     eax, 1
-.msnir:
-    mov     [g_res_msidx], eax
-    cmp     eax, SEAM_IDX                   ; SEAM kept (after the loading clamp; also at 1080I) ->
-    sete    byte [OCC_g_seam_on]              ; SEAM (src/seam.c) after sun glow (gm_post), per frame, no reset
-%ifdef TELEM
-    push    ecx                               ; the telem override survives res_compute (poke g_seam_force with xbx):
-    mov     cl, [OCC_g_seam_force]            ; 0 = follow the menu, 1 = force on, 2 = force off (not in release / playtest)
-    test    cl, cl
-    jz      .nsfrc
-    cmp     cl, 1
-    sete    byte [OCC_g_seam_on]
-.nsfrc:
-    pop     ecx
-%endif
-    push    ecx                               ; g_seam_menu = what the menu (and the telem override) asks for (occ_on_tick reads it: the culler rule)
-    mov     cl, [OCC_g_seam_on]
-    mov     [OCC_g_seam_menu], cl
-    pop     ecx
-    mov     eax, [ms_types + eax*4]
-    cmp     eax, 0
-    jne     .msok
-    cmp     dword [g_ir], 0
-    je      .msok
-    ; governor the hybrid / dynamic upscale already leaves a full 720p picture (HUD drawn after it) -> Present can
-    ; Flip Present avoids the 1x1 copy cost (~3.3 ms GPU; Present-to-done 0.7 ms vs 4.0 ms).
-    ; Split screen in an IR mode without MSAA has no hybrid and needs the copy's stretch: g_ir_flip 0 restores it.
-    cmp     byte [g_ir_flip], 0
-    jne     .msok
-    ; 1x1 SUPERSAMPLE type = Present copy path (the 0x1000
-    ; 'multisample' flag makes D3D halve the back buffer's logical width in
-    ; SetRenderTarget/viewport (it assumes a 2x-wide AA buffer) -> 480P WIDE
-    ; rendered at half horizontal resolution and broke zoom/screen effects)
-    mov     eax, 0x2011                       ; linear copy
-    cmp     byte [set_filter], 0
-    je      .msok
-    mov     eax, 0x2211                       ; ... gaussian filter on the copy
-.msok:
-    mov     [g_res_ms], eax
-    mov     ecx, 1
-    test    eax, eax
-    jz      .px
-    mov     ecx, eax
-    shr     ecx, 4
-    and     ecx, 0xF                          ; x sample factor
-.px:imul    ecx, [g_res_physW]
-    mov     [g_res_pitchW], ecx
-    mov     eax, 2                            ; governor always triple buffered (BackBufferCount 2;
-    cmp     dword [g_force_plain], 0          ; the pool is sized for 1080I TB, steady state)
-    jne     .tboff
-    ; AA / 1x1-copy Present (MS & 0x3000) ALWAYS gets BackBufferCount 2.
-    ; With 0/1, D3D allocates a single 1x front and its Present (0x1853A0, path
-    ; 'surfaces < 3') flips first and then copies into the front being scanned
-    ; out -> stair-step tear. With 2 it alternates 2 fronts: FLIP_STALL, copy
-    ; into the hidden one, flip on vblank = plain double buffering (the AA
-    ; buffer is the only render target, so no extra queued frame / latency).
-    ; (dbg17 forced that path with 1 front -> rotated in an empty surface ->
-    ; black screen.)
-    ; (1080I TB: 3 colour surfaces at pitch 10240 + Z = 42.2MiB = FB_POOL_HUGE)
-    jmp     .tbok                             ; (never fall into .tboff - dbg21 bug)
-.tboff:                                       ; loading-screen plain mode only
-    xor     eax, eax
-.tbok:
-    mov     [g_res_bbcount], eax
-    ; backbuffer scale factors
-    fild    dword [g_res_W]
-    fidiv   dword [g_res_physW]
-    fstp    dword [g_bbscale_x]
-    fild    dword [g_res_H]
-    fidiv   dword [g_res_physH]
-    fstp    dword [g_bbscale_y]
-    ; float scale = H/480, x offset = xoff
-    fild    dword [g_res_H]
-    mov     dword [g_res_tmp], 480
-    fidiv   dword [g_res_tmp]
-    fst     dword [scale_factor]
-    fstp    dword [loading_scale]
-    fild    dword [g_res_xoff]
-    fst     dword [x_offset]
-    fstp    dword [loading_x_off]
-    fild    dword [g_res_UIw]                 ; x scale = UIw/640
-    mov     dword [g_res_tmp], 640
-    fidiv   dword [g_res_tmp]
-    fstp    dword [scale_x]
-    ; glyph UV inset : per axis from the UI scale s (UIw/640, H/480):
-    ;   s > 1 (magnified): 0.5 - 0.15/s  (0.4 @1.5 = the v1 value)
-    ;   s < 1 (ANA x 0.75 squeeze): 0.45 (bilinear phase picks the next glyph)
-    ;   multisample MSAA (0x1000 types) shades once per pixel - no extra
-    ;   magnification - but D3D shifts the pixel centre by half a pixel on the
-    ;   AA back buffer (0x183DB0) -> at least 0.45 on both axes.
-    fld     dword [scale_x]
-    mov     ecx, 4                            ; supersample x factor
-    call    .ssf
-    mov     edi, g_uv_inset_u
-    call    .inset
-    fld     dword [scale_factor]
-    xor     ecx, ecx                          ; ... y factor
-    call    .ssf
-    mov     edi, g_uv_inset_v
-    call    .inset
-    mov     eax, [g_res_ms]
-    test    eax, 0x1000
-    jz      .noms
-    mov     ecx, eax
-    shr     ecx, 4
-    and     ecx, 0xF
-    and     eax, 0xF
-    imul    eax, ecx
-    cmp     eax, 1
-    jbe     .noms
-    mov     eax, [k_0_45]
-    cmp     eax, [g_uv_inset_u]               ; positive floats compare as ints
-    jbe     .msv
-    mov     [g_uv_inset_u], eax
-.msv:
-    cmp     eax, [g_uv_inset_v]
-    jbe     .noms
-    mov     [g_uv_inset_v], eax
-.noms:
-    mov     eax, [g_uv_inset_u]
-    or      eax, [g_uv_inset_v]
-    setnz   al
-    movzx   eax, al
-    mov     [g_uv_inset_on], eax
+    push    eax
+    push    rm_ctx
+    call    OCC_rm_compute_c
+    add     esp, 8
     popad
-    ret
-.ssf:                                         ; st0 *= supersample factor (CL = shift)
-    mov     eax, [g_res_ms]
-    test    eax, 0x2000
-    jz      .ssx
-    shr     eax, cl
-    and     eax, 0xF
-    cmp     eax, 1
-    jbe     .ssx
-    mov     [g_res_tmp], eax
-    fimul   dword [g_res_tmp]
-.ssx:ret
-.inset:                                       ; st0 = s -> [edi]
-    fld     dword [k_1_01]
-    fcomip  st0, st1
-    jb      .ins
-    fld     dword [k_0_99]
-    fcomip  st0, st1
-    jbe     .one
-    fstp    st0                               ; s < 0.99: minified
-    mov     eax, [k_0_45]
-    mov     [edi], eax
-    ret
-.one:
-    fstp    st0
-    mov     dword [edi], 0
-    ret
-.ins:
-    fdivr   dword [k_0_15]                    ; 0.15/s
-    fsubr   dword [k_0_5]                     ; 0.5 - 0.15/s
-    fstp    dword [edi]
     ret
 
 ALIGN 4
@@ -546,128 +335,15 @@ ALIGN 4
 
 ; ---------------------------------------------------------------------------
 ; res_site_value: EBX = kind, ESI = record orig bytes, EDI = dest buffer
-;   writes the value for the current g_res_* into [EDI] (len per kind)
 ; ---------------------------------------------------------------------------
 res_site_value:
-    push    eax
-    push    ecx
-    push    edx
-    mov     eax, [g_res_W]
-    mov     edx, [g_res_H]
-    cmp     ebx, RK_HW32
-    jne     .k3
-    shr     eax, 1
-    mov     [edi], eax
-    jmp     .x
-.k3:cmp     ebx, RK_HH32
-    jne     .k4
-    shr     edx, 1
-    mov     [edi], edx
-    jmp     .x
-.k4:cmp     ebx, RK_W16
-    jne     .k5
-    mov     [edi], ax
-    jmp     .x
-.k5:cmp     ebx, RK_H16
-    jne     .k6
-    mov     [edi], dx
-    jmp     .x
-.k6:cmp     ebx, RK_DESC
-    jne     .k7
-    ; (pitch/64-1)<<24 | (H-1)<<12 | (W-1) ; pitch = physW*4 (frame buffer)
-    lea     ecx, [eax - 1]
-    dec     edx
-    shl     edx, 12
-    or      ecx, edx
-    mov     eax, [g_res_pitchW]
-    shr     eax, 4                    ; pitchW*4/64
-    dec     eax
-    shl     eax, 24
-    or      ecx, eax
-    mov     [edi], ecx
-    jmp     .x
-.k7:cmp     ebx, RK_FHW
-    jne     .k8
-    shr     eax, 1
-    mov     [g_res_tmp], eax
-    fild    dword [g_res_tmp]
-    fstp    dword [edi]
-    jmp     .x
-.k8:cmp     ebx, RK_FHH
-    jne     .k9
-    shr     edx, 1
-    mov     [g_res_tmp], edx
-    fild    dword [g_res_tmp]
-    fstp    dword [edi]
-    jmp     .x
-.k9:cmp     ebx, RK_FINVW
-    jne     .k10
-    fld1
-    fidiv   dword [g_res_W]
-    fstp    dword [edi]
-    jmp     .x
-.k10:
-    cmp     ebx, RK_FINVH
-    jne     .k11
-    fld1
-    fidiv   dword [g_res_H]
-    fstp    dword [edi]
-    jmp     .x
-.k11:
-    cmp     ebx, RK_F4W
-    jne     .k12
-    mov     dword [g_res_tmp], 4
-    fild    dword [g_res_tmp]
-    fidiv   dword [g_res_W]
-    fstp    dword [edi]
-    jmp     .x
-.k12:
-    cmp     ebx, RK_FN12W                 ; -(1 + 2/W)
-    jne     .k13
-    mov     dword [g_res_tmp], 2
-    fild    dword [g_res_tmp]
-    fidiv   dword [g_res_W]
-    fld1
-    faddp   st1, st0
-    fchs
-    fstp    dword [edi]
-    jmp     .x
-.k13:
-    cmp     ebx, RK_FN4H                  ; -4/H
-    jne     .k14
-    mov     dword [g_res_tmp], 4
-    fild    dword [g_res_tmp]
-    fidiv   dword [g_res_H]
-    fchs
-    fstp    dword [edi]
-    jmp     .x
-.k14:
-    cmp     ebx, RK_F12H                  ; 1 + 2/H
-    jne     .k15
-    mov     dword [g_res_tmp], 2
-    fild    dword [g_res_tmp]
-    fidiv   dword [g_res_H]
-    fld1
-    faddp   st1, st0
-    fstp    dword [edi]
-    jmp     .x
-.k15:
-    cmp     ebx, RK_CODE2CE
-    jne     .x
-    mov     byte [edi + 0], 0xBB          ; mov ebx, xoff
-    mov     eax, [g_res_xoff]
-    mov     [edi + 1], eax
-    mov     byte [edi + 5], 0xBF          ; mov edi, xoff+UIw
-    add     eax, [g_res_UIw]
-    mov     [edi + 6], eax
-    mov     word [edi + 10], 0xED31       ; xor ebp, ebp
-    mov     byte [edi + 12], 0xB8         ; mov eax, H
-    mov     eax, [g_res_H]
-    mov     [edi + 13], eax
-    mov     word [edi + 17], 0x63EB       ; jmp +0x63 (-> 0x2CEBA)
-.x: pop     edx
-    pop     ecx
-    pop     eax
+    pushad
+    push    edi
+    push    ebx
+    push    rm_ctx
+    call    OCC_rm_site_value_c
+    add     esp, 12
+    popad
     ret
 
 ; ---------------------------------------------------------------------------
@@ -676,76 +352,10 @@ res_site_value:
 ; ---------------------------------------------------------------------------
 res_apply_sites:
     pushad
-    mov     ebp, eax                      ; verify flag
-    mov     esi, res_site_table
-.next:
-    mov     edx, [esi]                    ; target
-    test    edx, edx
-    jz      .done
-    movzx   ebx, byte [esi + 4]           ; kind
-    movzx   ecx, byte [esi + 5]           ; len
-    add     esi, 6                        ; -> stock bytes
-    test    ebp, ebp
-    jz      .nover
-    push    esi
-    push    ecx
-    mov     edi, edx
-    repe    cmpsb
-    pop     ecx
-    pop     esi
-    je      .nover
-    inc     dword [g_res_site_mismatch]
-    jmp     .adv                          ; leave unknown bytes alone
-.nover:
-    cmp     ebx, RK_FIXANA
-    jne     .notana
-    cmp     dword [g_ana], 0
-    je      .stock
-    push    esi
-    push    ecx
-    lea     esi, [esi + ecx]
-    mov     edi, edx
-    rep     movsb
-    pop     ecx
-    pop     esi
-    jmp     .adv
-.notana:
-    cmp     byte [g_hd], 0
-    jne     .hd
-.stock:
-    ; stock
-    push    esi
-    push    ecx
-    mov     edi, edx
-    rep     movsb
-    pop     ecx
-    pop     esi
-    jmp     .adv
-.hd:cmp     ebx, RK_FIX
-    jne     .calc
-    push    esi
-    push    ecx
-    lea     esi, [esi + ecx]
-    mov     edi, edx
-    rep     movsb
-    pop     ecx
-    pop     esi
-    jmp     .adv
-.calc:
-    push    esi
-    mov     edi, edx
-    call    res_site_value
-    pop     esi
-.adv:
-    add     esi, ecx
-    cmp     ebx, RK_FIX
-    je      .skipnew
-    cmp     ebx, RK_FIXANA
-    jne     .next
-.skipnew:
-    add     esi, ecx                      ; skip hd/ana bytes
-    jmp     .next
-.done:
+    push    eax
+    push    rm_ctx
+    call    OCC_rm_apply_sites_c
+    add     esp, 8
     popad
     ret
 
@@ -769,9 +379,8 @@ res_boot_init:
     ret
 
 ; ---------------------------------------------------------------------------
-; requests
-; ---------------------------------------------------------------------------
 ; res_request_for_map: pick MENU/SP/MP setting by current map type -> pending
+; ---------------------------------------------------------------------------
 res_request_for_map:
     cmp     dword [g_loading_override], 0
     je      .go
@@ -779,30 +388,19 @@ res_request_for_map:
     ret
 .go:
     pushad
-    call    OCC_ui_map_pick               ; src/ui_opts.c: the map type's res | msaa << 8; writes set_vsync / set_fps / set_texfilt / set_dyn
-    movzx   ecx, al
-    movzx   edx, ah
-    mov     [g_req_msaa], edx
-    cmp     ecx, RES_MODE_COUNT
-    jb      .ok
-    mov     ecx, RES_BOOT_MODE
-.ok:imul    ecx, ecx, RM_SIZE
-    mov     ebx, [res_modes + ecx + 16]   ; effective (implemented) mode
-    call    dyn_request                   ; SP/MP dynamic resolution overrides
-    ; HDTV pack: if the dashboard has this HD mode disabled, force the bit in
-    ; D3D's cached caps (RAM only) so SetVideoMode finds the AV mode.
+    call    OCC_ui_map_pick               ; src/ui_opts.c: res | msaa << 8
+    push    eax
+    push    rm_ctx
+    call    OCC_rm_pick_mode_c
+    add     esp, 8
+    mov     ebx, eax
+    call    dyn_request                   ; register-in/out EBX
     call    D3D_GETDISPCAPS
-    mov     [g_res_caps], eax
-    cmp     al, 4
-    jne     .set
-    imul    ecx, ebx, RM_SIZE
-    mov     edx, [res_modes + ecx + 32]
-    test    eax, edx
-    jnz     .set
-    or      [D3D_CAPS_CACHE], edx
-    inc     dword [g_res_forced]
-.set:
-    mov     [g_res_pending], ebx
+    push    eax
+    push    ebx
+    push    rm_ctx
+    call    OCC_rm_finish_req_c
+    add     esp, 12
     popad
     ret
 g_ir_flip:       db 1                     ; governor IR modes without MSAA present by flip (see res_compute)
@@ -814,49 +412,24 @@ g_req_msaa:      dd 0
 g_res_fallbacks: dd 0
 
 ; AA/backbuffer-copy quad builder hook (3 CALL sites in Present's AA path).
-; FUN_185100(push, sx, sy, rect) stdcall: writes a 3-vertex quad {pos,tex}
-; at push+0x18..0x23 dwords and returns push+0x26*4. In IR modes the texcoords
-; are scaled by logical/physical -> the copy stretches the logical region
-; to the whole front buffer (= SetBackBufferScale of later XDKs).
 aa_copy_hook:
     pop     dword [aa_copy_ret]
     mov     eax, [esp]
     mov     [aa_copy_p1], eax
-    cmp     byte [g_aa1x_pres], 0         ; governor source = the 1x composite: factors 1, no texcoord scaling
+    cmp     byte [g_aa1x_pres], 0
     je      .n1
     mov     dword [esp + 4], 1
     mov     dword [esp + 8], 1
     call    D3D_AA_QUAD
     jmp     .x
 .n1:call    D3D_AA_QUAD
-    cmp     dword [g_ir], 0
-    je      .x
-    mov     edx, [aa_copy_p1]
-    lea     ecx, [edx + 0x26*4]
-    cmp     eax, ecx
-    jne     .x
-    fld     dword [g_bbscale_x]
-    fld     dword [edx + 0x1A*4]
-    fmul    st0, st1
-    fstp    dword [edx + 0x1A*4]
-    fld     dword [edx + 0x1E*4]
-    fmul    st0, st1
-    fstp    dword [edx + 0x1E*4]
-    fld     dword [edx + 0x22*4]
-    fmul    st0, st1
-    fstp    dword [edx + 0x22*4]
-    fstp    st0
-    fld     dword [g_bbscale_y]
-    fld     dword [edx + 0x1B*4]
-    fmul    st0, st1
-    fstp    dword [edx + 0x1B*4]
-    fld     dword [edx + 0x1F*4]
-    fmul    st0, st1
-    fstp    dword [edx + 0x1F*4]
-    fld     dword [edx + 0x23*4]
-    fmul    st0, st1
-    fstp    dword [edx + 0x23*4]
-    fstp    st0
+    pushad
+    push    eax
+    push    dword [aa_copy_p1]
+    push    rm_ctx
+    call    OCC_rm_aa_copy_scale_c
+    add     esp, 12
+    popad
 .x:
     jmp [aa_copy_ret]
 aa_copy_ret: dd 0
