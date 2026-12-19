@@ -39,6 +39,7 @@
     "src/occ_pbj.c",
     "src/asm/30_res_modes.asm",
     "src/asm/32_res_switch.asm",
+    "src/res_switch.c",
     "src/asm/33_dyn_res.asm",
     "src/dyn_res.c",
     "src/asm/34_msaa_resolve.asm",
