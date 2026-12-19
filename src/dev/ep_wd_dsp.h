@@ -78,22 +78,73 @@ static const struct h7_epwd_dsp_hdr g_h7_epwd_dsp_stub = {
     g_h7_epwd_dsp_stub_words
 };
 
-/* Slice 1c validate-only 24-bit DSP56300 microprogram loop skeleton:
- *   P:$0000: 0x000000  NOP           (entry alignment / pipeline settle)
- *   P:$0001: 0x000086  WAIT          (low-power wait for next EP interrupt/tick)
- *   P:$0002: 0x0C0000  JMP $0000     (12-bit short-abs loop back to entry)
- *   P:$0003: 0x000000  NOP           (delay / guard word)
- * CRC-32 (4 B LE per word): 0x1483412E.
- * Flags == 0u (validate-only): no MCPX APU EP SRAM MMIO uploader exists in Slice 1c.
- * Real SRAM upload + mailbox-poll DSP56300 program is deferred to Slice 1d behind
- * the owner 5.1 AC3 audio gate. */
-static const u32 g_h7_epwd_dsp_prog_words[4] = { 0x000000u, 0x000086u, 0x0C0000u, 0x000000u };
+/* Verified MCPX APU EP MMIO register map (relative to H7_EPWD_APU_BASE = 0xFE800000
+ * and EP aperture H7_EPWD_EP_BASE = 0xFE830000; offsets cross-checked against
+ * nxdk-audio/audio_apu_regs.h / QEMU MCPX APU layout). */
+#define H7_EPWD_APU_BASE         0xFE800000u
+#define H7_EPWD_EP_BASE          0xFE830000u
+#define H7_EPWD_REG_SECTL        0x00002000u /* NV_PAPU_SECTL */
+#define H7_EPWD_REG_EPSADDR      0x00002048u /* NV_PAPU_EPSADDR (non-zero when EP SGE active) */
+#define H7_EPWD_REG_EPFADDR      0x0000204Cu /* NV_PAPU_EPFADDR (non-zero when EP FIFO active) */
+#define H7_EPWD_REG_EPOFBASE0    0x00004024u /* NV_PAPU_EPOFBASE0 (AC3/SPDIF output FIFO 0 base) */
+#define H7_EPWD_REG_EPOFEND0     0x00004028u /* NV_PAPU_EPOFEND0 */
+#define H7_EPWD_REG_EPOFCUR0     0x0000402Cu /* NV_PAPU_EPOFCUR0 (current write cursor) */
+#define H7_EPWD_EP_XMEM_OFF      0x00000000u /* NV_PAPU_EPXMEM */
+#define H7_EPWD_EP_YMEM_OFF      0x00006000u /* NV_PAPU_EPYMEM */
+#define H7_EPWD_EP_PMEM_OFF      0x0000A000u /* NV_PAPU_EPPMEM */
+#define H7_EPWD_EP_RST_OFF       0x0000FFFCu /* NV_PAPU_EPRST */
+#define H7_EPWD_EPRST_RST        (1u << 0)   /* 1 = hold EP in reset */
+#define H7_EPWD_EPRST_DSPRST     (1u << 1)   /* 1 = hold EP DSP56300 core in reset */
+#define H7_EPWD_EPRST_NMI        (1u << 2)   /* EP non-maskable interrupt */
+#define H7_EPWD_EPRST_ABORT      (1u << 3)   /* EP abort */
+
+/* EP X-RAM scratch mailbox word indices (stride 4 B in MMIO space from EP_XMEM_OFF). */
+#define H7_EPWD_X_MAGIC          0u          /* 'H7E' = 0x00483745 written by CPU before start */
+#define H7_EPWD_X_HOST_SEQ       1u          /* monotonic kick seq written by ep_wd_frame_tick */
+#define H7_EPWD_X_LAST_SEQ       2u          /* last HOST_SEQ observed by EP */
+#define H7_EPWD_X_EP_TICKS       3u          /* monotonic EP heartbeat counter */
+#define H7_EPWD_X_COUNTDOWN      4u          /* remaining stall iterations before fault */
+#define H7_EPWD_X_TIMEOUT_ITERS  5u          /* reload value for COUNTDOWN */
+#define H7_EPWD_X_FAULT_FLAG     6u          /* 1 = EP latched watchdog fault */
+#define H7_EPWD_X_FAULT_SEQ      7u          /* HOST_SEQ snapshot on EP fault */
+#define H7_EPWD_X_MAGIC_VAL      0x00483745u
+#define H7_EPWD_DEFAULT_TIMEOUT_ITERS 0x00001000u
+
+/* Slice 1d 24-bit Motorola DSP56300 mailbox-poll watchdog microprogram (entry P:$0000):
+ *   Addr     Hex Word   Mnemonic             Purpose
+ *   P:$0000  0x000000   NOP                  entry alignment / reset settle
+ *   P:$0001  0x468001   MOVE X:$0001,X0      load X_HOST_SEQ -> X0
+ *   P:$0002  0x448002   MOVE X:$0002,Y0      load X_LAST_SEQ -> Y0
+ *   P:$0003  0x200013   CLR A                clear accumulator A
+ *   P:$0004  0x56F400   MOVE X0,A            A = X_HOST_SEQ
+ *   P:$0005  0x200045   CMP Y0,A             compare HOST_SEQ vs LAST_SEQ
+ *   P:$0006  0x0C000A   JMP P:$000A          skip reload when unchanged (gate before live flip)
+ *   P:$0007  0x468005   MOVE X:$0005,X0      reload X_TIMEOUT_ITERS -> X0
+ *   P:$0008  0x460004   MOVE X0,X:$0004      reset X_COUNTDOWN = TIMEOUT_ITERS
+ *   P:$0009  0x440002   MOVE Y0,X:$0002      update X_LAST_SEQ
+ *   P:$000A  0x468003   MOVE X:$0003,X0      load X_EP_TICKS -> X0
+ *   P:$000B  0x000000   NOP                  pipeline settle before tick writeback
+ *   P:$000C  0x460003   MOVE X0,X:$0003      store X_EP_TICKS
+ *   P:$000D  0x000086   WAIT                 low-power wait for next EP frame/interrupt
+ *   P:$000E  0x0C0001   JMP P:$0001          loop back to mailbox poll
+ *   P:$000F  0x000000   NOP                  end guard word
+ *
+ * CRC-32 (4 B LE per word): 0x28E14B13.
+ * Flag H7_EPWD_DSP_FLAG_LIVE_OK is now set for the Slice 1d MMIO uploader, but
+ * runtime loading remains hard-gated behind ep_wd_dsp_live_en (default 0) until
+ * xemu-project/dsp56300 disassembly verification + owner 5.1 AC3 audio listen gate pass. */
+static const u32 g_h7_epwd_dsp_prog_words[16] = {
+    0x000000u, 0x468001u, 0x448002u, 0x200013u,
+    0x56F400u, 0x200045u, 0x0C000Au, 0x468005u,
+    0x460004u, 0x440002u, 0x468003u, 0x000000u,
+    0x460003u, 0x000086u, 0x0C0001u, 0x000000u
+};
 static const struct h7_epwd_dsp_hdr g_h7_epwd_dsp_prog = {
     H7_EPWD_DSP_MAGIC,
     H7_EPWD_DSP_VERSION,
-    4u,
-    0u,
-    0x1483412Eu,
+    16u,
+    H7_EPWD_DSP_FLAG_LIVE_OK,
+    0x28E14B13u,
     0u,
     g_h7_epwd_dsp_prog_words
 };

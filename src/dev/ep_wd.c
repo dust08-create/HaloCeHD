@@ -3,12 +3,33 @@
 #if defined(TELEM)
 #include "ep_wd.h"
 
-u32 ep_wd_en;          /* opt-in default 0 until Slice 1c hardware probes pass */
+u32 ep_wd_en;          /* opt-in default 0 until Slice 1d hardware audio gate passes */
 u32 ep_wd_dsp_live_en; /* opt-in live DSP SRAM upload gate (default 0) */
 u32 ep_wd_st;
 u32 ep_wd_ac3_active;
+u32 ep_wd_ep_base = H7_EPWD_EP_BASE;
+ep_wd_mmio_rd_fn ep_wd_mmio_rd;
+ep_wd_mmio_wr_fn ep_wd_mmio_wr;
 struct h7_epwd_mailbox g_h7_epwd_mb;
 struct h7_epwd_status g_h7_epwd_stat;
+
+static u32 ep_wd_reg_read(u32 addr)
+{
+    if (ep_wd_mmio_rd) return ep_wd_mmio_rd(addr);
+    return *(volatile const u32 *)(unsigned long)addr;
+}
+
+static void ep_wd_reg_write(u32 addr, u32 val)
+{
+    if (ep_wd_mmio_wr) { ep_wd_mmio_wr(addr, val); return; }
+    *(volatile u32 *)(unsigned long)addr = val;
+}
+
+void ep_wd_set_mmio_hooks(ep_wd_mmio_rd_fn rd, ep_wd_mmio_wr_fn wr)
+{
+    ep_wd_mmio_rd = rd;
+    ep_wd_mmio_wr = wr;
+}
 
 static void ep_wd_barrier(void) { __asm__ volatile("" ::: "memory"); }
 
@@ -320,6 +341,91 @@ u32 ep_wd_service_tick(struct h7_epwd_mailbox *m, u32 frame, u32 stage, u32 ac3_
     }
     ep_wd_frame_tick(frame, stage, ac3_active, now_ms);
     return 0u;
+}
+
+/* Slice 1d real MCPX APU AC3 / EP-busy probe. Fail-closed: returns 1 whenever the
+ * manual override is set, EP scatter-gather/FIFO registers are non-zero, or the EP
+ * is out of reset running a foreign microprogram (i.e. X_MAGIC != 'H7E'). */
+u32 ep_wd_probe_ac3_active(void)
+{
+    u32 epsaddr, epfaddr, epofbase0, epofcur0, eprst, xmagic;
+    if (ep_wd_ac3_active) return 1u;
+    if (!ep_wd_en && !ep_wd_mmio_rd) return 0u;
+    epsaddr   = ep_wd_reg_read(H7_EPWD_APU_BASE + H7_EPWD_REG_EPSADDR);
+    epfaddr   = ep_wd_reg_read(H7_EPWD_APU_BASE + H7_EPWD_REG_EPFADDR);
+    epofbase0 = ep_wd_reg_read(H7_EPWD_APU_BASE + H7_EPWD_REG_EPOFBASE0);
+    epofcur0  = ep_wd_reg_read(H7_EPWD_APU_BASE + H7_EPWD_REG_EPOFCUR0);
+    if (epsaddr || epfaddr || epofbase0 || epofcur0) return 1u;
+    eprst = ep_wd_reg_read(ep_wd_ep_base + H7_EPWD_EP_RST_OFF);
+    if ((eprst & (H7_EPWD_EPRST_RST | H7_EPWD_EPRST_DSPRST)) == 0u) {
+        xmagic = ep_wd_reg_read(ep_wd_ep_base + H7_EPWD_EP_XMEM_OFF + H7_EPWD_X_MAGIC * 4u);
+        if (xmagic != H7_EPWD_X_MAGIC_VAL) return 1u; /* foreign EP firmware (e.g. AC3) running */
+    }
+    return 0u;
+}
+
+/* Slice 1d real MCPX APU EP SRAM MMIO uploader & starter.
+ * Strictly gated behind ep_wd_en && ep_wd_dsp_live_en (both default 0).
+ * Never touches EP SRAM if FIRED, AC3/EP busy, or DSP header validation fails.
+ * Only sets dsp_live_ok = 1 and increments dsp_loads after observing EP tick progress. */
+u32 ep_wd_dsp_upload_and_start(struct h7_epwd_mailbox *m, const struct h7_epwd_dsp_hdr *dsp,
+                               u32 ac3_override, u32 now_ms, u32 max_tick_polls)
+{
+    u32 i, ticks = 0u, polls = max_tick_polls ? max_tick_polls : 1u;
+    u32 base = ep_wd_ep_base;
+    if (!m) return 0u;
+    if (m->ep_state == EPWD_ST_FIRED || ep_wd_st == EPWD_ST_FIRED) return 0u;
+    if (!ep_wd_en || !ep_wd_dsp_live_en) return 0u;
+    if (ac3_override || ep_wd_probe_ac3_active()) {
+        ep_wd_init(m, 1u, now_ms);
+        g_h7_epwd_stat.ac3_skips++;
+        g_h7_epwd_stat.dsp_loaded = 0u;
+        g_h7_epwd_stat.dsp_live_ok = 0u;
+        ep_wd_stat_sync(m);
+        return 0u;
+    }
+    if (!ep_wd_dsp_validate_ex(dsp, ep_wd_dsp_live_en)) {
+        ep_wd_disarm_mb(m);
+        g_h7_epwd_stat.dsp_loaded = 0u;
+        g_h7_epwd_stat.dsp_live_ok = 0u;
+        ep_wd_stat_sync(m);
+        return 0u;
+    }
+    /* Halt EP cleanly before writing P-RAM and X-RAM mailbox scratch. */
+    ep_wd_reg_write(base + H7_EPWD_EP_RST_OFF, H7_EPWD_EPRST_RST | H7_EPWD_EPRST_DSPRST);
+    for (i = 0u; i < dsp->word_count; i++)
+        ep_wd_reg_write(base + H7_EPWD_EP_PMEM_OFF + i * 4u, dsp->words[i] & 0x00FFFFFFu);
+    ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + H7_EPWD_X_MAGIC * 4u, H7_EPWD_X_MAGIC_VAL);
+    ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + H7_EPWD_X_HOST_SEQ * 4u, 0u);
+    ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + H7_EPWD_X_LAST_SEQ * 4u, 0u);
+    ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + H7_EPWD_X_EP_TICKS * 4u, 0u);
+    ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + H7_EPWD_X_COUNTDOWN * 4u, H7_EPWD_DEFAULT_TIMEOUT_ITERS);
+    ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + H7_EPWD_X_TIMEOUT_ITERS * 4u, H7_EPWD_DEFAULT_TIMEOUT_ITERS);
+    ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + H7_EPWD_X_FAULT_FLAG * 4u, 0u);
+    ep_wd_reg_write(base + H7_EPWD_EP_XMEM_OFF + H7_EPWD_X_FAULT_SEQ * 4u, 0u);
+    /* Release EP reset and verify heartbeat tick progress before claiming live OK. */
+    ep_wd_reg_write(base + H7_EPWD_EP_RST_OFF, 0u);
+    for (i = 0u; i < polls; i++) {
+        ticks = ep_wd_reg_read(base + H7_EPWD_EP_XMEM_OFF + H7_EPWD_X_EP_TICKS * 4u);
+        if (ticks != 0u) break;
+    }
+    if (ticks == 0u) {
+        ep_wd_reg_write(base + H7_EPWD_EP_RST_OFF, H7_EPWD_EPRST_RST | H7_EPWD_EPRST_DSPRST);
+        ep_wd_disarm_mb(m);
+        g_h7_epwd_stat.dsp_loaded = 0u;
+        g_h7_epwd_stat.dsp_live_ok = 0u;
+        ep_wd_stat_sync(m);
+        return 0u;
+    }
+    ep_wd_init(m, 0u, now_ms);
+    m->ep_ticks = ticks;
+    ep_wd_seal(m);
+    g_h7_epwd_stat.dsp_loaded = 1u;
+    g_h7_epwd_stat.dsp_live_ok = 1u;
+    g_h7_epwd_stat.dsp_validated++;
+    g_h7_epwd_stat.dsp_loads++;
+    ep_wd_stat_sync(m);
+    return 1u;
 }
 
 #endif /* TELEM */
