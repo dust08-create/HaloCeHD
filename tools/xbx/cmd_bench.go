@@ -11,7 +11,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -80,6 +82,10 @@ Arguments:
   --cover-funcs    A/B only: arm one-shot entry probes (#964) for these functions in a copy of
                    --head (never --base), and report hit_funcs / missed_funcs / unarmed_funcs
   --cover-file F   the same, from a file (JSON list, changed_funcs, or lines)
+  --cov-branch-elf F  dev occ.elf (-g1) from a --cov-branch build: peek dv_cov_tbl after
+                   head pass(es) and report hit_blocks / cov_overflow / cov_table_hits
+  --cov-branch-diff F  git diff -U0 file: also report missed_blocks (changed lines not hit);
+                   needs --cov-branch-elf
   --head-sha SHA   recorded as head_sha (default: git rev-parse --short HEAD, else omitted)
   --save-receipt   also write the JSON receipt to $H7_STATE/receipts/<head_sha>.json
                    (else %LOCALAPPDATA%/h7/state/receipts/); needs a head_sha
@@ -99,6 +105,8 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 			saveReceipt := fs.Bool("save-receipt", false, "also write the JSON receipt under $H7_STATE/receipts/ (else %LOCALAPPDATA%/h7/state/receipts/)")
 			coverFuncs := fs.String("cover-funcs", "", "A/B: functions to arm in --head and report as hit or missed")
 			coverFile := fs.String("cover-file", "", "A/B: file listing functions to arm (JSON list, changed_funcs, or lines)")
+			covElf := fs.String("cov-branch-elf", "", "dev occ.elf from a --cov-branch build: report branch coverage blocks")
+			covDiff := fs.String("cov-branch-diff", "", "git diff -U0 file: changed lines for missed_blocks (needs --cov-branch-elf)")
 			return func(c *Ctx, pos []string) int {
 				usage := func(msg string) int { return c.Refuse("usage", msg) }
 				switch {
@@ -115,6 +123,17 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 				}
 				if len(funcs) > 0 && *headXBE == "" {
 					return usage("--cover-funcs/--cover-file need A/B mode: only an uploaded --head can be armed")
+				}
+				if *covDiff != "" && *covElf == "" {
+					return usage("--cov-branch-diff needs --cov-branch-elf (the dev occ.elf that maps PCs to lines)")
+				}
+				var covChanged map[string]bool
+				if *covDiff != "" {
+					b, err := os.ReadFile(*covDiff)
+					if err != nil {
+						return c.RefuseErr("bad-file", err)
+					}
+					covChanged = parseCovDiff(string(b))
 				}
 				*headSHA = benchSHA(*headSHA)
 				if *saveReceipt && *headSHA == "" {
@@ -190,6 +209,48 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 							keepDeploySyms(filepath.Dir(f), ftags[i]) // the originals' dir: the armed copy has no symbols beside it
 						}
 					}
+					// #1099 slice 2a branch coverage: union of dv_cov_tbl PCs over
+					// head passes (each relaunch reloads the table), overflow is
+					// the worst single pass.
+					covPCs := map[uint32]bool{}
+					var covOverflow uint32
+					peekCov := func() error {
+						t, err := s.Symbols()
+						if err != nil {
+							return err
+						}
+						addr, err := tableLookup(t)("dv_cov_tbl")
+						if err != nil {
+							return xef("dv_cov_tbl missing: running build is not a --cov-branch dev build (%v)", err)
+						}
+						hdr, ok, err := s.X.peek1(addr, 8, s.Soon())
+						if err != nil {
+							return err
+						}
+						if !ok || len(hdr) < 8 {
+							return xef("dv_cov_tbl peek failed at %#x", addr)
+						}
+						n := binary.LittleEndian.Uint32(hdr)
+						if n > covN {
+							return xef("dv_cov_tbl n=%d exceeds DV_COV_N=%d (running build not the coverage build?)", n, covN)
+						}
+						tbl, ok, err := s.X.peek1(addr, 8+4*int(n), s.Soon())
+						if err != nil {
+							return err
+						}
+						if !ok {
+							return xef("dv_cov_tbl peek failed at %#x", addr)
+						}
+						pcs, overflow, err := parseCovTable(tbl)
+						if err != nil {
+							return err
+						}
+						for _, pc := range pcs {
+							covPCs[pc] = true
+						}
+						covOverflow = max(covOverflow, overflow)
+						return nil
+					}
 					runPass := func(acc []sceneAcc) error {
 						infos, err := s.X.Streams(s.Soon())
 						if err != nil {
@@ -250,11 +311,40 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 						}
 						return ExitOK
 					}
+					// addCov folds the branch-coverage receipt fields into extra
+					// (no-op without --cov-branch-elf).
+					addCov := func(extra M) error {
+						if *covElf == "" {
+							return nil
+						}
+						pcs := make([]uint32, 0, len(covPCs))
+						for pc := range covPCs {
+							pcs = append(pcs, pc)
+						}
+						slices.Sort(pcs)
+						hitLines, err := covAddr2line(*covElf, pcs)
+						if err != nil {
+							return err
+						}
+						hit, missed := covBlocks(covChanged, hitLines)
+						extra["hit_blocks"], extra["missed_blocks"] = hit, missed
+						extra["cov_overflow"], extra["cov_table_hits"] = covOverflow, len(pcs)
+						cover += xsp("branch coverage: %d hit blocks, %d missed, overflow %d, %d table hits\n", len(hit), len(missed), covOverflow, len(pcs))
+						if len(missed) > 0 {
+							cover += "missed_blocks: " + strings.Join(missed, ",") + "\n"
+						}
+						return nil
+					}
 					headAcc := make([]sceneAcc, len(targets))
 					if !ab {
 						for range *samples {
 							if err := runPass(headAcc); err != nil {
 								return c.Fatal(s, err)
+							}
+							if *covElf != "" {
+								if err := peekCov(); err != nil {
+									return c.Fatal(s, err)
+								}
 							}
 						}
 						r := summarizeBench(s.Hello.Tag, targets, headAcc, *ramCap)
@@ -264,6 +354,9 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 						}
 						if r.CPUMedianMS > 0 {
 							extra["cpu_ms"], extra["cpu_p95_ms"], extra["cpu_noise_ms"] = r.CPUMedianMS, r.CPUP95MS, r.CPUNoiseMS
+						}
+						if err := addCov(extra); err != nil {
+							return c.Fatal(s, err)
 						}
 						return emit(xsp("med=%.2fms cpu=%.2fms p95=%.2fms ram=%.1fMB", r.MedianMS, r.CPUMedianMS, r.P95MS, r.PeakRAMMB), nil, r, extra)
 					}
@@ -299,6 +392,9 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 									err = arm.mark(tbl, ran)
 								}
 							}
+							if err == nil && *covElf != "" && k == 1 {
+								err = peekCov()
+							}
 							if err != nil {
 								return c.Fatal(s, err)
 							}
@@ -323,6 +419,9 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 						}
 						addList("missed_funcs", missed)
 						addList("unarmed_funcs", arm.Unarmed)
+					}
+					if err := addCov(extra); err != nil {
+						return c.Fatal(s, err)
 					}
 					return emit(xsp("delta=%+.2fms cpu_delta=%+.2fms ram=%.1fMB", dMS, headRes.CPUMedianMS-baseRes.CPUMedianMS, headRes.PeakRAMMB), &baseRes, headRes, extra)
 				})
@@ -730,5 +829,207 @@ func (a *hitArm) split(ran map[string]bool) (hit, missed []string) {
 			missed = append(missed, n)
 		}
 	}
+	return hit, missed
+}
+
+// #1099 slice 2a: dev-only branch coverage read-back (src/dev/cov_pc.c).
+// dv_cov_tbl layout is pinned by the _Static_asserts in cov_pc.c.
+const covN = 4096 // DV_COV_N
+
+// parseCovTable decodes a dv_cov_tbl read-back: n, overflow, then n PCs.
+func parseCovTable(tbl []byte) (pcs []uint32, overflow uint32, err error) {
+	if len(tbl) < 8 {
+		return nil, 0, xef("dv_cov_tbl read-back is %d bytes, want at least 8", len(tbl))
+	}
+	le := binary.LittleEndian
+	n, overflow := le.Uint32(tbl), le.Uint32(tbl[4:])
+	if n > covN {
+		return nil, 0, xef("dv_cov_tbl n=%d exceeds DV_COV_N=%d", n, covN)
+	}
+	if len(tbl) < 8+4*int(n) {
+		return nil, 0, xef("dv_cov_tbl read-back is %d bytes, want %d for n=%d", len(tbl), 8+4*n, n)
+	}
+	for i := range n {
+		pcs = append(pcs, le.Uint32(tbl[8+4*i:]))
+	}
+	return pcs, overflow, nil
+}
+
+var covHunkRe = regexp.MustCompile(`^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@`)
+
+// parseCovDiff returns the added, executable-looking lines of a git diff -U0
+// as "path:line" keys. Blank, comment, preprocessor and brace-only lines are
+// dropped: no basic block maps to them, so counting them would manufacture
+// missed_blocks. A changed line inside a macro or a multi-line expression
+// can still be a false miss; cover-waive is the escape hatch, as for funcs.
+func parseCovDiff(diff string) map[string]bool {
+	changed := map[string]bool{}
+	path, line := "", 0
+	for _, l := range strings.Split(strings.ReplaceAll(diff, "\r\n", "\n"), "\n") {
+		switch {
+		case strings.HasPrefix(l, "+++ "):
+			path = strings.TrimSpace(strings.TrimPrefix(l, "+++ "))
+			path = strings.TrimPrefix(path, "b/")
+			if path == "/dev/null" {
+				path = ""
+			}
+		case strings.HasPrefix(l, "@@ "):
+			if m := covHunkRe.FindStringSubmatch(l); m != nil {
+				line, _ = strconv.Atoi(m[1])
+			}
+		case path == "" || line == 0:
+		case strings.HasPrefix(l, "+"):
+			if covExecutableLine(l[1:]) {
+				changed[xsp("%s:%d", path, line)] = true
+			}
+			line++
+		case strings.HasPrefix(l, "-"), strings.HasPrefix(l, "\\"):
+		default: // context line
+			line++
+		}
+	}
+	return changed
+}
+
+// covExecutableLine reports whether a source line can own a basic block.
+func covExecutableLine(s string) bool {
+	t := strings.TrimSpace(s)
+	for {
+		u := strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(t, "{"), "}"))
+		u = strings.TrimSpace(strings.TrimSuffix(u, ";"))
+		if u == t {
+			break
+		}
+		t = u
+	}
+	switch {
+	case t == "", t == "else", t == "do":
+		return false
+	case strings.HasPrefix(t, "//"), strings.HasPrefix(t, "/*"), strings.HasPrefix(t, "*"), strings.HasPrefix(t, "#"):
+		return false
+	}
+	return true
+}
+
+// normalizeCovPath makes an addr2line path repo-relative so it can meet the
+// diff's paths: the build compiles root+"/src/..." (root may be absolute or
+// Windows), the diff says "src/...".
+func normalizeCovPath(p string) string {
+	p = strings.ReplaceAll(p, "\\", "/")
+	for _, root := range []string{"src/", "tools/", "oxos/", "loader/", "re/"} {
+		if i := strings.LastIndex(p, "/"+root); i >= 0 {
+			return p[i+1:]
+		}
+	}
+	return strings.TrimPrefix(p, "./")
+}
+
+var covLineRe = regexp.MustCompile(`^(.+):(\d+)(?: \(discriminator \d+\))?$`)
+
+// parseAddr2line returns the "path:line" set from `addr2line -a -f -i`
+// output: an address line, then function / file:line pairs (extra pairs for
+// inlined frames, which is how a changed line in an inlined helper counts).
+func parseAddr2line(out string) map[string]bool {
+	lines := map[string]bool{}
+	for _, l := range strings.Split(strings.ReplaceAll(out, "\r\n", "\n"), "\n") {
+		l = strings.TrimSpace(l)
+		m := covLineRe.FindStringSubmatch(l)
+		if m == nil || m[1] == "??" {
+			continue
+		}
+		lines[xsp("%s:%s", normalizeCovPath(m[1]), m[2])] = true
+	}
+	return lines
+}
+
+// covAddr2line resolves hit PCs to source lines against the dev occ.elf.
+// The mingw-prefixed name is tried second: the PM toolchain is Windows.
+func covAddr2line(elf string, pcs []uint32) (map[string]bool, error) {
+	if len(pcs) == 0 {
+		return map[string]bool{}, nil
+	}
+	var in strings.Builder
+	for _, pc := range pcs {
+		xfp(&in, "%#x\n", pc)
+	}
+	var lastErr error
+	for _, prog := range []string{"i686-w64-mingw32-addr2line", "addr2line"} {
+		cmd := exec.Command(prog, "-a", "-f", "-i", "-e", elf)
+		cmd.Stdin = strings.NewReader(in.String())
+		out, err := cmd.Output()
+		if err == nil {
+			return parseAddr2line(string(out)), nil
+		}
+		lastErr = err
+	}
+	return nil, xef("addr2line -e %s failed: %v", elf, lastErr)
+}
+
+func isCodeSym(s Sym) bool {
+	switch s.Src {
+	case "nm":
+		return strings.ContainsAny(s.Kind, "TtWw")
+	case "map":
+		return s.Kind == "label"
+	case "names":
+		return s.Kind == "func"
+	}
+	return false
+}
+
+type XSection struct {
+	Name         string
+	VA, Size     uint32
+	Raw, RawSize uint32
+	hdrOff       int
+}
+
+func parseXBESections(d []byte) []XSection {
+	if len(d) < 0x124 || string(d[:4]) != "XBEH" {
+		return nil
+	}
+	le := binary.LittleEndian
+	base := int64(le.Uint32(d[0x104:]))
+	n := int64(le.Uint32(d[0x11C:]))
+	tab := int64(le.Uint32(d[0x120:])) - base
+	var out []XSection
+	for i := int64(0); i < n; i++ {
+		o := tab + 56*i
+		if o < 0 || o+0x38 > int64(len(d)) {
+			return out
+		}
+		no := int64(le.Uint32(d[o+20:])) - base
+		if no < 0 || no >= int64(len(d)) {
+			continue
+		}
+		end := no
+		for end < int64(len(d)) && d[end] != 0 {
+			end++
+		}
+		out = append(out, XSection{string(d[no:end]), le.Uint32(d[o+4:]), le.Uint32(d[o+8:]), le.Uint32(d[o+12:]), le.Uint32(d[o+16:]), int(o)})
+	}
+	return out
+}
+
+// covBlocks splits changed lines into hit and missed against the executed
+// line set. With no diff (changed nil) every executed line is a hit block
+// and nothing is missed. Both lists are non-nil and sorted.
+func covBlocks(changed, hitLines map[string]bool) (hit, missed []string) {
+	hit, missed = []string{}, []string{}
+	if changed == nil {
+		for l := range hitLines {
+			hit = append(hit, l)
+		}
+	} else {
+		for l := range changed {
+			if hitLines[l] {
+				hit = append(hit, l)
+			} else {
+				missed = append(missed, l)
+			}
+		}
+	}
+	slices.Sort(hit)
+	slices.Sort(missed)
 	return hit, missed
 }

@@ -42,6 +42,8 @@ func buildFlags(fs *flag.FlagSet, a *buildArgs) {
 	boolVar(&a.dbgStats, "dbg-stats", false, "release or playtest: the debug lines of the stats page (PFDBG); the tag gets a d")
 	boolVar(&a.detCtr, "det-ctr", false, "dev only: the detail counters inside GEAA and the culler (DETCTR, #779; a one-off measurement build); the tag gets a c")
 	stringVar(&a.dbg, "dbg", "", "dev only: Tier 2 probes (arena,flight,nv2a,stack,d3d,memguard or all)")
+	boolVar(&a.covBranch, "cov-branch", false, "dev only: enable -fsanitize-coverage=trace-pc branch coverage (#1099 Slice 2a)")
+	stringVar(&a.covFiles, "cov-files", "", "dev only: comma-separated repo-relative .c files for --cov-branch")
 	boolVar(&a.noKernel, "no-kernel", false, "no H7KRNL section and no kernel pin in the cave (a build on a machine without the pinned kernel's bytes; src/recipe/kernel.tsv, h7 kernel)")
 	stringVar(&a.rate, "rate", "", "a rating build: pin one lever (rad, dec, res, shd, geaa, ip, ptl, tl, ai); owner-test playtest or dev")
 	fs.Func("opt", "the C optimization: O2, Os or O3 (default: H720_COPT, else O2); appends -o2, -os or -o3 to the tag", setFlag(&a.opt, &a.optSet))
