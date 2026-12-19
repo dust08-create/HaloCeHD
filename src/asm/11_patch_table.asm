@@ -183,6 +183,19 @@ static_patch_table:   ; unconditional .text + .d3d byte patches, rel32, d32, and
 %endif
     ; .d3d section hooks (VA >= 0x170000; outside .text file mapping of image.tsv)
     PATCH_D32 0x18014D, 0x0A26B0 - (0x18014C + 5), sky_draw_hook - (0x18014C + 5)
+    ; #1101 child 1 (task-241): batch the per-bitmap NtYieldExecution in
+    ; q_predict_model_textures (0x17A750). Both sites are in [0x170000,
+    ; 0x180E40), so they stay runtime rows. PTEX_CALL is the precache
+    ; (0x17A840) call instruction VA targeting 0x17A750; it is not in the
+    ; clean-room bundle (only the caller function VA is), so assembly stops
+    ; until the PM fills it from local RE -- the in-loop yield suppression
+    ; must never apply without the ptex_wrap flush.
+%define PTEX_CALL 0x17A864
+%if PTEX_CALL == 0
+%error "task-241: set PTEX_CALL to the q_predicted_resources_precache call VA for 0x17A750"
+%endif
+    PATCH_D32 0x17A800, 0x12AA3 - (0x17A7FF + 5), ptex_yield - (0x17A7FF + 5)
+    PATCH_D32 PTEX_CALL + 1, 0x17A750 - (PTEX_CALL + 5), ptex_wrap - (PTEX_CALL + 5)
     dd  0                               ; end of table
 
 
