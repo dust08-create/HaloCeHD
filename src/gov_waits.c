@@ -14,17 +14,11 @@
 
 /* the region clock (TELEM: the slow-down region point first, as RT_RDTSC did) */
 static __attribute__((noinline)) u32 wl_rt(void) { return rt_tsc(); }
+static __attribute__((noinline)) u32 wl_now(void) { return pf_now(); }
 
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")
 #pragma GCC optimize("Os")
-
-static inline u32 wl_now(void)
-{
-    u32 lo, hi;
-    __asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi));
-    return lo;
-}
 
 /* ---- wait booking (47_waits_limiter.asm) -------------------------------------------------
  * Kinds, in stub order. wl_begin stamps the wait; wl_end books it: every wait joins

@@ -588,3 +588,104 @@ func TestWriteValuesBank(t *testing.T) {
 	errIf(t, v["xbe/release/bytes/bank"] != 2000 || v["oxos/kernel/bytes/bank"] != 0 || hasCodeBank,
 		"bank balances wrong: %v", v)
 }
+
+func TestMergeKernelTSVReceiptGate(t *testing.T) {
+	origGH, origK := ghOwnerComments, kernelTSVChanged
+	ghOwnerComments = func(context.Context, string, string) ([]ghComment, error) { return nil, nil }
+	kernelTSVChanged = func(context.Context, string, string, string) bool { return true }
+	t.Cleanup(func() { ghOwnerComments, kernelTSVChanged = origGH, origK })
+
+	// 1. kernel.tsv pin update with missing receipt -> REFUSED even when ReleaseChanged is false.
+	t.Run("missing receipt", func(t *testing.T) {
+		m, calls, out := fakeMerge(t, okReviewJSON)
+		writeReleaseStamp(t, m, false)
+		if code := m.do(context.Background()); code != ExitRefused || strings.Contains(strings.Join(*calls, "\n"), "pr merge") || !strings.Contains(out.String(), "missing/unreadable hardware receipt") {
+			t.Fatalf("code %d out %q", code, out)
+		}
+	})
+
+	// 2. kernel.tsv pin update with passing receipt -> merges cleanly.
+	t.Run("passing receipt", func(t *testing.T) {
+		m, _, out := fakeMerge(t, okReviewJSON)
+		writeReleaseStamp(t, m, false)
+		writeHWReceipt(t, `{"ok":true,"head_sha":"G1","mode":"ab","base":{"scenes":[{"scene":"a30_sun","median_ms":16.0,"noise_ms":0.2,"peak_ram_mb":110.0}]},"head":{"peak_ram_mb":110.1,"scenes":[{"scene":"a30_sun","median_ms":16.1,"noise_ms":0.2,"peak_ram_mb":110.1}]}}`)
+		if code := m.do(context.Background()); code != ExitPass {
+			t.Fatalf("code %d: %s", code, out)
+		}
+	})
+}
+
+func TestOxosSummary(t *testing.T) {
+	t.Parallel()
+	raw := strings.Join([]string{
+		"compiled 42 kernel+module sources, 5 asm",
+		"layout OK: kept 184320 bytes (45 pages)",
+		"kernel linked",
+		"oxoskrnl.flat.exe 212480 bytes sha256 deadbeef",
+	}, "\n")
+	got := oxosSummary(raw)
+	for _, want := range []string{"kept 184320 bytes (45 pages)", "oxoskrnl.flat.exe 212480 bytes sha256 deadbeef"} {
+		errIf(t, !strings.Contains(got, want), "oxosSummary missing %q in %q", want, got)
+	}
+	errIf(t, strings.Contains(got, "compiled 42"), "unexpected noise in %q", got)
+}
+
+func TestOxosKernelGate(t *testing.T) {
+	origBuild := runOxosBuild
+	t.Cleanup(func() { runOxosBuild = origBuild })
+	ctx := context.Background()
+
+	// Helper: create a tiny git repo with base and HEAD commits.
+	makeRepo := func(t *testing.T, relPath string) string {
+		t.Helper()
+		dir := t.TempDir()
+		run := func(args ...string) {
+			if _, err := mergeRun(ctx, dir, "git", args...); err != nil {
+				t.Fatalf("git %v: %v", args, err)
+			}
+		}
+		run("init", "-q")
+		run("config", "user.email", "t@local")
+		run("config", "user.name", "t")
+		os.MkdirAll(filepath.Join(dir, "docs"), 0o755)
+		os.WriteFile(filepath.Join(dir, "docs", "a.md"), []byte("base\n"), 0o644)
+		run("add", ".")
+		run("commit", "-q", "-m", "base")
+		run("branch", "-f", "base")
+		full := filepath.Join(dir, relPath)
+		os.MkdirAll(filepath.Dir(full), 0o755)
+		os.WriteFile(full, []byte("change\n"), 0o644)
+		run("add", ".")
+		run("commit", "-q", "-m", "head")
+		return dir
+	}
+
+	// 1. Non-oxos/kernel change skips runOxosBuild and passes.
+	t.Run("non-kernel skipped", func(t *testing.T) {
+		called := false
+		runOxosBuild = func(context.Context, string) (string, error) { called = true; return "", nil }
+		out := &bytes.Buffer{}
+		code := oxosKernelGate(ctx, &Ctx{Out: out}, makeRepo(t, "docs/b.md"), "base", "HEAD")
+		errIf(t, code != ExitPass || called, "code=%d called=%v", code, called)
+	})
+
+	// 2. oxos/kernel change runs build and prints flat size + kept pages.
+	t.Run("kernel pass prints summary", func(t *testing.T) {
+		runOxosBuild = func(context.Context, string) (string, error) {
+			return "layout OK: kept 184320 bytes (45 pages)\noxoskrnl.flat.exe 212480 bytes sha256 abc\n", nil
+		}
+		out := &bytes.Buffer{}
+		code := oxosKernelGate(ctx, &Ctx{Out: out}, makeRepo(t, "oxos/kernel/src/main.cpp"), "base", "HEAD")
+		errIf(t, code != ExitPass || !strings.Contains(out.String(), "oxoskrnl.flat.exe 212480 bytes") || !strings.Contains(out.String(), "45 pages"), "code=%d out=%q", code, out)
+	})
+
+	// 3. oxos/kernel build/layout failure fails gate.
+	t.Run("kernel failure fails gate", func(t *testing.T) {
+		runOxosBuild = func(context.Context, string) (string, error) {
+			return "resident .rdata leak", context.DeadlineExceeded
+		}
+		out := &bytes.Buffer{}
+		code := oxosKernelGate(ctx, &Ctx{Out: out}, makeRepo(t, "oxos/kernel/src/main.cpp"), "base", "HEAD")
+		errIf(t, code != ExitFail || !strings.Contains(out.String(), "FAIL oxos-kernel") || !strings.Contains(out.String(), "resident .rdata leak"), "code=%d out=%q", code, out)
+	})
+}

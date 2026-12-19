@@ -5,13 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"maps"
 	"os"
-	"path/filepath"
+	P "path/filepath"
 	"regexp"
 	"slices"
-	"strings"
+	S "strings"
 	"time"
 
 	"halo720/tools/ratchet"
@@ -29,13 +28,13 @@ REVIEW: OK, at or after the branch head's commit time; read via gh) and wt/TICKE
 Exit 0 merged, 2 refused, 1 gate FAIL, 4 tool. Example: h7 merge 875          h7 merge 875 task/875-merge`,
 		Run: func(c *Ctx, pos []string) int {
 			if len(pos) < 1 || len(pos) > 2 {
-				fmt.Fprintln(c.Out, "h7 merge: REFUSED  usage: h7 merge TICKET [BRANCH]")
+				xfp(c.Out, "h7 merge: REFUSED  usage: h7 merge TICKET [BRANCH]\n")
 				return ExitRefused
 			}
 			root, _ := os.Getwd()
-			for ; !dirExists(filepath.Join(root, "HaloCeHD")) && filepath.Dir(root) != root; root = filepath.Dir(root) {
+			for ; !dirExists(P.Join(root, "HaloCeHD")) && P.Dir(root) != root; root = P.Dir(root) {
 			}
-			return (&merger{c: c, root: root, ticket: strings.TrimPrefix(pos[0], "#"), branch: strings.Join(pos[1:], ""), run: mergeRun, gate: realGate}).do(context.Background())
+			return (&merger{c: c, root: root, ticket: S.TrimPrefix(pos[0], "#"), branch: S.Join(pos[1:], ""), run: mergeRun, gate: realGate}).do(context.Background())
 		},
 	})
 }
@@ -51,7 +50,7 @@ type merger struct {
 func mergeRun(ctx context.Context, dir, name string, args ...string) (string, error) {
 	o, e, err := runCmd(ctx, dir, nil, name, args...)
 	if err != nil {
-		err = xef("%s %s: %v: %s", name, strings.Join(args, " "), err, trimS(e))
+		err = xef("%s %s: %v: %s", name, S.Join(args, " "), err, trimS(e))
 	}
 	return trimS(o), err
 }
@@ -59,7 +58,11 @@ func mergeRun(ctx context.Context, dir, name string, args ...string) (string, er
 // realGate is `h7 gate --merge` in wt for the ticket: the same flow, in this process (the seat is held by main).
 func realGate(ctx context.Context, c *Ctx, wt, ticket string) (int, error) {
 	os.Setenv("H7_TICKET", ticket)
-	return runVerdict(c, ModeGate, opts{dir: wt, base: defaultBase, merge: true}, nil), nil
+	code := runVerdict(c, ModeGate, opts{dir: wt, base: defaultBase, merge: true}, nil)
+	if code == ExitPass && oxosKernelGate(ctx, c, wt, defaultBase, "HEAD") != ExitPass {
+		return ExitFail, nil
+	}
+	return code, nil
 }
 
 type prReview struct {
@@ -73,8 +76,8 @@ type prComment struct {
 
 // hasReviewOKLine is true when any line in body (trimmed, case-insensitive) is exactly "REVIEW: OK".
 func hasReviewOKLine(body string) bool {
-	for line := range strings.SplitSeq(normNL(body), "\n") {
-		if strings.EqualFold(strings.TrimSpace(line), "REVIEW: OK") {
+	for line := range S.SplitSeq(normNL(body), "\n") {
+		if S.EqualFold(S.TrimSpace(line), "REVIEW: OK") {
 			return true
 		}
 	}
@@ -86,7 +89,7 @@ func hasReviewOKLine(body string) bool {
 // DISMISSED reviews are ignored.
 func prReviewOK(reviews []prReview, comments []prComment, since time.Time) bool {
 	for _, r := range reviews {
-		st := strings.ToUpper(r.State)
+		st := S.ToUpper(r.State)
 		if !r.SubmittedAt.Before(since) && (st == "APPROVED" || st != "CHANGES_REQUESTED" && st != "DISMISSED" && hasReviewOKLine(r.Body)) {
 			return true
 		}
@@ -153,16 +156,16 @@ type hwReceipt struct {
 
 func hwWaived(ctx context.Context, repo, ticket string, prefixes ...string) bool {
 	grants, approvals := ownerTexts(ctx, &Env{Root: repo}, ticket)
-	for l := range strings.SplitSeq(normNL(string(approvals)), "\n") {
-		s := strings.ToLower(strings.TrimSpace(l))
+	for l := range S.SplitSeq(normNL(string(approvals)), "\n") {
+		s := S.ToLower(S.TrimSpace(l))
 		for _, p := range prefixes {
-			if strings.HasPrefix(s, p) {
+			if S.HasPrefix(s, p) {
 				return true
 			}
 		}
 	}
-	for l := range strings.SplitSeq(normNL(string(grants)), "\n") {
-		if f := strings.Split(strings.TrimSpace(l), "\t"); len(f) >= 3 && f[1] == ticket && (strings.HasPrefix(f[2], "hw/") || strings.HasPrefix(f[2], "xbe/bench")) {
+	for l := range S.SplitSeq(normNL(string(grants)), "\n") {
+		if f := S.Split(S.TrimSpace(l), "\t"); len(f) >= 3 && f[1] == ticket && (S.HasPrefix(f[2], "hw/") || S.HasPrefix(f[2], "xbe/bench")) {
 			return true
 		}
 	}
@@ -180,10 +183,10 @@ func hwReg(label, what string, dMS, noise, dRAM float64) string {
 }
 
 func readHWReceipt(g string) (r hwReceipt, path string, err error) {
-	path = filepath.Join(stateDir(), "receipts", short(g)+".json")
+	path = P.Join(stateDir(), "receipts", short(g)+".json")
 	b, err := os.ReadFile(path)
 	if err != nil && short(g) != g {
-		b, err = os.ReadFile(filepath.Join(stateDir(), "receipts", g+".json"))
+		b, err = os.ReadFile(P.Join(stateDir(), "receipts", g+".json"))
 	}
 	return r, path, errors.Join(err, json.Unmarshal(b, &r))
 }
@@ -269,7 +272,7 @@ func hwInspect(r *hwReceipt, vals map[string]int64) (capErr, regErr, win string)
 // hwParetoWin returns a non-empty reason when r proves an A/B Xbox runtime win
 // (frame time, peak RAM or CPU time) without any regression or hard-cap violation (#965).
 func hwParetoWin(r *hwReceipt, g string, vals map[string]int64) string {
-	if r != nil && r.OK && hwMatchesHead(r, g) && (r.Mode == "" || strings.EqualFold(r.Mode, "ab")) {
+	if r != nil && r.OK && hwMatchesHead(r, g) && (r.Mode == "" || S.EqualFold(r.Mode, "ab")) {
 		_, _, win := hwInspect(r, vals)
 		return win
 	}
@@ -284,18 +287,18 @@ var (
 // parseDiffCFuncs extracts sorted, deduplicated C function names touched in a `git diff -U0` under src/*.c (#964).
 func parseDiffCFuncs(diff string) (out []string) {
 	inC := false
-	for l := range strings.SplitSeq(normNL(diff), "\n") {
-		if strings.HasPrefix(l, "+++ ") {
-			inC = strings.HasSuffix(l, ".c")
+	for l := range S.SplitSeq(normNL(diff), "\n") {
+		if S.HasPrefix(l, "+++ ") {
+			inC = S.HasSuffix(l, ".c")
 		} else if inC {
 			cand := ""
-			if after, ok := strings.CutPrefix(l, "@@ "); ok {
-				_, cand, _ = strings.Cut(after, "@@")
-			} else if len(l) > 1 && l[0] == '+' && strings.IndexByte("+ \t#/", l[1]) < 0 && !strings.HasSuffix(strings.TrimSpace(l), ";") {
+			if after, ok := S.CutPrefix(l, "@@ "); ok {
+				_, cand, _ = S.Cut(after, "@@")
+			} else if len(l) > 1 && l[0] == '+' && S.IndexByte("+ \t#/", l[1]) < 0 && !S.HasSuffix(S.TrimSpace(l), ";") {
 				cand = l[1:]
 			}
 			for _, m := range cFuncRe.FindAllStringSubmatch(cAttrRe.ReplaceAllString(cand, ""), -1) {
-				if !strings.Contains(" if for while switch return sizeof typeof defined else ", " "+m[1]+" ") {
+				if !S.Contains(" if for while switch return sizeof typeof defined else ", " "+m[1]+" ") {
 					out = append(out, m[1])
 					break
 				}
@@ -306,14 +309,62 @@ func parseDiffCFuncs(diff string) (out []string) {
 	return slices.Compact(out)
 }
 
-// changedCFuncs is the seam tests replace; production inspects `git diff -U0 base..head -- src/`.
-var changedCFuncs = func(ctx context.Context, repo, base, head string) []string {
+func gitDiff(ctx context.Context, repo, base, head, flag, path string) string {
 	if base != "" && head != "" {
-		if out, err := mergeRun(ctx, repo, "git", "diff", "-U0", base+".."+head, "--", "src/"); err == nil {
-			return parseDiffCFuncs(out)
+		if o, err := mergeRun(ctx, repo, "git", "diff", flag, base+".."+head, "--", path); err == nil {
+			return o
 		}
 	}
-	return nil
+	return ""
+}
+
+// changedCFuncs and kernelTSVChanged are seams tests replace.
+var (
+	changedCFuncs = func(ctx context.Context, repo, base, head string) []string {
+		if o := gitDiff(ctx, repo, base, head, "-U0", "src/"); o != "" {
+			return parseDiffCFuncs(o)
+		}
+		return nil
+	}
+	kernelTSVChanged = func(ctx context.Context, repo, base, head string) bool {
+		return S.TrimSpace(gitDiff(ctx, repo, base, head, "--name-only", "src/recipe/kernel.tsv")) != ""
+	}
+	runOxosBuild = func(ctx context.Context, repo string) (string, error) {
+		tmp, err := os.MkdirTemp("", "h7-oxos-*")
+		if err != nil {
+			return "", err
+		}
+		defer os.RemoveAll(tmp)
+		t := P.Join(repo, "tools")
+		prog, env := goTool(t)
+		b, err := runGo(ctx, t, prog, env, "run", "./oxosbuild", "kernel", "-src", P.Join(repo, "oxos"), "-out", tmp, "-probe1", "1", "-level2", "1", "-version", "0.6.9", "-stamp", "Dec 13 2026 12:00:00")
+		return string(b), err
+	}
+)
+
+func oxosSummary(out string) string {
+	var r []string
+	for l := range S.SplitSeq(normNL(out), "\n") {
+		if l = S.TrimSpace(l); S.HasPrefix(l, "oxoskrnl.flat.exe ") || S.Contains(l, "kept") || S.Contains(l, "page") {
+			r = append(r, l)
+		}
+	}
+	return S.Join(r, "; ")
+}
+
+func oxosKernelGate(ctx context.Context, c *Ctx, repo, base, head string) int {
+	if S.TrimSpace(gitDiff(ctx, repo, base, head, "--name-only", "oxos/kernel/")) == "" {
+		return ExitPass
+	}
+	out, err := runOxosBuild(ctx, repo)
+	if err != nil {
+		xfp(c.Out, "h7 gate: FAIL oxos-kernel: %v\n%s\n", err, S.TrimSpace(out))
+		return ExitFail
+	}
+	if sum := oxosSummary(out); sum != "" {
+		xfp(c.Out, "h7 gate: oxos-kernel: %s\n", sum)
+	}
+	return ExitPass
 }
 
 // filterCaveFuncs keeps only names that are defined text symbols (T/t) in dev .cave (#964).
@@ -321,19 +372,19 @@ func filterCaveFuncs(funcs []string, a *artifacts) []string {
 	cave := map[string]bool{}
 	for _, s := range mapParseNm(string(a.Nm)) {
 		if s.isText() && int64(s.addr) >= a.VA && int64(s.addr) < a.VA+a.CaveRS {
-			cave[strings.Split(s.name, ".")[0]] = true
+			cave[S.Split(s.name, ".")[0]] = true
 		}
 	}
 	return slices.DeleteFunc(slices.Clone(funcs), func(f string) bool {
-		return !cave[f] || strings.HasPrefix(f, "dv_hit")
+		return !cave[f] || S.HasPrefix(f, "dv_hit")
 	})
 }
 
 func checkHWReceipt(ctx context.Context, repo, ticket, g string, rep *Report) string {
-	relChanged := rep.ReleaseChanged
+	relChanged := rep.ReleaseChanged || kernelTSVChanged(ctx, repo, rep.MergeBase, g)
 	for _, c := range rep.Checks {
 		for _, l := range c.Info {
-			if c.ID == "release" && c.Verdict == VPass && strings.HasPrefix(l, "release: ") && !strings.HasPrefix(l, "release: identical to main") {
+			if c.ID == "release" && c.Verdict == VPass && S.HasPrefix(l, "release: ") && !S.HasPrefix(l, "release: identical to main") {
 				relChanged = true
 			}
 		}
@@ -350,11 +401,9 @@ func checkHWReceipt(ctx context.Context, repo, ticket, g string, rep *Report) st
 	case !hwMatchesHead(&r, g):
 		return xsp("stale hardware receipt %s (head_sha=%q, want %s); rerun xbx --ticket %s bench --json on this commit", path, r.HeadSHA, g, ticket)
 	}
-	capErr, reg, _ := hwInspect(&r, nil)
-	if capErr != "" {
+	if capErr, reg, _ := hwInspect(&r, nil); capErr != "" {
 		return capErr
-	}
-	if reg != "" && !hwWaived(ctx, repo, ticket, "hw-waive") {
+	} else if reg != "" && !hwWaived(ctx, repo, ticket, "hw-waive") {
 		return xsp("hardware receipt rejected: %s (add owner 'hw-waive' comment on #%s to waive)", reg, ticket)
 	}
 	changed := []string(nil)
@@ -368,7 +417,7 @@ func checkHWReceipt(ctx context.Context, repo, ticket, g string, rep *Report) st
 	miss = slices.DeleteFunc(slices.Compact(miss), func(f string) bool { return slices.Contains(r.HitFuncs, f) })
 	if len(miss) > 0 && !hwWaived(ctx, repo, ticket, "hw-waive", "cover-waive") {
 		return xsp("hardware receipt missing C execution coverage for [%s]; run xbx --ticket %s bench --base <base.xbe> --head <head.xbe> --cover-funcs %s --json (or owner 'hw-waive'/'cover-waive' on #%s)",
-			strings.Join(miss, ", "), ticket, strings.Join(miss, ","), ticket)
+			S.Join(miss, ", "), ticket, S.Join(miss, ","), ticket)
 	}
 	return ""
 }
@@ -383,8 +432,8 @@ func stampWhy(r *Report, g, main, mb string) string {
 
 // install builds ./name from tools/ of the checkout into toolchain/bin, by build then rename (the running file may be locked).
 func (m *merger) install(ctx context.Context, name string) error {
-	p := func(sfx string) string { return filepath.Join(m.root, "toolchain", "bin", name+sfx) }
-	tools := filepath.Join(m.root, "HaloCeHD", "tools")
+	p := func(sfx string) string { return P.Join(m.root, "toolchain", "bin", name+sfx) }
+	tools := P.Join(m.root, "HaloCeHD", "tools")
 	prog, env := goTool(tools)
 	if out, err := runGo(ctx, tools, prog, env, "build", "-o", p(".new.exe"), "./"+name); err != nil {
 		return xef("go build %s: %v\n%s", name, err, out)
@@ -465,12 +514,12 @@ func writeValues(rep *Report) {
 	}
 	slices.Sort(lines)
 	os.MkdirAll(dir, 0o755)
-	os.WriteFile(filepath.Join(dir, "values.tsv"), []byte(strings.Join(lines, "")), 0o644)
+	os.WriteFile(P.Join(dir, "values.tsv"), []byte(S.Join(lines, "")), 0o644)
 }
 
 func (m *merger) do(ctx context.Context) int {
-	T, repo := m.ticket, filepath.Join(m.root, "HaloCeHD")
-	W := filepath.Join(m.root, "wt", T)
+	T, repo := m.ticket, P.Join(m.root, "HaloCeHD")
+	W := P.Join(m.root, "wt", T)
 	say := func(f string, a ...any) { xfp(m.c.Out, "h7 merge: "+f+"\n", a...) }
 	refuse := func(f string, a ...any) int { say("REFUSED  "+f, a...); return ExitRefused }
 	gh := func(args ...string) (string, error) {
@@ -528,7 +577,7 @@ func (m *merger) do(ctx context.Context) int {
 		}
 		say("%s", url)
 	}
-	if ls, _ := git(repo, "ls-remote", "origin", "refs/heads/main"); !strings.HasPrefix(ls, main) {
+	if ls, _ := git(repo, "ls-remote", "origin", "refs/heads/main"); !S.HasPrefix(ls, main) {
 		return refuse("main moved after the gate; gate again")
 	}
 	if _, err := gh("pr", "merge", B, "--merge", "--match-head-commit", G); err != nil {
@@ -560,7 +609,7 @@ func (m *merger) do(ctx context.Context) int {
 	say("#%s merged; main %s", T, head)
 	if p := regexp.MustCompile(`Parent: #(\d+)`).FindStringSubmatch(issueField(T, "body")); p != nil && issueField(p[1], "state") == "OPEN" {
 		left, _ := gh("issue", "list", "--state", "open", "--search", `"Parent: #`+p[1]+`" in:body`, "--limit", "100", "--json", "number", "-q", `[.[].number|tostring]|join(" ")`)
-		todo := strings.Count(issueField(p[1], "body"), "- [ ]")
+		todo := S.Count(issueField(p[1], "body"), "- [ ]")
 		if left == "" && todo == 0 {
 			gh("issue", "close", p[1], "-c", "Closed by h7 merge: its last child #"+T+" merged (D-proc-247).")
 			say("parent #%s CLOSED (no open child left)", p[1])
