@@ -64,12 +64,48 @@ static inline unsigned int h7_olp_record(struct h7_obj_light_probe *p,
     return 0u;
 }
 
-/* Hit rate in integer basis points (0..10000 = 0.00%..100.00%); 0 when calls == 0. */
+/* Hit rate in integer basis points (0..10000 = 0.00%..100.00%); 0 when calls == 0.
+ * Pure 32-bit overflow-safe arithmetic: zero 64-bit divide (__udivdi3) under -m32 -ffreestanding.
+ * Bit-exact floor((hits * 10000) / calls) for all uint32_t hits <= calls (0 bps error). */
 static inline unsigned int h7_olp_hit_rate_bps(const struct h7_obj_light_probe *p)
 {
+    unsigned int hits, total;
+    unsigned int q, r, cur_q, cur_r, rem_m;
     if (!p || p->calls == 0u)
         return 0u;
-    return (unsigned int)(((unsigned long long)p->hits * 10000ULL) / (unsigned long long)p->calls);
+    hits = p->hits;
+    total = p->calls;
+    if (hits >= total)
+        return 10000u;
+    if (total <= 0xFFFFFFFFu / 10000u)
+        return (hits * 10000u) / total;
+    q = 0u;
+    r = 0u;
+    cur_q = 0u;
+    cur_r = hits;
+    rem_m = 10000u;
+    while (rem_m != 0u) {
+        if (rem_m & 1u) {
+            q += cur_q;
+            if (r >= total - cur_r) {
+                q++;
+                r -= total - cur_r;
+            } else {
+                r += cur_r;
+            }
+        }
+        rem_m >>= 1u;
+        if (rem_m != 0u) {
+            cur_q <<= 1u;
+            if (cur_r >= total - cur_r) {
+                cur_q++;
+                cur_r -= total - cur_r;
+            } else {
+                cur_r += cur_r;
+            }
+        }
+    }
+    return q;
 }
 
 #endif /* H7_OBJ_LIGHT_PROBE_H */
