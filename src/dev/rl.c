@@ -37,9 +37,12 @@ u32 ep_wd_gpu_gate_en;                          /* 0 = default off; 1 = skip EP 
 #define RL_CRUMB_EPWD   7u
 #define RL_CRUMB_FRAME  8u
 #define RL_CRUMB_WDHB   9u
+#ifndef RL_BUILD_TAG
+#define RL_BUILD_TAG "b763hbdev"
+#endif
 #include "ep_wd.c"
 u32 rl_req, rl_mask = RL_DEF, rl_drill;         /* PC pokes: rl_req last */
-volatile u32 rl_fault;                          /* #763 TELEM-only one-shot fault injector (1..7), cleared before firing */
+volatile u32 rl_fault;                          /* #763 TELEM-only one-shot fault injector (1..12), cleared before firing */
 char rl_name[48];                               /* PC pokes: the xbe to relaunch ("" = ours; a name is relative to the game root (the D: link target), may hold a subfolder; a name starting with '\\' is an absolute device path) */
 static char rl_full[540];
 u8 rl_hrtf[8];                                  /* rl_boot: HalReturnToFirmware's first six bytes, saved before install_cold_boot_handler's trap */
@@ -172,7 +175,7 @@ static void rl_pkt_seal_and_handoff(u8 *pg, u32 cause, u32 stage)
     g_h7_crash_packet.rec.uptime_ms = rl_now_ms();
     g_h7_crash_packet.rec.telem[H7_TELEM_WHERE] = stage;
     g_h7_crash_packet.rec.telem[H7_TELEM_SEQ] = rl_tries;
-    h7_crash_fill_live_telem(&g_h7_crash_packet.rec, rl_now_ms(), "b763fullmatrix", dv_mem, 0u, 0u);
+    h7_crash_fill_live_telem(&g_h7_crash_packet.rec, rl_now_ms(), RL_BUILD_TAG, dv_mem, 0u, 0u);
     h7_crash_fill_ext_repro(&g_h7_crash_packet.ext, "ui", stage, rl_mask_in, 0, 0u, 0u);
     h7_crash_packet_seal(&g_h7_crash_packet);
     { void *dst = rl_pkt_carrier(pg); if (dst) h7_crash_pkt_handoff_write(dst, &g_h7_crash_packet); }
@@ -205,7 +208,7 @@ void rl_boot(void)
             u32 syn_id = g_h7_crash_packet.ext.report_id;
             if (!pp || pp->reserved != syn_id) {
                 if (pp) pp->reserved = syn_id;
-                h7_crash_fill_live_telem(&g_h7_crash_packet.rec, rl_now_ms(), "b763full", dv_mem, 0u, 0u);
+                h7_crash_fill_live_telem(&g_h7_crash_packet.rec, rl_now_ms(), RL_BUILD_TAG, dv_mem, 0u, 0u);
                 h7_crash_fill_ext_repro(&g_h7_crash_packet.ext, "ui", (u32)wdrb->stage, wdrb->flags, 0, 0u, 0u);
                 h7_crash_packet_seal(&g_h7_crash_packet);
                 { volatile u32 *r = rl_rb_cell();
@@ -215,6 +218,9 @@ void rl_boot(void)
                 rl_pkt_report_id = g_h7_crash_packet.ext.report_id;
             }
         }
+        /* #763 / #1053: unconditionally auto-arm oxos_wd_rb (448) after prior-boot H7PK synthesis.
+         * Dev omits WD_FLAG_PLAYTEST so fails >= 3 stays warm-recovery-only (no cold reset). */
+        wd_rb_boot_enter((wd_rb_t *)kx_export(448u), WD_FLAG_ARMED);
       }
     }
     rl_mask_in = mask;
@@ -325,6 +331,14 @@ void rl_ep_wd_tick(u32 frame)
 /* #763 TELEM-only one-shot fault injector (0 B release/playtest).
  * Consumed once at the next Present (rl_service), always cleared to 0 BEFORE
  * firing so no case can re-trigger itself on a surviving or re-entered frame. */
+static __attribute__((noinline)) u32 rl_stack_burn(u32 depth)
+{
+    volatile u8 buf[256];
+    buf[0] = (u8)depth;
+    buf[255] = (u8)(depth ^ 0xA5u);
+    if (!depth) return (u32)buf[0] + (u32)buf[255];
+    return rl_stack_burn(depth - 1u) + (u32)buf[0];
+}
 static void rl_fault_run_once(void)
 {
     u32 f = rl_fault;
@@ -382,6 +396,18 @@ static void rl_fault_run_once(void)
         wd_hb_drill_ms = 12500u;
         rl_st = 12u;
         break;
+    case 10u:                                   /* #763 Row #2: KeBugCheckEx (export 96) */
+        ((void (WS_STDCALL *)(u32, u32, u32, u32, u32))kx_export(96u))(0x48374243u, 0x763u, 10u, rl_stk_in[1], 0u);
+        break;
+    case 11u:                                   /* #763 Row #2: controlled stack-exhaustion probe */
+        rl_err = rl_stack_burn(4096u);
+        break;
+    case 12u: {                                 /* #763: #DE divide-by-zero */
+        volatile u32 z = 0u;
+        volatile u32 q = 1u / z;
+        rl_err = q;
+        break;
+    }
     default:
         rl_st = 2u;
         rl_err = 12u;
