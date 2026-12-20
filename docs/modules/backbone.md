@@ -22,7 +22,7 @@ This is the **living single source of truth** for the HaloCeHD core backbone mod
 - Splitting `src/occ.c` into separate `.o` translation units during `#477` (revisit only if cave budget or compile-time ergonomics justify it).
 - Taking over stock game allocations inside `memory` before the 64 MB / V3 milestone (`D-arch-133`).
 - Implementing full GPU command-stream reordering on day one (`scheduler` starts with a CPU-side dependency + deadline DAG plus slot hooks for future N+1 pass insertion).
-- Moving `dev`/`playtest` diagnostic allocations into the release memory arena (`dv_*` remains separate and compiled out of release per `D-arch-225`/`D-arch-237`).
+- Moving `dev`/`playtest` diagnostic allocations into the release memory arena (`dv_*` remains separate and compiled out of release per `#1151` / `D-arch-237`: two-bucket RAM rule — `118 MB` release + `10 MB` dev/playtest-only, zero uncounted memory including `oxos/kernel/pages`).
 
 ---
 
@@ -87,7 +87,7 @@ L4  features (culler, gpu, shadows, geaa, fx, ui)  &  dev / playtest
   - `mm_window()`, `mm_q_live()`, `mm_batch_get()`, `mm_put()`, `mm_frame()` — MEM v0 retained until migrated onto `mem_req`.
   - Dev-only (`TELEM` / `PLAYTEST`, 0 B release): `dv_pool_alloc`, `dv_contig_alloc`, `dv_contig_free`, `dv_avail_sample`.
 - **Lifetime aliasing rule:** `memory` exposes **lifetime-scoped arena tags** and enforces non-overlapping phase masks (`ar_place`). It **never** queries `scheduler` directly; `scheduler` assigns pass lifetimes/slots at the frame safe point.
-- **Read-only view:** `mem_stats_t` (total/used/peak/avail/refused, active OOM pressure flag) and `mem_handle_t`.
+- **Read-only view:** `mem_stats_t` (total/used/peak/avail/refused, active OOM pressure flag) and `mem_handle_t`. **Live-loop seam (`task-353`):** `gov_plan_sync()` consumes real `mem_stats_t` + live arena-batch `mem_pressure` (replacing hardcoded `0`), overridden under `#ifdef TELEM` only by `pf_inj_mem_press` (`1` force pressure, `2` force clear).
 
 ### §3.3 L1 — `profiling`
 - **Owns:** `src/pf.h`, `src/pf_q.h`, `src/pf_cal.h`, `src/pf.c`, `src/pf_ov.c`, and (planned move) `src/dev/prof.c` (rename `pf_samp.c`). Only C home of `rdtsc`, `rdpmc`, `wrmsr`, and `pf_tsc_us`.
@@ -121,10 +121,11 @@ L4  features (culler, gpu, shadows, geaa, fx, ui)  &  dev / playtest
   1. Model current frame passes and explicit producer→consumer dependencies.
   2. Order ready CPU work to reduce GPU starve immediately.
   3. **Stall & wait ownership rule:** Any function or pass that introduces a CPU/GPU stall, fence wait, or readback wait surfaced in benchmarks/profiling **must** be moved into or coordinated through `scheduler` so it can be reordered or pipelined across other work rather than stalling inline.
-  4. Expose typed **slot hooks** (`SCHED_SLOT_N_PLUS_1_*`) so future offloaded occlusion/readback passes plug in without changing `frame` or `memory`.
+  4. Expose typed **slot hooks** (`SCHED_SLOT_N_PLUS_1_*`) for planned GPU N+1 features and audit existing passes to eliminate stalls/bubbles by overlapping independent work without changing `frame` or `memory`.
+  5. **Dependent ordering & alias-lifetime contract:** Track explicit producer→consumer dependencies (`dep_mask`) and aliased memory lifetimes (e.g., quarter-res arena reuse requires a completed barrier / non-overlapping slot assignment before reuse). When a pass cannot obtain even `min_bytes`, defer or skip it as an **atomic coupled unit** (e.g., shadow casters + receivers together so receivers never sample a stale or cleared atlas slot).
 - **API contract:**
   - `sched_frame_begin(u32 frame_seq, const fc_win_t *win)` — binds lifetime tags/slots for the window.
-  - `sched_safe_point()` — executes the serial `D-arch-162` chain (`§4.1`).
+  - `sched_safe_point()` — executes the serial `D-arch-162` chain (`§4.1`). **Live-loop seam (`task-353`):** `gov_frame()` calls `sched_frame_begin(gov_plan_current(), mem_pressure)` once per active frame and `shd_batch.c` calls `sched_safe_point(1u, 0u)` before optional shadow work so `oom_skip_opt` / `SCHED_STALL_SKIP` are reachable live (with `0 B`-release `#ifdef TELEM` peekable mirrors `gov_plan_pub`, `sched_state_pub`, `sched_safe_skips`, `shb_el_pub`).
   - `sched_submit(pass_id, cost_hint)` / `sched_hook_register(slot_id, fn, ctx)` — CPU DAG + future GPU command-stream slot registration.
 - **Read-only view:** `sched_state_t` (active frame slot, pending handle swaps, last safe-point sequence).
 
@@ -155,7 +156,7 @@ Executed strictly in order at `scheduler::sched_safe_point()` — **no step runs
 
 | Situation | Winner | Rule |
 |---|---|---|
-| **OOM / low-headroom risk** (`mem_stats.pressure != 0` or `MEM_DENIED` on required allocation) | **`memory`** | `memory` **always wins**. `governor` must shed elastic buffers/levers before retrying any growth; `scheduler` may skip optional passes to preserve stability. |
+| **OOM / low-headroom risk** (`mem_stats.pressure != 0` or `MEM_DENIED` on required allocation) | **`memory`** | `memory` **always wins**. `governor` must shed elastic buffers/levers before retrying any growth; `scheduler` skips optional passes as atomic coupled units (e.g., shadow casters + receivers together). Under `D-arch-14`, shadows **never** fall back to the stock shadow path on `MEM_OOM_REFUSE` / `oom_skip_opt` — they skip cleanly or defer to a free slot. |
 | **Normal headroom, missing 30/60 FPS target** | **`governor` + `scheduler`** | `scheduler` reorders/defers work within the CPU DAG first (`D-arch-1`) to eliminate GPU starve; `governor` reduces eligible quality levers only for work placement cannot fit. |
 | **Stale `mem_handle_t` or `fc_w.seq`** | **Fail closed** | Request refused, mismatch counted in dev telemetry, owner skips optional draw or falls back to safe minimum. |
 | **Conflicting owner setting vs. governor lever** | **Owner setting** | Owner menu choices (`set_occ`, `set_vsync*`, `set_res*`) bound the governor's range; never overwritten by `gov_frame`. |
@@ -223,3 +224,4 @@ Per PM convention (preventing missing-spec gaps like `#987` §1.1):
 | v0.2.2 | 2026-12-18 | `#477` / `task-163` | Phase B3a: universal `memory` contract header `src/mem_contract.h` landed (types + `mem_req_valid()`, `modules.json` registration, hosttest); 0 B release, clients not yet wired. Report-slot pool extraction remains B3b. |
 | v0.2.3 | 2026-12-18 | `#477` / `task-164` | Phase B1b: `rl_boot()` call site moved from `pf_pmc_boot` (`src/pf.c`) to dev-only `telem_boot` (`src/dev/62_telem.asm`, `call OCC_rl_boot` before `call OCC_pf_pmc_boot`); Phase B1 completely landed, 0 B release / 0 B playtest. |
 | v0.2.4 | 2026-12-18 | `#477` / `task-166..168` | Contract headers landed across all 4 core backbone modules (0 B release/playtest/dev, hosttest-verified): `src/pf_contract.h` (B2a, PR `#1043`), `src/mem_contract.h` (B3a, PR `#1040`), `src/gov_contract.h` (B4a, PR `#1044`), and top-level `scheduler` `src/sched_contract.h` + `docs/modules/scheduler.md` (B5a). |
+| v0.2.5 | 2026-12-20 | `#6` / `task-355` | Folded approved `MSG_gemini_20261220-0202.md` design updates: `D-arch-14` full replacement (no stock shadow fallback on `MEM_OOM_REFUSE` / `oom_skip_opt`), atomic caster+receiver deferral/skip, aliased memory lifetime barrier/reuse rule, GPU N+1 slot coverage & stall/bubble audit, `task-353` live-loop seams (`mem_stats_t` `mem_pressure`, `sched_frame_begin` / `sched_safe_point`, elastic `shd_batch.c`), and `#1151` two-bucket RAM rule (`118 MB` release + `10 MB` dev/playtest-only, zero uncounted memory incl. `oxos/kernel/pages`). |
