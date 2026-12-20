@@ -1,0 +1,23 @@
+{
+    "verdict":  "PASS",
+    "build_tag":  "b763shrkdev",
+    "tested_commit":  "c425eeb51122922a5dbf6b225bfcfcd7fe5f68c1",
+    "build_sha256":  "87fbb69a97fe33b3678eb01a25caef5a0ff6f1f6abd874e238c158376296fb42",
+    "timestamp_utc":  "2026-12-20T20:18:31Z",
+    "ticket":  763,
+    "rel_kernel_bytes":  272000,
+    "rel_kernel_delta_bytes":  -1312,
+    "rel_kernel_sha256":  "8f494a7301dda5ffccf886136793ad685950b992095d12617fd84d1ca2eb29ee",
+    "dev_kernel_bytes":  276256,
+    "dev_kernel_delta_bytes":  -1312,
+    "dev_kernel_sha256":  "acc8c52072097d3053ec29b5643c077d71df4ebf7c741fb0f3f24d655285b516",
+    "symbols":  {
+                    "OCC_ks_idw":  "0x00430058",
+                    "OCC_rl_fault":  "0x00425554"
+                },
+    "live_ks_idw":  "0xacc8c520",
+    "boot_id_before":  "8ee89e91",
+    "boot_id_after":  "7d7be211",
+    "recovery_drill":  "#DE (OCC_rl_fault=u32:12) same-seat warm recovery verified back to b763shrkdev ui with frames advancing and ks_idw preserved",
+    "prior_full_drill":  "ORDER_001 12/12 crash recovery matrix PASS (b763all3dev)"
+}

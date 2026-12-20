@@ -36,9 +36,14 @@ u32 ep_wd_gpu_gate_en;                          /* 0 = default off; 1 = skip EP 
 #define RL_CRUMB_KEXEC  6u
 #define RL_CRUMB_EPWD   7u
 #define RL_CRUMB_FRAME  8u
+#define RL_CRUMB_WDHB   9u
+#ifndef RL_BUILD_TAG
+#define RL_BUILD_TAG "b763hbdev"
+#endif
 #include "ep_wd.c"
 u32 rl_req, rl_mask = RL_DEF, rl_drill;         /* PC pokes: rl_req last */
-volatile u32 rl_fault;                          /* #763 TELEM-only one-shot fault injector (1..7), cleared before firing */
+volatile u32 rl_fault;                          /* #763 TELEM-only one-shot fault injector (1..13), cleared before firing */
+volatile u32 rl_io_fail_once;                   /* #763 Row #8: force next h7_crash_boot_flush FATX ops to fail (0 B release) */
 char rl_name[48];                               /* PC pokes: the xbe to relaunch ("" = ours; a name is relative to the game root (the D: link target), may hold a subfolder; a name starting with '\\' is an absolute device path) */
 static char rl_full[540];
 u8 rl_hrtf[8];                                  /* rl_boot: HalReturnToFirmware's first six bytes, saved before install_cold_boot_handler's trap */
@@ -46,6 +51,28 @@ u32 rl_st, rl_err, rl_tries;                     /* state (0 idle, 1 asked, 4 re
 u32 rl_shell_mode, rl_shell_ticks;              /* #763 L5: 0 normal, 1 armed at boot (fails >= 3), 2 parked in xbx shell */
 u32 rl_drill_in, rl_count_in, rl_mask_in, rl_boot_ldp;   /* what kernel_init read from the LaunchData area; the page pointer it found (0 = none) */
 u32 rl_snap[2u * RL_MAXE + 8u];                 /* [0] 'SNAP', [1] version, [2] mask, [3] entries, [4] TSC cycles taken, [5] 0 = kernel_init / 1 = poke, [8..] addr, value pairs */
+/* #763 / #1053: OXOS 1 kHz heartbeat watchdog (export 449 oxos_wd_hb, dev-only, 0 B release). */
+wd_hb_t wd_hb_prev;                              /* peekable 64 B snapshot of last latched hang */
+u32 wd_hb_prev_ring[8];                          /* oldest-first interrupted EIP ring from wd_hb_prev */
+u32 wd_hb_prev_valid;                            /* 1 if rl_boot took a latched H7HB record */
+u32 wd_hb_armed;                                 /* 1 if ordinal 449 resolved and WD_HB_MODE_RECOVER armed */
+volatile u32 wd_hb_drill_ms;                     /* PC poke (>12000): IRQ-enabled hang drill in rl_service */
+static volatile wd_hb_t *rl_wd_hb_ptr(void)
+{
+    return kx_has(WD_HB_ORDINAL) ? (volatile wd_hb_t *)kx_export(WD_HB_ORDINAL) : 0;
+}
+static u32 rl_cur_thread(void)
+{
+    u32 t;
+    __asm__ volatile("movl %%fs:0x28, %0" : "=r"(t));
+    return t;
+}
+void rl_wd_hb_kick(u8 stage)
+{
+    volatile wd_hb_t *hb = rl_wd_hb_ptr();
+    if (!hb || hb->magic != WD_HB_MAGIC || hb->version != WD_HB_VERSION) return;
+    WdHbBeat(hb, rl_cur_thread(), (wd_u32)stage);
+}
 
 struct rl_reg { u32 grp, addr; };
 static const struct rl_reg rl_regs[] = {
@@ -149,7 +176,7 @@ static void rl_pkt_seal_and_handoff(u8 *pg, u32 cause, u32 stage)
     g_h7_crash_packet.rec.uptime_ms = rl_now_ms();
     g_h7_crash_packet.rec.telem[H7_TELEM_WHERE] = stage;
     g_h7_crash_packet.rec.telem[H7_TELEM_SEQ] = rl_tries;
-    h7_crash_fill_live_telem(&g_h7_crash_packet.rec, rl_now_ms(), "b763fullmatrix", dv_mem, 0u, 0u);
+    h7_crash_fill_live_telem(&g_h7_crash_packet.rec, rl_now_ms(), RL_BUILD_TAG, dv_mem, 0u, 0u);
     h7_crash_fill_ext_repro(&g_h7_crash_packet.ext, "ui", stage, rl_mask_in, 0, 0u, 0u);
     h7_crash_packet_seal(&g_h7_crash_packet);
     { void *dst = rl_pkt_carrier(pg); if (dst) h7_crash_pkt_handoff_write(dst, &g_h7_crash_packet); }
@@ -182,7 +209,7 @@ void rl_boot(void)
             u32 syn_id = g_h7_crash_packet.ext.report_id;
             if (!pp || pp->reserved != syn_id) {
                 if (pp) pp->reserved = syn_id;
-                h7_crash_fill_live_telem(&g_h7_crash_packet.rec, rl_now_ms(), "b763full", dv_mem, 0u, 0u);
+                h7_crash_fill_live_telem(&g_h7_crash_packet.rec, rl_now_ms(), RL_BUILD_TAG, dv_mem, 0u, 0u);
                 h7_crash_fill_ext_repro(&g_h7_crash_packet.ext, "ui", (u32)wdrb->stage, wdrb->flags, 0, 0u, 0u);
                 h7_crash_packet_seal(&g_h7_crash_packet);
                 { volatile u32 *r = rl_rb_cell();
@@ -192,10 +219,27 @@ void rl_boot(void)
                 rl_pkt_report_id = g_h7_crash_packet.ext.report_id;
             }
         }
+        /* #763 / #1053: unconditionally auto-arm oxos_wd_rb (448) after prior-boot H7PK synthesis.
+         * Dev omits WD_FLAG_PLAYTEST so fails >= 3 stays warm-recovery-only (no cold reset). */
+        wd_rb_boot_enter((wd_rb_t *)kx_export(448u), WD_FLAG_ARMED);
       }
     }
     rl_mask_in = mask;
     h7_crumb_push(rl_now_ms(), (u16)RL_CRUMB_BOOT, (u16)rl_stk_st, rl_stk_in[1], rl_boot_ldp);
+    {   volatile wd_hb_t *hb = rl_wd_hb_ptr();
+        wd_hb_prev_valid = 0u;
+        wd_hb_armed = 0u;
+        if (hb && WdHbTakePrevious(hb, &wd_hb_prev)) {
+            wd_hb_prev_valid = 1u;
+            WdHbRingOrdered(&wd_hb_prev, wd_hb_prev_ring);
+            h7_crumb_push(rl_now_ms(), (u16)RL_CRUMB_WDHB, (u16)wd_hb_prev.flags, wd_hb_prev.hang_ms, wd_hb_prev_ring[7]);
+        }
+        if (hb && hb->magic == WD_HB_MAGIC && hb->version == WD_HB_VERSION) {
+            hb->mode = (wd_u8)(hb->mode | WD_HB_MODE_RECOVER);
+            WdHbBeat(hb, rl_cur_thread(), (wd_u32)WD_HB_STAGE_LOAD);
+            wd_hb_armed = 1u;
+        }
+    }
     {   u32 ew_seq = 0u, ew_frame = 0u, ew_stage = 0u, ew_ms = 0u;
         u32 ew_kick_ms = g_h7_epwd_mb.last_kick_ms;
         u32 ew_to_ms = g_h7_epwd_mb.timeout_ms ? g_h7_epwd_mb.timeout_ms : H7_EPWD_TIMEOUT_MS;
@@ -215,6 +259,18 @@ void rl_boot(void)
             rl_shell_mode = 1u;
             h7_crumb_push(rl_now_ms(), (u16)RL_CRUMB_L5, 1u, rl_stk_in[1], rl_stk_in[2]);
             rl_seal_record(RL_CRUMB_L5, RL_CRUMB_L5, rl_stk_in[1], rl_shell_mode);
+        }
+        if (wd_hb_prev_valid) { /* seal after L5 so rl_seal_record cannot wipe H7HB fields */
+            u32 per_ms = (wd_hb_prev.stage == WD_HB_STAGE_LOAD || wd_hb_prev.hang_ms >= WD_HB_LOAD_MS) ? WD_HB_LOAD_MS : WD_HB_GAME_MS;
+            rl_seal_record(RL_CRUMB_WDHB, (u32)wd_hb_prev.stage, rl_stk_in[1], rl_shell_mode);
+            g_h7_crash_record.vector = WD_HB_BUGCHECK;
+            g_h7_crash_record.err_code = wd_hb_prev.hang_ms;
+            g_h7_crash_record.flags = (u32)wd_hb_prev.flags | ((u32)wd_hb_prev.stage << 8);
+            g_h7_crash_record.eip = wd_hb_prev_ring[7];
+            g_h7_crash_record.wd_last_kick_ms = wd_hb_prev.beat_tick;
+            g_h7_crash_record.wd_deadline_ms = wd_hb_prev.beat_tick + wd_hb_prev.hang_ms;
+            g_h7_crash_record.wd_period_ms = per_ms;
+            h7_crash_seal(&g_h7_crash_record);
         }
         if (ew_fired) { /* seal after L5 so rl_seal_record cannot wipe EPWD wd_* fields */
             rl_seal_record(RL_CRUMB_EPWD, ew_stage, rl_stk_in[1], rl_shell_mode);
@@ -236,6 +292,7 @@ static void __attribute__((noreturn)) rl_l4_recover(u32 cause, u32 stage);
 /* Dev-only map-load transition hook (#763): pause on start, re-arm (or AC3_SKIP) on end. */
 void rl_ep_wd_map_load(u32 start)
 {
+    rl_wd_hb_kick(start ? (u8)WD_HB_STAGE_LOAD : (u8)WD_HB_STAGE_GAME);
     if (start) ep_wd_pause_load(rl_now_ms());
     else ep_wd_resume_arm(rl_now_ms());
 }
@@ -245,6 +302,7 @@ void rl_ep_wd_tick(u32 frame)
 {
     static u32 ew_dsp_tried;
     u32 ew_now, ew_ac3, ew_to = 0u, ew_rst = 0u;
+    rl_wd_hb_kick((u8)WD_HB_STAGE_GAME);
     if (!ep_wd_en) { ew_dsp_tried = 0u; return; }
     if (!ep_wd_dsp_live_en) ew_dsp_tried = 0u;
     ew_now = rl_now_ms();
@@ -274,6 +332,14 @@ void rl_ep_wd_tick(u32 frame)
 /* #763 TELEM-only one-shot fault injector (0 B release/playtest).
  * Consumed once at the next Present (rl_service), always cleared to 0 BEFORE
  * firing so no case can re-trigger itself on a surviving or re-entered frame. */
+static __attribute__((noinline)) u32 rl_stack_burn(u32 depth)
+{
+    volatile u8 buf[256];
+    buf[0] = (u8)depth;
+    buf[255] = (u8)(depth ^ 0xA5u);
+    if (!depth) return (u32)buf[0] + (u32)buf[255];
+    return rl_stack_burn(depth - 1u) + (u32)buf[0];
+}
 static void rl_fault_run_once(void)
 {
     u32 f = rl_fault;
@@ -327,17 +393,51 @@ static void rl_fault_run_once(void)
         rl_st = 11u;
         break;
     }
+    case 9u:                                    /* #763 / #1053: live 449 H7HB hang drill (>12 s, IRQs enabled) */
+        wd_hb_drill_ms = 12500u;
+        rl_st = 12u;
+        break;
+    case 10u:                                   /* #763 Row #2: KeBugCheckEx (export 96) */
+        ((void (WS_STDCALL *)(u32, u32, u32, u32, u32))kx_export(96u))(0x48374243u, 0x763u, 10u, rl_stk_in[1], 0u);
+        break;
+    case 11u:                                   /* #763 Row #2: controlled stack-exhaustion probe */
+        rl_err = rl_stack_burn(4096u);
+        break;
+    case 12u:                                   /* #763: #DE divide-by-zero (inline divl prevents -O2/-Os elision) */
+        __asm__ volatile("xorl %%edx, %%edx; movl $1, %%eax; xorl %%ecx, %%ecx; divl %%ecx"
+                         ::: "eax", "ecx", "edx", "cc", "memory");
+        break;
+    case 13u:                                   /* #763 Row #8: one-shot FATX I/O fail injection (no stall/deadlock) */
+        rl_io_fail_once = 1u;
+        rl_pkt_seal_and_handoff(0, 13u, RL_CRUMB_SNAP);
+        rl_pkt_flush_pending = 1u;
+        rl_pkt_report_id = g_h7_crash_packet.ext.report_id;
+        rl_st = 13u;
+        break;
     default:
         rl_st = 2u;
         rl_err = 12u;
         break;
     }
 }
+static int rl_fatx_mkdir_fail(void) { return -1; }
+static int rl_fatx_write_fail(const char *f, const void *b, u32 l) { (void)f; (void)b; (void)l; return -1; }
+static int rl_fatx_prune_fail(u32 k) { (void)k; return -1; }
+static const struct h7_crash_fs_ops rl_fatx_fail_ops = {
+    rl_fatx_mkdir_fail,
+    rl_fatx_write_fail,
+    rl_fatx_prune_fail,
+};
 void rl_service(void)
 {
     if (rl_pkt_flush_pending) {
         volatile u32 *r = rl_rb_cell();
+        const struct h7_crash_fs_ops *fops = &g_h7_crash_fatx_ops;
         rl_pkt_flush_pending = 0u;
+        if (rl_io_fail_once) {
+            rl_io_fail_once = 0u;
+            fops = &rl_fatx_fail_ops;
+        }
         if (!r || !(r[3] & H7_RB_FLAG_PKT_PEND)) {
             rl_pkt_rb_fallback[0] = H7_PKT_RB_MAGIC;
             rl_pkt_rb_fallback[1] = rl_stk_in[1] + 1u;
@@ -345,10 +445,19 @@ void rl_service(void)
             rl_pkt_rb_fallback[3] = H7_RB_FLAG_PKT_PEND;
             r = rl_pkt_rb_fallback;
         }
-        rl_pkt_flush_rc = (u32)h7_crash_boot_flush(r, &g_h7_crash_packet, &g_h7_crash_fatx_ops, &g_h7_crash_ui);
+        rl_pkt_flush_rc = (u32)h7_crash_boot_flush(r, &g_h7_crash_packet, fops, &g_h7_crash_ui);
         rl_pkt_report_id = g_h7_crash_ui.report_id;
     }
     rl_fault_run_once();
+    if (wd_hb_drill_ms) {
+        u32 dur = wd_hb_drill_ms;
+        u32 t0 = rl_now_ms();
+        wd_hb_drill_ms = 0u;
+        h7_crumb_push(t0, (u16)RL_CRUMB_WDHB, 0xD111u, dur, wd_hb_armed);
+        /* Spin with IRQs ENABLED (no cli) so 1 kHz WatchdogTick fires and latches H7HB. */
+        while ((u32)(rl_now_ms() - t0) < dur)
+            __asm__ volatile("pause" ::: "memory");
+    }
     if (rl_prepare()) rl_kexec();
 }
 static void __attribute__((noreturn)) rl_kexec(void)

@@ -41,6 +41,8 @@ XK_PERSIST static PVOID SavedDataAddress; // a title's AvSetSavedDataAddress, ke
 constexpr ULONG XBOX_HW_FLAG_FOCUS = 0x20, XBOX_HW_FLAG_XCALIBUR = 0x400;
 
 void InitVideo() {
+    if (KiQuickRebootFlag)
+        CurrentMode = 0; // #1062: force a full mode set after quick reboot so encoder/SR01/Xcalibur state cannot stay blanked or stale (KFD uses cold boot)
     ULONG v;
     if (NT_SUCCESS(HalReadSMBusValue(0x20, 0x04, FALSE, &v)))
         HalBootSMCVideoMode = (UCHAR)v;

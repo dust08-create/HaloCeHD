@@ -284,10 +284,12 @@ extern "C" void KiQuickRebootQuiesce() {
         auto nv = [](ULONG offset) -> volatile ULONG & { return *(volatile ULONG *)(0xFD000000 + offset); };
         ULONG enable = nv(0x200);
         hang.GpuPmcBefore = enable;
-        if ((enable & 0x1100) == 0x1100) {
-            hang.GpuStBefore = nv(0x400700);
+        if ((enable & 0x1100) != 0) {
+            bool fifoOn = (enable & 0x0100) != 0, graphOn = (enable & 0x1000) != 0;
+            if (graphOn)
+                hang.GpuStBefore = nv(0x400700);
             ULONG start = inl(0x8008), waited = 0; // the ACPI PM timer, 3.375 MHz: 337500 ticks = 100 ms
-            while (nv(0x3244) != nv(0x3240) || nv(0x400700) != 0) {
+            while ((fifoOn && nv(0x3244) != nv(0x3240)) || (graphOn && nv(0x400700) != 0)) {
                 waited = inl(0x8008) - start;
                 if (waited >= 337500)
                     break;
@@ -296,23 +298,38 @@ extern "C" void KiQuickRebootQuiesce() {
             hang.GpuWaitOut = waited >= 337500;
             if (hang.GpuWaitOut && hang.GpuOuts < 255)
                 hang.GpuOuts++;
-            hang.GpuDmaGet = nv(0x3244);
-            hang.GpuDmaPut = nv(0x3240);
+            if (fifoOn) {
+                hang.GpuDmaGet = nv(0x3244);
+                hang.GpuDmaPut = nv(0x3240);
+            }
             hang.GpuIntr[0] = nv(0x100);
-            hang.GpuIntr[1] = nv(0x400100);
-            hang.GpuIntr[2] = nv(0x2100);
-            nv(0x3220) = 0; // the push buffer fetch (the pusher) off
-            nv(0x3200) = 0; // CACHE1 access off
-            nv(0x3250) = 0; // the puller off
-            nv(0x2500) = 0; // no channel switches
-            nv(0x400720) = 0; // the graphics engine's FIFO off
+            hang.GpuIntr[1] = graphOn ? nv(0x400100) : 0;
+            hang.GpuIntr[2] = fifoOn ? nv(0x2100) : 0;
+            if (fifoOn) {
+                nv(0x3220) = 0; // the push buffer fetch (the pusher) off
+                nv(0x3200) = 0; // CACHE1 access off
+                nv(0x3250) = 0; // the puller off
+                nv(0x2500) = 0; // no channel switches
+            }
+            if (graphOn)
+                nv(0x400720) = 0; // the graphics engine's FIFO off
             nv(0x200) = enable & ~0x1100u;
             (void)nv(0x200);
+            KeStallExecutionProcessor(10); // hold PFIFO/PGRAPH reset cleanly (matching NIC reset below)
             nv(0x200) = enable;
+            (void)nv(0x200);
+            nv(0x100) = 0xFFFFFFFFu;
+            if (graphOn)
+                nv(0x400100) = 0xFFFFFFFFu;
+            if (fifoOn)
+                nv(0x2100) = 0xFFFFFFFFu;
             hang.GpuRuns++;
             hang.GpuPmcAfter = nv(0x200);
-            if ((hang.GpuPmcAfter & 0x1100) == 0x1100)
+            if (hang.GpuPmcAfter & 0x1000) {
                 hang.GpuStAfter = nv(0x400700);
+                if (hang.GpuStAfter != 0)
+                    HalReturnToFirmware(4); // PGRAPH still wedged after PMC_ENABLE reset: escalate to cold reset
+            }
         } else {
             hang.GpuPmcAfter = nv(0x200);
         }
