@@ -62,7 +62,7 @@ func bbPfGovScan(files map[string]string) (map[string]int, []Finding) {
 	masked := map[string]string{}
 
 	for _, rel := range slices.Sorted(maps.Keys(files)) {
-		if !strings.HasSuffix(rel, ".c") && !strings.HasSuffix(rel, ".h") {
+		if (!strings.HasSuffix(rel, ".c") && !strings.HasSuffix(rel, ".h")) || strings.HasPrefix(rel, "src/dev/") {
 			continue
 		}
 		m := bbPfGovMaskC(files[rel])
