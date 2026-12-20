@@ -108,9 +108,43 @@ dbg_draw_overlay:
     popad
 .nshb:
 %endif
+%ifdef PLAYTEST
+    cmp     dword [OCC_g_h7_crash_ui], 0  ; #987 PR 3c: centered crash banner (overlay OFF or ON)
+    je      .ncrash
+    cmp     word [OCC_g_h7_crash_banner_wstr], 0
+    je      .ncrash
+    pushad
+    pushfd
+    mov     dword [st_draw_text], OCC_g_h7_crash_banner_wstr
+    mov     dword [st_draw_bounds], st_crash_bounds
+    cmp     dword [g_st_x1], 632
+    je      .cr4
+    mov     dword [st_draw_bounds], st_crash_bounds_w
+.cr4:call   .draw
+    popfd
+    popad
+.ncrash:
+%elifdef DEVFLAV
+    cmp     dword [OCC_g_h7_crash_ui], 0  ; #987 PR 3c: centered crash banner (overlay OFF or ON)
+    je      .ncrash
+    cmp     word [OCC_g_h7_crash_banner_wstr], 0
+    je      .ncrash
+    pushad
+    pushfd
+    mov     dword [st_draw_text], OCC_g_h7_crash_banner_wstr
+    mov     dword [st_draw_bounds], st_crash_bounds
+    cmp     dword [g_st_x1], 632
+    je      .cr4
+    mov     dword [st_draw_bounds], st_crash_bounds_w
+.cr4:call   .draw
+    popfd
+    popad
+.ncrash:
+%endif
     mov     al, [st_lv]
     or      al, [set_pstats]
     jz      .r
+.st_ok:
     cmp     dword [st_ready], 0
     je      .r
     pushad
@@ -182,6 +216,13 @@ st_color:     dd 1.0, 1.0, 1.0, 0.2       ; a, r, g, b (yellow)
 st_bounds:    dw 6, 8, 40, 632            ; y0, x0, y1, x1 (UI space)
 st_cap_bounds: dw 220, 120, 260, 632      ; capture prompt
 st_cap_bounds_w: dw 293, 303, 347, 985    ; same, 1138x640 layout
+%ifdef PLAYTEST
+st_crash_bounds:   dw 216, 40, 264, 600   ; #987 PR 3c: dead-center 4:3 (640x480)
+st_crash_bounds_w: dw 296, 169, 344, 969  ; same, 1138x640 widescreen layout
+%elifdef DEVFLAV
+st_crash_bounds:   dw 216, 40, 264, 600   ; #987 PR 3c: dead-center 4:3 (640x480)
+st_crash_bounds_w: dw 296, 169, 344, 969  ; same, 1138x640 widescreen layout
+%endif
 %ifdef SHB_DEV
 st_shb_bounds:   dw 428, 150, 450, 632    ; task 215: the shadow-batch switch label (bottom, right of the motion sensor; 210d's slot)
 st_shb_bounds_w: dw 580, 240, 606, 985    ; same, 1138x640 layout

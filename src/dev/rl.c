@@ -38,6 +38,7 @@ u32 ep_wd_gpu_gate_en;                          /* 0 = default off; 1 = skip EP 
 #define RL_CRUMB_FRAME  8u
 #include "ep_wd.c"
 u32 rl_req, rl_mask = RL_DEF, rl_drill;         /* PC pokes: rl_req last */
+volatile u32 rl_fault;                          /* #763 TELEM-only one-shot fault injector (1..7), cleared before firing */
 char rl_name[48];                               /* PC pokes: the xbe to relaunch ("" = ours; a name is relative to the game root (the D: link target), may hold a subfolder; a name starting with '\\' is an absolute device path) */
 static char rl_full[540];
 u8 rl_hrtf[8];                                  /* rl_boot: HalReturnToFirmware's first six bytes, saved before install_cold_boot_handler's trap */
@@ -56,8 +57,23 @@ static const struct rl_reg rl_regs[] = {
     { RL_G_AC97, 0xFEC00100u }, { RL_G_AC97, 0xFEC00104u }, { RL_G_AC97, 0xFEC00108u }, { RL_G_AC97, 0xFEC0010Cu },
     { RL_G_AC97, 0xFEC00110u }, { RL_G_AC97, 0xFEC00114u }, { RL_G_AC97, 0xFEC00118u }, { RL_G_AC97, 0xFEC0011Cu }, { RL_G_AC97, 0xFEC0012Cu }, { RL_G_AC97, 0xFEC00130u },
     { RL_G_NV2A, 0xFD000000u }, { RL_G_NV2A, 0xFD000100u }, { RL_G_NV2A, 0xFD000140u }, { RL_G_NV2A, 0xFD000200u }, { RL_G_NV2A, 0xFD002100u },
-    { RL_G_NV2A, 0xFD400100u }, { RL_G_NV2A, 0xFD600100u }, { RL_G_NV2A, 0xFD009400u },
+    { RL_G_NV2A, 0xFD400100u }, { RL_G_NV2A, 0xFD600100u }, { RL_G_NV2A, 0xFD600140u },
+    { RL_G_NV2A, 0xFD600800u }, { RL_G_NV2A, 0xFD680500u }, { RL_G_NV2A, 0xFD680508u },
+    { RL_G_NV2A, 0xFD680800u }, { RL_G_NV2A, 0xFD680820u }, { RL_G_NV2A, 0xFD008704u },
+    { RL_G_NV2A, 0xFD009400u },
 };
+/* #1062 dev-only read-only video-state snapshot around rl_req=1/5 (0 MMIO writes). */
+u32 rl_vid_pre[8], rl_vid_post[8];
+static void rl_vid_snap(u32 out[8])
+{
+    static const u32 vaddr[8] = {
+        0xFD600100u, 0xFD600140u, 0xFD600800u, 0xFD680500u,
+        0xFD680508u, 0xFD680800u, 0xFD680820u, 0xFD008704u,
+    };
+    u32 i;
+    for (i = 0u; i < 8u; i++)
+        out[i] = *(volatile const u32 *)vaddr[i];
+}
 static u32 rl_now_ms(void) { return *(const volatile u32 *)kx_export(156u); }   /* KeTickCount (ms) */
 static void rl_snap_take(u32 mask, u32 how)
 {
@@ -111,18 +127,72 @@ static volatile u32 *rl_rb_cell(void)
     return r;
 }
 /* kernel_init, from pf_pmc_boot (the dev-only call of telem_boot, before install_cold_boot_handler): save HalReturnToFirmware's stock bytes, read the LaunchData area, run the drill selector, take the boot snapshot */
+/* #987 PR 3: one-shot deferred boot-time FATX flush state (cleared after first Present). */
+u32 rl_pkt_flush_pending;
+u32 rl_pkt_flush_rc, rl_pkt_report_id;
+#define RL_OXOS_H7PK_ORD 451u /* OXOS XK_PERSIST H720H7Pk[2048] */
+static u32 rl_pkt_rb_fallback[4];
+static void *rl_pkt_carrier(u8 *pg)
+{
+    if (kx_has(RL_OXOS_H7PK_ORD))
+        return kx_export(RL_OXOS_H7PK_ORD);
+    return pg ? (pg + 0x500) : 0;
+}
+static void rl_pkt_seal_and_handoff(u8 *pg, u32 cause, u32 stage)
+{
+    u32 i;
+    u8 *pb = (u8 *)&g_h7_crash_packet;
+    volatile u32 *r = rl_rb_cell();
+    for (i = 0u; i < (u32)sizeof g_h7_crash_packet; i++) pb[i] = 0u;
+    g_h7_crash_packet.rec.trigger = cause;
+    g_h7_crash_packet.rec.boot_id = rl_stk_in[1];
+    g_h7_crash_packet.rec.uptime_ms = rl_now_ms();
+    g_h7_crash_packet.rec.telem[H7_TELEM_WHERE] = stage;
+    g_h7_crash_packet.rec.telem[H7_TELEM_SEQ] = rl_tries;
+    h7_crash_fill_live_telem(&g_h7_crash_packet.rec, rl_now_ms(), "b763fullmatrix", dv_mem, 0u, 0u);
+    h7_crash_fill_ext_repro(&g_h7_crash_packet.ext, "ui", stage, rl_mask_in, 0, 0u, 0u);
+    h7_crash_packet_seal(&g_h7_crash_packet);
+    { void *dst = rl_pkt_carrier(pg); if (dst) h7_crash_pkt_handoff_write(dst, &g_h7_crash_packet); }
+    if (r) h7_crash_rb_set_pending(r, rl_stk_in[1], (cause & 0xFFFFu) | ((stage & 0xFFFFu) << 16));
+}
 void rl_boot(void)
 {
     u8 *pg = rl_ldp_now(), *h = (u8 *)kx_export(49);
     u32 mask = RL_DEF, i;
     if (!(h[0] == 0x68 && h[5] == 0xC3)) for (i = 0; i < 6u; i++) rl_hrtf[i] = h[i];   /* (not the trap itself) */
     rl_boot_ldp = (u32)pg;
-    {   /* #767 (e): read the STICKY slack, guarded, read-only */
+    {   /* #767 (e): read the STICKY slack / OXOS export 450, guarded, read-only */
         volatile u32 *r = rl_rb_cell();
         if (r && r[0] == RL_RBMAGIC) for (i = 0; i < 4u; i++) rl_stk_in[i] = r[i];   /* a wrong magic leaves rl_stk_in zero: garbage is never read as a count */
     }
     if (pg && *(u32 *)(pg + 0x400) == RL_MAGIC) {
         rl_drill_in = *(u32 *)(pg + 0x404); mask = *(u32 *)(pg + 0x408) & 0x1Fu; rl_count_in = *(u32 *)(pg + 0x40C);
+    }
+    { void *src = rl_pkt_carrier(pg);
+      if (src && h7_crash_pkt_handoff_take(src, &g_h7_crash_packet)) {
+        rl_pkt_flush_pending = 1u;
+        rl_pkt_report_id = g_h7_crash_packet.ext.report_id;
+      } else if (kx_has(448u)) {
+        /* #763/#987: synthesize H7PK from OXOS H720WdRb (export 448) without mutating it.
+         * Double-flush guard compares the deterministic synthesized report_id against
+         * persist header word pp->reserved (0x00C in oxos_h7pk / pg+0x500). */
+        const wd_rb_t *wdrb = (const wd_rb_t *)kx_export(448u);
+        struct h7_pkt_persist_page *pp = (struct h7_pkt_persist_page *)src;
+        if (wdrb && h7_crash_synthesize_from_rb(wdrb, &g_h7_crash_packet, 0)) {
+            u32 syn_id = g_h7_crash_packet.ext.report_id;
+            if (!pp || pp->reserved != syn_id) {
+                if (pp) pp->reserved = syn_id;
+                h7_crash_fill_live_telem(&g_h7_crash_packet.rec, rl_now_ms(), "b763full", dv_mem, 0u, 0u);
+                h7_crash_fill_ext_repro(&g_h7_crash_packet.ext, "ui", (u32)wdrb->stage, wdrb->flags, 0, 0u, 0u);
+                h7_crash_packet_seal(&g_h7_crash_packet);
+                { volatile u32 *r = rl_rb_cell();
+                  if (r) h7_crash_rb_set_pending(r, (u32)wdrb->fails,
+                                                 (u32)wdrb->cause | ((u32)wdrb->stage << 16)); }
+                rl_pkt_flush_pending = 1u;
+                rl_pkt_report_id = g_h7_crash_packet.ext.report_id;
+            }
+        }
+      }
     }
     rl_mask_in = mask;
     h7_crumb_push(rl_now_ms(), (u16)RL_CRUMB_BOOT, (u16)rl_stk_st, rl_stk_in[1], rl_boot_ldp);
@@ -140,6 +210,7 @@ void rl_boot(void)
         ep_wd_stat_sync(&g_h7_epwd_mb);
         if (ew_fired) h7_crumb_push(ew_ms, (u16)RL_CRUMB_EPWD, (u16)EPWD_ST_FIRED, ew_seq, ew_frame);
         rl_snap_take(mask, 0);
+        if (mask & RL_G_NV2A) rl_vid_snap(rl_vid_post);
         if (rl_l5_decide(rl_stk_in[0], rl_stk_in[1], 1u, 0u) == RL_L5_SHELL) {
             rl_shell_mode = 1u;
             h7_crumb_push(rl_now_ms(), (u16)RL_CRUMB_L5, 1u, rl_stk_in[1], rl_stk_in[2]);
@@ -200,8 +271,84 @@ void rl_ep_wd_tick(u32 frame)
         rl_kexec();
     }
 }
+/* #763 TELEM-only one-shot fault injector (0 B release/playtest).
+ * Consumed once at the next Present (rl_service), always cleared to 0 BEFORE
+ * firing so no case can re-trigger itself on a surviving or re-entered frame. */
+static void rl_fault_run_once(void)
+{
+    u32 f = rl_fault;
+    if (!f) return;
+    rl_fault = 0u;
+    __asm__ volatile("" ::: "memory");
+    h7_crumb_push(rl_now_ms(), (u16)RL_CRUMB_REQ, 0xFA17u, f, rl_stk_in[1]);
+    switch (f) {
+    case 1u:                                    /* #PF: null-pointer write */
+        *(volatile u32 *)0u = 0xDEADBEEFu;
+        break;
+    case 2u:                                    /* #UD: undefined opcode */
+        __asm__ volatile("ud2" ::: "memory");
+        break;
+    case 3u:                                    /* #GP: invalid GS selector load (preserves CS/SS/DS/ES/FS) */
+        __asm__ volatile("movl $0x0000FFF8, %%eax; movw %%ax, %%gs" ::: "eax", "memory");
+        break;
+    case 4u: {                                  /* Case 5: GPU-progress gate stall simulation */
+        struct ep_wd_gpu_state st;
+        u32 ok0, ok1;
+        ep_wd_gpu_reset(&st);
+        ep_wd_gpu_gate_en = 1u;
+        ok0 = ep_wd_gpu_progress_ok_s(&st, 0x100u, 0x080u, 1000u, EP_WD_GPU_STALL_MS_DEFAULT);
+        ok1 = ep_wd_gpu_progress_ok_s(&st, 0x100u, 0x080u, 1000u + EP_WD_GPU_STALL_MS_DEFAULT, EP_WD_GPU_STALL_MS_DEFAULT);
+        rl_st = (ok0 == 1u && ok1 == 0u) ? 9u : 2u;
+        rl_err = (ok0 << 1) | ok1;
+        break;
+    }
+    case 5u:                                    /* L4 warm self-recovery */
+        rl_drill = 5u | (RL_CRUMB_L4 << 16);
+        rl_req = 5u;
+        break;
+    case 6u: {                                  /* L5 repeated-crash loop test (arms fails >= 3) */
+        volatile u32 *r = rl_rb_cell();
+        kern_rb_write(r, 3u, 6u | (RL_CRUMB_L5 << 16), 0u);
+        rl_drill = 6u | (RL_CRUMB_L5 << 16);
+        rl_req = 5u;
+        break;
+    }
+    case 7u: {                                  /* H7PK + H7RB synthetic crash-packet drill: seal + persist + warm reboot */
+        rl_pkt_seal_and_handoff(0, 7u, RL_CRUMB_REQ);
+        rl_drill = 7u | (RL_CRUMB_REQ << 16);
+        rl_req = 5u;
+        rl_st = 10u;
+        break;
+    }
+    case 8u: {                                  /* Direct in-boot FATX flush + keep-5 + TV banner proof (no reboot) */
+        rl_pkt_seal_and_handoff(0, 8u, RL_CRUMB_SNAP);
+        rl_pkt_flush_pending = 1u;
+        rl_pkt_report_id = g_h7_crash_packet.ext.report_id;
+        rl_st = 11u;
+        break;
+    }
+    default:
+        rl_st = 2u;
+        rl_err = 12u;
+        break;
+    }
+}
 void rl_service(void)
 {
+    if (rl_pkt_flush_pending) {
+        volatile u32 *r = rl_rb_cell();
+        rl_pkt_flush_pending = 0u;
+        if (!r || !(r[3] & H7_RB_FLAG_PKT_PEND)) {
+            rl_pkt_rb_fallback[0] = H7_PKT_RB_MAGIC;
+            rl_pkt_rb_fallback[1] = rl_stk_in[1] + 1u;
+            rl_pkt_rb_fallback[2] = g_h7_crash_packet.rec.trigger;
+            rl_pkt_rb_fallback[3] = H7_RB_FLAG_PKT_PEND;
+            r = rl_pkt_rb_fallback;
+        }
+        rl_pkt_flush_rc = (u32)h7_crash_boot_flush(r, &g_h7_crash_packet, &g_h7_crash_fatx_ops, &g_h7_crash_ui);
+        rl_pkt_report_id = g_h7_crash_ui.report_id;
+    }
+    rl_fault_run_once();
     if (rl_prepare()) rl_kexec();
 }
 static void __attribute__((noreturn)) rl_kexec(void)
@@ -223,7 +370,7 @@ static void __attribute__((noreturn)) rl_l4_recover(u32 cause, u32 stage)
     kern_rb_write(r, fails, (cause & 0xFFFFu) | ((stage & 0xFFFFu) << 16), 0u);    /* (writes nothing when r is 0) */
     h7_crumb_push(rl_now_ms(), (u16)RL_CRUMB_L4, (u16)rl_stk_st, cause, stage);
     rl_seal_record((cause & 0xFFFFu) | ((stage & 0xFFFFu) << 16), RL_CRUMB_L4, rl_stk_in[1], rl_shell_mode);
-    rl_quiesce_hw();
+    if (!g_oxos) rl_quiesce_hw();   /* OXOS _KiQuickReboot handles quiesce safely */
     rl_kexec();
 }
 /* The launch path is "root;rest" (XLaunchNewImageA, q_launch_data_page_init): root = the target of the \??\D: link (the game folder), rest = the D:\ path under it, subfolders included. The kernel makes the
@@ -302,7 +449,7 @@ static u32 rl_prepare(void)
     if (dk_mode) { rl_st = 2; rl_err = 4; return 0; }                                                       /* the slow-disk hook would survive in the driver object: ds_req off first */
     if (!img || !img->buf || !img->len) { rl_st = 2; rl_err = 5; return 0; }
     rl_name[sizeof rl_name - 1u] = 0;
-    if (!l4) while (rl_name[nl]) nl++;                                                                       /* L4 relaunches our own image: name length 0, rl_name untouched */
+    while (rl_name[nl]) nl++;                                                                                /* L4 honors poked rl_name (empty = own image via XeImageFileName) */
     { u32 rn = rl_read_root(), e = 8u;                                                                       /* every check before anything is allocated or the launch page pointer is touched */
       n = rl_mkpath(rl_full, 0x207u, rl_root, rn, img->buf, img->len, rl_name, nl, &e);
       if (!n) { rl_st = 2; rl_err = e; return 0; } }
@@ -316,10 +463,14 @@ static u32 rl_prepare(void)
     *(u32 *)(pg + 0x400) = RL_MAGIC; *(u32 *)(pg + 0x404) = l4 ? 0u : rl_drill; *(u32 *)(pg + 0x408) = rl_mask & 0x1Fu; *(u32 *)(pg + 0x40C) = rl_count_in + 1u;
     rl_drill = 0;
     *(u8 **)kx_export(164) = pg;
+    rl_pkt_seal_and_handoff(pg, cause & 0xFFFFu, (cause >> 16) & 0xFFFFu);
+    if (rl_mask & RL_G_NV2A) rl_vid_snap(rl_vid_pre);
+    if (g_h7_epwd_mb.ep_state != EPWD_ST_FIRED) {
+        ep_wd_disarm_mb(&g_h7_epwd_mb);
+        ep_wd_stat_sync(&g_h7_epwd_mb);
+    }
     if (l4) { rl_st = 8; rl_l4_recover(cause & 0xFFFFu, (cause >> 16) & 0xFFFFu); }                          /* never returns */
     if (rl_shell_mode) kern_rb_write(rl_rb_cell(), 0u, 0u, 1u);
-    ep_wd_disarm_mb(&g_h7_epwd_mb);
-    ep_wd_stat_sync(&g_h7_epwd_mb);
     h7_crumb_push(rl_now_ms(), (u16)RL_CRUMB_KEXEC, (u16)rl_shell_mode, rl_count_in + 1u, rl_mask & 0x1Fu);
     rl_st = 4;
     return 1;

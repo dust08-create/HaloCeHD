@@ -185,37 +185,27 @@ void h7_crash_rb_clear_pending(volatile u32 *rb)
 
 void h7_crash_fname83(char out[13], u32 report_id)
 {
-    static const char hex[] = "0123456789ABCDEF";
+    static const char fn[] = H7_CRASH_FNAME;
     u32 i;
+    (void)report_id;
     if (!out)
         return;
-    for (i = 0; i < 8u; i++)
-        out[i] = hex[(report_id >> (28u - i * 4u)) & 0xFu];
-    out[8]  = '.';
-    out[9]  = 'b';
-    out[10] = 'i';
-    out[11] = 'n';
-    out[12] = '\0';
+    for (i = 0u; i < sizeof(fn); i++)
+        out[i] = fn[i];
 }
 
 u32 h7_crash_ui_format(char *buf, u32 cap)
 {
-    static const char prefix[] = "Crash recovered - open GitHub issue with crash report ID: ";
-    static const char hex[] = "0123456789ABCDEF";
-    char id_buf[8];
-    u32 i, n = 0u, plen = sizeof(prefix) - 1u;
+    static const char msg[] = "Crash recovered! Upload h720\\crash\\CRASH.BIN to GitHub before another crash overwrites it.";
+    u32 i, n = 0u, mlen = sizeof(msg) - 1u;
     if (!buf || cap == 0u)
         return 0u;
     if (!g_h7_crash_ui.pending) {
         buf[0] = '\0';
         return 0u;
     }
-    for (i = 0u; i < 8u; i++)
-        id_buf[i] = hex[(g_h7_crash_ui.report_id >> (28u - i * 4u)) & 0xFu];
-    for (i = 0u; i < plen && n + 1u < cap; i++)
-        buf[n++] = prefix[i];
-    for (i = 0u; i < 8u && n + 1u < cap; i++)
-        buf[n++] = id_buf[i];
+    for (i = 0u; i < mlen && n + 1u < cap; i++)
+        buf[n++] = msg[i];
     buf[n] = '\0';
     return n;
 }
@@ -241,8 +231,7 @@ int h7_crash_boot_flush(volatile u32 *rb, struct h7_crash_packet *p,
         return 0;
     if (!fs->write_atomic || fs->write_atomic(fname, p, H7_PKT_SIZE) != 0)
         return 0;
-    if (fs->prune_keep8)
-        (void)fs->prune_keep8(H7_PKT_KEEP_MAX);
+    /* Single fixed CRASH.BIN is overwritten atomically via CRASH.BI~ -> CRASH.BIN; no rotation prune needed. */
     h7_crash_rb_clear_pending(rb);
     ui->pending = 1u;
     ui->report_id = p->ext.report_id;
@@ -274,8 +263,15 @@ int h7_crash_synthesize_from_rb(const wd_rb_t *rb, struct h7_crash_packet *out,
     out->rec.telem[H7_TELEM_FRAME] = rb->frame;
     out->rec.telem[H7_TELEM_WHERE] = (u32)rb->stage;
     out->rec.telem[H7_TELEM_SEQ] = (u32)rb->fails;
-    for (i = 0u; i < 4u; i++)
-        out->rec.nv2a[i] = rb->eip_ring[i];
+    /* Keep nv2a[] strictly for caller-read MMIO register values (zeroed here).
+     * Preserve harvested EP fault words (eip_ring[0..3]) in stack[0..3] with
+     * stack_valid_mask = 0xFu so nothing is lost across warm reboot. */
+    h7_crash_set_stack(&out->rec, rb->eip_ring, 4u);
+    {
+        static const char syn_tag[] = "H7RB-SYN";
+        for (i = 0u; i < sizeof(syn_tag) - 1u; i++)
+            out->rec.build_tag[i] = syn_tag[i];
+    }
     out->ext.bsp_idx = (u32)rb->stage;
     out->ext.scene_flags = rb->flags;
     h7_crash_packet_seal(out);
@@ -283,5 +279,99 @@ int h7_crash_synthesize_from_rb(const wd_rb_t *rb, struct h7_crash_packet *out,
         h7_crash_rb_set_pending(pend_rb, (u32)rb->fails,
                                 (u32)rb->cause | ((u32)rb->stage << 16));
     return 1;
+}
+
+void h7_crash_fill_live_telem(struct h7_crash_record *r, u32 uptime_ms,
+                              const char *build_tag, u32 dv_mem_bytes,
+                              u32 gpu_wait_cyc, u32 dv_refused_cnt)
+{
+    u32 i;
+    if (!r)
+        return;
+    r->uptime_ms = uptime_ms;
+    r->telem[H7_TELEM_DV_MEM] = dv_mem_bytes;
+    r->telem[H7_TELEM_GPU_WAIT] = gpu_wait_cyc;
+    r->telem[H7_TELEM_REFUSED] = dv_refused_cnt;
+    if (build_tag) {
+        for (i = 0u; i < 16u; i++)
+            r->build_tag[i] = 0;
+        for (i = 0u; i < 15u && build_tag[i]; i++)
+            r->build_tag[i] = build_tag[i];
+    }
+}
+
+void h7_crash_fill_ext_repro(struct h7_crash_ext *e, const char *map_name,
+                             u32 bsp_idx, u32 scene_flags,
+                             const u32 gov_lv[6], u32 gov_allow,
+                             u32 gov_res_steps)
+{
+    u32 i;
+    if (!e)
+        return;
+    if (map_name) {
+        for (i = 0u; i < 32u; i++)
+            e->map_name[i] = 0;
+        for (i = 0u; i < 31u && map_name[i]; i++)
+            e->map_name[i] = map_name[i];
+    }
+    e->bsp_idx = bsp_idx;
+    e->scene_flags = scene_flags;
+    if (gov_lv) {
+        for (i = 0u; i < 6u; i++)
+            e->gov_lv[i] = gov_lv[i];
+    }
+    e->gov_allow = gov_allow;
+    e->gov_res_steps = gov_res_steps;
+}
+
+void h7_crash_pkt_persist_init(void *page)
+{
+    u8 *b = (u8 *)page;
+    u32 i;
+    if (!b)
+        return;
+    for (i = 0u; i < H7_PKT_PERSIST_SIZE; i++)
+        b[i] = 0u;
+}
+
+int h7_crash_pkt_handoff_write(void *page, const struct h7_crash_packet *p)
+{
+    struct h7_pkt_persist_page *pg = (struct h7_pkt_persist_page *)page;
+    const u8 *src = (const u8 *)p;
+    u8 *dst;
+    u32 i;
+    if (!pg || !p || !h7_crash_packet_valid(p))
+        return 0;
+    pg->magic = 0u;
+    __asm__ volatile("" ::: "memory");
+    pg->version = H7_PKT_PERSIST_VERSION;
+    pg->payload_size = H7_PKT_SIZE;
+    pg->reserved = 0u;
+    dst = (u8 *)&pg->pkt;
+    for (i = 0u; i < H7_PKT_SIZE; i++)
+        dst[i] = src[i];
+    __asm__ volatile("" ::: "memory");
+    pg->magic = H7_PKT_PERSIST_MAGIC;
+    return 1;
+}
+
+int h7_crash_pkt_handoff_take(void *page, struct h7_crash_packet *out)
+{
+    struct h7_pkt_persist_page *pg = (struct h7_pkt_persist_page *)page;
+    const u8 *src;
+    u8 *dst = (u8 *)out;
+    u32 i;
+    if (!pg || !out)
+        return 0;
+    if (pg->magic != H7_PKT_PERSIST_MAGIC ||
+        pg->version != H7_PKT_PERSIST_VERSION ||
+        pg->payload_size != H7_PKT_SIZE)
+        return 0;
+    src = (const u8 *)&pg->pkt;
+    for (i = 0u; i < H7_PKT_SIZE; i++)
+        dst[i] = src[i];
+    pg->magic = 0u; /* consume once */
+    __asm__ volatile("" ::: "memory");
+    return h7_crash_packet_valid(out);
 }
 #endif /* TELEM || PLAYTEST */

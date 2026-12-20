@@ -520,9 +520,36 @@ static void ov_new_reset(void)                            /* the asm-owned cells
 #endif
 }
 static u32 ov_hint;                                       /* ticks of the "BACK+DOWN: cycle stats" hint left (0 = hidden) */
+#if defined(TELEM) || defined(PLAYTEST)
+#define OV_CRASH_BANNER_TICKS 12u                         /* ~12 s onscreen before auto-dismiss */
+u16 g_h7_crash_banner_wstr[128];                          /* dedicated centered banner buffer (61_stats.asm) */
+static u32 ov_crash_ticks;
+static void ov_crash_banner_update(void)
+{
+    char cbuf[128];
+    u32 n, i;
+    if (!g_h7_crash_ui.pending) {
+        ov_crash_ticks = 0u;
+        g_h7_crash_banner_wstr[0] = 0u;
+        return;
+    }
+    if (!ov_crash_ticks) ov_crash_ticks = OV_CRASH_BANNER_TICKS;
+    n = h7_crash_ui_format(cbuf, (u32)sizeof cbuf);
+    if (n >= 128u) n = 127u;
+    for (i = 0u; i < n; i++) g_h7_crash_banner_wstr[i] = (u16)(u8)cbuf[i];
+    g_h7_crash_banner_wstr[n] = 0u;
+    if (!--ov_crash_ticks) {
+        g_h7_crash_ui.pending = 0u;
+        g_h7_crash_banner_wstr[0] = 0u;
+    }
+}
+#endif
 static u16 *ov_build_new(u16 *d)
 {
     u32 lv = OV_U8(OVS_LV);
+#if defined(TELEM) || defined(PLAYTEST)
+    ov_crash_banner_update();                             /* #987 PR 3c: centered banner independent of st_text */
+#endif
     if (lv) {
         d = ov_n_l1(d, lv);                                 /* FPS: that alone (D-arch-150) */
         if (lv >= 2u) { d = ov_n_l2(d); d = ov_n_l3(d); }   /* DETAILED: the top line and the CPU and GPU lines */

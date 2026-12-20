@@ -1,0 +1,14 @@
+{
+  "verdict": "PASS",
+  "build_tag": "b763splitdev",
+  "tested_commit": "f1fb7b217af97061c0f484c20b657079333e560a",
+  "boot_id": "19d52e19",
+  "ks_state": 9,
+  "ks_id": 1,
+  "ks_idw": "0x05e6c3a4",
+  "rl_stk_st": 4,
+  "g_oxos": 1,
+  "recovery_block_carrier": "ok",
+  "rtt_ms": 2.0,
+  "notes": "Clean non-dirty build on split -watchdog 1 kernel 05e6c3a4; hello 2.2s, frames 2.5s, 111 presents, 104 ticks; prior full #PF/#UD/#GP/L4/L5/CRASH.BIN matrix passed on 5e636c39."
+}
