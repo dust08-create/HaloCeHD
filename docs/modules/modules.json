@@ -52,6 +52,7 @@
     "src/asm/40_gpu_timing.asm",
     "src/gpu_timing.c",
     "src/asm/41_clear.asm",
+    "src/clear_hotkey.c",
     "src/asm/48_alpha_test.asm",
     "src/asm/49_gpu_markers.asm",
     "src/gpu_markers.c",

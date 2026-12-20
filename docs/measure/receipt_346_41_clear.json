@@ -1,0 +1,13 @@
+{
+  "verdict": "PASS",
+  "build_tag": "b346splitdev",
+  "tested_commit": "3c8f0379b61b9f35d7f2b2bd52ba95f6b1ee5268",
+  "boot_id": "1fcf82d7",
+  "ks_state": 9,
+  "ks_id": 1,
+  "ks_idw": "0x05e6c3a4",
+  "rl_stk_st": 4,
+  "g_oxos": 1,
+  "rtt_ms": 0.6,
+  "notes": "Migrates 41_clear.asm logic to src/clear_hotkey.c (0 B net release delta). Booted cleanly on split dev kernel 05e6c3a4; hello 2.2s, frames 2.4s, 199 presents, clean UI/clear/overlay."
+}
