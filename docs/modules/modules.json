@@ -167,6 +167,7 @@
     "src/dev/ep_wd_gpu.h",
     "src/dev/apu_quiesce.h",
     "src/dev/crash_rec.h",
+    "src/dev/crash_fs_fatx.h",
     "src/dev/crumb.c",
     "src/dev/dbg_arena.h",
     "src/dev/dbg_arena.c",

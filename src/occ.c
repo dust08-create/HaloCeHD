@@ -398,15 +398,15 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #ifdef PLAYTEST
 #include "playtest/playtest.c"                   /* playtest flavour (frame-time ring, state.txt formatter) */
 #endif
+#if defined(TELEM) || defined(PLAYTEST)
+#include "dev/dv_mem.c"                     /* dev / playtest-only memory: the dv_* allocators and the dv_mem counter (memory module) */
+#include "dev/crumb.c"                   /* #987 S3/PR2: breadcrumb ring + crash-record/H7PK seal (0 B release; before pf_ov.c and rl.c) */
+#include "dev/crash_fs_fatx.h"           /* #987 PR 3: FATX atomic write + keep-5 prune ops (0 B release) */
+#endif
 #pragma GCC push_options
 #pragma GCC optimize("Os")
 #include "pf_ov.c"                       /* the stats overlay text formatter (#349; was 61_stats.asm stats_build; reads the C sources, last of the subsystems) */
 #pragma GCC pop_options
-
-#if defined(TELEM) || defined(PLAYTEST)
-#include "dev/dv_mem.c"                     /* dev / playtest-only memory: the dv_* allocators and the dv_mem counter (memory module) */
-#include "dev/crumb.c"                   /* #987 S3/PR2: breadcrumb ring + crash-record/H7PK seal (0 B release; before rl.c) */
-#endif
 #ifdef TELEM
 #include "dev/rl.c"                         /* #764 H0: quick relaunch, register snapshot, drill selector (recovery module, dev only) */
 #endif

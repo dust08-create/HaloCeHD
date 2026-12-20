@@ -172,9 +172,10 @@ int h7_crash_packet_valid(const struct h7_crash_packet *p);
 #define H7_PKT_RB_MAGIC      0x42523748u /* 'H7RB' little-endian */
 #define H7_RB_FLAG_HEALTHY   1u
 #define H7_RB_FLAG_PKT_PEND  2u
-#define H7_PKT_WARM_MAX      2u          /* warm sv_relaunch_self() if fails < 2 */
-#define H7_PKT_KEEP_MAX      8u          /* retain last 8 crash packets on FATX */
+#define H7_PKT_WARM_MAX      3u          /* unified L5 threshold: matches RL_L5_MAX_FAILS (3u) */
+#define H7_PKT_KEEP_MAX      5u          /* retain last 5 crash packets on FATX */
 #define H7_PKT_DIR_REL       "h720\\crash"
+#define H7_CRASH_FNAME       "CRASH.BIN"
 
 enum {
     H7_RECOVER_NONE = 0,
@@ -222,6 +223,44 @@ int h7_crash_boot_flush(volatile u32 *rb, struct h7_crash_packet *p,
  * 0 if rb is null, invalid, healthy, or has WD_CAUSE_NONE. */
 int h7_crash_synthesize_from_rb(const wd_rb_t *rb, struct h7_crash_packet *out,
                                 volatile u32 *pend_rb);
+
+/* #987 PR 3: Real H7CR/H7CP filler helpers and 0x1000 B MmPersistContiguousMemory
+ * (export 178, PAGE_READWRITE) handoff page so a sealed 1,536 B H7PK survives
+ * warm reboot. Layout:
+ *   0x000 handoff magic ('H7PK' = 0x4B503748u, written last / cleared on take)
+ *   0x004 version (1u)
+ *   0x008 payload size (H7_PKT_SIZE = 1536u)
+ *   0x00C reserved (0u)
+ *   0x010..0x60F sealed struct h7_crash_packet (1,536 B)
+ *   0x610..0xFFF zeroed */
+#define H7_PKT_PERSIST_MAGIC   0x4B503748u /* 'H7PK' little-endian */
+#define H7_PKT_PERSIST_VERSION 1u
+#define H7_PKT_PERSIST_SIZE    0x0800u /* 2048 B: fits OXOS export 451 oxos_h7pk[2048] and LDP +0x500..+0xCFF */
+#define H7_PKT_PERSIST_OFF     0x0010u
+
+struct h7_pkt_persist_page {
+    u32 magic;
+    u32 version;
+    u32 payload_size;
+    u32 reserved;
+    struct h7_crash_packet pkt;
+    u8  pad[H7_PKT_PERSIST_SIZE - H7_PKT_PERSIST_OFF - H7_PKT_SIZE];
+};
+_Static_assert(sizeof(struct h7_pkt_persist_page) == H7_PKT_PERSIST_SIZE,
+               "h7_pkt_persist_page must be 2048 B");
+_Static_assert(sizeof(struct h7_pkt_persist_page) <= 2048u,
+               "h7_pkt_persist_page must fit oxos_h7pk[2048]");
+
+void h7_crash_fill_live_telem(struct h7_crash_record *r, u32 uptime_ms,
+                              const char *build_tag, u32 dv_mem_bytes,
+                              u32 gpu_wait_cyc, u32 dv_refused_cnt);
+void h7_crash_fill_ext_repro(struct h7_crash_ext *e, const char *map_name,
+                             u32 bsp_idx, u32 scene_flags,
+                             const u32 gov_lv[6], u32 gov_allow,
+                             u32 gov_res_steps);
+void h7_crash_pkt_persist_init(void *page);
+int  h7_crash_pkt_handoff_write(void *page, const struct h7_crash_packet *p);
+int  h7_crash_pkt_handoff_take(void *page, struct h7_crash_packet *out);
 
 #endif /* H7_CRASH_REC_H */
 #endif /* TELEM || PLAYTEST */

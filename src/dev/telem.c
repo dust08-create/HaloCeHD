@@ -745,7 +745,8 @@ void burst_frame(void);                   /* burst.c : frame burst, after every 
 void ss_poll(void);                       /* shotfs.c : the `ss_prune_keep` mailbox (poke it with xbx), after every Present */
 void seam_frame(void);                    /* seam.c : SEAM's telem part: span readback, probe / sweep polling */
 void dv_avail_sample(void);
-extern u32 rl_req, rl_shell_mode, rl_shell_ticks; /* src/dev/rl.c (#764, #763 L5) */
+extern u32 rl_req, rl_shell_mode, rl_shell_ticks, rl_pkt_flush_pending; /* src/dev/rl.c (#764, #763 L5, #987 PR 3) */
+extern volatile u32 rl_fault;
 void rl_service(void);
 void rl_ep_wd_tick(u32 frame);
 void telem_net_tick(void)
@@ -755,7 +756,7 @@ void telem_net_tick(void)
     if (rl_shell_mode) {
         /* #763 Slice 3 L5 minimal dev recovery shell: skip risky game/mod hooks; once XNet is up, park here keeping xl + telem + rl_service alive. */
         static const long long sh_dly = -100000LL; /* 10 ms relative */
-        if (rl_req) rl_service();
+        if (rl_req || rl_pkt_flush_pending) rl_service();
         xl_tick();
         if (!tl_rx && HALO_NET_UP) tl_rx = EXALLOC(TL_RXN);
         tl_socket_open();
@@ -763,7 +764,7 @@ void telem_net_tick(void)
         if (HALO_NET_UP && rl_shell_mode == 1u) rl_shell_mode = 2u;
         while (rl_shell_mode >= 2u) {
             rl_shell_ticks++;
-            if (rl_req) rl_service();
+            if (rl_req || rl_pkt_flush_pending) rl_service();
             xl_tick();
             if (!tl_rx && HALO_NET_UP) tl_rx = EXALLOC(TL_RXN);
             tl_socket_open();
@@ -782,7 +783,7 @@ void telem_net_tick(void)
     if (ds_req) ds_probe();                       /* #254: one read-only probe on the game thread */
     dk_tick();                                    /* #258: a pending disk_slow mode request (ini, poke dk_req, PC command 19) */
     rl_ep_wd_tick(telem_presents);                /* #763 PR #1082 R2: unconditional per-Present poll-before-pet tick */
-    if (rl_req) rl_service();                     /* #764: quick relaunch / register snapshot request (rl.c; a relaunch does not return) */
+    if (rl_req || rl_fault || (rl_pkt_flush_pending && telem_presents >= 60u)) rl_service(); /* #764/#763/#987: delay FATX flush until boot settles */
     xl_tick();                                    /* #626: the xl link (src/dev/xl): install the ip_input hook once, the ARP announce */
     if (psub_cmd) psub_service();               /* #268: arm / disarm the half-step patches (game thread, between ticks) */
 #ifdef DETCTR

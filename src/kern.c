@@ -67,6 +67,10 @@ void __attribute__((noreturn)) smc_reset_polled(void);
 #ifdef TELEM
 void stk_paint(void);                                   /* dev/telem.c (#800): paint the main thread's unused stack for the high-water mark */
 #endif
+#if defined(TELEM) || defined(PLAYTEST)
+static void kern_rb_write(volatile u32 *r, u32 fails, u32 cause_stage, u32 healthy);
+#endif
+
 void kern_boot(void)
 {
 #ifdef TELEM
@@ -82,7 +86,13 @@ void kern_boot(void)
     {
         volatile u32 *r = kern_rb_cell();
         if (r && rl_l5_decide(r[0], r[1], 0u, 1u) == RL_L5_COLD_RST) {
-            r[0] = 0u;
+            /* #987 finding #5: reset fails=0 to prevent cold-reset loops, but preserve
+             * H7RB magic/cause_stage/PKT_PEND so next boot flushes H7PK and shows banner. */
+            if (r[3] & 2u) {
+                kern_rb_write(r, 0u, r[2], 0u);
+            } else {
+                r[0] = 0u;
+            }
             smc_reset_polled();
         }
     }
@@ -176,7 +186,20 @@ static volatile u32 *kern_rb_find(u32 *sec, u32 *st)
     typedef u32 (__attribute__((stdcall)) *mm_valid_fn)(const void *);
     mm_valid_fn valid = (mm_valid_fn)kx_export(174u);
     if (st) *st = 1u;
-    if (!valid || ns > 32u) return 0;
+    if (!valid) return 0;
+    /* #763 / #987 OXOS carrier bridge: prefer dedicated 16 B XK_PERSIST export (450)
+     * when running on OXOS (never aliases wd_rb_t ordinal 448). */
+    if (kx_has(450u)) {
+        u32 oa = (u32)kx_export(450u);
+        if (oa && (valid((const void *)oa) & 0xFFu) && (valid((const void *)(oa + 15u)) & 0xFFu)) {
+            if (sec) { sec[0] = oa; sec[1] = 16u; sec[2] = 16u; sec[3] = 0x80000000u; }
+            if (st) *st = 4u;
+            return (volatile u32 *)oa;
+        }
+        if (st) *st = 3u;
+        return 0;
+    }
+    if (ns > 32u) return 0;
     for (i = 0; i < ns; i++, s += 40u) {
         if (!(s[0] == 'S' && s[1] == 'T' && s[2] == 'I' && s[3] == 'C' && s[4] == 'K' && s[5] == 'Y' && !s[6])) continue;
         va = 0x80010000u + *(const u32 *)(s + 12u); vs = *(const u32 *)(s + 8u); raw = *(const u32 *)(s + 16u); fl = *(const u32 *)(s + 36u);
@@ -234,6 +257,9 @@ static void __attribute__((unused)) kern_rb_mark_healthy(void)
 static void __attribute__((unused)) rl_quiesce_hw(void)
 {
     u32 t0, i;
+    /* #763: OXOS _KiQuickReboot already calls _KiQuickRebootQuiesce; double-quiescing
+     * (including AC97 0xFEC0010B..0x12C and un-drained APU 0xFE801100) locks 3/3 on OXOS. */
+    if (g_oxos) return;
     __asm__ volatile("cli" ::: "memory"); /* cli window closes in rl_kexec (noreturn callers only) */
     /* NV2A (0xFD000000): store-only PFIFO/PGRAPH/PVIDEO/PMC quiesce matching OXOS ShowBugCheck() */
     *(volatile u32 *)0xFD000140u = 0u;     /* PMC_INTR_EN_0: GPU IRQs off */
