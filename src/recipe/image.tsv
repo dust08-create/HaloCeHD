@@ -289,3 +289,60 @@ patch	0x11A868:8b,c5,e8,31,42,f4,ff:e9,00,00,00,00,90,90
 d32	0x11A869:0x0:cinematic_title_hook
 patch	0x5D8D0:8b,55,14,83,c2,2c,52,57,e8,c3,5c,07,00:e9,00,00,00,00,90,90,90,90,90,90,90,90
 d32	0x5D8D1:0x0:widget_scale_entry
+# #1072 Slice 4b (task-310): conditional rows migrated from src/asm/11_patch_table.asm (requires PR #1147 @TELEM/@!TELEM/@PLAYTEST/@DETCTR).
+# Non-TELEM (!TELEM) governor hooks (paired with TELEM entries at the same VAs).
+patch@!TELEM	0x1842D0:55,8b,ec,83,ec,08:e9,00,00,00,00,90
+d32@!TELEM	0x1842D1:0x0:div_hook
+rel32@!TELEM	0x08FC08:0x8DDF0:nmx_wrap
+rel32@!TELEM	0x08FC47:0x8D760:att_wrap
+# TELEM + DETCTR (ea_skin, --det-ctr only, #796).
+rel32@DETCTR	0x07039B:0x1820A0:ea_blh
+rel32@DETCTR	0x07040B:0x1820A0:ea_ath
+# TELEM fine frame-time attribution buckets (dev).
+rel32@TELEM	0x10976C:0x1AD88:OCC_fa_s_c87
+rel32@TELEM	0x109774:0x108A10:OCC_fa_s_ofl
+rel32@TELEM	0x109779:0x108810:OCC_fa_s_tmr
+rel32@TELEM	0x109799:0xF73F0:OCC_fa_s_plyb
+rel32@TELEM	0x1097C0:0x1138B0:OCC_fa_s_fxt
+rel32@TELEM	0x1097CB:0xF7C40:OCC_fa_s_pctl
+rel32@TELEM	0x1097D0:0xD8BC0:OCC_fa_s_fp
+rel32@TELEM	0x1097DB:0x107CB0:OCC_fa_s_eng
+rel32@TELEM	0x1097E0:0xE7140:OCC_fa_s_hs
+rel32@TELEM	0x1097E5:0x119460:OCC_fa_s_olst
+rel32@TELEM	0x1097EF:0xF5BF0:OCC_fa_s_plya
+rel32@TELEM	0x1097F4:0xE2A00:OCC_fa_s_hud
+rel32@TELEM	0x08FBE7:0x90950:OCC_fa_s_otyp
+rel32@TELEM	0x0BCB44:0x28320:OCC_fa_s_snd
+rel32@TELEM	0x0BC8E6:0x28320:OCC_fa_s_snd
+rel32@TELEM	0x0FAAE0:0x9D980:OCC_fa_s_netg
+rel32@TELEM	0x0BD868:0x9EAE0:OCC_fa_s_netf
+rel32@TELEM	0x0BD910:0x120160:OCC_fa_s_dir
+rel32@TELEM	0x0BD92E:0x11DD30:OCC_fa_s_obsv
+# TELEM network/D3D/input hooks (dev).
+patch@TELEM	0x1B2592:f6,c1,02,75,32:e9,00,00,00,00
+d32@TELEM	0x1B2593:0x0:tl_udpin
+patch@TELEM	0x1B2BAD:56,57,8b,7c,24,0c:e9,00,00,00,00,90
+d32@TELEM	0x1B2BAE:0x0:tl_ipout
+patch@TELEM	0x1B134C:75,07:eb,07
+patch@TELEM	0x1842D0:55,8b,ec,83,ec,08:e9,00,00,00,00,90
+d32@TELEM	0x1842D1:0x0:tl_dc_dip
+rel32@TELEM	0x08FC08:0x8DDF0:nm_wrap
+rel32@TELEM	0x08FC47:0x8D760:nm_rwrap
+rel32@TELEM	0x0BCCCA:0x05DBC0:t0d_rw
+patch@TELEM	0x184230:53,8b,1d,90,23,19,00:e9,00,00,00,00,90,90
+d32@TELEM	0x184231:0x0:tl_dc_dv
+patch@TELEM	0x07E8A0:83,ec,34,0f,bf,cf:e9,00,00,00,00,90
+d32@TELEM	0x07E8A1:0x0:rt74_rt
+patch@TELEM	0x1812C0:83,ec,20,53,55:e9,00,00,00,00
+d32@TELEM	0x1812C1:0x0:rt74_srt
+patch@TELEM	0x18A630:83,ec,08,53,55:e9,00,00,00,00
+d32@TELEM	0x18A631:0x0:gown_dpc_stub
+rel32@TELEM	0x0E3992:0x1D138D:tl_xin
+rel32@TELEM	0x0E376F:0x1D129F:tl_xgdc
+rel32@TELEM	0x0E37C2:0x1D130C:tl_xopen
+rel32@TELEM	0x0E37A5:0x1D1381:tl_xclose
+rel32@TELEM	0x0E3648:0x1D1381:tl_xclose
+rel32@TELEM	0x0E36F8:0x1D13FE:tl_xset
+rel32@TELEM	0x0E370C:0x1D13FE:tl_xset
+# PLAYTEST snapshot hook.
+rel32@PLAYTEST	0x0BD6A0:0x031160:pt_coresave_hook
