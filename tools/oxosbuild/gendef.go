@@ -14,7 +14,21 @@ import (
 // One row per ordinal: ordinal, name, calling convention, argument bytes, kind, and for an export whose name is not the kernel's own symbol, the kernel
 // function it is (a C++ name such as xk::io::OpenFile, resolved with llvm-nm against the kernel's objects: none, or more than one, stops the build). A
 // name without "::" is used as it is. Kinds: func, data (exported with DATA), debug (left out of the retail kernel).
+// isWatchdogOrdinal reports whether an export ordinal belongs exclusively to the dev/playtest watchdog/crash kernel (H720_WATCHDOG=1).
+func isWatchdogOrdinal(ord int) bool {
+	switch ord {
+	case 448, 449, 450, 451:
+		return true
+	}
+	return false
+}
+
 func genDef(table, out, nm string, objects []string) error {
+	return genDefWithWatchdog(table, out, nm, objects, true)
+}
+
+// genDefWithWatchdog writes the NONAME ordinal .def file, omitting watchdog-only ordinals 448..451 when watchdog is false.
+func genDefWithWatchdog(table, out, nm string, objects []string, watchdog bool) error {
 	text, err := os.ReadFile(table)
 	if err != nil {
 		return err
@@ -46,6 +60,13 @@ func genDef(table, out, nm string, objects []string) error {
 		if kind == "debug" {
 			continue
 		}
+		ord, err := strconv.Atoi(ordinal)
+		if err != nil {
+			return fmt.Errorf("%s: ordinal %q", at, ordinal)
+		}
+		if !watchdog && isWatchdogOrdinal(ord) {
+			continue
+		}
 		if strings.Contains(symbol, "::") {
 			if nm == "" {
 				return fmt.Errorf("%s: %s is a kernel function: give -nm and the kernel's objects", at, symbol)
@@ -64,10 +85,6 @@ func genDef(table, out, nm string, objects []string) error {
 				return fmt.Errorf("%s: %s: %d kernel functions of that name (an overload): %s", at, symbol, len(found), strings.Join(found, ", "))
 			}
 			symbol = found[0]
-		}
-		ord, err := strconv.Atoi(ordinal)
-		if err != nil {
-			return fmt.Errorf("%s: ordinal %q", at, ordinal)
 		}
 		data := ""
 		if kind == "data" {

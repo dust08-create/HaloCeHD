@@ -52,7 +52,7 @@ XBAPI void NTAPI KeBugCheckEx(ULONG BugCheckCode, ULONG_PTR P1, ULONG_PTR P2, UL
     for (int i = 0; i < 4; i++)
         KiBugCheckData[i + 1] = BugCheckParameters[i];
     post(0xBC);
-#if H720_PROBE1 && !defined(XK_HOST_TEST)
+#if H720_PROBE1 && H720_WATCHDOG && !defined(XK_HOST_TEST)
     if (diagnostics::WdIsArmed()) {
         ULONG esp;
         __asm__ volatile("mov %%esp, %0" : "=r"(esp));

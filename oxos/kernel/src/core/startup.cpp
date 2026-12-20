@@ -72,7 +72,7 @@ extern "C" void KiSystemStartup(ULONG, const UCHAR *, ULONG handOverRecord) {
         memset((PVOID)0x80400000, 0, 0x6000);
         titles::TakeBootRecords(handOverRecord); // Kernel From Disk (spec/oxos_internal/54 §4): the hand-over record, or where the 2BL got this kernel
     }
-#if H720_PROBE1
+#if H720_PROBE1 && H720_WATCHDOG
     else {
         diagnostics::WdSetStage(WD_STAGE_OXOS_INIT);
     }
@@ -221,7 +221,7 @@ extern "C" void UnexpectedException(ULONG vector, ULONG errorCode, ULONG eip) {
     LastExceptionCode = errorCode;
     LastExceptionEip = eip;
     post((UCHAR)(post_code::Exception | (vector & 0x1F)));
-#if H720_PROBE1 && !defined(XK_HOST_TEST)
+#if H720_PROBE1 && H720_WATCHDOG && !defined(XK_HOST_TEST)
     if (diagnostics::WdIsArmed()) {
         ULONG esp;
         __asm__ volatile("mov %%esp, %0" : "=r"(esp));

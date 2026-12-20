@@ -154,7 +154,8 @@ func resolve(a *buildArgs, r *Recipe, root, flavour, tag string) (*spec, error) 
 			return nil, err
 		}
 		if sp.kern != nil {
-			sp.defines = append(sp.defines, sp.kern.defines()...) // every flavour carries the pin (src/dev/boot_sec.c, src/dev/kread.c)
+			sp.kern = sp.kern.forFlavour(fl.Name)
+			sp.defines = append(sp.defines, sp.kern.defines()...) // release vs dev/playtest kernel pin (src/dev/boot_sec.c, src/dev/kread.c)
 		}
 	}
 	sp.cave = r.caveSize(fl, opt)

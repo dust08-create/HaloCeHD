@@ -168,6 +168,8 @@ extern "C" const char H720StepMarks[48] = {1,  2,  3,  4,  5,  6,  7,  8,  9,  1
 XK_PERSIST H720_HANG_BLOCK H720Hang; // kept across quick reboots (in the persisted section: no page of its own)
 #if H720_WATCHDOG
 XK_PERSIST wd_hb_t H720WdHb; // #763 slice 2 (wd_rb.h): the heartbeat block beside H7RB, kept across quick reboots like H720Hang
+XK_PERSIST ULONG H720H7Rb[4]; // #763 / #987 dedicated 16 B H7RB carrier (export 450 oxos_h7rb; never aliases wd_rb_t 448)
+XK_PERSIST UCHAR H720H7Pk[2048]; // #763 / #987 dedicated 2048 B H7PK carrier (export 451 oxos_h7pk; survives warm reboot without LaunchDataPage)
 #endif
 
 void BootStep(ULONG Step) {
