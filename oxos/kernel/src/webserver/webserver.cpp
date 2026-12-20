@@ -55,8 +55,11 @@ static const char kExFAT[] = "exFAT";
 static const char kNone[] = "none";
 static const char kFATX[] = "FATX";
 static const char kJsonFsBytes[] = "{\"fs\":\"%s\",\"bytes\":%llu}";
+#if !H720_PROBE1
 static const char kATopLevelFolder[] = "a top-level folder";
 static const char kADrive[] = "a drive";
+#endif
+#if !H720_PROBE1
 static const char kNewFolderFailed[] = "New folder failed:";
 static const char kAlreadyExistsFmt[] = "%s: already exists";
 static const char kCannotCreateItXFmt[] = "%s: cannot create it (%08lx)";
@@ -80,6 +83,7 @@ static const char kWriteFailedXFmt[] = "%s: write failed (%08lx)";
 static const char kSaved[] = "Saved";
 static const char kBytesFmt[] = "%s: %llu bytes";
 static const char kReceiving[] = "Receiving";
+#endif
 static const char kGET[] = "GET ";
 static const char kPUT[] = "PUT ";
 static const char kPOST[] = "POST ";
@@ -99,10 +103,12 @@ static const char kPathQuery[] = "path=";
 static const char kBadPath[] = "Bad path";
 static const char kLaunching[] = "Launching";
 static const char kLaunchingFmt[] = "Launching %s";
+#if !H720_PROBE1
 static const char kContentLengthHeader[] = "Content-Length";
 static const char kContentLengthNeeded[] = "Content-Length needed";
 static const char kExpectHeader[] = "Expect";
 static const char kN100Continue[] = "100-continue";
+#endif
 static const char kRequestHeadTooLarge[] = "Request head too large";
 static const char kLaunchFailedXFmt[] = "Launch failed (%08lx)";
 static const char kFmtS[] = "%s";
@@ -115,8 +121,10 @@ static const char kRefusedProbeReadOnly[] = "Refused: this kernel's File Manager
 #endif
 
 constexpr ULONG HEAD_SIZE = 4096, CHUNK_SIZE = 0x20000, JSON_SIZE = 0x8000, PATH_SIZE = 512, STATUS_SIZE = 64; // a path: exFAT names reach 255 characters
-constexpr NTSTATUS STATUS_NO_MORE_FILES_ = (NTSTATUS)0x80000006, STATUS_NO_SUCH_FILE_ = (NTSTATUS)0xC000000F,
-                   STATUS_DIRECTORY_NOT_EMPTY_ = (NTSTATUS)0xC0000101, STATUS_OBJECT_NAME_COLLISION_ = (NTSTATUS)0xC0000035;
+constexpr NTSTATUS STATUS_NO_MORE_FILES_ = (NTSTATUS)0x80000006, STATUS_NO_SUCH_FILE_ = (NTSTATUS)0xC000000F;
+#if !H720_PROBE1
+constexpr NTSTATUS STATUS_DIRECTORY_NOT_EMPTY_ = (NTSTATUS)0xC0000101, STATUS_OBJECT_NAME_COLLISION_ = (NTSTATUS)0xC0000035;
+#endif
 
 enum UPLOADP_PHASE : ULONG {
     Idle,       // no request
@@ -297,6 +305,7 @@ static NTSTATUS OpenFile(const char *NtPath, ACCESS_MASK Access, ULONG Dispositi
     return io::CreateFile(NtPath, Access, FILE_SHARE_READ | FILE_SHARE_WRITE, Disposition, Options, h, Size);
 }
 
+#if !H720_PROBE1
 // The folders on the way to NtPath's last part, created where missing.
 static NTSTATUS MakeFolders(char *NtPath) {
     ULONG skip = 0, separators = 0;
@@ -315,6 +324,7 @@ static NTSTATUS MakeFolders(char *NtPath) {
     }
     return STATUS_SUCCESS;
 }
+#endif
 
 // --- Replies
 
@@ -435,6 +445,7 @@ static void HandleDiskInfo(UPLOADP_REQUEST *r) {
 }
 
 // What a top-level folder is, for a refusal: a drive on a FATX disk, a folder of the volume on an exFAT one.
+#if !H720_PROBE1
 static const char *TopName() {
     return storage::DiskHasEXFATLayout ? kATopLevelFolder : kADrive;
 }
@@ -564,6 +575,8 @@ static const char *RequestHeader(const UPLOADP_REQUEST *r, const char *Name) {
     return nullptr;
 }
 
+#endif
+
 // The head has arrived (Body: the bytes after it in Head, BodyLength of them): what the request asks for.
 static void DispatchRequest(UPLOADP_REQUEST *r, const char *Body, ULONG BodyLength) {
     const char *target = r->Head;
@@ -617,17 +630,20 @@ static void DispatchRequest(UPLOADP_REQUEST *r, const char *Body, ULONG BodyLeng
         return ReplyText(r, 400, kBadPath);
     if (list)
         return HandleList(r);
+#if !H720_PROBE1
     if (folder)
         return HandleCreateFolder(r);
     if (rename)
         return HandleRename(r, target);
     if (remove)
         return HandleDelete(r);
+#endif
     if (launch) {
         StatusPath(kLaunching, r->Shown);
         r->Launch = true;
         return ReplyText(r, 200, kLaunchingFmt, r->Shown);
     }
+#if !H720_PROBE1
     const char *length = RequestHeader(r, kContentLengthHeader);
     if (!length)
         return ReplyText(r, 411, kContentLengthNeeded);
@@ -641,6 +657,7 @@ static void DispatchRequest(UPLOADP_REQUEST *r, const char *Body, ULONG BodyLeng
     memcpy(r->Chunk, Body, n);
     r->ChunkUsed = n;
     r->Remaining -= n;
+#endif
 }
 
 // A launch whose reply has gone out (or whose browser has gone): the server returns its path.
@@ -677,6 +694,7 @@ static void StepRequest(UPLOADP_REQUEST *r) {
             network::CloseTcp(r->Connection);
         return;
     }
+#if !H720_PROBE1
     if (r->Phase == ReadBody) {
         while (r->Remaining) {
             ULONG room = CHUNK_SIZE - r->ChunkUsed;
@@ -694,6 +712,7 @@ static void StepRequest(UPLOADP_REQUEST *r) {
             network::CloseTcp(r->Connection);
         return;
     }
+#endif
     if (r->Phase == QueueReply) {
         r->HeaderSent +=
             network::SendTcp(r->Connection, r->Header + r->HeaderSent, r->HeaderLength - r->HeaderSent);
