@@ -818,3 +818,71 @@ func TestBenchGodOnFailure(t *testing.T) {
 		t.Fatalf("sampled without god mode: godPokes %d, telemOn %v, scene loads %d", bf.godPokes, bf.telemOn, len(bf.fq.Scenes))
 	}
 }
+
+func TestBenchLikeForLikeAndPerfGate(t *testing.T) {
+	t.Parallel()
+	if defaultBenchScenes != "a10_owner1,b30_warthog,dropship_shadow,c40_battle" {
+		t.Fatalf("defaultBenchScenes = %q", defaultBenchScenes)
+	}
+	u32 := func(v uint32) *uint32 { return &v }
+	if w, h, err := parseExpectRes("1280x720"); err != nil || w != 1280 || h != 720 {
+		t.Fatalf("parseExpectRes(1280x720) = %d,%d,%v", w, h, err)
+	}
+	if _, _, err := parseExpectRes("bad"); err == nil {
+		t.Fatal("parseExpectRes(bad) must fail")
+	}
+	env720 := &BenchEnv{ResW: u32(1280), ResH: u32(720), MS: u32(0), FPS: u32(60), GovEn: u32(1)}
+	env480 := &BenchEnv{ResW: u32(854), ResH: u32(480), MS: u32(0), FPS: u32(60), GovEn: u32(1)}
+	if err := checkBenchRes(env720, 1280, 720); err != nil {
+		t.Fatalf("720p failed: %v", err)
+	}
+	if err := checkBenchRes(env480, 1280, 720); err == nil || !strings.Contains(err.Error(), "got 854x480, expected 1280x720") {
+		t.Fatalf("expected res mismatch, got %v", err)
+	}
+	if err := checkBenchRes(nil, 1280, 720); err != nil {
+		t.Fatalf("nil env must pass: %v", err)
+	}
+	mk := func(env *BenchEnv, sc ...BenchScene) *BenchBuild { return &BenchBuild{Tag: "t", Env: env, Scenes: sc} }
+	sc := func(name string, med, cpu float64) BenchScene {
+		return BenchScene{Scene: name, benchMetrics: benchMetrics{MedianMS: med, CPUMedianMS: cpu, NoiseMS: 0.20}}
+	}
+	base := mk(env720, sc("c40_battle", 16.0, 9.0))
+	// 1. Settings mismatch fails closed.
+	if ok, note := applyBenchCompare(base, mk(env480, base.Scenes...), M{}, false); ok || !strings.Contains(note, "settings mismatch") {
+		t.Fatalf("expected settings mismatch, got ok=%v note=%q", ok, note)
+	}
+	// 2. Perf regression fails unless --no-perf-fail.
+	reg := mk(env720, sc("c40_battle", 16.80, 9.60))
+	if ok, note := applyBenchCompare(base, reg, M{}, false); ok || !strings.Contains(note, "perf regression") {
+		t.Fatalf("expected perf regression, got ok=%v note=%q", ok, note)
+	}
+	if ok, _ := applyBenchCompare(base, reg, M{}, true); !ok {
+		t.Fatal("expected --no-perf-fail waiver")
+	}
+	// 3. >= 0.50 ms win emits perf_credit_ms + perf_credit_steps; nil-env legacy baseline passes.
+	win, extra := mk(env720, sc("c40_battle", 14.80, 8.10)), M{}
+	if ok, note := applyBenchCompare(base, win, extra, false); !ok || !strings.Contains(note, "perf credit") {
+		t.Fatalf("expected perf credit, got ok=%v note=%q", ok, note)
+	}
+	if ms, _ := extra["perf_credit_ms"].(float64); math.Abs(ms-1.20) > 1e-6 || extra["perf_credit_steps"] != 1 {
+		t.Fatalf("bad perf credit: %v %v", extra["perf_credit_ms"], extra["perf_credit_steps"])
+	}
+	if ok, _ := applyBenchCompare(mk(nil, base.Scenes...), win, M{}, false); !ok {
+		t.Fatal("legacy nil-env baseline must pass")
+	}
+	// 4. Mixed win+regression suppresses perf_credit_steps.
+	mixExtra := M{}
+	applyBenchCompare(mk(env720, sc("c40_battle", 16.0, 9.0), sc("a10_owner1", 16.0, 9.0)),
+		mk(env720, sc("c40_battle", 14.80, 8.10), sc("a10_owner1", 17.20, 9.90)), mixExtra, true)
+	if _, has := mixExtra["perf_credit_steps"]; has {
+		t.Fatalf("unexpected perf credit on regressed run: %v", mixExtra["perf_credit_steps"])
+	}
+	// 5. loadBaselineReceipt unpacks A/B head receipt.
+	tmp := filepath.Join(t.TempDir(), "ab.json")
+	if err := os.WriteFile(tmp, []byte(`{"head":{"tag":"abhead","scenes":[{"scene":"c40_battle","median_ms":15.5}]}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, err := loadBaselineReceipt(tmp); err != nil || got == nil || len(got.Scenes) != 1 || got.Scenes[0].Scene != "c40_battle" {
+		t.Fatalf("bad A/B unpack: %+v %v", got, err)
+	}
+}
