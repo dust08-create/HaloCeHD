@@ -176,19 +176,18 @@ func TestInstallRefusals(t *testing.T) {
 	e.untouched(t)
 }
 
-func TestInstallRefusesOurKernelButNotTheOthers(t *testing.T) {
+func TestInstallAllowsOurKernelAndTheOthers(t *testing.T) {
 	e := newInstEnv(t)
 	e.f.kernel = []byte{0x4d, 0x5a, 0x78, 0x00}
-	code, _, errs := e.runT("install", "tnew")
-	if code != 2 || !strings.Contains(errs, "own kernel") || !e.is("default.xbe", e.old) || len(e.f.files) != 4 {
-		t.Fatalf("own kernel: %d %q (nothing may be sent)", code, errs)
+	if code, _, errs := e.runT("install", "tnew"); code != 0 || !e.is("default.xbe", e.nw) {
+		t.Fatalf("own kernel install: %d %q", code, errs)
 	}
-	if code, _, _ := e.runT("install", "--restore", "--stock"); code != 2 {
-		t.Fatalf("restore on our kernel: %d", code)
+	if code, _, errs := e.runT("install", "--restore", "--stock"); code != 0 || !e.is("default.xbe", e.stock) {
+		t.Fatalf("own kernel restore: %d %q", code, errs)
 	}
 	e.f.kernel = []byte{0x4d, 0x5a, 0x90, 0x00}
-	if code, _, errs := e.runT("install", "tnew"); code != 0 {
-		t.Fatalf("other kernel: %d %q", code, errs)
+	if code, _, errs := e.runT("install", "tnew"); code != 0 || !e.is("default.xbe", e.nw) {
+		t.Fatalf("other kernel install: %d %q", code, errs)
 	}
 }
 

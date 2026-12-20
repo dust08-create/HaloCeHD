@@ -28,7 +28,6 @@ const (
 	instNew     = devRoot + "/boot/default.new"
 	instRst     = devRoot + "/boot/default.rst"
 	instStock   = "default.xbe_orig"
-	kernelProbe = 0x80010000 // the first bytes of the kernel image: 4d5a7800 is ours (it refuses disk writes for now), 4d5a9000 the others
 )
 
 // instKept says whether a file under h720dev/boot is one install keeps across the sweep's rotation and its floor drops.
@@ -149,13 +148,6 @@ func resolveInstall(arg string, allowDirty, release bool) (*instImage, error) {
 	return img, nil
 }
 
-// ourKernel says whether the console runs our own kernel (it refuses disk writes for now): the first bytes of the image at kernelProbe.
-func (s *Session) ourKernel() bool {
-	d, ok, err := s.X.peek1(kernelProbe, 4, s.Soon())
-	// unreadable: the other kernels answer too, so go on; the console refuses the write itself if it must
-	return err == nil && ok && d[0] == 0x4d && d[1] == 0x5a && d[2] == 0x78 && d[3] == 0x00
-}
-
 type fileInfo struct {
 	OK   bool
 	CRC  uint32
@@ -243,11 +235,8 @@ func (s *Session) swapIn(staged string, want fileInfo, res *InstallResult) *inst
 	return nil
 }
 
-// beginInstall checks the running kernel, finishes any held put, and hashes default.xbe.
-func (s *Session) beginInstall(res *InstallResult, action string) (fileInfo, *instError) {
-	if s.ourKernel() {
-		return fileInfo{}, refuseInst("own-kernel", "the console runs our own kernel, which refuses disk writes for now: nothing can be %s (use the Cerbios boot)", action)
-	}
+// beginInstall finishes any held put and hashes default.xbe.
+func (s *Session) beginInstall(res *InstallResult) (fileInfo, *instError) {
 	if r, err := s.ResumeHeld(); err != nil {
 		return fileInfo{}, instMapErr(err, "the held put")
 	} else if r != nil {
@@ -272,7 +261,7 @@ func stepNotifier(onStep func(string)) func(string, ...any) {
 func (s *Session) Install(img *instImage, unproven bool, onStep func(string)) (*InstallResult, *instError) {
 	res := &InstallResult{CRC: crcKey(img.CRC), Size: img.Size}
 	note := stepNotifier(onStep)
-	cur, ie := s.beginInstall(res, "installed")
+	cur, ie := s.beginInstall(res)
 	if ie != nil {
 		return nil, ie
 	}
@@ -329,7 +318,7 @@ func (s *Session) Restore(stock, prev bool, onStep func(string)) (*InstallResult
 	if prev || !stock {
 		return nil, refuseInst("no-backup", "console backups (default.bak/default.bak2) are no longer kept; backups live on the laptop in builds/ (use xbx install TAG, or xbx install --restore --stock to restore default.xbe_orig)")
 	}
-	cur, ie := s.beginInstall(res, "restored")
+	cur, ie := s.beginInstall(res)
 	if ie != nil {
 		return nil, ie
 	}
