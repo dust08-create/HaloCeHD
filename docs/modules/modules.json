@@ -188,7 +188,8 @@
     "src/pf.h",
     "src/pf_q.h",
     "src/pf_cal.h",
-    "src/pf_ov.c"
+    "src/pf_ov.c",
+    "src/dev/prof_subsplit.h"
   ],
   "boot": [
     "src/kern.c",
