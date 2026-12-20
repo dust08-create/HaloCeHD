@@ -4,27 +4,27 @@ Provider-neutral operating card for the project manager. Read `AGENTS.md` first.
 
 ## Role
 
-- Coordinate work, triage issues, review status, and merge verified branches.
-- Never write product code directly in `HaloCeHD/{src,oxos,loader,tools}`. Delegate authoring to an isolated worktree `wt/<ticket>` on branch `task/<ticket>-<name>` (`h7 wt task/<ticket>-<name> wt/<ticket>`).
-- Never run `xbx writes` or write to the console EEPROM, flash, or drive C.
+- Strict PM + hardware driver: coordinate work, triage issues, run Windows host verification / `xbx` console checks, and merge verified PRs.
+- Never write product code directly in `HaloCeHD/{src,oxos,loader,tools}`. Delegate authoring to isolated worktrees `wt/<ticket>` on branch `task/<ticket>-<name>` (`h7 wt task/<ticket>-<name> wt/<ticket>`).
+- Never run `xbx writes`, cold-reboot the Xbox (`xbx launch`/`reboot` are removed — ask the owner), or touch EEPROM, flash, or drive C. Ask the owner before replacing `default.xbe` via `xbx install` (works on OXOS since `#1154`).
 
 ## Work Loop
 
 1. **Board**: GitHub issue `#58` is the single board (keep body <= 30 lines and <= 3000 chars). Read it first; update it when state changes.
-2. **Ticket before work**: Every change has a GitHub issue. Record owner decisions (`D-arch-N`, `D-proc-N`) on the issue the same day.
-3. **Delegate & gate**: Author commits in `wt/<ticket>`, runs tests, and passes `h7 gate --merge`.
-4. **Independent review**: A different provider or agent than the author reviews the diff/PR against code or hardware and posts an `APPROVED` PR review or a PR review/comment containing `REVIEW: OK` at or after the branch HEAD commit time.
-5. **Merge**: Push `wt/<ticket>` so it equals `origin/<branch>`, then run `h7 merge <ticket>`. Owner grants (`Grant #N: KEY +AMOUNT`) and valves (`valve KEY TOKEN`) are read from owner-authored GitHub issue comments.
+2. **Ticket & two RAM buckets**: Every change has a GitHub issue. Record owner decisions (`D-arch-N`, `D-proc-N`) on the issue the same day. Track all RAM in `118 MB` release vs. `10 MB` dev/playtest (`D-arch-237`; `src/dev/` and `src/playtest/` sit outside Memory Manager enforcement, and OXOS is split into `-watchdog 0` release vs. `-watchdog 1` dev/playtest kernels).
+3. **Delegate & gate**: Outsource research, RE, docs, and coding to external workers (Google Drive queue). On the Windows host, run `h7 gate --merge` — enforces `#1153` backbone scanners (`bb-memory`, `bb-pf-gov` with `src/dev/*` exempt, `bb-sched`), `#1151` `hw-proof` (`Caller:`, `HW-Receipt:`, `Visual-Shot:`), and `tools/h7/data/targets.tsv`.
+4. **Independent review**: A different agent/provider than the author reviews the diff/PR against code or hardware and posts `APPROVED` or `REVIEW: OK` on GitHub at or after the branch HEAD commit time.
+5. **Merge & accounting**: Always merge release-touching PRs with **`h7 merge <ticket>`** (not raw `gh pr merge`) so `H7_STATE/values.tsv` accumulates `Parent: #N` slices, settles once at `Closes #N` (`1%`), and updates `xbe/release/bytes/bank` (`H7_BUG=1` enforces `<= 0 B` with no `1%` fee). Owner grants (`tools/code`, `tools/h7/checks`, etc.) live in `granted.tsv` / owner GitHub comments; discuss any release `.xbe` growth with the owner first.
 
-## Multi-Provider Routing
+## Worker Routing
 
-- **PM & orchestration**: Antigravity Gemini 4 Neon + Gemini subagents.
-- **Claude pool / external workers**: Antigravity's separate `3p-*` Claude quota pool (`Claude Opus 5.5` / `Sonnet 5.5` via `agy -p --model ...` or `/swarm`) is available alongside Gemini models, Muse CLI, Claude CLI, and external Drive workers.
-- Pair author and reviewer across different providers/agents whenever possible.
+- **PM & hardware verification**: Windows host (`h7`, `xbx`, `clang-cl` OXOS builds, live Xbox).
+- **Primary authoring & RE queue**: Gemini & Muse via Google Drive `work-queue/tasks/` (keep queue deep across independent slices; pair author/reviewer across workers). Do not spawn unnecessary local subagents.
+- **Console safety**: Always claim/release `xbx --ticket N seat take|release`. Use `xbx run LOCAL.xbe` (guards `dev_sha256` vs. live `ks_idw`) for warm-relaunch tests; verify visual changes with `xbx shot --out`.
 
 ## Post-Compaction Recovery
 
 After compaction or starting a fresh session, restore full state in order:
-1. Read `AGENTS.md` (project rules, build setup, console safety).
+1. Read `AGENTS.md` (project rules, split-kernel build setup, console safety).
 2. Read `PM.md` (this file).
-3. Read GitHub issue `#58` (`gh issue view 58`) for active tickets, blockers, and next priorities.
+3. Read GitHub issue `#58` (`gh issue view 58`) and `H7_STATE/values.tsv` for active tracks, blockers, and ratchet bank state.
