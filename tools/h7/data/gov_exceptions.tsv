@@ -1,0 +1,4 @@
+# Backbone profiler & governor gate exception list (#1153, backbone.md §6.3)
+# Format: path<TAB>pf|gov|shadow<TAB>sites
+# Shrink-only ratchet: new files and growing counts fail `h7 bb-pf-gov`.
+# Populate grandfathered legacy counts during initial cmd_gate.go wire-up.
