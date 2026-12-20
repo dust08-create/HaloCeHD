@@ -395,6 +395,12 @@ static u16 *ov_n_detail(u16 *d)                           /* dev detail lines: t
     d = pf_put(d, "LIT "); { u32 i; for (i = 0; i < 6u; i++) d = ov_gms(pf_put(d, ov_fine[i]), pf_wph_us[5u + i]); } *d++ = 0;
     d = pf_put(d, "WLDN "); { u32 i; for (i = 0; i < 6u; i++) d = ov_gms(pf_put(d, ov_fine[6u + i]), pf_wph_us[11u + i]); } *d++ = 0;
     d = pf_put(d, "FX "); { u32 i; for (i = 0; i < 5u; i++) d = ov_gms(pf_put(d, ov_fine[12u + i]), pf_wph_us[17u + i]); } *d++ = 0;
+    /* #6 shadow pass visibility: phase 8 ENVSHD (environment/BSP) vs character/object shadows */
+    d = pf_put(d, "SHD ENVSHD "); d = ov_gms(d, pf_wph_us[8u]);
+    d = ov_sl(d, "  CUL ", occ_last.shdocc);
+    d = ov_sl(d, "  LOD ", occ_last.shdlod);
+    d = pf_put(d, "  (OBJ SHD: NOT SPLIT)");
+    *d++ = 0;
     d = ov_phs(d, pf_wph_cpu, "CPU PH PRE "); *d++ = 0;                /* (the CPU the render submission spent in each GPU phase: the old CPU line; its CULL column was the XS bracket, which read high: CULL is line 4) */
     d = ov_seam_line(d);
     n = OV_U32(OVS_LSC_N);                                  /* the light scissor / light triangle clip / cone / shadow LOD / late flares of ADAPTIVE QUALITY */
@@ -430,6 +436,21 @@ static u16 *ov_n_detail(u16 *d)                           /* dev detail lines: t
         d = pf_put(d, "SITES ");
         for (i = 0; i < sizeof st / sizeof st[0]; i++) d = ov_lab(d, st[i].n, pf_mean[st[i].q]);
         *d++ = 0;
+        {   /* #1058: CPU REST sub-split (task-318 src/dev/prof_subsplit.h); exact sum == REST (us) */
+            u32 r_us = pf_us[PQ_REST];
+            d = ov_us(pf_put(d, "REST "), r_us);
+            d = pf_put(d, " =");
+            for (i = 0u; i < H7_PR_COUNT; i++) {
+                u32 v = pf_sub_rest_us[i];
+                *d++ = ' ';
+                d = pf_put(d, h7_prof_rest_label(i));
+                *d++ = ' ';
+                d = ov_us(d, v);
+                if (i == H7_PR_OTHER && h7_prof_sub_pct_x10(v, r_us) == 1000u && r_us)
+                    d = pf_put(d, "!");
+            }
+            *d++ = 0;
+        }
         d = ov_lab(d, "CULL RECT ", OV_W(CULL_RECT));
 #ifdef DETCTR
         d = ov_lab(d, " TRI ", OV_W(CULL_TRI)); d = ov_lab(d, " RAS ", OV_W(CULL_RAS));

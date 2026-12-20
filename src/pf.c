@@ -273,6 +273,11 @@ __asm__(".text\n.globl pf_tsc\npf_tsc:\n    rdtsc\n    ret\n");   /* the frozen 
 #define PF_NBK   10
 #endif
 u32 pf_nbk = PF_NBK, pf_nsite = PF_NSITE;
+#ifdef TELEM
+struct h7_prof_subsplit pf_sub __attribute__((aligned(4)));
+u32 pf_sub_rest_us[H7_PR_COUNT] __attribute__((aligned(4)));
+u32 pf_sub_rest_unacc_us;
+#endif
 _Static_assert(PF_SITE_LAST - PQ_TICK + 1 == PF_NSITE && PQ_REST - PQ_TICK + 1 == PF_NBK - (PF_NBK > 10 ? 3 : 0), "pf.c: pf_nbk / pf_nsite");
 
 /* the thunks (AT&T; see the header). pf_pre: [ret_pre][idx][caller ret][args] -> parks the caller's return address, books the start,
@@ -441,6 +446,18 @@ PF_CO static void pf_frame(u32 frame_us, u32 cpu_us, u32 gw_us, u32 active)
     pf_overhead(k);
 #endif
     pf_us[PQ_REST] = cpu_us > top ? cpu_us - top : 0u;
+#ifdef TELEM
+    h7_prof_sub_close(&pf_sub, pf_us[PQ_REST], k);
+    for (i = 0u; i < H7_PR_COUNT - 1u; i++) {
+        pf_sub_rest_us[i] = h7_prof_sub_cyc_to_us(pf_sub.rest_cyc[i], k);
+        pf_sub.rest_cyc[i] = 0u;
+    }
+    pf_sub_rest_us[H7_PR_OTHER] = pf_sub.rest_unaccounted_us;
+    pf_sub.rest_cyc[H7_PR_OTHER] = 0u;
+    pf_sub_rest_unacc_us = pf_sub.rest_unaccounted_us;
+    for (i = 0u; i < H7_PG_COUNT; i++)
+        pf_sub.gpu_us[i] = 0u;
+#endif
     {   /* the stats page's per-frame rows (S5b): the asm hooks booked cycles / events, this frame's value is us and the page's period sum is the raw amount (the page divides by the rate) */
         pf_close_ps(PQ_PACE_WAIT, k);
         pf_close_ps(PQ_OVL_CPU, k);
