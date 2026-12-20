@@ -451,7 +451,7 @@ func (sp *spec) compile(ctx context.Context, stock []byte) (*artifacts, error) {
 		err = patchCertTitle(x)
 	}
 	if err == nil {
-		err = applyBytePatches(x, im, co.Nasm)
+		err = applyBytePatchesFor(x, im, sp.defines, co.Nasm)
 	}
 	if err == nil {
 		copy(x[info.raw:info.raw+info.rs], co.Cave)
