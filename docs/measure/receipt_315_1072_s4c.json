@@ -1,0 +1,14 @@
+{
+  "verdict": "PASS",
+  "build_tag": "b315splitdev",
+  "tested_commit": "df6325945d118b715264501bc236eb625e17c971",
+  "boot_id": "08a1d8a7",
+  "ks_state": 9,
+  "ks_id": 1,
+  "ks_idw": "0x05e6c3a4",
+  "rl_stk_st": 4,
+  "g_oxos": 1,
+  "recovery_block_carrier": "ok",
+  "rtt_ms": 0.5,
+  "notes": "Retires final 6 static rows from 11_patch_table.asm into src/recipe/image.tsv (-176 B release). Booted cleanly on split dev kernel 05e6c3a4; hello 2.2s, frames 2.5s, 168 presents."
+}

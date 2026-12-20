@@ -346,3 +346,12 @@ rel32@TELEM	0x0E36F8:0x1D13FE:tl_xset
 rel32@TELEM	0x0E370C:0x1D13FE:tl_xset
 # PLAYTEST snapshot hook.
 rel32@PLAYTEST	0x0BD6A0:0x031160:pt_coresave_hook
+# #1072 Slice 4c (task-315): final 6 unconditional rows migrated after PR #1142 section-generic applyBytePatchesFor.
+# Data-table function pointer slots (EVT_TABLE 0x209030, GDI_TABLE 0x208930) -- PM confirm file-backed on stock XBE.
+abs32	0x20903C:0x000CA160:OCC_ui_opts_init
+abs32	0x209040:0x000CA160:mod_opts_save
+abs32	0x208938:0x000C7400:gdi2_dispatch
+# Former [0x170000, 0x180E40) rows (section-generic since PR #1142).
+rel32	0x18014D:0x0A26B0:sky_draw_hook
+rel32	0x17A800:0x12AA3:ptex_yield
+rel32	0x17A865:0x17A750:ptex_wrap
