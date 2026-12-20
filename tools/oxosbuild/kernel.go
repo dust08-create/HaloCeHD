@@ -20,6 +20,7 @@ type kernelConfig struct {
 	LLVM     string // folder of clang, lld-link, llvm-nm, llvm-objcopy; empty: the PATH
 	Probe1   string // H720_PROBE1 (0 or 1)
 	Level2   string // H720_START_LEVEL2 (0 or 1)
+	Watchdog string // H720_WATCHDOG (0 or 1; default 0 for release, 1 for dev/playtest)
 	Stamp    string // "Dec 13 2026 12:00:00": overrides XK_BUILD_DATE and XK_BUILD_TIME (core/system_time.h); empty: the fixed pair in the source, so the same tree and flags always give the same bytes
 	Jobs     int
 }
@@ -115,6 +116,12 @@ func buildKernel(cfg kernelConfig) error {
 	if cfg.Level2 == "" {
 		b.Level2 = "0"
 	}
+	if cfg.Watchdog == "" {
+		b.Watchdog = "0"
+	}
+	if b.Watchdog != "0" && b.Watchdog != "1" {
+		return fmt.Errorf("-watchdog wants 0 or 1, got %q", b.Watchdog)
+	}
 	if b.Jobs <= 0 {
 		b.Jobs = 8
 	}
@@ -143,7 +150,7 @@ func buildKernel(cfg kernelConfig) error {
 	cxxflags = append(cxxflags, "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter", "-Isrc", "-Wno-error=unused-but-set-global",
 		"-DXK_BOOT_SELFTEST=0", "-DXK_RETAIL_MEDIA_POLICY=0", "-DXK_TRACE_IMPORTS=0", "-DXK_DEBUG_SERIAL=0", "-DXK_STATEDUMP=0", "-DXK_REBOOT_TEST=0",
 		"-DXK_GDB=0", "-DXK_GDB_WAIT=0", "-I"+B+"/generated", "-I"+ROOT+"/sdk/include", "-I"+ROOT+"/sdk/src", "-I"+ROOT+"/shared", "-DOXOS_KERNEL",
-		"-DXK_NETBOOT_IP=192,168,1,222", "-DH720_PROBE1="+b.Probe1, "-DH720_START_LEVEL2="+b.Level2)
+		"-DXK_NETBOOT_IP=192,168,1,222", "-DH720_PROBE1="+b.Probe1, "-DH720_START_LEVEL2="+b.Level2, "-DH720_WATCHDOG="+b.Watchdog)
 	if b.Stamp != "" {
 		if len(b.Stamp) != 20 {
 			return fmt.Errorf("-stamp wants \"Mon DD YYYY HH:MM:SS\" (DD space padded), got %q", b.Stamp)
@@ -264,7 +271,7 @@ func buildKernel(cfg kernelConfig) error {
 		objs = append(objs, o)
 	}
 	// Exports, link, strip.
-	if err := genDef(filepath.Join(b.kdir, "exports.txt"), filepath.Join(out, "oxoskrnl.def"), b.tool("llvm-nm.exe"), absAll(b.kdir, objs)); err != nil {
+	if err := genDefWithWatchdog(filepath.Join(b.kdir, "exports.txt"), filepath.Join(out, "oxoskrnl.def"), b.tool("llvm-nm.exe"), absAll(b.kdir, objs), b.Watchdog == "1"); err != nil {
 		return err
 	}
 	rsp := filepath.Join(out, "objs.rsp")

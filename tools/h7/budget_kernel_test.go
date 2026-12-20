@@ -24,6 +24,9 @@ func TestKernelPinMeasure(t *testing.T) {
 		{"commented", "# key\tvalue\n# size\t1\nsha256\t" + sha + "\n", 0, false},
 		{"not a number", "# key\tvalue\nsize\t30x\nsha256\t" + sha + "\n", 0, false},
 		{"empty", "", 0, false},
+		{"with_dev_pin_measures_release", "# key\tvalue\nsize\t270000\nsha256\t" + sha + "\ndev_size\t280000\ndev_sha256\t" + strings.Repeat("b", 64) + "\n", 270000, true},
+		{"dev_size_without_sha", "# key\tvalue\nsize\t270000\nsha256\t" + sha + "\ndev_size\t280000\n", 0, false},
+		{"dev_sha_without_size", "# key\tvalue\nsize\t270000\nsha256\t" + sha + "\ndev_sha256\t" + strings.Repeat("b", 64) + "\n", 0, false},
 	} {
 		p, err := parseKernelPin(c.tsv)
 		if ok := err == nil; ok != c.ok || (ok && p.Size != c.n) {

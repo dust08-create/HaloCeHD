@@ -72,29 +72,36 @@ func localKernelIDW(local string) (uint32, bool) {
 	for i := 0; i < 4; i++ {
 		p := filepath.Join(dir, "src", "recipe", "kernel.tsv")
 		if b, err := os.ReadFile(p); err == nil {
+			var relH, devH string
 			for _, ln := range strings.Split(string(b), "\n") {
-				if strings.HasPrefix(ln, "sha256\t") {
-					h := strings.TrimSpace(strings.TrimPrefix(ln, "sha256\t"))
-					if len(h) >= 8 {
-						var v uint32
-						for j := 0; j < 8; j++ {
-							c := h[j]
-							var n uint32
-							switch {
-							case c >= '0' && c <= '9':
-								n = uint32(c - '0')
-							case c >= 'a' && c <= 'f':
-								n = uint32(c-'a') + 10
-							case c >= 'A' && c <= 'F':
-								n = uint32(c-'A') + 10
-							default:
-								return 0, false
-							}
-							v = (v << 4) | n
-						}
-						return v, true
-					}
+				if strings.HasPrefix(ln, "dev_sha256\t") {
+					devH = strings.TrimSpace(strings.TrimPrefix(ln, "dev_sha256\t"))
+				} else if strings.HasPrefix(ln, "sha256\t") {
+					relH = strings.TrimSpace(strings.TrimPrefix(ln, "sha256\t"))
 				}
+			}
+			h := devH
+			if h == "" {
+				h = relH
+			}
+			if len(h) >= 8 {
+				var v uint32
+				for j := 0; j < 8; j++ {
+					c := h[j]
+					var n uint32
+					switch {
+					case c >= '0' && c <= '9':
+						n = uint32(c - '0')
+					case c >= 'a' && c <= 'f':
+						n = uint32(c-'a') + 10
+					case c >= 'A' && c <= 'F':
+						n = uint32(c-'A') + 10
+					default:
+						return 0, false
+					}
+					v = (v << 4) | n
+				}
+				return v, true
 			}
 		}
 		parent := filepath.Dir(dir)

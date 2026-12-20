@@ -39,6 +39,7 @@ func main() {
 		fs.StringVar(&c.LLVM, "llvm", "", "folder of the LLVM tools (default: the PATH)")
 		fs.StringVar(&c.Probe1, "probe1", "0", "H720_PROBE1 (0 or 1)")
 		fs.StringVar(&c.Level2, "level2", "0", "H720_START_LEVEL2 (0 or 1)")
+		fs.StringVar(&c.Watchdog, "watchdog", "0", "H720_WATCHDOG (0 or 1; 0 omits watchdog/crash ordinals 448..451 for release)")
 		fs.StringVar(&c.Stamp, "stamp", "", "XK_BUILD_DATE and XK_BUILD_TIME, \"Dec 13 2026 12:00:00\" (default: the fixed pair in core/system_time.h)")
 		fs.IntVar(&c.Jobs, "j", 8, "parallel compiles")
 		fs.Parse(args)
@@ -57,8 +58,13 @@ func main() {
 		table := fs.String("table", "exports.txt", "export table")
 		out := fs.String("out", "", ".def file to write")
 		nm := fs.String("nm", "", "llvm-nm, needed for rows naming a kernel function")
+		watchdog := fs.String("watchdog", "0", "include watchdog-only ordinals 448..451 (0 or 1)")
 		fs.Parse(args)
-		err = genDef(*table, *out, *nm, fs.Args())
+		if *watchdog != "0" && *watchdog != "1" {
+			err = fmt.Errorf("def -watchdog wants 0 or 1, got %q", *watchdog)
+		} else {
+			err = genDefWithWatchdog(*table, *out, *nm, fs.Args(), *watchdog == "1")
+		}
 	case "modules":
 		fs := flag.NewFlagSet("modules", flag.ExitOnError)
 		var l modulesLink

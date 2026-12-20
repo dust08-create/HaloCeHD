@@ -644,7 +644,7 @@ static NTSTATUS LoadFromFolder(PCSZ Path, ULONG FolderLength, bool Redirectable 
     }
     if (!NT_SUCCESS(status) && linked)
         io::DeleteLink("\\??\\D:");
-#if H720_PROBE1
+#if H720_PROBE1 && H720_WATCHDOG
     if (NT_SUCCESS(status))
         diagnostics::WdNoteTitleLoaded(FolderLength);
 #endif
@@ -704,7 +704,7 @@ static void LaunchTitle(ULONG Reason) {
         FreeLaunchDataPage();
         ldp = nullptr;
     }
-#if H720_PROBE1
+#if H720_PROBE1 && H720_WATCHDOG
     CHAR wdPath[sizeof(diagnostics::H720WdRelaunchPath)];
     wdPath[0] = 0;
     if (diagnostics::H720WdRelaunchPath[0]) {

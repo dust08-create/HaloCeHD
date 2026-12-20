@@ -24,8 +24,23 @@ const (
 )
 
 type kernelPin struct {
-	Size int64
-	SHA  string
+	Size    int64
+	SHA     string
+	DevSize int64  // optional: watchdog/crash kernel (-watchdog 1) for playtest & dev; 0 means share release pin
+	DevSHA  string // optional: SHA-256 of dev/playtest kernel
+}
+
+// hasDevPin reports whether kernel.tsv defines a separate watchdog/crash kernel for playtest and dev.
+func (p *kernelPin) hasDevPin() bool {
+	return p != nil && p.DevSize > 0 && p.DevSHA != ""
+}
+
+// forFlavour returns the kernel pin that applies to a build flavour: playtest and dev use dev_size/dev_sha256 when set, release always uses size/sha256.
+func (p *kernelPin) forFlavour(name string) *kernelPin {
+	if p == nil || !p.hasDevPin() || (name != "dev" && name != "playtest") {
+		return p
+	}
+	return &kernelPin{Size: p.DevSize, SHA: p.DevSHA}
 }
 
 // parseKernelPin reads the pin table; ok is false when the table has no size or sha256 row.
@@ -51,10 +66,27 @@ func parseKernelPin(text string) (*kernelPin, error) {
 				return nil, xef("%s: sha256 %q is not hex", kernelPinFile, r[1])
 			}
 			p.SHA = strings.ToLower(r[1])
+		case "dev_size":
+			n, err := strconv.ParseInt(r[1], 0, 64)
+			if err != nil || n <= 0 || n > 8<<20 {
+				return nil, xef("%s: dev_size %q is not a size in bytes", kernelPinFile, r[1])
+			}
+			p.DevSize = n
+		case "dev_sha256":
+			if len(r[1]) != 64 {
+				return nil, xef("%s: dev_sha256 %q is not 64 hex digits", kernelPinFile, r[1])
+			}
+			if _, err := hex.DecodeString(r[1]); err != nil {
+				return nil, xef("%s: dev_sha256 %q is not hex", kernelPinFile, r[1])
+			}
+			p.DevSHA = strings.ToLower(r[1])
 		}
 	}
 	if p.Size == 0 || p.SHA == "" {
 		return nil, xef("%s: needs a size row and a sha256 row", kernelPinFile)
+	}
+	if (p.DevSize == 0) != (p.DevSHA == "") {
+		return nil, xef("%s: dev_size and dev_sha256 must be given together", kernelPinFile)
 	}
 	return p, nil
 }
@@ -216,8 +248,12 @@ Example: h7 kernel agent/oxos/probe17c/oxos_probe1_kernel.bin --map agent/oxos/p
 					return refuse("%v", err)
 				}
 				if !p.matches(b) {
-					xfp(c.Out, "FAIL: %s is %d B, sha256 %s; the pin is %d B, sha256 %s\n", pos[0], len(b), sha256hex(b), p.Size, p.SHA)
-					return ExitFail
+					if dp := p.forFlavour("dev"); dp.matches(b) {
+						p = dp
+					} else {
+						xfp(c.Out, "FAIL: %s is %d B, sha256 %s; the pin is %d B, sha256 %s\n", pos[0], len(b), sha256hex(b), p.Size, p.SHA)
+						return ExitFail
+					}
 				}
 				if *mapFile != "" {
 					// refuse a map of another build before anything is stored

@@ -71,23 +71,24 @@ func checkKernelPair(ctx context.Context, e *Env) ([]Finding, error) {
 		case sec.VA < fb.A.VA+fb.A.CaveRS:
 			bad(xsp("%s: section %s starts at 0x%x, inside the cave (0x%x..0x%x)", fb.Name, kernelSecName, sec.VA, fb.A.VA, fb.A.VA+fb.A.CaveRS), "the section is appended after the cave (D-arch-299)")
 		}
-		raw, err := sec.bytes(fb.A.Xbe, pin.Size)
+		fp := pin.forFlavour(fb.Name)
+		raw, err := sec.bytes(fb.A.Xbe, fp.Size)
 		if err != nil {
 			bad(fb.Name+": "+err.Error(), "rebuild: h7 build --no-cache")
 			continue
 		}
-		if got := sha256hex(raw); got != pin.SHA {
-			bad(xsp("%s: the %s bytes are sha256 %s, the pin is %s", fb.Name, kernelSecName, short(got), short(pin.SHA)), "the section must hold the pinned kernel byte for byte (h7 kernel FILE, then h7 build --no-cache)")
+		if got := sha256hex(raw); got != fp.SHA {
+			bad(xsp("%s: the %s bytes are sha256 %s, the pin is %s", fb.Name, kernelSecName, short(got), short(fp.SHA)), "the section must hold the pinned kernel byte for byte (h7 kernel FILE, then h7 build --no-cache)")
 		}
 		if fb.sp != nil && slices.Contains(fb.sp.fl.CDefines, "TELEM") {
-			for _, d := range pin.defines() {
+			for _, d := range fp.defines() {
 				if !slices.Contains(fb.sp.defines, d) {
 					bad(fb.Name+": the cave is built without -D"+d, "the dev reader checks against the pin (src/dev/kread.c): tools/h7/build.go resolve adds pin.defines()")
 					break
 				}
 			}
 		}
-		e.Note("kernel-pair", "%s: section %s at 0x%x, raw 0x%x (%d B, %d pages), flags 0x%x, sha256 %s = the pin", fb.Name, kernelSecName, sec.VA, sec.Raw, sec.RawSz, (sec.VS+0xFFF)/0x1000, sec.Flags, short(pin.SHA))
+		e.Note("kernel-pair", "%s: section %s at 0x%x, raw 0x%x (%d B, %d pages), flags 0x%x, sha256 %s = the pin", fb.Name, kernelSecName, sec.VA, sec.Raw, sec.RawSz, (sec.VS+0xFFF)/0x1000, sec.Flags, short(fp.SHA))
 	}
 	// no kernel bytes in git: any tracked file of the pinned size that hashes to the pin
 	ls, err := e.Git(ctx, "ls-tree", "-r", "-l", "HEAD")

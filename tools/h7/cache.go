@@ -39,7 +39,7 @@ func openCache() *buildCache {
 // cacheVersion replaces the hash of h7.exe in the keys (#873): a merge that rebuilds h7.exe no longer makes the next gate
 // cold. Bump it by hand in the same change as anything that alters the bytes a build or analysis produces (the compile
 // and link steps, the xbe packing, the analysis); a change that does not need no bump.
-const cacheVersion = 9
+const cacheVersion = 10
 
 func (sp *spec) cacheKey(treeID, baseSHA string, tv *toolVersions) string {
 	lines := []string{

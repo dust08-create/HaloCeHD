@@ -28,6 +28,17 @@ func TestKernelPinParse(t *testing.T) {
 			t.Errorf("accepted %q", bad)
 		}
 	}
+	dk := []byte("devkernel")
+	devText := fmt.Sprintf("# key\tvalue\nsize\t%d\nsha256\t%s\ndev_size\t%d\ndev_sha256\t%s\n", len(k), sha256hex(k), len(dk), sha256hex(dk))
+	dp, err := parseKernelPin(devText)
+	if err != nil {
+		t.Fatalf("parseKernelPin with dev pin: %v", err)
+	}
+	errIf(t, !dp.hasDevPin(), "expected hasDevPin() true")
+	errIf(t, dp.forFlavour("release").Size != int64(len(k)), "release flavour should use release size")
+	errIf(t, dp.forFlavour("playtest").Size != int64(len(dk)), "playtest flavour should use dev size")
+	errIf(t, dp.forFlavour("dev").Size != int64(len(dk)), "dev flavour should use dev size")
+	errIf(t, !dp.forFlavour("dev").matches(dk), "dev flavour pin should match dev kernel bytes")
 }
 
 // the section the build adds is found by name, is not preloaded, sits after the cave and holds the bytes at its raw offset

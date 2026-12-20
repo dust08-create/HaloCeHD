@@ -1,0 +1,18 @@
+{
+  "verdict": "PASS",
+  "build_tag": "b364dev2",
+  "tested_commit": "e82abfc3a92594001fb655549c6880342346450b",
+  "boot_id": "35e4b7c7",
+  "ks_state": 9,
+  "ks_id": 1,
+  "ks_idw": "0x05e6c3a4",
+  "g_oxos": 1,
+  "release_kernel_sha256": "41c3da19eda10c53a26323be7b560da3747e8678d01dd3688aeed0952969b621",
+  "release_kernel_bytes": 273312,
+  "release_kernel_kept_pages": 51,
+  "dev_kernel_sha256": "05e6c3a45c02d1c436baf7882f7bd910cc407a960875636705a5220cb900a57e",
+  "dev_kernel_bytes": 277568,
+  "dev_kernel_kept_pages": 52,
+  "rtt_ms": 1.3,
+  "notes": "Autonomous in-place swap from 5e636c39 to split -watchdog 1 kernel 05e6c3a4 in 4.0s; frames advancing at 4.3s; 118 presents, 111 ticks."
+}

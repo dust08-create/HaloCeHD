@@ -78,6 +78,8 @@ void ReportLastWords() {
 }
 
 // --- Watchdog #763 Slice 1: L0 Recovery Block (XK_PERSIST) + L1 OXOS-native handoff.
+// Dev/playtest only (H720_WATCHDOG=1); omitted from release builds (#763 / D-arch-305 update 2026-12-19).
+#if H720_WATCHDOG
 XK_PERSIST wd_rb_t H720WdRb;
 
 #if H720_PROBE1
@@ -128,5 +130,6 @@ bool WdIsArmed() {
     KiQuickReboot();
 }
 #endif
+#endif // H720_WATCHDOG
 
 } // namespace xk::diagnostics

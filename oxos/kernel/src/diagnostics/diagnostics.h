@@ -144,13 +144,18 @@ void SaveBugCheckLastWords(ULONG Code, ULONG P1, ULONG Caller);
 void ReportLastWords(); // serial builds: the previous boot's record, then the marks go on again
 
 // --- Watchdog #763 Slice 1: L0 Recovery Block (XK_PERSIST, export 448 oxos_wd_rb) and L1 exception / bugcheck handoff.
+// Kernel builds with H720_WATCHDOG=1 only (dev/playtest; omitted from release per #763 / D-arch-305 update 2026-12-19).
+#if H720_WATCHDOG
 extern wd_rb_t H720WdRb;
+extern ULONG H720H7Rb[4];     // XK_PERSIST (boot_marks.cpp), export 450 oxos_h7rb (16 B H7RB carrier)
+extern UCHAR H720H7Pk[2048];  // XK_PERSIST (boot_marks.cpp), export 451 oxos_h7pk (2048 B H7PK carrier)
 #if H720_PROBE1
 extern char H720WdRelaunchPath[160];
 void WdNoteTitleLoaded(ULONG FolderLength);
 void WdSetStage(ULONG Stage);
 bool WdIsArmed();
 [[noreturn]] void WdHandoff(ULONG Cause, ULONG Code, ULONG Eip, ULONG Esp, ULONG Cr2, ULONG Extra);
+#endif
 #endif
 
 // --- Watchdog #763 Slice 2: the H7HB heartbeat block (wd_rb.h, wd_hb_t) beside H7RB, and the 1 kHz heartbeat watchdog (core/clock.cpp WatchdogTick).
