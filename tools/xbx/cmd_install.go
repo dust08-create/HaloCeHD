@@ -28,9 +28,8 @@ xbx relaunch h720dev/xbx/TAG.xbe --tag TAG, then xbx install TAG. --unproven ove
 console unbootable: see the recovery below).
 
 Steps (each is safe to run again after any stop: the command first looks at what the disk holds and finishes or repairs):
-  1. refuses at once on our own kernel (the first bytes at 0x80010000 are 4d5a7800: it refuses disk writes for now)
-  2. uploads to h720dev/boot/default.new (put: .tmp, crc, rename), then hashes it on the console: size and crc32 must match
-  3. renames default.new over default.xbe (the console moves the old file aside and the new one takes the name in one job: the
+  1. uploads to h720dev/boot/default.new (put: .tmp, crc, rename), then hashes it on the console: size and crc32 must match
+  2. renames default.new over default.xbe (the console moves the old file aside and the new one takes the name in one job: the
      gap with no default.xbe is those two kernel calls), then hashes default.xbe: it must be the new build
 Nothing is restarted. Start it with xbx relaunch default.xbe --tag TAG (about 1.4 s, no dashboard, tested); xbx reboot is a cold start that ends at the dashboard and needs a person. Never touched: default.xbe_orig, default_hdd_patched.xbe, defaultv1.xbe,
 saves, halo_hd.ini (default.xbe_orig is only read, for --stock and to know what the stock file is).
@@ -67,7 +66,7 @@ Example:
   xbx --ticket 793 install --restore --stock
 
 Exit codes: 0 done or already so; 1 a step failed (the line says where things stand); 2 refused (no such build, release without
---release, own kernel, no stock, no seat); 3 console down (run the same command again).`,
+--release, no stock, no seat); 3 console down (run the same command again).`,
 		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
 			restore := fs.Bool("restore", false, "with --stock: put default.xbe_orig back as default.xbe")
 			stock := fs.Bool("stock", false, "with --restore: put default.xbe_orig back")
