@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"path"
 	"slices"
 	"strings"
 	"time"
@@ -84,6 +85,13 @@ func (s *Session) RmTree(e LsEntry) error {
 	return s.Rm(e.Path, true, s.Soon())
 }
 
+func (s *Session) runningScratch(e LsEntry) bool {
+	if e.Dir || s.Hello.Tag == "" {
+		return false
+	}
+	return strings.EqualFold(path.Base(normRemote(e.Path)), s.Hello.Tag+".xbe")
+}
+
 func sceneProtected(prot map[string]bool, f DevFolder, e LsEntry) bool {
 	if f.Name == "boot" && !e.Dir && instKept(e.Path) { // #793: install's backup and staging files are never rotated out
 		return true
@@ -128,7 +136,9 @@ func (s *Session) rotateDev(f DevFolder, es []LsEntry, maxEntries int, maxBytes 
 		total += sz[e.Path]
 	}
 	for len(es) > 0 && (len(es) > maxEntries || (maxBytes > 0 && total > maxBytes)) {
-		i := slices.IndexFunc(es, func(e LsEntry) bool { return !sceneProtected(o.Protect, f, e) })
+		i := slices.IndexFunc(es, func(e LsEntry) bool {
+			return !sceneProtected(o.Protect, f, e) && !(f.Name == "xbx" && s.runningScratch(e))
+		})
 		if i < 0 {
 			res.Notes = append(res.Notes, xsp("%s/%s is over its cap (%d entries) and every entry is a listed scene: nothing rotated; remove a scene you no longer need", devRoot, f.Name, f.Entries))
 			break
@@ -228,6 +238,10 @@ func (s *Session) Sweep(o SweepOpts) (*SweepResult, error) {
 		}
 		if f.Name == "xbx" && o.Wipe {
 			for _, e := range keep {
+				if s.runningScratch(e) {
+					res.Notes = append(res.Notes, xsp("kept running scratch image %s (build %s)", e.Path, s.Hello.Tag))
+					continue
+				}
 				if s.rmNote(e, o.Dry, res) {
 					res.Wiped++
 				}
@@ -305,6 +319,11 @@ func (s *Session) underFloor(o SweepOpts, res *SweepResult) {
 			}
 			if name == "boot" { // #793: default.bak / default.new / default.rst are not dropped for space
 				if es = slices.DeleteFunc(es, func(e LsEntry) bool { return instKept(e.Path) }); len(es) == 0 {
+					break
+				}
+			}
+			if name == "xbx" {
+				if es = slices.DeleteFunc(es, s.runningScratch); len(es) == 0 {
 					break
 				}
 			}
