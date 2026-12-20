@@ -34,7 +34,9 @@ Release map-linked C symbol bytes: `0 B` in Phase B5a (header-only contract type
 - L3 layer invariant ([backbone.md](backbone.md) §2.1): consumes lower layers (`profiling` read-only views, `memory` handles/stats, `governor` plan) with zero dependency cycles.
 - Stall & wait ownership rule ([backbone.md](backbone.md) §3.6): any function or pass that introduces a CPU/GPU stall, fence wait, or readback wait surfaced in benchmarks/profiling **must** be moved into or coordinated through `scheduler` so it can be reordered or pipelined rather than stalling inline.
 - Runs **before** quality shedding (`D-arch-1`): reorder/pipeline ready CPU work to hide waits before `governor` reduces eligible quality levers.
-- OOM precedence ([backbone.md](backbone.md) §4.2): under `memory` pressure (`oom_skip_opt != 0`), `scheduler` may skip optional passes to preserve stability.
+- OOM precedence ([backbone.md](backbone.md) §4.2): under `memory` pressure (`oom_skip_opt != 0`), `scheduler` skips optional passes as **atomic coupled units** (e.g., shadow casters + receivers together so receivers never sample a stale or cleared atlas slot) — never falling back to heavier stock paths (`D-arch-14`).
+- Aliased memory lifetime & N+1 slot rule (`#6` / `task-355`): passes sharing an aliased arena span (e.g., quarter-res reuse between shadows and mirror/camo) require non-overlapping slot assignments or a completed barrier before reuse. Planned GPU N+1 features plug into `SCHED_SLOT_N_PLUS_1_*`, and existing passes are audited for N+1 opportunities to eliminate stalls/bubbles.
+- Live-loop seams (`task-353`): `gov_frame()` invokes `sched_frame_begin(gov_plan_current(), mem_pressure)` once per active frame and `shd_batch.c` invokes `sched_safe_point(1u, 0u)` before optional shadow work so `oom_skip_opt` / `SCHED_STALL_SKIP` are reachable live.
 - Fail-closed validation ([backbone.md](backbone.md) §5): plans with out-of-range fields, non-zero `reserved`, invalid `dep_mask` bits, self-dependencies, or DAG cycles are rejected by `sched_plan_valid()` with no state mutated.
 
 ## Design
