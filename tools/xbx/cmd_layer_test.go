@@ -192,9 +192,9 @@ func TestEveryConsoleCommandNeedsTheSeat(t *testing.T) {
 	e.seat(false)
 	loc := locFile(t, "f.bin", []byte("x"))
 	for _, args := range [][]string{
-		{"status"}, {"peek", "0x10000"}, {"poke", "0x10000=u8:1"}, {"wait", "frame>=1"}, {"toggle", "camo", "show"}, {"reboot"},
+		{"status"}, {"peek", "0x10000"}, {"poke", "0x10000=u8:1"}, {"wait", "frame>=1"}, {"toggle", "camo", "show"},
 		{"ls"}, {"rm", "a.bin"}, {"hash", "a.bin"}, {"put", loc, "a.bin"}, {"put", "--dry-run", loc, "a.bin"}, {"get", "a.bin", loc + ".o"},
-		{"ram", "0x10000", "16"}, {"launch"},
+		{"ram", "0x10000", "16"},
 	} {
 		e.warns(2, "seat", args...)
 	}
@@ -308,14 +308,12 @@ func TestCmdPutRefusesBootFiles(t *testing.T) {
 
 func TestCmdLaunch(t *testing.T) {
 	e := newCmdEnv(t)
-	e.rebooting("tfake2", nil)
-	e.prints(0, "tfake2", "launch")
-	if n := e.f.reboots.Load(); n != 1 {
-		t.Fatalf("launch: %d reboots", n)
+	e.warns(2, "cold reboot removed", "launch")
+	e.warns(2, "cold reboot removed", "launch", "foo.xbe")
+	e.warns(2, "cold reboot removed", "reboot")
+	if n := e.f.reboots.Load(); n != 0 {
+		t.Fatalf("removed cold-reboot commands sent %d reboots", n)
 	}
-	e.rebooting("tfake3", nil)
-	e.warns(1, "tfake3", "launch", "--tag", "wanted") // another build came up
-	e.warns(2, "unavailable", "launch", "--file", "test.xbe")
 }
 
 // Commands marked Removed (console side went away in #733) refuse with
@@ -371,20 +369,7 @@ func TestRamPieceFitsPeekPiece(t *testing.T) {
 }
 
 // A reboot or launch is refused while a put holds the one job slot.
-func TestCmdRebootLaunchRefusedWhileJobHeld(t *testing.T) {
-	e := newCmdEnv(t)
-	e.rebooting("", nil)
-	slotProbeWait = 300 * time.Millisecond
-	defer func() { slotProbeWait = 2 * time.Second }()
-	e.f.files["test.xbe"] = []byte("TAG:x\n")
-	e.warns(1, "", "--timeout", "1s", "put", "--fault", "abort=40", locFile(t, "big.bin", randBytes(5, 300_000)), "h720dev/xbx/big.bin")
-	for _, args := range [][]string{{"reboot"}, {"launch"}, {"launch", "--no-wait"}} {
-		e.warns(1, "job slot", args...)
-	}
-	if n := e.f.reboots.Load(); n != 0 {
-		t.Fatalf("%d reboots with a put held", n)
-	}
-}
+// Cold reboot commands removed: TestCmdLaunch verifies exit 2 and zero reboots.
 
 // #689: a folder named without -r fails 0xc00000ba on the console; the answer says how to delete it.
 func TestCmdRmFolderWithoutRHintsAtR(t *testing.T) {
