@@ -42,7 +42,8 @@ u32 ep_wd_gpu_gate_en;                          /* 0 = default off; 1 = skip EP 
 #endif
 #include "ep_wd.c"
 u32 rl_req, rl_mask = RL_DEF, rl_drill;         /* PC pokes: rl_req last */
-volatile u32 rl_fault;                          /* #763 TELEM-only one-shot fault injector (1..12), cleared before firing */
+volatile u32 rl_fault;                          /* #763 TELEM-only one-shot fault injector (1..13), cleared before firing */
+volatile u32 rl_io_fail_once;                   /* #763 Row #8: force next h7_crash_boot_flush FATX ops to fail (0 B release) */
 char rl_name[48];                               /* PC pokes: the xbe to relaunch ("" = ours; a name is relative to the game root (the D: link target), may hold a subfolder; a name starting with '\\' is an absolute device path) */
 static char rl_full[540];
 u8 rl_hrtf[8];                                  /* rl_boot: HalReturnToFirmware's first six bytes, saved before install_cold_boot_handler's trap */
@@ -402,23 +403,41 @@ static void rl_fault_run_once(void)
     case 11u:                                   /* #763 Row #2: controlled stack-exhaustion probe */
         rl_err = rl_stack_burn(4096u);
         break;
-    case 12u: {                                 /* #763: #DE divide-by-zero */
-        volatile u32 z = 0u;
-        volatile u32 q = 1u / z;
-        rl_err = q;
+    case 12u:                                   /* #763: #DE divide-by-zero (inline divl prevents -O2/-Os elision) */
+        __asm__ volatile("xorl %%edx, %%edx; movl $1, %%eax; xorl %%ecx, %%ecx; divl %%ecx"
+                         ::: "eax", "ecx", "edx", "cc", "memory");
         break;
-    }
+    case 13u:                                   /* #763 Row #8: one-shot FATX I/O fail injection (no stall/deadlock) */
+        rl_io_fail_once = 1u;
+        rl_pkt_seal_and_handoff(0, 13u, RL_CRUMB_SNAP);
+        rl_pkt_flush_pending = 1u;
+        rl_pkt_report_id = g_h7_crash_packet.ext.report_id;
+        rl_st = 13u;
+        break;
     default:
         rl_st = 2u;
         rl_err = 12u;
         break;
     }
 }
+static int rl_fatx_mkdir_fail(void) { return -1; }
+static int rl_fatx_write_fail(const char *f, const void *b, u32 l) { (void)f; (void)b; (void)l; return -1; }
+static int rl_fatx_prune_fail(u32 k) { (void)k; return -1; }
+static const struct h7_crash_fs_ops rl_fatx_fail_ops = {
+    rl_fatx_mkdir_fail,
+    rl_fatx_write_fail,
+    rl_fatx_prune_fail,
+};
 void rl_service(void)
 {
     if (rl_pkt_flush_pending) {
         volatile u32 *r = rl_rb_cell();
+        const struct h7_crash_fs_ops *fops = &g_h7_crash_fatx_ops;
         rl_pkt_flush_pending = 0u;
+        if (rl_io_fail_once) {
+            rl_io_fail_once = 0u;
+            fops = &rl_fatx_fail_ops;
+        }
         if (!r || !(r[3] & H7_RB_FLAG_PKT_PEND)) {
             rl_pkt_rb_fallback[0] = H7_PKT_RB_MAGIC;
             rl_pkt_rb_fallback[1] = rl_stk_in[1] + 1u;
@@ -426,7 +445,7 @@ void rl_service(void)
             rl_pkt_rb_fallback[3] = H7_RB_FLAG_PKT_PEND;
             r = rl_pkt_rb_fallback;
         }
-        rl_pkt_flush_rc = (u32)h7_crash_boot_flush(r, &g_h7_crash_packet, &g_h7_crash_fatx_ops, &g_h7_crash_ui);
+        rl_pkt_flush_rc = (u32)h7_crash_boot_flush(r, &g_h7_crash_packet, fops, &g_h7_crash_ui);
         rl_pkt_report_id = g_h7_crash_ui.report_id;
     }
     rl_fault_run_once();
