@@ -182,6 +182,7 @@
     "src/dev/dbg_memguard.c"
   ],
   "profiling": [
+    "src/dev/obj_light_probe.h",
     "src/pf_contract.h",
     "src/pf.c",
     "src/pf.h",
