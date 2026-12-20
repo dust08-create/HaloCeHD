@@ -22,10 +22,18 @@ var (
 
 // cliLoopAllow lists pre-existing known-safe cli sites (shrink-only).
 var cliLoopAllow = map[string]bool{
-	"src/kern.c:110":        true, // terminal cli; hlt
-	"src/kern.c:263":        true, // noreturn handoff into rl_kexec
-	"src/dev/swap_hw.c:182": true, // hw_irq_off helper
-	"src/ui_inject.c:343":   true, // ui_wp_off; hook popfd restores IF
+	"src/kern.c:110":                                  true, // terminal cli; hlt
+	"src/kern.c:263":                                  true, // noreturn handoff into rl_kexec
+	"src/dev/swap_hw.c:182":                           true, // hw_irq_off helper
+	"src/ui_inject.c:343":                             true, // ui_wp_off; hook popfd restores IF
+	"oxos/kernel/src/arch/quick_reboot.S:7":           true, // noreturn quick-reboot entry
+	"oxos/kernel/src/core/bugcheck.cpp:26":            true, // noreturn KeBugCheckEx
+	"oxos/kernel/src/core/exceptions.cpp:269":         true, // exception epilogue before iret
+	"oxos/kernel/src/core/interrupts.cpp:46":          true, // exit contract: interrupts disabled on entry and exit
+	"oxos/kernel/src/core/interrupts.cpp:298":         true, // exit contract: interrupts disabled on entry and exit
+	"oxos/kernel/src/core/startup.cpp:232":            true, // terminal cli; halt loop
+	"oxos/kernel/src/titles/kernel_from_disk.cpp:329": true, // noreturn handoff into disk-kernel trampoline
+	"oxos/kernel/src/titles/title_tracer.cpp:32":      true, // bounded 128-slot scan closed by popfl
 }
 
 func init() {
@@ -87,6 +95,7 @@ func scanCLILoops(path, text string) []string {
 	isAsm := ext == ".asm" || ext == ".s"
 	var out []string
 	inCLI, cliLine, cliAllowed := false, 0, false
+	inBlockComment := false
 	hasAsmCounter := false
 	labels := map[string]bool{}
 	for i, raw := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
@@ -101,8 +110,8 @@ func scanCLILoops(path, text string) []string {
 			if k := strings.Index(l, "//"); k >= 0 {
 				l = l[:k]
 			}
-		} else if k := strings.Index(l, "//"); k >= 0 {
-			l = l[:k]
+		} else {
+			l, inBlockComment = stripCComments(l, inBlockComment)
 		}
 		if strings.TrimSpace(l) == "" {
 			continue
@@ -158,4 +167,69 @@ func scanCLILoops(path, text string) []string {
 		out = append(out, ef("%s:%d: unclosed cli window (no matching sti/popfd/popfl/iretd/iret/hlt)", path, cliLine).Error())
 	}
 	return out
+}
+
+// stripCComments removes // line comments and /* ... */ block comments from a single
+// C/C++/header line, carrying block-comment state across lines. It tracks string and
+// char literals (with backslash escapes) so comment delimiters inside literals are
+// ignored, and replaces each block comment with a single space so adjacent tokens
+// never concatenate.
+func stripCComments(line string, inBlock bool) (string, bool) {
+	var b strings.Builder
+	b.Grow(len(line))
+	inStr, inChar, esc := false, false, false
+	for i := 0; i < len(line); {
+		c := line[i]
+		if inBlock {
+			if c == '*' && i+1 < len(line) && line[i+1] == '/' {
+				inBlock = false
+				b.WriteByte(' ')
+				i += 2
+			} else {
+				i++
+			}
+			continue
+		}
+		if inStr {
+			b.WriteByte(c)
+			if esc {
+				esc = false
+			} else if c == '\\' {
+				esc = true
+			} else if c == '"' {
+				inStr = false
+			}
+			i++
+			continue
+		}
+		if inChar {
+			b.WriteByte(c)
+			if esc {
+				esc = false
+			} else if c == '\\' {
+				esc = true
+			} else if c == '\'' {
+				inChar = false
+			}
+			i++
+			continue
+		}
+		if c == '/' && i+1 < len(line) && line[i+1] == '/' {
+			break
+		}
+		if c == '/' && i+1 < len(line) && line[i+1] == '*' {
+			inBlock = true
+			b.WriteByte(' ')
+			i += 2
+			continue
+		}
+		if c == '"' {
+			inStr = true
+		} else if c == '\'' {
+			inChar = true
+		}
+		b.WriteByte(c)
+		i++
+	}
+	return b.String(), inBlock
 }

@@ -64,6 +64,25 @@ func TestScanCLILoops(t *testing.T) {
 	if got := scanCLILoops("unclosed.c", badUnclosed); len(got) != 1 {
 		t.Fatalf("expected 1 unclosed cli finding, got %v", got)
 	}
+	okBlockComment := "/* cli is mentioned in docs\n * while (1) { }\n */\nint x = 1;\n"
+	if got := scanCLILoops("blk.c", okBlockComment); len(got) != 0 {
+		t.Fatalf("expected block-comment cli clean, got %v", got)
+	}
+	badStrOpener := "const char *s = \"/*\";\ncli();\nwhile (1) {}\nconst char *t = \"*/\";\n"
+	if got := scanCLILoops("stropen.c", badStrOpener); len(got) == 0 {
+		t.Fatalf("expected cli+loop after string literal containing /* to be flagged")
+	}
+	badCharOpener := "int c = '/*';\ncli();\nwhile (1) {}\n"
+	if got := scanCLILoops("charopen.c", badCharOpener); len(got) == 0 {
+		t.Fatalf("expected cli+loop after char literal containing /* to be flagged")
+	}
+	if got, inBlk := stripCComments("cli/**/while(1){}", false); inBlk || !strings.Contains(got, "cli ") || !strings.Contains(got, " while") {
+		t.Fatalf("expected block comment replaced with space, got %q inBlk=%v", got, inBlk)
+	}
+	badTokenJoin := "cli/**/x();\nwhile (1) {}\nsti();\n"
+	if got := scanCLILoops("join.c", badTokenJoin); len(got) == 0 {
+		t.Fatalf("expected cli/**/x() followed by while(1){} to be flagged")
+	}
 }
 
 func TestAllCheckFilesRegistered(t *testing.T) {
