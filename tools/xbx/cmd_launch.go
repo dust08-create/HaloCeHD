@@ -40,7 +40,10 @@ Exit codes: 0 the new boot said hello; 1 the console refused or came back as ano
 			tag := fs.String("tag", "", "demand this build tag")
 			file := fs.String("file", "", "boot this file with the launch op")
 			nowait := fs.Bool("no-wait", false, "do not wait for the new boot")
-			return func(c *Ctx, _ []string) int {
+			return func(c *Ctx, pos []string) int {
+				if len(pos) > 0 {
+					return c.Refuse("usage", "launch takes no file argument (it cold-boots the console); use 'xbx run LOCAL.xbe' to upload and launch a build")
+				}
 				if *file != "" {
 					return c.Refuse("unavailable", "--file: "+removedMsg)
 				}
