@@ -7,12 +7,12 @@ import (
 	"strings"
 )
 
-func runCmd(c *Ctx, pos []string, lookEvery int, keep bool, size string, replay bool, tag string, noLink, resume bool) int {
+func runCmd(c *Ctx, pos []string, lookEvery int, keep bool, size string, replay bool, tag string, noLink, resume, allowKSwap bool) int {
 	if len(pos) != 1 {
 		return c.Refuse("usage", "want: run SCRIPT or run LOCAL.xbe")
 	}
 	if !replay && strings.HasSuffix(strings.ToLower(pos[0]), ".xbe") {
-		return runXbe(c, pos[0], tag, noLink, resume)
+		return runXbe(c, pos[0], tag, noLink, resume, allowKSwap)
 	}
 	b, err := os.ReadFile(pos[0])
 	if err != nil {
@@ -67,7 +67,46 @@ func runTarget(local string) (string, error) {
 	return remote, nil
 }
 
-func runXbe(c *Ctx, local, tag string, noLink, resume bool) int {
+func localKernelIDW(local string) (uint32, bool) {
+	dir := filepath.Dir(local)
+	for i := 0; i < 4; i++ {
+		p := filepath.Join(dir, "src", "recipe", "kernel.tsv")
+		if b, err := os.ReadFile(p); err == nil {
+			for _, ln := range strings.Split(string(b), "\n") {
+				if strings.HasPrefix(ln, "sha256\t") {
+					h := strings.TrimSpace(strings.TrimPrefix(ln, "sha256\t"))
+					if len(h) >= 8 {
+						var v uint32
+						for j := 0; j < 8; j++ {
+							c := h[j]
+							var n uint32
+							switch {
+							case c >= '0' && c <= '9':
+								n = uint32(c - '0')
+							case c >= 'a' && c <= 'f':
+								n = uint32(c-'a') + 10
+							case c >= 'A' && c <= 'F':
+								n = uint32(c-'A') + 10
+							default:
+								return 0, false
+							}
+							v = (v << 4) | n
+						}
+						return v, true
+					}
+				}
+			}
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+		dir = parent
+	}
+	return 0, false
+}
+
+func runXbe(c *Ctx, local, tag string, noLink, resume, allowKSwap bool) int {
 	remote, err := runTarget(local)
 	if err != nil {
 		return c.RefuseErr("bad-target", err)
@@ -88,6 +127,21 @@ func runXbe(c *Ctx, local, tag string, noLink, resume bool) int {
 		c.Errorf("xbx: no build tag in %s and no --tag: cannot check the xbx link before running it\n", filepath.Base(local))
 	}
 	return c.withSession(func(s *Session) int {
+		if !allowKSwap {
+			if wantIDW, ok := localKernelIDW(local); ok {
+				if t, err := s.Symbols(); err == nil {
+					if va, err := tableLookup(t)("ks_idw"); err == nil {
+						if res, err := s.X.Peek(xpr{{Addr: va, Len: 4}}, s.Soon()); err == nil && len(res) == 1 && res[0].Status == 0 && len(res[0].Data) == 4 {
+							d := res[0].Data
+							liveIDW := uint32(d[0]) | uint32(d[1])<<8 | uint32(d[2])<<16 | uint32(d[3])<<24
+							if liveIDW != 0 && liveIDW != wantIDW {
+								return c.Refuse("kernel-mismatch", xsp("refusing to run %s: local kernel.tsv pin 0x%08x != running console ks_idw 0x%08x (rebase onto main or pass --allow-kernel-swap)", filepath.Base(local), wantIDW, liveIDW))
+							}
+						}
+					}
+				}
+			}
+		}
 		res, rotated, rc := c.putWithRoom(s, files, resume)
 		if rc != ExitOK {
 			return rc
@@ -135,14 +189,15 @@ func runSetup(replay bool) func(*flag.FlagSet) func(*Ctx, []string) int {
 		keep := fs.Bool("keep-going", false, "do not stop at a failed step")
 		size := fs.String("size", "tiny", "size of the pictures")
 		var tag string
-		var noLink, resume bool
+		var noLink, resume, allowKSwap bool
 		if !replay {
 			fs.StringVar(&tag, "tag", "", "xbe: demand this build tag")
 			fs.BoolVar(&noLink, "no-link", false, "xbe: run without xbx link anyway")
 			fs.BoolVar(&resume, "resume", false, "xbe: skip upload if already on console")
+			fs.BoolVar(&allowKSwap, "allow-kernel-swap", false, "xbe: allow running a build whose kernel.tsv pin differs from live ks_idw")
 		}
 		return func(c *Ctx, pos []string) int {
-			return runCmd(c, pos, *every, *keep, *size, replay, tag, noLink, resume)
+			return runCmd(c, pos, *every, *keep, *size, replay, tag, noLink, resume, allowKSwap)
 		}
 	}
 }
