@@ -38,7 +38,7 @@ var (
 	closesRe = rx(`(?i)\bcloses\s+#(\d+)`)
 	parentRe = rx(`(?im)^(?:parent|part of):\s*#(\d+)`)
 	bugRe    = rx(`(?im)^kind:\s*bug\b`)
-	winMSRe  = rx(`hw-(?:frame|cpu)\(-(\d+\.\d+)ms\)`)
+	winMSRe  = rx(`hw-(?:frame|cpu|gpu)\(-(\d+\.\d+)ms\)`)
 )
 
 // toolVals measures the files of tools/ and the tests/ data (path -> text): code tokens by tool, test tokens, term matches
@@ -340,6 +340,18 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 					in.PerfCredit = map[string]int64{"xbe/release/bytes": 1, "oxos/kernel/bytes": 1}
 				}
 			}
+		}
+	}
+	if tr, _, terr := readToolReceipt(e.Head); terr == nil && added["tools/code"] > 0 {
+		if why := toolParetoWin(&tr, e.MergeBase, e.Head, "h7_gate", toolArgvHash("h7_gate", "gate", "--merge")); why != "" { // tooling A/B win pays only for tooling domain (#1103)
+			if in.Paid == nil {
+				in.Paid = map[string]string{}
+			}
+			in.Paid["tools/code"] = why
+			if in.PerfCredit == nil {
+				in.PerfCredit = map[string]int64{}
+			}
+			in.PerfCredit["tools/code"] = max(in.PerfCredit["tools/code"], 1)
 		}
 	}
 	in.Grants, in.Approvals = ownerTexts(ctx, e, ticket)

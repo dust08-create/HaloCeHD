@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"strconv"
 	"strings"
 )
@@ -26,31 +25,31 @@ type baselineRow struct {
 // parseBaselines reads the list: `path<TAB>max rows<TAB>line`, `#` comment lines and blank lines ignored.
 func parseBaselines(text string) (map[string]baselineRow, error) {
 	out := map[string]baselineRow{}
-	for _, ln := range dataLines(text, strings.TrimSpace, false) {
+	for _, ln := range dataLines(text, xtr, false) {
 		f := strings.SplitN(ln.text, "\t", 3)
-		if len(f) != 3 || strings.TrimSpace(f[0]) == "" || strings.TrimSpace(f[2]) == "" {
+		if len(f) != 3 || xtr(f[0]) == "" || xtr(f[2]) == "" {
 			return nil, xef("%s:%d: want `path<TAB>max rows<TAB>PM or owner line`", baselinesFile, ln.no)
 		}
-		n, err := strconv.Atoi(strings.TrimSpace(f[1]))
+		n, err := strconv.Atoi(xtr(f[1]))
 		if err != nil || n < 0 {
 			return nil, xef("%s:%d: max rows %q is not a number", baselinesFile, ln.no, f[1])
 		}
 		if _, dup := out[f[0]]; dup {
 			return nil, xef("%s:%d: %s is listed twice", baselinesFile, ln.no, f[0])
 		}
-		out[f[0]] = baselineRow{Max: n, Line: strings.TrimSpace(f[2])}
+		out[f[0]] = baselineRow{Max: n, Line: xtr(f[2])}
 	}
 	return out, nil
 }
 
 // baselineRows is the number of rows of a baseline file: the lines that are neither blank nor `#` comments.
-func baselineRows(text string) int { return len(dataLines(text, strings.TrimSpace, false)) }
+func baselineRows(text string) int { return len(dataLines(text, xtr, false)) }
 
 // judgeNewBaseline is the verdict on a baseline file this change creates (no merge-base copy): it must be listed and
 // within its max. list is the allow-list text (listOK false: there is none).
-func judgeNewBaseline(rule, file, head, list string, listOK bool) []Finding {
-	mk := func(msg, fix string) []Finding {
-		return []Finding{{File: file, Rule: rule, Msg: msg, Fix: fix}}
+func judgeNewBaseline(rule, file, head, list string, listOK bool) sxFindings {
+	mk := func(msg, fix string) sxFindings {
+		return sxFindings{{File: file, Rule: rule, Msg: msg, Fix: fix}}
 	}
 	if !listOK {
 		return mk("a new baseline file and no "+baselinesFile+" to allow it", "fix the findings instead of baselining them")
@@ -73,7 +72,7 @@ func judgeNewBaseline(rule, file, head, list string, listOK bool) []Finding {
 
 // baselineAtMergeBase reads a baseline at the merge base. mb is nil when the merge base has no copy (the change
 // creates it); then the findings say whether the creation is allowed. headHas false: no file at HEAD either, nothing to judge.
-func baselineAtMergeBase(ctx context.Context, e *Env, rule, file, head string, headHas bool) (mb *string, extra []Finding, err error) {
+func baselineAtMergeBase(ctx xctx, e *Env, rule, file, head string, headHas bool) (mb *string, extra sxFindings, err error) {
 	txt, ok, err := mergeBaseText(ctx, e, file)
 	if err != nil {
 		return nil, nil, err
@@ -93,9 +92,9 @@ func baselineAtMergeBase(ctx context.Context, e *Env, rule, file, head string, h
 
 // firstKeys is the first whitespace-delimited word of each row (not blank, not `#`): the key of a baseline or
 // allow-list row, whatever its other columns say.
-func firstKeys(text string) map[string]bool {
-	out := map[string]bool{}
-	for _, ln := range dataLines(text, strings.TrimSpace, false) {
+func firstKeys(text string) sxSet {
+	out := sxSet{}
+	for _, ln := range dataLines(text, xtr, false) {
 		out[strings.Fields(ln.text)[0]] = true
 	}
 	return out
@@ -104,7 +103,7 @@ func firstKeys(text string) map[string]bool {
 // shrinkGuard makes a debt list shrink-only (#757 review): the stack baseline.
 // A file the merge base does not have must be in the baselines.txt list within its max rows; one it has may not gain a
 // row (by first word). head is the text at HEAD (headHas false: no file).
-func shrinkGuard(ctx context.Context, e *Env, rule, file, head string, headHas bool) ([]Finding, error) {
+func shrinkGuard(ctx xctx, e *Env, rule, file, head string, headHas bool) (sxFindings, error) {
 	mb, extra, err := baselineAtMergeBase(ctx, e, rule, file, head, headHas)
 	if err != nil {
 		return nil, err

@@ -428,6 +428,60 @@ func TestParetoRatchetAndHWLowWater(t *testing.T) {
 	writeValues(&Report{Head: "G1"})
 	v = readValues()
 	errIf(t, v[ratchet.Best+"hw/frame_us/a30_sun"] != 14500 || v[ratchet.Best+"hw/ram_kb/a30_sun"] != 112640, "updated best/hw wrong: %v", v)
+
+	// 7. #1103: GPU time Pareto win & regression, plus tooling A/B receipt domain check.
+	gpuWin := hwReceipt{
+		OK: true, Mode: "ab", HeadSHA: "G1",
+		Base: &hwBuild{Scenes: []hwScene{{Scene: "a30_sun", MedianMS: 16.0, GPUMS: 12.0, GPUNoiseMS: 0.2, NoiseMS: 0.2, PeakRAMMB: 110.0}}},
+		Head: &hwBuild{PeakRAMMB: 110.0, Scenes: []hwScene{{Scene: "a30_sun", MedianMS: 16.0, GPUMS: 10.5, GPUNoiseMS: 0.2, NoiseMS: 0.2, PeakRAMMB: 110.0}}},
+	}
+	errIf(t, hwParetoWin(&gpuWin, "G1", nil) != "hw-gpu(-1.50ms)", "expected hw-gpu(-1.50ms), got %q", hwParetoWin(&gpuWin, "G1", nil))
+	gpuReg := gpuWin
+	gpuReg.Head = &hwBuild{PeakRAMMB: 110.0, Scenes: []hwScene{{Scene: "a30_sun", MedianMS: 14.5, GPUMS: 13.0, GPUNoiseMS: 0.2, NoiseMS: 0.2, PeakRAMMB: 110.0}}}
+	errIf(t, hwParetoWin(&gpuReg, "G1", nil) != "", "gpu regression must cancel Pareto win")
+	gpuFrameReg := gpuWin
+	gpuFrameReg.Head = &hwBuild{PeakRAMMB: 110.0, Scenes: []hwScene{{Scene: "a30_sun", MedianMS: 16.8, GPUMS: 10.5, GPUNoiseMS: 0.2, NoiseMS: 0.2, PeakRAMMB: 110.0}}}
+	errIf(t, hwParetoWin(&gpuFrameReg, "G1", nil) != "", "frame regression must cancel GPU Pareto win")
+	gpuMissingHead := gpuWin
+	gpuMissingHead.Head = &hwBuild{PeakRAMMB: 110.0, Scenes: []hwScene{{Scene: "a30_sun", MedianMS: 14.5, GPUMS: 0, NoiseMS: 0.2, PeakRAMMB: 110.0}}}
+	errIf(t, hwParetoWin(&gpuMissingHead, "G1", nil) != "", "one-sided missing gpu_ms must veto frame win")
+	gpuHighNoiseReg := gpuWin
+	gpuHighNoiseReg.Head = &hwBuild{PeakRAMMB: 110.0, Scenes: []hwScene{{Scene: "a30_sun", MedianMS: 14.5, GPUMS: 14.5, GPUNoiseMS: 5.0, NoiseMS: 0.2, PeakRAMMB: 110.0}}}
+	errIf(t, hwParetoWin(&gpuHighNoiseReg, "G1", nil) != "", "huge gpu_noise_ms must not license +2.5ms GPU regression")
+	gpuSubBar := gpuWin
+	gpuSubBar.Head = &hwBuild{PeakRAMMB: 110.0, Scenes: []hwScene{{Scene: "a30_sun", MedianMS: 16.0, GPUMS: 11.505, GPUNoiseMS: 0.1, NoiseMS: 0.1, PeakRAMMB: 110.0}}}
+	errIf(t, hwParetoWin(&gpuSubBar, "G1", nil) != "", "0.495ms GPU delta below 0.50ms bar must not win")
+	gpuAtBar := gpuWin
+	gpuAtBar.Head = &hwBuild{PeakRAMMB: 110.0, Scenes: []hwScene{{Scene: "a30_sun", MedianMS: 16.0, GPUMS: 11.50, GPUNoiseMS: 0.1, NoiseMS: 0.1, PeakRAMMB: 110.0}}}
+	errIf(t, hwParetoWin(&gpuAtBar, "G1", nil) != "hw-gpu(-0.50ms)", "0.50ms GPU delta should win, got %q", hwParetoWin(&gpuAtBar, "G1", nil))
+
+	wantH := toolArgvHash("h7_gate", "gate", "--merge")
+	tr := toolReceipt{OK: true, Mode: "ab", BaseSHA: "B1", HeadSHA: "G1", Workload: "h7_gate", ArgvHash: wantH, ExitMatch: true, Samples: 5, DeltaCPUMS: -12.5, NoiseCPUMS: 2.0, DeltaRSSKB: 0, NoiseRSSKB: 100}
+	errIf(t, toolParetoWin(&tr, "B1", "G1", "h7_gate", wantH) != "tool-cpu(-12.5ms)", "expected tool-cpu win, got %q", toolParetoWin(&tr, "B1", "G1", "h7_gate", wantH))
+	trMem := tr
+	trMem.DeltaCPUMS, trMem.DeltaRSSKB = 0, -1024
+	errIf(t, toolParetoWin(&trMem, "B1", "G1", "h7_gate", wantH) != "tool-mem(-1024KB)", "expected tool-mem win, got %q", toolParetoWin(&trMem, "B1", "G1", "h7_gate", wantH))
+	trBadExit := tr
+	trBadExit.ExitMatch = false
+	trNoArgv := tr
+	trNoArgv.ArgvHash = ""
+	trWrongArgv := tr
+	trWrongArgv.ArgvHash = "deadbeef"
+	trNoWork := tr
+	trNoWork.Workload = ""
+	trWrongWork := tr
+	trWrongWork.Workload = "trivial"
+	trBadBase := tr
+	trBadBase.BaseSHA = "OLD0"
+	trStale := tr
+	trStale.HeadSHA = "OLD1"
+	trSmall := tr
+	trSmall.DeltaCPUMS = -2.0
+	trNonPareto := tr
+	trNonPareto.DeltaRSSKB = 1
+	for _, bad := range []toolReceipt{trBadExit, trNoArgv, trWrongArgv, trNoWork, trWrongWork, trBadBase, trStale, trSmall, trNonPareto} {
+		errIf(t, toolParetoWin(&bad, "B1", "G1", "h7_gate", wantH) != "", "invalid/non-Pareto tool receipt must be rejected: %+v", bad)
+	}
 }
 
 func TestParseDiffCFuncs(t *testing.T) {

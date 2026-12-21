@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -123,13 +124,15 @@ func (m *merger) prReviewed(ctx context.Context, since string) (bool, string) {
 	return prReviewOK(v.Reviews, v.Comments, sinceT), ""
 }
 
-const hwRAMCapMB, hwRAMBandMB, hwMinNoiseMS = 118.0, 0.5, 0.5
+const hwRAMCapMB, hwRAMBandMB, hwMinNoiseMS, hwMaxGPUNoiseMS = 118.0, 0.5, 0.5, 1.0
 
 type hwScene struct {
 	Scene      string
 	MedianMS   float64 `json:"median_ms"`
 	CPUMS      float64 `json:"cpu_ms"` // #993: median CPU active ms; 0 = not reported (older receipt)
 	CPUNoiseMS float64 `json:"cpu_noise_ms"`
+	GPUMS      float64 `json:"gpu_ms"` // #1103: median GPU ms; 0 = not reported
+	GPUNoiseMS float64 `json:"gpu_noise_ms"`
 	NoiseMS    float64 `json:"noise_ms"`
 	PeakRAMMB  float64 `json:"peak_ram_mb"`
 }
@@ -219,8 +222,8 @@ func hwInspect(r *hwReceipt, vals map[string]int64) (capErr, regErr, win string)
 			return xsp("hardware receipt scene %s peak_ram_mb=%.2f exceeds hard Release cap %.1f MB", sc.Scene, sc.PeakRAMMB, hwRAMCapMB), "", ""
 		}
 	}
-	// wins holds the best frame, peak RAM and CPU deltas past their bars; any regression returns before a win counts.
-	noise, wins := r.NoiseMS, [3]float64{}
+	// wins holds the best frame, peak RAM, CPU and GPU deltas past their bars; any regression returns before a win counts.
+	noise, wins := r.NoiseMS, [4]float64{}
 	winCheck := func(dMS, dRAM, n float64) {
 		if dMS <= -max(2*n, hwMinNoiseMS) {
 			wins[0] = min(wins[0], dMS)
@@ -250,6 +253,15 @@ func hwInspect(r *hwReceipt, vals map[string]int64) (capErr, regErr, win string)
 						wins[2] = min(wins[2], d)
 					}
 				}
+				if bs.GPUMS > 0 && hs.GPUMS > 0 {
+					gn, d := max(n, bs.GPUNoiseMS, hs.GPUNoiseMS), hs.GPUMS-bs.GPUMS
+					regErr = cmp.Or(regErr, hwReg("scene "+hs.Scene+" ", "gpu time", d, min(gn, hwMaxGPUNoiseMS), 0))
+					if d <= -max(2*gn, hwMinNoiseMS) {
+						wins[3] = min(wins[3], d)
+					}
+				} else if bs.GPUMS > 0 || hs.GPUMS > 0 {
+					regErr = cmp.Or(regErr, xsp("scene %s gpu_ms missing on one side", hs.Scene))
+				}
 				winCheck(dMS, dRAM, n)
 			}
 			bestD := func(k string, v, div float64) float64 {
@@ -267,7 +279,7 @@ func hwInspect(r *hwReceipt, vals map[string]int64) (capErr, regErr, win string)
 		return "", regErr, ""
 	}
 	winCheck(r.DeltaMS, r.DeltaRAMMB, noise)
-	for i, f := range []string{"hw-frame(%.2fms)", "hw-ram(%.2fMB)", "hw-cpu(%.2fms)"} {
+	for i, f := range []string{"hw-frame(%.2fms)", "hw-ram(%.2fMB)", "hw-cpu(%.2fms)", "hw-gpu(%.2fms)"} {
 		if wins[i] < 0 {
 			return "", "", xsp(f, wins[i])
 		}
@@ -281,6 +293,57 @@ func hwParetoWin(r *hwReceipt, g string, vals map[string]int64) string {
 	if r != nil && r.OK && hwMatchesHead(r, g) && (r.Mode == "" || S.EqualFold(r.Mode, "ab")) {
 		_, _, win := hwInspect(r, vals)
 		return win
+	}
+	return ""
+}
+
+// toolReceipt is a like-for-like interleaved A/B receipt for h7/xbx tooling (#1103).
+type toolReceipt struct {
+	OK         bool    `json:"ok"`
+	Mode       string  `json:"mode"`
+	BaseSHA    string  `json:"base_sha"`
+	HeadSHA    string  `json:"head_sha"`
+	Workload   string  `json:"workload"`
+	ArgvHash   string  `json:"argv_hash"`
+	ExitMatch  bool    `json:"exit_match"`
+	Samples    int     `json:"samples"`
+	DeltaCPUMS float64 `json:"delta_cpu_ms"`
+	NoiseCPUMS float64 `json:"noise_cpu_ms"`
+	DeltaRSSKB float64 `json:"delta_rss_kb"`
+	NoiseRSSKB float64 `json:"noise_rss_kb"`
+}
+
+func readToolReceipt(g string) (r toolReceipt, path string, err error) {
+	path = P.Join(stateDir(), "receipts", "tool_ab_"+short(g)+".json")
+	b, err := os.ReadFile(path)
+	if err != nil && short(g) != g {
+		path = P.Join(stateDir(), "receipts", "tool_ab_"+g+".json")
+		b, err = os.ReadFile(path)
+	}
+	return r, path, errors.Join(err, json.Unmarshal(b, &r))
+}
+
+func toolArgvHash(w string, args ...string) string {
+	s := sha256.Sum256([]byte(w + "\x00" + S.Join(args, "\x00")))
+	return xsp("%x", s[:8])
+}
+
+// toolParetoWin returns a non-empty reason when r proves a tooling A/B win (CPU or peak RSS)
+// with pinned base/head SHAs, expected workload & argv_hash, exit-code parity, and strict Pareto (no regression). Tooling domain only (#1103).
+func toolParetoWin(r *toolReceipt, base, head, wantWork, wantArgv string) string {
+	if r == nil || !r.OK || !r.ExitMatch || r.Samples < 3 || !S.EqualFold(r.Mode, "ab") ||
+		wantWork == "" || r.Workload != wantWork || wantArgv == "" || r.ArgvHash != wantArgv ||
+		base == "" || r.BaseSHA == "" || (r.BaseSHA != base && r.BaseSHA != short(base)) ||
+		head == "" || r.HeadSHA == "" || (r.HeadSHA != head && r.HeadSHA != short(head)) ||
+		r.DeltaCPUMS > 0 || r.DeltaRSSKB > 0 {
+		return ""
+	}
+	cb, rb := max(2*r.NoiseCPUMS, 5.0), max(2*r.NoiseRSSKB, 512.0)
+	if r.DeltaCPUMS <= -cb {
+		return xsp("tool-cpu(%.1fms)", r.DeltaCPUMS)
+	}
+	if r.DeltaRSSKB <= -rb {
+		return xsp("tool-mem(%.0fKB)", r.DeltaRSSKB)
 	}
 	return ""
 }

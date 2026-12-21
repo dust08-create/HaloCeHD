@@ -292,3 +292,27 @@ func TestImageValsBySymbol(t *testing.T) {
 		t.Errorf("%v %v", err, v)
 	}
 }
+
+// Console hardware wins must never credit or pay for tooling rows (tools/code domain isolation, #1103).
+func TestConsoleWinNeverCreditsToolsCode(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("H7_STATE", filepath.Join(dir, "state"))
+	gitFx(t, dir, "init", "-q", "-b", "main")
+	write(t, dir, targetsFile, "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\ntools/code\tgo-code\tlock\t-\t-\tbudget\ton\tlock\n")
+	write(t, dir, termsFile, "halo\n")
+	write(t, dir, "tools/x/a.go", "package x\n")
+	gitFx(t, dir, "add", "-A")
+	gitFx(t, dir, "commit", "-q", "-m", "base")
+	gitFx(t, dir, "checkout", "-q", "-b", "work")
+	write(t, dir, "tools/x/a.go", "package x\n\nvar grew = 1\n")
+	gitFx(t, dir, "commit", "-q", "-a", "-m", "grow")
+	e, _, err := prepare(context.Background(), dir, "main", ModeGate, realClock{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.MkdirAll(filepath.Join(stateDir(), "receipts"), 0o755)
+	write(t, stateDir(), "receipts/"+short(e.Head)+".json", `{"ok":true,"mode":"ab","head_sha":"`+e.Head+`","base":{"scenes":[{"scene":"a30_sun","median_ms":16.0,"noise_ms":0.2,"peak_ram_mb":110.0}]},"head":{"peak_ram_mb":110.0,"scenes":[{"scene":"a30_sun","median_ms":14.0,"noise_ms":0.2,"peak_ram_mb":110.0}]}}`)
+	rep := &Report{}
+	addBudget(context.Background(), e, rep)
+	errIf(t, len(rep.Checks) == 0 || rep.Checks[0].Verdict != VFail, "console HW win must not pay for tools/code growth: %+v", rep.Checks)
+}

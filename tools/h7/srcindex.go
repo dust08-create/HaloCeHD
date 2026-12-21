@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -35,6 +36,7 @@ type (
 	mapAddrs   = []mapAddr
 	mapDescs   = map[string]mapDesc
 	sxAddrMap  = map[string]mapAddrs
+	xctx       = context.Context
 )
 
 var (
@@ -46,6 +48,8 @@ var (
 	xef         = fmt.Errorf
 	xsp         = fmt.Sprintf
 	xfp         = fmt.Fprintf
+	xtr         = strings.TrimSpace
+	xlo         = strings.ToLower
 )
 
 func sxOr[T comparable](v ...T) T { return cmp.Or(v...) }
