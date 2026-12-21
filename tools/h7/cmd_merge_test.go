@@ -439,18 +439,32 @@ func TestParetoRatchetAndHWLowWater(t *testing.T) {
 	gpuReg := gpuWin
 	gpuReg.Head = &hwBuild{PeakRAMMB: 110.0, Scenes: []hwScene{{Scene: "a30_sun", MedianMS: 14.5, GPUMS: 13.0, GPUNoiseMS: 0.2, NoiseMS: 0.2, PeakRAMMB: 110.0}}}
 	errIf(t, hwParetoWin(&gpuReg, "G1", nil) != "", "gpu regression must cancel Pareto win")
+	gpuFrameReg := gpuWin
+	gpuFrameReg.Head = &hwBuild{PeakRAMMB: 110.0, Scenes: []hwScene{{Scene: "a30_sun", MedianMS: 16.8, GPUMS: 10.5, GPUNoiseMS: 0.2, NoiseMS: 0.2, PeakRAMMB: 110.0}}}
+	errIf(t, hwParetoWin(&gpuFrameReg, "G1", nil) != "", "frame regression must cancel GPU Pareto win")
 
-	tr := toolReceipt{OK: true, Mode: "ab", HeadSHA: "G1", ArgvHash: "abc123", ExitMatch: true, Samples: 5, DeltaCPUMS: -12.5, NoiseCPUMS: 2.0, DeltaRSSKB: 0, NoiseRSSKB: 100}
-	errIf(t, toolParetoWin(&tr, "G1") != "tool-cpu(-12.5ms)", "expected tool-cpu win, got %q", toolParetoWin(&tr, "G1"))
+	tr := toolReceipt{OK: true, Mode: "ab", BaseSHA: "B1", HeadSHA: "G1", Workload: "h7_gate", ArgvHash: "abc123", ExitMatch: true, Samples: 5, DeltaCPUMS: -12.5, NoiseCPUMS: 2.0, DeltaRSSKB: 0, NoiseRSSKB: 100}
+	errIf(t, toolParetoWin(&tr, "B1", "G1") != "tool-cpu(-12.5ms)", "expected tool-cpu win, got %q", toolParetoWin(&tr, "B1", "G1"))
 	trMem := tr
 	trMem.DeltaCPUMS, trMem.DeltaRSSKB = 0, -1024
-	errIf(t, toolParetoWin(&trMem, "G1") != "tool-mem(-1024KB)", "expected tool-mem win, got %q", toolParetoWin(&trMem, "G1"))
+	errIf(t, toolParetoWin(&trMem, "B1", "G1") != "tool-mem(-1024KB)", "expected tool-mem win, got %q", toolParetoWin(&trMem, "B1", "G1"))
 	trBadExit := tr
 	trBadExit.ExitMatch = false
-	errIf(t, toolParetoWin(&trBadExit, "G1") != "", "mismatched exit code must not earn tool Pareto win")
-	trReg := tr
-	trReg.DeltaRSSKB = 1024
-	errIf(t, toolParetoWin(&trReg, "G1") != "", "RSS regression must cancel tool CPU win")
+	trNoArgv := tr
+	trNoArgv.ArgvHash = ""
+	trNoWork := tr
+	trNoWork.Workload = ""
+	trBadBase := tr
+	trBadBase.BaseSHA = "OLD0"
+	trStale := tr
+	trStale.HeadSHA = "OLD1"
+	trSmall := tr
+	trSmall.DeltaCPUMS = -2.0
+	trNonPareto := tr
+	trNonPareto.DeltaRSSKB = 1
+	for _, bad := range []toolReceipt{trBadExit, trNoArgv, trNoWork, trBadBase, trStale, trSmall, trNonPareto} {
+		errIf(t, toolParetoWin(&bad, "B1", "G1") != "", "invalid/non-Pareto tool receipt must be rejected: %+v", bad)
+	}
 }
 
 func TestParseDiffCFuncs(t *testing.T) {

@@ -583,11 +583,20 @@ func TestLockBudgetBankAndPerfCredit(t *testing.T) {
 	// 4. Parent: #N slice defers lock+budget enforcement and records IssueDelta; Closes #N settles cumulatively.
 	sl, _ := Judge(Input{Head: f, Base: f, HeadVal: m{"tools/code": 100300, "oxos/kernel/bytes": 1000},
 		BaseVal: m{"tools/code": 100000, "oxos/kernel/bytes": 1000}, Added: m{"tools/code": 100000}, ParentIssue: "1103", IssueSlice: true})
-	chk(t, sl.Verdict == "PASS" && get(t, sl, "tools/code").IssueDelta == 300, sl.Line(), get(t, sl, "tools/code"))
+	chk(t, sl.Verdict == "PASS" && get(t, sl, "tools/code").IssueDelta == 300 && get(t, sl, "tools/code").Bank == 0, sl.Line(), get(t, sl, "tools/code"))
+	slShrink, _ := Judge(Input{Head: f, Base: f, HeadVal: m{"tools/code": 99500, "oxos/kernel/bytes": 1000},
+		BaseVal: m{"tools/code": 100000, "oxos/kernel/bytes": 1000}, Added: m{"tools/code": 100000}, ParentIssue: "1103", IssueSlice: true})
+	chk(t, slShrink.Verdict == "PASS" && get(t, slShrink, "tools/code").IssueDelta == -500 && get(t, slShrink, "tools/code").Bank == 0, slShrink.Line(), get(t, slShrink, "tools/code"))
 	stFail, _ := Judge(Input{Head: f, Base: f, HeadVal: m{"tools/code": 100100, "oxos/kernel/bytes": 1000},
 		BaseVal: m{"tools/code": 100000, "oxos/kernel/bytes": 1000, IssuePrefix + "1103/tools/code": 300}, Added: m{"tools/code": 100000}, ParentIssue: "1103", IssueSettle: true})
 	chk(t, stFail.Verdict == "FAIL", stFail.Line())
 	stPass, _ := Judge(Input{Head: f, Base: f, HeadVal: m{"tools/code": 99600, "oxos/kernel/bytes": 1000},
 		BaseVal: m{"tools/code": 100000, "oxos/kernel/bytes": 1000, IssuePrefix + "1103/tools/code": 300}, Added: m{"tools/code": 100000}, ParentIssue: "1103", IssueSettle: true})
 	chk(t, stPass.Verdict == "PASS" && get(t, stPass, "tools/code").Bank == 100, stPass.Line(), get(t, stPass, "tools/code"))
+	stMissing, _ := Judge(Input{Head: f, Base: f, HeadVal: m{"tools/code": 100100, "oxos/kernel/bytes": 1000},
+		BaseVal: m{"tools/code": 100000, "oxos/kernel/bytes": 1000}, Added: m{"tools/code": 100000}, ParentIssue: "1103", IssueSettle: true})
+	chk(t, stMissing.Verdict == "FAIL", stMissing.Line())
+	bugSlice, _ := Judge(Input{Head: f, Base: f, HeadVal: m{"tools/code": 100100, "oxos/kernel/bytes": 1000},
+		BaseVal: m{"tools/code": 100000, "oxos/kernel/bytes": 1000}, Added: m{"tools/code": 100000}, BugIssue: true, ParentIssue: "1103", IssueSlice: true})
+	chk(t, bugSlice.Verdict == "FAIL", bugSlice.Line())
 }

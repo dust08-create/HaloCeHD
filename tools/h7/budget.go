@@ -39,7 +39,6 @@ var (
 	parentRe = rx(`(?im)^(?:parent|part of):\s*#(\d+)`)
 	bugRe    = rx(`(?im)^kind:\s*bug\b`)
 	winMSRe  = rx(`hw-(?:frame|cpu|gpu)\(-(\d+\.\d+)ms\)`)
-	winRAMRe = rx(`hw-ram\(-(\d+\.\d+)MB\)`)
 )
 
 // toolVals measures the files of tools/ and the tests/ data (path -> text): code tokens by tool, test tokens, term matches
@@ -336,21 +335,15 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 					in.Paid[k] = why
 				}
 			}
-			credit := false
 			if wm := winMSRe.FindStringSubmatch(why); wm != nil {
-				ms, _ := strconv.ParseFloat(wm[1], 64)
-				credit = ms >= 0.50
-			} else if rm := winRAMRe.FindStringSubmatch(why); rm != nil {
-				mb, _ := strconv.ParseFloat(rm[1], 64)
-				credit = mb >= 0.50
-			}
-			if credit {
-				in.PerfCredit = map[string]int64{"xbe/release/bytes": 1, "oxos/kernel/bytes": 1}
+				if ms, _ := strconv.ParseFloat(wm[1], 64); ms >= 0.50 {
+					in.PerfCredit = map[string]int64{"xbe/release/bytes": 1, "oxos/kernel/bytes": 1}
+				}
 			}
 		}
 	}
 	if tr, _, terr := readToolReceipt(e.Head); terr == nil {
-		if why := toolParetoWin(&tr, e.Head); why != "" { // tooling A/B win pays only for tooling domain (#1103)
+		if why := toolParetoWin(&tr, e.MergeBase, e.Head); why != "" { // tooling A/B win pays only for tooling domain (#1103)
 			if in.Paid == nil {
 				in.Paid = map[string]string{}
 			}

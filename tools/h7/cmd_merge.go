@@ -298,7 +298,9 @@ func hwParetoWin(r *hwReceipt, g string, vals map[string]int64) string {
 type toolReceipt struct {
 	OK         bool    `json:"ok"`
 	Mode       string  `json:"mode"`
+	BaseSHA    string  `json:"base_sha"`
 	HeadSHA    string  `json:"head_sha"`
+	Workload   string  `json:"workload"`
 	ArgvHash   string  `json:"argv_hash"`
 	ExitMatch  bool    `json:"exit_match"`
 	Samples    int     `json:"samples"`
@@ -318,15 +320,15 @@ func readToolReceipt(g string) (r toolReceipt, path string, err error) {
 }
 
 // toolParetoWin returns a non-empty reason when r proves a tooling A/B win (CPU or peak RSS)
-// with pinned argv_hash and exit-code parity and no regression. Tooling domain only (#1103).
-func toolParetoWin(r *toolReceipt, g string) string {
-	if r == nil || !r.OK || !r.ExitMatch || r.ArgvHash == "" || r.Samples < 3 || !S.EqualFold(r.Mode, "ab") || (r.HeadSHA != g && r.HeadSHA != short(g)) {
+// with pinned base/head SHAs, workload, argv_hash, exit-code parity, and strict Pareto (no regression). Tooling domain only (#1103).
+func toolParetoWin(r *toolReceipt, base, head string) string {
+	if r == nil || !r.OK || !r.ExitMatch || r.ArgvHash == "" || r.Workload == "" || r.Samples < 3 || !S.EqualFold(r.Mode, "ab") ||
+		r.BaseSHA == "" || (r.BaseSHA != base && r.BaseSHA != short(base)) ||
+		(r.HeadSHA != head && r.HeadSHA != short(head)) ||
+		r.DeltaCPUMS > 0 || r.DeltaRSSKB > 0 {
 		return ""
 	}
 	cb, rb := max(2*r.NoiseCPUMS, 5.0), max(2*r.NoiseRSSKB, 512.0)
-	if r.DeltaCPUMS > cb || r.DeltaRSSKB > rb {
-		return ""
-	}
 	if r.DeltaCPUMS <= -cb {
 		return xsp("tool-cpu(%.1fms)", r.DeltaCPUMS)
 	}
