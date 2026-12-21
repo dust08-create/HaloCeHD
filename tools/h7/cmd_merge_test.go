@@ -428,6 +428,29 @@ func TestParetoRatchetAndHWLowWater(t *testing.T) {
 	writeValues(&Report{Head: "G1"})
 	v = readValues()
 	errIf(t, v[ratchet.Best+"hw/frame_us/a30_sun"] != 14500 || v[ratchet.Best+"hw/ram_kb/a30_sun"] != 112640, "updated best/hw wrong: %v", v)
+
+	// 7. #1103: GPU time Pareto win & regression, plus tooling A/B receipt domain check.
+	gpuWin := hwReceipt{
+		OK: true, Mode: "ab", HeadSHA: "G1",
+		Base: &hwBuild{Scenes: []hwScene{{Scene: "a30_sun", MedianMS: 16.0, GPUMS: 12.0, GPUNoiseMS: 0.2, NoiseMS: 0.2, PeakRAMMB: 110.0}}},
+		Head: &hwBuild{PeakRAMMB: 110.0, Scenes: []hwScene{{Scene: "a30_sun", MedianMS: 16.0, GPUMS: 10.5, GPUNoiseMS: 0.2, NoiseMS: 0.2, PeakRAMMB: 110.0}}},
+	}
+	errIf(t, hwParetoWin(&gpuWin, "G1", nil) != "hw-gpu(-1.50ms)", "expected hw-gpu(-1.50ms), got %q", hwParetoWin(&gpuWin, "G1", nil))
+	gpuReg := gpuWin
+	gpuReg.Head = &hwBuild{PeakRAMMB: 110.0, Scenes: []hwScene{{Scene: "a30_sun", MedianMS: 14.5, GPUMS: 13.0, GPUNoiseMS: 0.2, NoiseMS: 0.2, PeakRAMMB: 110.0}}}
+	errIf(t, hwParetoWin(&gpuReg, "G1", nil) != "", "gpu regression must cancel Pareto win")
+
+	tr := toolReceipt{OK: true, Mode: "ab", HeadSHA: "G1", ArgvHash: "abc123", ExitMatch: true, Samples: 5, DeltaCPUMS: -12.5, NoiseCPUMS: 2.0, DeltaRSSKB: 0, NoiseRSSKB: 100}
+	errIf(t, toolParetoWin(&tr, "G1") != "tool-cpu(-12.5ms)", "expected tool-cpu win, got %q", toolParetoWin(&tr, "G1"))
+	trMem := tr
+	trMem.DeltaCPUMS, trMem.DeltaRSSKB = 0, -1024
+	errIf(t, toolParetoWin(&trMem, "G1") != "tool-mem(-1024KB)", "expected tool-mem win, got %q", toolParetoWin(&trMem, "G1"))
+	trBadExit := tr
+	trBadExit.ExitMatch = false
+	errIf(t, toolParetoWin(&trBadExit, "G1") != "", "mismatched exit code must not earn tool Pareto win")
+	trReg := tr
+	trReg.DeltaRSSKB = 1024
+	errIf(t, toolParetoWin(&trReg, "G1") != "", "RSS regression must cancel tool CPU win")
 }
 
 func TestParseDiffCFuncs(t *testing.T) {

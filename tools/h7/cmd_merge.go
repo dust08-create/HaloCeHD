@@ -130,6 +130,8 @@ type hwScene struct {
 	MedianMS   float64 `json:"median_ms"`
 	CPUMS      float64 `json:"cpu_ms"` // #993: median CPU active ms; 0 = not reported (older receipt)
 	CPUNoiseMS float64 `json:"cpu_noise_ms"`
+	GPUMS      float64 `json:"gpu_ms"` // #1103: median GPU ms; 0 = not reported
+	GPUNoiseMS float64 `json:"gpu_noise_ms"`
 	NoiseMS    float64 `json:"noise_ms"`
 	PeakRAMMB  float64 `json:"peak_ram_mb"`
 }
@@ -219,8 +221,8 @@ func hwInspect(r *hwReceipt, vals map[string]int64) (capErr, regErr, win string)
 			return xsp("hardware receipt scene %s peak_ram_mb=%.2f exceeds hard Release cap %.1f MB", sc.Scene, sc.PeakRAMMB, hwRAMCapMB), "", ""
 		}
 	}
-	// wins holds the best frame, peak RAM and CPU deltas past their bars; any regression returns before a win counts.
-	noise, wins := r.NoiseMS, [3]float64{}
+	// wins holds the best frame, peak RAM, CPU and GPU deltas past their bars; any regression returns before a win counts.
+	noise, wins := r.NoiseMS, [4]float64{}
 	winCheck := func(dMS, dRAM, n float64) {
 		if dMS <= -max(2*n, hwMinNoiseMS) {
 			wins[0] = min(wins[0], dMS)
@@ -250,6 +252,13 @@ func hwInspect(r *hwReceipt, vals map[string]int64) (capErr, regErr, win string)
 						wins[2] = min(wins[2], d)
 					}
 				}
+				if bs.GPUMS > 0 && hs.GPUMS > 0 {
+					gn, d := max(n, bs.GPUNoiseMS, hs.GPUNoiseMS), hs.GPUMS-bs.GPUMS
+					regErr = cmp.Or(regErr, hwReg("scene "+hs.Scene+" ", "gpu time", d, gn, 0))
+					if d <= -max(2*gn, hwMinNoiseMS) {
+						wins[3] = min(wins[3], d)
+					}
+				}
 				winCheck(dMS, dRAM, n)
 			}
 			bestD := func(k string, v, div float64) float64 {
@@ -267,7 +276,7 @@ func hwInspect(r *hwReceipt, vals map[string]int64) (capErr, regErr, win string)
 		return "", regErr, ""
 	}
 	winCheck(r.DeltaMS, r.DeltaRAMMB, noise)
-	for i, f := range []string{"hw-frame(%.2fms)", "hw-ram(%.2fMB)", "hw-cpu(%.2fms)"} {
+	for i, f := range []string{"hw-frame(%.2fms)", "hw-ram(%.2fMB)", "hw-cpu(%.2fms)", "hw-gpu(%.2fms)"} {
 		if wins[i] < 0 {
 			return "", "", xsp(f, wins[i])
 		}
@@ -281,6 +290,48 @@ func hwParetoWin(r *hwReceipt, g string, vals map[string]int64) string {
 	if r != nil && r.OK && hwMatchesHead(r, g) && (r.Mode == "" || S.EqualFold(r.Mode, "ab")) {
 		_, _, win := hwInspect(r, vals)
 		return win
+	}
+	return ""
+}
+
+// toolReceipt is a like-for-like interleaved A/B receipt for h7/xbx tooling (#1103).
+type toolReceipt struct {
+	OK         bool    `json:"ok"`
+	Mode       string  `json:"mode"`
+	HeadSHA    string  `json:"head_sha"`
+	ArgvHash   string  `json:"argv_hash"`
+	ExitMatch  bool    `json:"exit_match"`
+	Samples    int     `json:"samples"`
+	DeltaCPUMS float64 `json:"delta_cpu_ms"`
+	NoiseCPUMS float64 `json:"noise_cpu_ms"`
+	DeltaRSSKB float64 `json:"delta_rss_kb"`
+	NoiseRSSKB float64 `json:"noise_rss_kb"`
+}
+
+func readToolReceipt(g string) (r toolReceipt, path string, err error) {
+	path = P.Join(stateDir(), "receipts", "tool_ab_"+short(g)+".json")
+	b, err := os.ReadFile(path)
+	if err != nil && short(g) != g {
+		b, err = os.ReadFile(P.Join(stateDir(), "receipts", "tool_ab_"+g+".json"))
+	}
+	return r, path, errors.Join(err, json.Unmarshal(b, &r))
+}
+
+// toolParetoWin returns a non-empty reason when r proves a tooling A/B win (CPU or peak RSS)
+// with pinned argv_hash and exit-code parity and no regression. Tooling domain only (#1103).
+func toolParetoWin(r *toolReceipt, g string) string {
+	if r == nil || !r.OK || !r.ExitMatch || r.ArgvHash == "" || r.Samples < 3 || !S.EqualFold(r.Mode, "ab") || (r.HeadSHA != g && r.HeadSHA != short(g)) {
+		return ""
+	}
+	cb, rb := max(2*r.NoiseCPUMS, 5.0), max(2*r.NoiseRSSKB, 512.0)
+	if r.DeltaCPUMS > cb || r.DeltaRSSKB > rb {
+		return ""
+	}
+	if r.DeltaCPUMS <= -cb {
+		return xsp("tool-cpu(%.1fms)", r.DeltaCPUMS)
+	}
+	if r.DeltaRSSKB <= -rb {
+		return xsp("tool-mem(%.0fKB)", r.DeltaRSSKB)
 	}
 	return ""
 }

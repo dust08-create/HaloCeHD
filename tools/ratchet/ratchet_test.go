@@ -580,4 +580,14 @@ func TestLockBudgetBankAndPerfCredit(t *testing.T) {
 	s5, _ := Judge(Input{Head: f, Base: f, HeadVal: m{"tools/code": 100350, "oxos/kernel/bytes": 1000},
 		BaseVal: m{"tools/code": 100000, "oxos/kernel/bytes": 1000}, Added: m{"tools/code": 100000}, PerfCredit: m{"tools/code": 1}})
 	chk(t, s5.Verdict == "PASS" && get(t, s5, "tools/code").Bank == 650, s5.Line(), get(t, s5, "tools/code"))
+	// 4. Parent: #N slice defers lock+budget enforcement and records IssueDelta; Closes #N settles cumulatively.
+	sl, _ := Judge(Input{Head: f, Base: f, HeadVal: m{"tools/code": 100300, "oxos/kernel/bytes": 1000},
+		BaseVal: m{"tools/code": 100000, "oxos/kernel/bytes": 1000}, Added: m{"tools/code": 100000}, ParentIssue: "1103", IssueSlice: true})
+	chk(t, sl.Verdict == "PASS" && get(t, sl, "tools/code").IssueDelta == 300, sl.Line(), get(t, sl, "tools/code"))
+	stFail, _ := Judge(Input{Head: f, Base: f, HeadVal: m{"tools/code": 100100, "oxos/kernel/bytes": 1000},
+		BaseVal: m{"tools/code": 100000, "oxos/kernel/bytes": 1000, IssuePrefix + "1103/tools/code": 300}, Added: m{"tools/code": 100000}, ParentIssue: "1103", IssueSettle: true})
+	chk(t, stFail.Verdict == "FAIL", stFail.Line())
+	stPass, _ := Judge(Input{Head: f, Base: f, HeadVal: m{"tools/code": 99600, "oxos/kernel/bytes": 1000},
+		BaseVal: m{"tools/code": 100000, "oxos/kernel/bytes": 1000, IssuePrefix + "1103/tools/code": 300}, Added: m{"tools/code": 100000}, ParentIssue: "1103", IssueSettle: true})
+	chk(t, stPass.Verdict == "PASS" && get(t, stPass, "tools/code").Bank == 100, stPass.Line(), get(t, stPass, "tools/code"))
 }
