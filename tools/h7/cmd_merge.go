@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -123,7 +124,7 @@ func (m *merger) prReviewed(ctx context.Context, since string) (bool, string) {
 	return prReviewOK(v.Reviews, v.Comments, sinceT), ""
 }
 
-const hwRAMCapMB, hwRAMBandMB, hwMinNoiseMS = 118.0, 0.5, 0.5
+const hwRAMCapMB, hwRAMBandMB, hwMinNoiseMS, hwMaxGPUNoiseMS = 118.0, 0.5, 0.5, 1.0
 
 type hwScene struct {
 	Scene      string
@@ -254,10 +255,12 @@ func hwInspect(r *hwReceipt, vals map[string]int64) (capErr, regErr, win string)
 				}
 				if bs.GPUMS > 0 && hs.GPUMS > 0 {
 					gn, d := max(n, bs.GPUNoiseMS, hs.GPUNoiseMS), hs.GPUMS-bs.GPUMS
-					regErr = cmp.Or(regErr, hwReg("scene "+hs.Scene+" ", "gpu time", d, gn, 0))
+					regErr = cmp.Or(regErr, hwReg("scene "+hs.Scene+" ", "gpu time", d, min(gn, hwMaxGPUNoiseMS), 0))
 					if d <= -max(2*gn, hwMinNoiseMS) {
 						wins[3] = min(wins[3], d)
 					}
+				} else if bs.GPUMS > 0 || hs.GPUMS > 0 {
+					regErr = cmp.Or(regErr, xsp("scene %s gpu_ms missing on one side", hs.Scene))
 				}
 				winCheck(dMS, dRAM, n)
 			}
@@ -314,17 +317,24 @@ func readToolReceipt(g string) (r toolReceipt, path string, err error) {
 	path = P.Join(stateDir(), "receipts", "tool_ab_"+short(g)+".json")
 	b, err := os.ReadFile(path)
 	if err != nil && short(g) != g {
-		b, err = os.ReadFile(P.Join(stateDir(), "receipts", "tool_ab_"+g+".json"))
+		path = P.Join(stateDir(), "receipts", "tool_ab_"+g+".json")
+		b, err = os.ReadFile(path)
 	}
 	return r, path, errors.Join(err, json.Unmarshal(b, &r))
 }
 
+func toolArgvHash(w string, args ...string) string {
+	s := sha256.Sum256([]byte(w + "\x00" + S.Join(args, "\x00")))
+	return xsp("%x", s[:8])
+}
+
 // toolParetoWin returns a non-empty reason when r proves a tooling A/B win (CPU or peak RSS)
-// with pinned base/head SHAs, workload, argv_hash, exit-code parity, and strict Pareto (no regression). Tooling domain only (#1103).
-func toolParetoWin(r *toolReceipt, base, head string) string {
-	if r == nil || !r.OK || !r.ExitMatch || r.ArgvHash == "" || r.Workload == "" || r.Samples < 3 || !S.EqualFold(r.Mode, "ab") ||
-		r.BaseSHA == "" || (r.BaseSHA != base && r.BaseSHA != short(base)) ||
-		(r.HeadSHA != head && r.HeadSHA != short(head)) ||
+// with pinned base/head SHAs, expected workload & argv_hash, exit-code parity, and strict Pareto (no regression). Tooling domain only (#1103).
+func toolParetoWin(r *toolReceipt, base, head, wantWork, wantArgv string) string {
+	if r == nil || !r.OK || !r.ExitMatch || r.Samples < 3 || !S.EqualFold(r.Mode, "ab") ||
+		wantWork == "" || r.Workload != wantWork || wantArgv == "" || r.ArgvHash != wantArgv ||
+		base == "" || r.BaseSHA == "" || (r.BaseSHA != base && r.BaseSHA != short(base)) ||
+		head == "" || r.HeadSHA == "" || (r.HeadSHA != head && r.HeadSHA != short(head)) ||
 		r.DeltaCPUMS > 0 || r.DeltaRSSKB > 0 {
 		return ""
 	}

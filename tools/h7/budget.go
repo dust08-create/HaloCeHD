@@ -342,18 +342,16 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 			}
 		}
 	}
-	if tr, _, terr := readToolReceipt(e.Head); terr == nil {
-		if why := toolParetoWin(&tr, e.MergeBase, e.Head); why != "" { // tooling A/B win pays only for tooling domain (#1103)
+	if tr, _, terr := readToolReceipt(e.Head); terr == nil && added["tools/code"] > 0 {
+		if why := toolParetoWin(&tr, e.MergeBase, e.Head, "h7_gate", toolArgvHash("h7_gate", "gate", "--merge")); why != "" { // tooling A/B win pays only for tooling domain (#1103)
 			if in.Paid == nil {
 				in.Paid = map[string]string{}
 			}
-			if added["tools/code"] > 0 {
-				in.Paid["tools/code"] = why
-			}
+			in.Paid["tools/code"] = why
 			if in.PerfCredit == nil {
 				in.PerfCredit = map[string]int64{}
 			}
-			in.PerfCredit["tools/code"] = 1
+			in.PerfCredit["tools/code"] = max(in.PerfCredit["tools/code"], 1)
 		}
 	}
 	in.Grants, in.Approvals = ownerTexts(ctx, e, ticket)

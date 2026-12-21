@@ -593,9 +593,10 @@ func TestLockBudgetBankAndPerfCredit(t *testing.T) {
 	stPass, _ := Judge(Input{Head: f, Base: f, HeadVal: m{"tools/code": 99600, "oxos/kernel/bytes": 1000},
 		BaseVal: m{"tools/code": 100000, "oxos/kernel/bytes": 1000, IssuePrefix + "1103/tools/code": 300}, Added: m{"tools/code": 100000}, ParentIssue: "1103", IssueSettle: true})
 	chk(t, stPass.Verdict == "PASS" && get(t, stPass, "tools/code").Bank == 100, stPass.Line(), get(t, stPass, "tools/code"))
-	stMissing, _ := Judge(Input{Head: f, Base: f, HeadVal: m{"tools/code": 100100, "oxos/kernel/bytes": 1000},
+	// Missing cumulative ledger record on settle must fail closed even on a closing shrink (must not mint bank or drop prior debt).
+	stMissing, _ := Judge(Input{Head: f, Base: f, HeadVal: m{"tools/code": 99800, "oxos/kernel/bytes": 1000},
 		BaseVal: m{"tools/code": 100000, "oxos/kernel/bytes": 1000}, Added: m{"tools/code": 100000}, ParentIssue: "1103", IssueSettle: true})
-	chk(t, stMissing.Verdict == "FAIL", stMissing.Line())
+	chk(t, stMissing.Verdict == "FAIL" && get(t, stMissing, "tools/code").Bank == 0, stMissing.Line(), get(t, stMissing, "tools/code"))
 	bugSlice, _ := Judge(Input{Head: f, Base: f, HeadVal: m{"tools/code": 100100, "oxos/kernel/bytes": 1000},
 		BaseVal: m{"tools/code": 100000, "oxos/kernel/bytes": 1000}, Added: m{"tools/code": 100000}, BugIssue: true, ParentIssue: "1103", IssueSlice: true})
 	chk(t, bugSlice.Verdict == "FAIL", bugSlice.Line())

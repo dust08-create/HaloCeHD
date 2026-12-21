@@ -300,7 +300,7 @@ func Judge(in Input) (Report, error) {
 		if kind == '%' {
 			band = (anchor*band + 99) / 100
 		}
-		due := int64(0)
+		due, missingCum := int64(0), false
 		if r.Rule == "step" {
 			x.DefaultStep = atof(r.Param)
 			eff := x.DefaultStep
@@ -360,19 +360,23 @@ func Judge(in Input) (Report, error) {
 			if sliceMode {
 				x.IssueDelta = h - b
 			} else if settleMode {
-				effH = anchor + in.BaseVal[IssuePrefix+in.ParentIssue+"/"+k] + (h - b)
-				h, x.Head = effH, effH
+				if cum, ok := in.BaseVal[IssuePrefix+in.ParentIssue+"/"+k]; !ok {
+					missingCum = true
+				} else {
+					effH = anchor + cum + (h - b)
+					h, x.Head = effH, effH
+				}
 			}
 			cred := min(max(0, in.PerfCredit[k])*step, max(0, 2*step-bal))
-			if !sliceMode && hok && (a > 0 || settleMode) && x.Grant == 0 && x.Paid == "" && anchor > effH {
+			if !sliceMode && !missingCum && hok && (a > 0 || settleMode) && x.Grant == 0 && x.Paid == "" && anchor > effH {
 				x.Bank = min(anchor-effH, max(0, 2*step-bal))
 			}
-			if need := effH - anchor - x.Grant - band; !sliceMode && hok && need > 0 {
+			if need := effH - anchor - x.Grant - band; !sliceMode && !missingCum && hok && need > 0 {
 				due -= min(need, cred)
 				if need <= bal+cred {
 					x.Bank = cred - need
 				}
-			} else if !sliceMode && hok && cred > 0 {
+			} else if !sliceMode && !missingCum && hok && cred > 0 {
 				x.Bank = max(x.Bank, cred)
 			}
 		}
@@ -393,7 +397,7 @@ func Judge(in Input) (Report, error) {
 		default:
 			x.Verdict = "PASS"
 			deferSlice := !in.BugIssue && in.IssueSlice && in.ParentIssue != "" && !in.IssueSettle && (r.Rule == "step" || r.Rule == "lock") && r.Grow == "budget" && st == "on"
-			if !deferSlice && h > x.Allowed && x.Bank >= 0 {
+			if missingCum || (!deferSlice && h > x.Allowed && x.Bank >= 0) {
 				x.Verdict = "FAIL"
 				all := slices.Collect(maps.Keys(in.HeadVal))
 				kids := slices.DeleteFunc(slices.Clone(all), func(c string) bool {
