@@ -42,6 +42,7 @@ func TestJudgeHWProof_RuntimePass(t *testing.T) {
 		HeadTree: "deadbeef11223344556677889900aabbccddeeff",
 		ReadFile: memReader(map[string]string{
 			"receipts/987.json": `{"verdict":"PASS","commit":"662084aa","tree":"deadbeef"}`,
+			"receipts/987.png":  "PNG",
 		}),
 	}
 	if fs := judgeHWProof(in); len(fs) != 0 {
@@ -87,6 +88,8 @@ func TestJudgeHWProof_StaleAndFailingReceipt(t *testing.T) {
 		{"stale_commit", `{"verdict":"PASS","commit":"11111111"}`, "stale HW-Receipt commit"},
 		{"stale_tree", `{"verdict":"PASS","tree":"22222222"}`, "stale HW-Receipt tree"},
 		{"stale_tag", `{"verdict":"PASS","build_tag":"v1"}`, "stale HW-Receipt build_tag"},
+		{"zero_coverage", `{"verdict":"PASS","commit":"662084aa","coverage":{"fn":0}}`, "no executed counts > 0"},
+		{"failed_assertion", `{"verdict":"PASS","commit":"662084aa","assertions":[{"name":"res","ok":false,"got":"720p","want":"480p"}]}`, "assertion \"res\" failed"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -112,10 +115,26 @@ func TestJudgeHWProof_VisualPathRequiresShot(t *testing.T) {
 		"src/shd_main.c",
 		"src/refl_probe.c",
 		"src/pf_ov.c",
-		"src/asm/61_stats.asm",
+		"src/res_modes.c",
+		"src/res_switch.c",
+		"src/gpu_res.c",
+		"src/gpu_hybrid.c",
+		"src/gpu_resolve.c",
+		"src/dyn_res.c",
+		"src/present_pacing.c",
+		"src/asm/20_menu.asm",
 		"src/asm/30_hud.asm",
+		"src/asm/31_menu.asm",
 		"src/asm/32_post.asm",
+		"src/asm/33_res.asm",
+		"src/asm/34_vid.asm",
+		"src/asm/35_ui.asm",
+		"src/asm/36_tex_filter.asm",
+		"src/asm/50_zoom.asm",
+		"src/asm/51_vid.asm",
+		"src/asm/61_stats.asm",
 		"src/ui_menu.c",
+		"oxos/kernel/src/hardware/video/nv2a.cpp",
 	}
 	for _, vp := range visuals {
 		in := hwProofInput{
@@ -130,6 +149,74 @@ func TestJudgeHWProof_VisualPathRequiresShot(t *testing.T) {
 		if !hasRule(fs, "hw-proof/visual-shot") {
 			t.Fatalf("expected visual-shot finding for %s, got %+v", vp, fs)
 		}
+	}
+}
+
+func TestJudgeHWProof_MissingVisualShotFile(t *testing.T) {
+	in := hwProofInput{
+		Paths:   []string{"src/res_switch.c"},
+		Message: "Caller: src/res_switch.c:apply\nHW-Receipt: receipts/v.json\nVisual-Shot: receipts/missing.png\n",
+		HeadSHA: "662084aa11223344556677889900aabbccddeeff",
+		ReadFile: memReader(map[string]string{
+			"receipts/v.json": `{"verdict":"PASS","commit":"662084aa"}`,
+		}),
+	}
+	fs := judgeHWProof(in)
+	if !hasRule(fs, "hw-proof/visual-shot") {
+		t.Fatalf("expected missing Visual-Shot file finding, got %+v", fs)
+	}
+}
+
+func TestJudgeHWProof_CrashCloseoutRequiresDecodedDumps(t *testing.T) {
+	base := hwProofInput{
+		Paths:   []string{"src/dev/rl.c"},
+		Message: "Closes #763\nCaller: src/dev/rl.c:rl_fault\nHW-Receipt: receipts/763.json\n",
+		HeadSHA: "662084aa11223344556677889900aabbccddeeff",
+	}
+
+	// Missing crash_dumps blocks closeout.
+	inMissing := base
+	inMissing.ReadFile = memReader(map[string]string{
+		"receipts/763.json": `{"verdict":"PASS","commit":"662084aa"}`,
+	})
+	if fs := judgeHWProof(inMissing); !hasRule(fs, "hw-proof/crash-dump") {
+		t.Fatalf("expected crash-dump finding when missing on #763 closeout, got %+v", fs)
+	}
+
+	// Bad CRC or undecoded dump fails.
+	inBadCRC := base
+	inBadCRC.ReadFile = memReader(map[string]string{
+		"receipts/763.json": `{"verdict":"PASS","commit":"662084aa","crash_dumps":[{"case":"pf_null","file":"crash/pf.bin","decoded":true,"crc_ok":false,"vector":14,"eip":"0x00123456"}]}`,
+	})
+	if fs := judgeHWProof(inBadCRC); !hasRule(fs, "hw-proof/crash-dump") {
+		t.Fatalf("expected crash-dump finding on bad crc, got %+v", fs)
+	}
+
+	// Missing vector and eip fails.
+	inNoCause := base
+	inNoCause.ReadFile = memReader(map[string]string{
+		"receipts/763.json": `{"verdict":"PASS","commit":"662084aa","crash_dumps":[{"case":"pf_null","file":"crash/pf.bin","decoded":true,"crc_ok":true}]}`,
+	})
+	if fs := judgeHWProof(inNoCause); !hasRule(fs, "hw-proof/crash-dump") {
+		t.Fatalf("expected crash-dump finding on missing cause, got %+v", fs)
+	}
+
+	// Absolute or traversal file path fails.
+	inAbs := base
+	inAbs.ReadFile = memReader(map[string]string{
+		"receipts/763.json": `{"verdict":"PASS","commit":"662084aa","crash_dumps":[{"case":"pf_null","file":"/tmp/pf.bin","decoded":true,"crc_ok":true,"vector":14,"eip":"0x00123456"}]}`,
+	})
+	if fs := judgeHWProof(inAbs); !hasRule(fs, "hw-proof/crash-dump") {
+		t.Fatalf("expected crash-dump finding on absolute file path, got %+v", fs)
+	}
+
+	// Valid decoded dump passes.
+	inOK := base
+	inOK.ReadFile = memReader(map[string]string{
+		"receipts/763.json": `{"verdict":"PASS","commit":"662084aa","coverage":{"rl_fault":1},"assertions":[{"name":"recovered","ok":true}],"crash_dumps":[{"case":"pf_null","file":"crash/pf.bin","decoded":true,"crc_ok":true,"vector":14,"eip":"0x00123456","map_name":"ui"}]}`,
+	})
+	if fs := judgeHWProof(inOK); len(fs) != 0 {
+		t.Fatalf("expected valid #763 closeout to pass, got %+v", fs)
 	}
 }
 
