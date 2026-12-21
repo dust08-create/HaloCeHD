@@ -2,8 +2,6 @@ package main
 
 import (
 	"cmp"
-	"flag"
-	"strings"
 	"time"
 )
 
@@ -36,15 +34,15 @@ Example:
 
 Exit codes: 0 the console shows the asked state; 1 the write was refused or the state did not
 change in time; 2 refused (unknown toggle or action, no seat, no symbols for the console's build); 3 console down.`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
+		Setup: func(fs xfs) xrun {
 			list := fs.Bool("list", false, "list the toggles")
-			return func(c *Ctx, pos []string) int {
+			return func(c *Ctx, pos xss) int {
 				ts, err := loadToggles()
 				if err != nil {
 					return c.FailErr(err)
 				}
 				if *list {
-					var b strings.Builder
+					var b xsb
 					var rows []M
 					for _, t := range ts {
 						xfp(&b, "%-10s writes %s (%s), state %s, mode %s, boot %s\n           %s\n", t.Name, t.Symbol, t.Type, t.State, t.Mode, t.Boot, t.Note)
@@ -74,7 +72,7 @@ change in time; 2 refused (unknown toggle or action, no seat, no symbols for the
 					if err := cmp.Or(e1, e2); err != nil {
 						return c.RefuseErr("no-symbols", err)
 					}
-					read := func() (string, []byte, error) {
+					read := func() (string, xbs, error) {
 						d, err := s.X.peekMust(stAddr, t.stateWidth(), s.Deadline, xsp("the state %s (%#x) is not readable on the console: is this a dev build?", t.State, stAddr))
 						if err != nil {
 							return "", nil, err

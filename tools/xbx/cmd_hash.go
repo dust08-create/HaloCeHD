@@ -1,10 +1,5 @@
 package main
 
-import (
-	"flag"
-	"strings"
-)
-
 func init() {
 	register(&Cmd{
 		Name:  "hash",
@@ -26,13 +21,13 @@ The console runs ONE job at a time (ls, rm, df, hash, put, get share its slot): 
 transfer is still held (it ends after 60 s without progress) this waits, then says the slot stayed busy.
 
 Exit codes: 0 all hashed (and equal with --against); 1 a file is missing, the console failed, or the files differ; 2 refused (bad name, no seat); 3 console down.`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
+		Setup: func(fs xfs) xrun {
 			against := fs.String("against", "", "local file to compare with")
-			return func(c *Ctx, pos []string) int {
+			return func(c *Ctx, pos xss) int {
 				if len(pos) == 0 || (*against != "" && len(pos) != 1) {
 					return c.Refuse("usage", "give PATH... (exactly one with --against); see: xbx hash --help")
 				}
-				var names []string
+				var names xss
 				for _, p := range pos {
 					n, err := checkRemote(p, false)
 					if err != nil {
@@ -50,7 +45,7 @@ Exit codes: 0 all hashed (and equal with --against); 1 a file is missing, the co
 				}
 				return c.withSession(func(s *Session) int {
 					code := ExitOK
-					var b strings.Builder
+					var b xsb
 					var rows []M
 					for _, n := range names {
 						crc, size, ok, err := s.HashIf(n, s.Soon())

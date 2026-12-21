@@ -1,9 +1,6 @@
 package main
 
-import (
-	"flag"
-	"strings"
-)
+import "strings"
 
 func init() {
 	register(&Cmd{
@@ -67,7 +64,7 @@ Example:
 
 Exit codes: 0 done or already so; 1 a step failed (the line says where things stand); 2 refused (no such build, release without
 --release, no stock, no seat); 3 console down (run the same command again).`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
+		Setup: func(fs xfs) xrun {
 			restore := fs.Bool("restore", false, "with --stock: put default.xbe_orig back as default.xbe")
 			stock := fs.Bool("stock", false, "with --restore: put default.xbe_orig back")
 			prev := fs.Bool("prev", false, "retired: backups live on the laptop in builds/")
@@ -75,7 +72,7 @@ Exit codes: 0 done or already so; 1 a step failed (the line says where things st
 			show := fs.Bool("show", false, "say which build default.xbe is")
 			release := fs.Bool("release", false, "allow a release build")
 			dirty := fs.Bool("allow-dirty", false, "allow a dirty-tree build")
-			return func(c *Ctx, pos []string) int {
+			return func(c *Ctx, pos xss) int {
 				switch {
 				case *show || *restore:
 					if len(pos) != 0 || (*show && *restore) || ((*stock || *prev) && !*restore) || (*stock && *prev) {
@@ -115,7 +112,7 @@ Exit codes: 0 done or already so; 1 a step failed (the line says where things st
 					if e != nil {
 						return c.instFail(s, e)
 					}
-					var b strings.Builder
+					var b xsb
 					for _, st := range res.Steps {
 						xfp(&b, "%s: %s\n", st.Step, st.Note)
 					}
@@ -156,7 +153,7 @@ func (c *Ctx) instFail(s *Session, err error) int {
 
 func (c *Ctx) runInstallShow(s *Session) int {
 	rows := []struct{ name, path string }{{"default.xbe", instTarget}, {"staged", instNew}, {"restore staging", instRst}}
-	var b strings.Builder
+	var b xsb
 	m := M{"ok": true}
 	for _, r := range rows {
 		fi, err := s.info(r.path)

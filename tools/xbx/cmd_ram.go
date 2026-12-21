@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"flag"
 	"os"
 	"slices"
 	"strconv"
@@ -36,9 +35,9 @@ Example:
   xbx --ticket 630 ram --out hud.bin 0x2f0000 64K
 
 Exit codes: 0 captured; 1 some range unreadable (holes) or failed; 2 refused (bad ADDR or LEN, no seat); 3 console down.`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
+		Setup: func(fs xfs) xrun {
 			out := fs.String("out", "", "output file")
-			return func(c *Ctx, pos []string) int {
+			return func(c *Ctx, pos xss) int {
 				if len(pos) != 2 {
 					return c.Refuse("usage", "want ADDR LEN (see: xbx ram --help)")
 				}

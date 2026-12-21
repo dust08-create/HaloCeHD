@@ -1,11 +1,9 @@
 package main
 
 import (
-	"flag"
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 )
 
 func runCmd(c *Ctx, pos xss, lookEvery int, keep bool, size string, replay bool, tag string, noLink, resume, allowKSwap bool) int {
@@ -15,7 +13,7 @@ func runCmd(c *Ctx, pos xss, lookEvery int, keep bool, size string, replay bool,
 	if !replay && xsuf(xlow(pos[0]), ".xbe") {
 		return runXbe(c, pos[0], tag, noLink, resume, allowKSwap)
 	}
-	b, err := os.ReadFile(pos[0])
+	b, err := xrf(pos[0])
 	if err != nil {
 		return c.RefuseErr("no-script", err)
 	}
@@ -147,7 +145,7 @@ func runXbe(c *Ctx, local, tag string, noLink, resume, allowKSwap bool) int {
 			c.Errorf("xbx: %s is staged on the console; retry with: xbx relaunch %s\n", remote, remote)
 			return c.Fatal(s, err)
 		}
-		var b strings.Builder
+		var b xsb
 		writeRotated(&b, rotated)
 		if res.Files == 0 {
 			xfp(&b, "%s already on the console, nothing sent\n", remote)
@@ -175,8 +173,8 @@ The first line that fails (exit code not 0) stops the run unless --keep-going. T
 every step and the look paths: open two or three of them to confirm the script flowed as intended
 (right menu, right level, the effect on screen) without running it again.`
 
-func runSetup(replay bool) func(*flag.FlagSet) func(*Ctx, xss) int {
-	return func(fs *flag.FlagSet) func(*Ctx, xss) int {
+func runSetup(replay bool) func(xfs) xrun {
+	return func(fs xfs) xrun {
 		every := fs.Int("look-every", 0, "a picture after every Nth step")
 		keep := fs.Bool("keep-going", false, "do not stop at a failed step")
 		size := fs.String("size", "tiny", "size of the pictures")

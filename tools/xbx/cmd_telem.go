@@ -1,7 +1,6 @@
 package main
 
 import (
-	"flag"
 	"fmt"
 	"os"
 	"slices"
@@ -225,7 +224,7 @@ Example:
   xbx --ticket 633 telem pull --json ctr pf
 
 Exit codes: 0 pulled; 1 failed (the capture is switched off again); 2 refused (no such stream, bad length, no seat, no symbols); 3 console down.`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, xss) int {
+		Setup: func(fs xfs) xrun {
 			capture := fs.Duration("capture", 0, "capture length")
 			out := fs.String("out", "", "output folder")
 			return func(c *Ctx, pos xss) int {
@@ -289,7 +288,7 @@ Example:
   xbx --ticket 633 telem tail ctr --diff --seconds 30
 
 Exit codes: 0 followed; 1 failed; 2 refused (no such stream or field, no seat, no symbols); 3 console down.`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, xss) int {
+		Setup: func(fs xfs) xrun {
 			secs := fs.Int("seconds", 10, "how long")
 			fields := fs.String("fields", "", "columns")
 			capture := fs.Bool("capture", false, "switch the capture on")

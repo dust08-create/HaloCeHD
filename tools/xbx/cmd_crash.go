@@ -1,9 +1,6 @@
 package main
 
-import (
-	"flag"
-	"os"
-)
+import "os"
 
 // `xbx crash status` (#987 S1): peeks the recovery-shell cells by symbol (one batch), then the
 // RB cell at rl_stk_adr if the carrier is ok, and decodes both. Read-only. No removed.go stub
@@ -167,7 +164,7 @@ Example: xbx --ticket 628 crash status [--live] [--json]
 Exit codes: 0 read; 1 a cell, register or live block unreadable; 2 refused (arguments, no seat, no
 symbols); 3 console down.`,
 		Run: crashStatusRun,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, xss) int {
+		Setup: func(fs xfs) xrun {
 			live := fs.Bool("live", false, "one batched Peek() health snapshot of dev globals and NV2A PFIFO/PGRAPH")
 			return func(c *Ctx, pos xss) int { return crashStatus(c, pos, *live) }
 		},

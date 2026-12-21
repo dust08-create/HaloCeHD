@@ -1,7 +1,6 @@
 package main
 
 import (
-	"flag"
 	"path/filepath"
 	"sort"
 	"sync"
@@ -41,7 +40,7 @@ Example:
   xbx --ticket 628 status --soak 10m --json
 
 Exit codes: 0 answered (soak: 0 lost); 1 failed (soak: some polls lost); 2 refused (no seat, port busy, no adapter); 3 console down.`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, xss) int {
+		Setup: func(fs xfs) xrun {
 			soak := fs.Duration("soak", 0, "poll for this long")
 			hz := fs.Int("hz", 0, "polls per second")
 			slow := fs.Duration("slow", 0, "slow poll threshold")

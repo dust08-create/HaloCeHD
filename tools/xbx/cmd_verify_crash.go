@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"flag"
 	"hash/crc32"
 	"math"
 	"os"
@@ -56,12 +55,12 @@ type CrashVerifyReport struct {
 	CamPos    [3]float32 `json:"cam_pos"`
 	PlayerPos [3]float32 `json:"player_pos"`
 	Crumbs    int        `json:"crumbs"`
-	Errors    []string   `json:"errors,omitempty"`
+	Errors    xss        `json:"errors,omitempty"`
 }
 
-func leF32(b []byte, o int) float32 { return math.Float32frombits(le32(b, o)) }
+func leF32(b xbs, o int) float32 { return math.Float32frombits(le32(b, o)) }
 
-func decodeCrashExt(b []byte) (CrashExt, error) {
+func decodeCrashExt(b xbs) (CrashExt, error) {
 	var e CrashExt
 	if len(b) < pktExtSize {
 		return e, xef("crash ext: %d bytes, want at least %d", len(b), pktExtSize)
@@ -97,12 +96,12 @@ type verifyCrashOpts struct {
 	expectCR2    bool
 }
 
-func verifyCrashPacket(raw []byte, opts verifyCrashOpts) (CrashVerifyReport, CrashDump, CrashExt) {
+func verifyCrashPacket(raw xbs, opts verifyCrashOpts) (CrashVerifyReport, CrashDump, CrashExt) {
 	rep := CrashVerifyReport{Case: opts.caseName}
 	if opts.file != "" {
 		rep.File = filepath.Base(opts.file)
 		if rep.Case == "" {
-			rep.Case = strings.TrimSuffix(rep.File, filepath.Ext(rep.File))
+			rep.Case = xtsuf(rep.File, filepath.Ext(rep.File))
 		}
 	}
 	fail := func(f string, a ...any) { rep.Errors = append(rep.Errors, xsp(f, a...)) }
@@ -154,7 +153,7 @@ func verifyCrashPacket(raw []byte, opts verifyCrashOpts) (CrashVerifyReport, Cra
 	if opts.expectCR2 && rec.CR[1] == 0 {
 		fail("expected non-zero CR2")
 	}
-	if opts.expectMap != "" && !strings.Contains(strings.ToLower(ext.MapName), strings.ToLower(opts.expectMap)) {
+	if opts.expectMap != "" && !strings.Contains(xlow(ext.MapName), xlow(opts.expectMap)) {
 		fail("map_name %q missing %q", ext.MapName, opts.expectMap)
 	}
 	return rep, rec, ext
@@ -193,7 +192,7 @@ writes a JSON receipt entry compatible with tools/h7/check_hw_proof.go.
 Offline: no seat, no console.
 Example: xbx verify-crash --in CRASH.BIN --case pf_null --expect-vector 14 --expect-cr2 --out pf_null.json
 Exit codes: 0 valid and expectations met; 1 invalid packet or failed expectation; 2 bad arguments.`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, xss) int {
+		Setup: func(fs xfs) xrun {
 			inPath := fs.String("in", "", "path to pulled 1536-byte H7PK CRASH.BIN")
 			caseName := fs.String("case", "", "logical crash case name for receipt output")
 			expectVec := fs.Int("expect-vector", -1, "expected x86 exception vector (negative disables check)")
@@ -204,7 +203,7 @@ Exit codes: 0 valid and expectations met; 1 invalid packet or failed expectation
 				if len(pos) > 0 || *inPath == "" {
 					return c.Refuse("bad-args", "verify-crash requires --in CRASH.BIN (see: xbx verify-crash --help)")
 				}
-				raw, err := os.ReadFile(*inPath)
+				raw, err := xrf(*inPath)
 				if err != nil {
 					return c.Fail(xsp("verify-crash: %v", err))
 				}

@@ -1,10 +1,8 @@
 package main
 
 import (
-	"flag"
 	"maps"
 	"slices"
-	"strings"
 	"time"
 )
 
@@ -26,9 +24,9 @@ Example:
   xbx --json seat status --all
 
 Exit codes: 0 state shown; 1 failed (cannot read agent/ or the data files).`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
+		Setup: func(fs xfs) xrun {
 			all := fs.Bool("all", false, "every ticket")
-			return func(c *Ctx, _ []string) int {
+			return func(c *Ctx, _ xss) int {
 				env, err := realSeatEnv()
 				if err != nil {
 					return c.FailErr(err)
@@ -43,7 +41,7 @@ Exit codes: 0 state shown; 1 failed (cannot read agent/ or the data files).`,
 				}
 				used := consoleSeconds(entries)
 				state := "free"
-				var b strings.Builder
+				var b xsb
 				res := M{"ok": true}
 				if cur != nil {
 					why := env.StaleReason(cur)
@@ -52,7 +50,7 @@ Exit codes: 0 state shown; 1 failed (cannot read agent/ or the data files).`,
 						state = "stale"
 						res["stale_reason"] = why
 					}
-					left := time.Until(time.Unix(cur.Expires, 0)).Round(time.Second)
+					left := time.Until(time.Unix(cur.Expires, 0)).Round(xsec)
 					res["holder"], res["ticket"], res["pid"], res["expires"] = cur.Holder, cur.Ticket, cur.PID, cur.Expires
 					xfp(&b, "seat: %s by %q for ticket %s (pid %d), expires in %s", state, cur.Holder, cur.Ticket, cur.PID, left)
 					if why != "" {
@@ -66,13 +64,13 @@ Exit codes: 0 state shown; 1 failed (cannot read agent/ or the data files).`,
 					b.WriteString("seat: free\n")
 				}
 				res["state"] = state
-				tickets := []string{}
+				tickets := xss{}
 				if *all {
 					tickets = slices.Sorted(maps.Keys(used))
 				} else if c.Ticket != "" {
-					tickets = []string{c.Ticket}
+					tickets = xss{c.Ticket}
 				} else if cur != nil {
-					tickets = []string{cur.Ticket}
+					tickets = xss{cur.Ticket}
 				}
 				per := []M{}
 				for _, tk := range tickets {

@@ -1,7 +1,5 @@
 package main
 
-import "flag"
-
 func init() {
 	register(&Cmd{
 		Name:  "peek",
@@ -37,7 +35,7 @@ Example:
   xbx --ticket 628 peek --json telem_presents
 
 Exit codes: 0 all read; 1 some range unreadable or failed; 2 refused (bad SPEC, no symbols for the console's build, no seat); 3 console down.`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, xss) int {
+		Setup: func(fs xfs) xrun {
 			maxLen := fs.Int("max-len", 0, "longest range (0 = data/timings.tsv peek_max_len)")
 			full := fs.Bool("full", false, "print every byte of a long range (the text shows the first 32 bytes; --json always has all)")
 			hexdump := fs.Bool("hexdump", false, "16 B/row with ASCII")

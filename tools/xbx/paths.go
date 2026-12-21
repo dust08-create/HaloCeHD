@@ -14,9 +14,12 @@ var (
 	pjoin = filepath.Join
 	xpdir = filepath.Dir
 	xenv  = os.Getenv
+	xrf   = os.ReadFile
+	xwf   = os.WriteFile
+	xst   = os.Stat
 )
 
-func exists(p string) bool { _, err := os.Stat(p); return err == nil }
+func exists(p string) bool { _, err := xst(p); return err == nil }
 
 // walkUp returns start/rel or the first ancestor's rel that exists, else "".
 func walkUp(start, rel string) string {

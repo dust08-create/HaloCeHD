@@ -5,7 +5,6 @@ import (
 	"crypto/sha1"
 	"encoding/json"
 	"errors"
-	"flag"
 	"maps"
 	"os"
 	"os/exec"
@@ -124,7 +123,7 @@ Example:
   xbx --ticket 941 bench --scenes a30_sun,b30_battle --samples 3 --frames 60 --json
 
 Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4 CRASHED.`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, xss) int {
+		Setup: func(fs xfs) xrun {
 			scenesFlag := fs.String("scenes", defaultBenchScenes, "comma-separated saved scene names")
 			samples := fs.Int("samples", 3, "passes over the scene list")
 			frames := fs.Int("frames", 60, "frames sampled per scene per pass")

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"flag"
 	"fmt"
 	"io"
 	"slices"
@@ -51,7 +50,7 @@ Example:
   xbx --ticket 632 relaunch                back to the main menu from a level
 
 Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the load failed; 2 refused (no route, no seat); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: the owner relaunches; xbx status shows the build; there is no crash record).`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, xss) int {
+		Setup: func(fs xfs) xrun {
 			diff := fs.String("diff", "", "difficulty")
 			direct := fs.Bool("direct", false, "load the map at once, no menus")
 			from := fs.String("from", "", "the level the carousel opens on (default: the level last played, remembered in agent/menu_last.json)")
@@ -210,17 +209,17 @@ Example:
   xbx --ticket 632 menu --list
 
 Exit codes: 0 ok; 1 a step went wrong; 2 refused (no such route, no seat); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: the owner relaunches; xbx status shows the build; there is no crash record).`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
+		Setup: func(fs xfs) xrun {
 			list := fs.Bool("list", false, "list the routes")
 			look := fs.Bool("look", false, "a tiny picture after each step")
-			return func(c *Ctx, pos []string) int {
+			return func(c *Ctx, pos xss) int {
 				m, err := loadMenus()
 				if err != nil {
 					return c.FailErr(err)
 				}
 				routes := routeNames(m)
 				if *list {
-					var b strings.Builder
+					var b xsb
 					for _, n := range routes {
 						st := m[n]
 						xfp(&b, "%-14s %d steps: %s\n", n, len(st), st[0].Note)

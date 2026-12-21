@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"cmp"
-	"flag"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -45,7 +44,7 @@ Example:
   xbx codemap --tag t746dev4       a build you name, console not asked
 
 Exit codes: 0 the page exists (JSON: tag, entry, page); 1 h7 map failed; 2 refused (no tag, no h7, no such module, no seat); 3 console down.`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, xss) int {
+		Setup: func(fs xfs) xrun {
 			tagF := fs.String("tag", "", "build tag (skips the console)")
 			show := fs.Bool("print", false, "also print the page")
 			noMake := fs.Bool("no-make", false, "do not run h7 map")

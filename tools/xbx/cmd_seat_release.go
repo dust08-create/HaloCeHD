@@ -1,10 +1,6 @@
 package main
 
-import (
-	"cmp"
-	"flag"
-	"os"
-)
+import "cmp"
 
 func init() {
 	register(&Cmd{
@@ -34,12 +30,12 @@ Example:
 
 Exit codes: 0 released (or nothing held), game root clean; 1 released but the game root holds a stray, or the release failed (log or lock could not be written); 2 refused (live seat of another holder, --force without
 --why).`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
+		Setup: func(fs xfs) xrun {
 			holder := fs.String("holder", "", "holder name")
 			force := fs.Bool("force", false, "release someone else's live seat")
 			noCon := fs.Bool("no-console", false, "skip the console sweep (game-root check and scratch wipe)")
 			why := fs.String("why", "", "reason, required with --force")
-			return func(c *Ctx, _ []string) int {
+			return func(c *Ctx, _ xss) int {
 				if *force && *why == "" {
 					return c.Refuse("no-why", "--force needs --why TEXT: the reason is logged")
 				}
@@ -47,14 +43,14 @@ Exit codes: 0 released (or nothing held), game root clean; 1 released but the ga
 					return c.Refuse("no-ticket", "seat release needs --ticket N (or env XBX_TICKET)")
 				}
 				h := *holder
-				if h == "" && os.Getenv("XBX_HOLDER") == "" && c.Ticket != "" { // default: the seat this ticket holds, whatever name took it
+				if h == "" && xenv("XBX_HOLDER") == "" && c.Ticket != "" { // default: the seat this ticket holds, whatever name took it
 					if e0, err := realSeatEnv(); err == nil {
 						if l0, err := e0.Read(); err == nil && l0 != nil && l0.Ticket == c.Ticket {
 							h = l0.Holder
 						}
 					}
 				}
-				h = cmp.Or(h, os.Getenv("XBX_HOLDER"), "ticket-"+c.Ticket)
+				h = cmp.Or(h, xenv("XBX_HOLDER"), "ticket-"+c.Ticket)
 				env, err := realSeatEnv()
 				if err != nil {
 					return c.FailErr(err)

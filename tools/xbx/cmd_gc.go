@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"cmp"
-	"flag"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -55,7 +54,7 @@ Example:
   xbx --ticket 700 gc --console
 
 Exit codes: 0 done (also when nothing was over a cap); 1 a rule table or folder could not be read, a delete failed, or the console's game root holds a stray; 2 refused (unknown kind, or --console without the seat); 3 console down (--console).`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, xss) int {
+		Setup: func(fs xfs) xrun {
 			dry := fs.Bool("dry-run", false, "list, delete nothing")
 			kind := fs.String("kind", "", "only this kind")
 			con := fs.Bool("console", false, "also sweep the console's disk (needs the seat); the default does it when this ticket holds the seat")
@@ -101,7 +100,7 @@ Example:
 
 Exit codes: 0 kept (the new path is printed); 1 the move failed; 2 refused (no note, not inside a cleaned
 output folder, tracked by git, already under keep/, no such path).`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, xss) int {
+		Setup: func(fs xfs) xrun {
 			note := fs.String("note", "", "why it is kept")
 			return func(c *Ctx, pos xss) int {
 				if len(pos) != 1 {
@@ -145,7 +144,7 @@ func (c *Ctx) gcPC(dry bool, kind string) int {
 	if dry {
 		verb = "would free"
 	}
-	var b strings.Builder
+	var b xsb
 	var failed int
 	var before, freed int64
 	for _, r := range rs {

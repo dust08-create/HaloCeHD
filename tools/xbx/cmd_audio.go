@@ -1,9 +1,6 @@
 package main
 
-import (
-	"flag"
-	"math"
-)
+import "math"
 
 // `xbx audio-check` (#1174): automated AC97 + PCM-out DMA + PCM sample energy
 // health check for hardware drill receipts (0 B Xbox release/playtest/dev).
@@ -46,8 +43,8 @@ func physToKVA(p uint32) uint32 {
 func evalAudioHealth(peek func(addr uint32, n int) (xbs, bool, error), sleep func(xdur), window xdur, allowSilent bool) (AudioReport, error) {
 	rep := AudioReport{Errors: xss{}}
 	addErr := func(f string, a ...any) { rep.Errors = append(rep.Errors, xsp(f, a...)) }
-	rd := func(a ...uint32) ([]uint32, bool, error) {
-		o := make([]uint32, len(a))
+	rd := func(a ...uint32) (xus, bool, error) {
+		o := make(xus, len(a))
 		for i, x := range a {
 			b, ok, err := peek(x, 4)
 			if err != nil || !ok || len(b) < 4 {
@@ -124,7 +121,7 @@ func init() {
 		Short: "verify AC97 link, PCM-out DMA progress and non-zero PCM energy",
 		Usage: "xbx --ticket N audio-check [--window-ms 150] [--allow-silent]",
 		Help:  "Checks AC97 primary codec (0xFEC0012C/130), PCM-out DMA progress, and active BDL PCM energy (#1174) without pausing.",
-		Setup: func(fs *flag.FlagSet) func(*Ctx, xss) int {
+		Setup: func(fs xfs) xrun {
 			winMS := fs.Int("window-ms", 150, "DMA sample window ms (10..5000)")
 			allowSilent := fs.Bool("allow-silent", false, "allow zero PCM energy")
 			return func(c *Ctx, pos xss) int {

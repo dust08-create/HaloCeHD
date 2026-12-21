@@ -1,10 +1,6 @@
 package main
 
-import (
-	"flag"
-	"sort"
-	"strings"
-)
+import "sort"
 
 func init() {
 	register(&Cmd{
@@ -26,10 +22,10 @@ Example:
   xbx log --tail 50 --json
 
 Exit codes: 0 shown (an empty log is fine); 1 failed (cannot read the log).`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
+		Setup: func(fs xfs) xrun {
 			tail := fs.Int("tail", 20, "last N lines (0 = all)")
 			sum := fs.Bool("sum", false, "per-ticket totals")
-			return func(c *Ctx, _ []string) int {
+			return func(c *Ctx, _ xss) int {
 				entries, err := readLog()
 				if err != nil {
 					return c.FailErr(err)
@@ -72,7 +68,7 @@ Exit codes: 0 shown (an empty log is fine); 1 failed (cannot read the log).`,
 						list = append(list, v)
 					}
 					sort.Slice(list, func(i, j int) bool { return list[i].Ticket < list[j].Ticket })
-					var b strings.Builder
+					var b xsb
 					xfp(&b, "%-8s %9s %9s %12s\n", "ticket", "commands", "wall_s", "console_min")
 					for _, t := range list {
 						xfp(&b, "%-8s %9d %9d %12.1f\n", t.Ticket, t.Commands, t.WallS, float64(t.ConsoleS)/60)
@@ -83,7 +79,7 @@ Exit codes: 0 shown (an empty log is fine); 1 failed (cannot read the log).`,
 				if *tail > 0 && len(entries) > *tail {
 					entries = entries[len(entries)-*tail:]
 				}
-				var b strings.Builder
+				var b xsb
 				for _, e := range entries {
 					b.WriteString(e.line())
 				}
