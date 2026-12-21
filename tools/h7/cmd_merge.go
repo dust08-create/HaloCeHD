@@ -297,27 +297,40 @@ func hwParetoWin(r *hwReceipt, g string, vals map[string]int64) string {
 	return ""
 }
 
-// toolReceipt is a like-for-like interleaved A/B receipt for h7/xbx tooling (#1103).
+// toolWorkloads pins the canonical A/B workload and argv per PC-side tool executable (#1103).
+var toolWorkloads = map[string]sxStrs{
+	"h7":        {"h7_gate", "gate", "--merge"},
+	"xbx":       {"xbx_help", "help"},
+	"oxosbuild": {"oxosbuild_help", "--help"},
+	"xbepack":   {"xbepack_help", "--help"},
+}
+
+// toolReceipt is a like-for-like interleaved A/B receipt isolated to one PC tool executable (#1103).
 type toolReceipt struct {
 	OK         bool    `json:"ok"`
 	Mode       string  `json:"mode"`
+	Tool       string  `json:"tool"`
 	BaseSHA    string  `json:"base_sha"`
 	HeadSHA    string  `json:"head_sha"`
 	Workload   string  `json:"workload"`
 	ArgvHash   string  `json:"argv_hash"`
 	ExitMatch  bool    `json:"exit_match"`
 	Samples    int     `json:"samples"`
+	BaseCPUMS  float64 `json:"base_cpu_ms,omitempty"`
+	HeadCPUMS  float64 `json:"head_cpu_ms,omitempty"`
 	DeltaCPUMS float64 `json:"delta_cpu_ms"`
 	NoiseCPUMS float64 `json:"noise_cpu_ms"`
+	BaseRSSKB  float64 `json:"base_rss_kb,omitempty"`
+	HeadRSSKB  float64 `json:"head_rss_kb,omitempty"`
 	DeltaRSSKB float64 `json:"delta_rss_kb"`
 	NoiseRSSKB float64 `json:"noise_rss_kb"`
 }
 
-func readToolReceipt(g string) (r toolReceipt, path string, err error) {
-	path = P.Join(stateDir(), "receipts", "tool_ab_"+short(g)+".json")
+func readToolReceipt(tool, g string) (r toolReceipt, path string, err error) {
+	path = P.Join(stateDir(), "receipts", "tool_ab_"+tool+"_"+short(g)+".json")
 	b, err := os.ReadFile(path)
 	if err != nil && short(g) != g {
-		path = P.Join(stateDir(), "receipts", "tool_ab_"+g+".json")
+		path = P.Join(stateDir(), "receipts", "tool_ab_"+tool+"_"+g+".json")
 		b, err = os.ReadFile(path)
 	}
 	return r, path, errors.Join(err, json.Unmarshal(b, &r))
@@ -329,12 +342,14 @@ func toolArgvHash(w string, args ...string) string {
 }
 
 // toolParetoWin returns a non-empty reason when r proves a tooling A/B win (CPU or peak RSS)
-// with pinned base/head SHAs, expected workload & argv_hash, exit-code parity, and strict Pareto (no regression). Tooling domain only (#1103).
-func toolParetoWin(r *toolReceipt, base, head, wantWork, wantArgv string) string {
+// with pinned tool, base/head SHAs, expected workload & argv_hash, exit-code parity, and strict Pareto (no regression). Isolated per tool executable (#1103).
+func toolParetoWin(r *toolReceipt, tool, base, head, wantWork, wantArgv string) string {
 	if r == nil || !r.OK || !r.ExitMatch || r.Samples < 3 || !S.EqualFold(r.Mode, "ab") ||
+		tool == "" || r.Tool != tool ||
 		wantWork == "" || r.Workload != wantWork || wantArgv == "" || r.ArgvHash != wantArgv ||
 		base == "" || r.BaseSHA == "" || (r.BaseSHA != base && r.BaseSHA != short(base)) ||
 		head == "" || r.HeadSHA == "" || (r.HeadSHA != head && r.HeadSHA != short(head)) ||
+		r.BaseCPUMS <= 0 || r.HeadCPUMS <= 0 || r.BaseRSSKB <= 0 || r.HeadRSSKB <= 0 ||
 		r.DeltaCPUMS > 0 || r.DeltaRSSKB > 0 {
 		return ""
 	}

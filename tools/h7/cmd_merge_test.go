@@ -456,13 +456,16 @@ func TestParetoRatchetAndHWLowWater(t *testing.T) {
 	errIf(t, hwParetoWin(&gpuAtBar, "G1", nil) != "hw-gpu(-0.50ms)", "0.50ms GPU delta should win, got %q", hwParetoWin(&gpuAtBar, "G1", nil))
 
 	wantH := toolArgvHash("h7_gate", "gate", "--merge")
-	tr := toolReceipt{OK: true, Mode: "ab", BaseSHA: "B1", HeadSHA: "G1", Workload: "h7_gate", ArgvHash: wantH, ExitMatch: true, Samples: 5, DeltaCPUMS: -12.5, NoiseCPUMS: 2.0, DeltaRSSKB: 0, NoiseRSSKB: 100}
-	errIf(t, toolParetoWin(&tr, "B1", "G1", "h7_gate", wantH) != "tool-cpu(-12.5ms)", "expected tool-cpu win, got %q", toolParetoWin(&tr, "B1", "G1", "h7_gate", wantH))
+	tr := toolReceipt{OK: true, Mode: "ab", Tool: "h7", BaseSHA: "B1", HeadSHA: "G1", Workload: "h7_gate", ArgvHash: wantH, ExitMatch: true, Samples: 5, BaseCPUMS: 100, HeadCPUMS: 87.5, BaseRSSKB: 8192, HeadRSSKB: 8192, DeltaCPUMS: -12.5, NoiseCPUMS: 2.0, DeltaRSSKB: 0, NoiseRSSKB: 100}
+	errIf(t, toolParetoWin(&tr, "h7", "B1", "G1", "h7_gate", wantH) != "tool-cpu(-12.5ms)", "expected tool-cpu win, got %q", toolParetoWin(&tr, "h7", "B1", "G1", "h7_gate", wantH))
 	trMem := tr
-	trMem.DeltaCPUMS, trMem.DeltaRSSKB = 0, -1024
-	errIf(t, toolParetoWin(&trMem, "B1", "G1", "h7_gate", wantH) != "tool-mem(-1024KB)", "expected tool-mem win, got %q", toolParetoWin(&trMem, "B1", "G1", "h7_gate", wantH))
+	trMem.HeadCPUMS, trMem.DeltaCPUMS = 100, 0
+	trMem.HeadRSSKB, trMem.DeltaRSSKB = 7168, -1024
+	errIf(t, toolParetoWin(&trMem, "h7", "B1", "G1", "h7_gate", wantH) != "tool-mem(-1024KB)", "expected tool-mem win, got %q", toolParetoWin(&trMem, "h7", "B1", "G1", "h7_gate", wantH))
 	trBadExit := tr
 	trBadExit.ExitMatch = false
+	trWrongTool := tr
+	trWrongTool.Tool = "xbx"
 	trNoArgv := tr
 	trNoArgv.ArgvHash = ""
 	trWrongArgv := tr
@@ -479,8 +482,12 @@ func TestParetoRatchetAndHWLowWater(t *testing.T) {
 	trSmall.DeltaCPUMS = -2.0
 	trNonPareto := tr
 	trNonPareto.DeltaRSSKB = 1
-	for _, bad := range []toolReceipt{trBadExit, trNoArgv, trWrongArgv, trNoWork, trWrongWork, trBadBase, trStale, trSmall, trNonPareto} {
-		errIf(t, toolParetoWin(&bad, "B1", "G1", "h7_gate", wantH) != "", "invalid/non-Pareto tool receipt must be rejected: %+v", bad)
+	trUnmeasuredRSS := tr
+	trUnmeasuredRSS.BaseRSSKB, trUnmeasuredRSS.HeadRSSKB = 0, 0
+	trUnmeasuredCPU := tr
+	trUnmeasuredCPU.BaseCPUMS, trUnmeasuredCPU.HeadCPUMS = 0, 0
+	for _, bad := range []toolReceipt{trBadExit, trWrongTool, trNoArgv, trWrongArgv, trNoWork, trWrongWork, trBadBase, trStale, trSmall, trNonPareto, trUnmeasuredRSS, trUnmeasuredCPU} {
+		errIf(t, toolParetoWin(&bad, "h7", "B1", "G1", "h7_gate", wantH) != "", "invalid/non-Pareto tool receipt must be rejected: %+v", bad)
 	}
 }
 
