@@ -19,7 +19,7 @@
 #pragma GCC optimize("Os,no-tree-vectorize")
 #include "ep_wd_gpu.h"
 u32 ep_wd_gpu_gate_en;                          /* 0 = default off; 1 = skip EP pet on NV2A PFIFO stall (#763 Case 5 drill) */
-u32 rl_scanout_wd_en;                           /* 0 = default off; 1 = per-Present NV2A PCRTC/PGRAPH scanout watchdog (#763 Row #12) */
+u32 rl_scanout_wd_en, rl_scanout_corrupt_rem;   /* 0 = default off; 1 = per-Present NV2A PCRTC/PGRAPH scanout watchdog (#763 Row #12) */
 u32 rl_nic_wd_en, rl_nic_no_restore;            /* 0 = default off; 1 = per-Present NVNet TX/RX stall watchdog (#763 Row #9) */
 static struct ep_wd_scanout_state g_rl_scanout_wd;
 static struct ep_wd_nic_state g_rl_nic_wd;
@@ -308,6 +308,10 @@ void rl_ep_wd_tick(u32 frame)
     u32 ew_now, ew_ac3, ew_to = 0u, ew_rst = 0u;
     rl_wd_hb_kick((u8)WD_HB_STAGE_GAME);
     if (rl_scanout_wd_en && !rl_req) {
+        if (rl_scanout_corrupt_rem) {
+            *(volatile u32 *)EP_WD_NV_PCRTC_START = 0u; /* null scanout base survives 60 Hz Present flips across debounce */
+            rl_scanout_corrupt_rem--;
+        }
         u32 pcrtc = *(volatile u32 *)EP_WD_NV_PCRTC_START;
         u32 pgintr = *(volatile u32 *)EP_WD_NV_PGRAPH_INTR;
         u32 pgnsrc = *(volatile u32 *)EP_WD_NV_PGRAPH_NSOURCE;
@@ -468,7 +472,8 @@ static void rl_fault_run_once(void)
     case 15u:                                   /* #763 Row #12: real corrupted NV_PCRTC_START -> scanout watchdog L4 recovery */
         ep_wd_scanout_reset(&g_rl_scanout_wd);
         rl_scanout_wd_en = 1u;
-        *(volatile u32 *)EP_WD_NV_PCRTC_START = 0x0FFFFFF3u; /* misaligned & out-of-RAM scanout base */
+        rl_scanout_corrupt_rem = EP_WD_SCANOUT_BAD_LIMIT;
+        *(volatile u32 *)EP_WD_NV_PCRTC_START = 0u; /* null/sub-1MB scanout base (immune to NV2A high-bit masking) */
         rl_st = 15u;
         break;
     case 16u:                                   /* #763 Row #9: real NVNet TX (0x084) + RX (0x094) disable -> NIC watchdog L4 */
@@ -578,9 +583,9 @@ static void __attribute__((noreturn)) rl_l4_recover(u32 cause, u32 stage)
 {
     volatile u32 *r = rl_rb_cell();
     u32 fails = (r && r[0] == RL_RBMAGIC) ? r[1] + 1u : 1u;
-    kern_rb_write(r, fails, (cause & 0xFFFFu) | ((stage & 0xFFFFu) << 16), 0u);    /* (writes nothing when r is 0) */
     h7_crumb_push(rl_now_ms(), (u16)RL_CRUMB_L4, (u16)rl_stk_st, cause, stage);
-    rl_seal_record((cause & 0xFFFFu) | ((stage & 0xFFFFu) << 16), RL_CRUMB_L4, rl_stk_in[1], rl_shell_mode);
+    rl_pkt_seal_and_handoff(0, cause, stage);
+    kern_rb_write(r, fails, (cause & 0xFFFFu) | ((stage & 0xFFFFu) << 16), H7_RB_FLAG_PKT_PEND); /* preserve fails++ & PKT_PEND */
     if (!g_oxos) rl_quiesce_hw();   /* OXOS _KiQuickReboot handles quiesce safely */
     rl_kexec();
 }
