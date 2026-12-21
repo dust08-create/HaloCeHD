@@ -1,22 +1,22 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 )
 
-// The RE wire format: backslash-escaped TSV (no CSV quoting) and the git-authored names.tsv ledger.
-// Ported from the retired knowledge.py (read_tsv, provenance, read_names).
-
 type row map[string]string
 
 var (
-	trustSet    = map[string]bool{"hw-verified": true, "reviewed": true, "provisional": true}
-	kindSet     = map[string]bool{"func": true, "data": true, "label": true, "unknown": true}
-	namesLegacy = []string{"addr", "name", "signature", "comment"}
+	trustSet   = map[string]bool{"hw-verified": true, "reviewed": true, "provisional": true}
+	kindSet    = map[string]bool{"func": true, "data": true, "label": true, "unknown": true}
+	compactRep = strings.NewReplacer("\\", "\\\\", "\t", "\\t", "\r", "\\r", "\n", "\\n")
+	escMap     = map[byte]byte{'\\': '\\', 't': '\t', 'n': '\n', 'r': '\r'}
 )
 
 func unescape(v string) string {
@@ -26,21 +26,8 @@ func unescape(v string) string {
 	var sb strings.Builder
 	for i := 0; i < len(v); i++ {
 		if v[i] == '\\' && i+1 < len(v) {
-			switch v[i+1] {
-			case '\\':
-				sb.WriteByte('\\')
-				i++
-				continue
-			case 't':
-				sb.WriteByte('\t')
-				i++
-				continue
-			case 'n':
-				sb.WriteByte('\n')
-				i++
-				continue
-			case 'r':
-				sb.WriteByte('\r')
+			if c, ok := escMap[v[i+1]]; ok {
+				sb.WriteByte(c)
 				i++
 				continue
 			}
@@ -50,45 +37,24 @@ func unescape(v string) string {
 	return sb.String()
 }
 
-func compact(v string) string {
-	r := strings.NewReplacer("\\", "\\\\", "\t", "\\t", "\r", "\\r", "\n", "\\n")
-	return r.Replace(v)
-}
+func compact(v string) string { return compactRep.Replace(v) }
 
-// parseHex mirrors Python int(text, 16): optional sign-free 0x prefix, surrounding spaces.
 func parseHex(s string) (uint64, bool) {
-	s = strings.TrimSpace(s)
-	s = strings.TrimPrefix(strings.TrimPrefix(s, "0x"), "0X")
+	s = strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(s), "0x"), "0X")
 	if s == "" {
 		return 0, false
 	}
 	v, err := strconv.ParseUint(s, 16, 64)
-	if err != nil {
-		if ne, ok := err.(*strconv.NumError); ok && ne.Err == strconv.ErrRange {
-			return ^uint64(0), true
-		}
-		return 0, false
+	if ne, ok := err.(*strconv.NumError); ok && ne.Err == strconv.ErrRange {
+		return ^uint64(0), true
 	}
-	return v, true
+	return v, err == nil
 }
 
-func hexLiteral(s string) (uint64, error) {
-	v, ok := parseHex(s)
-	if !ok {
-		return 0, fmt.Errorf("invalid literal for int() with base 16: '%s'", s)
-	}
-	return v, nil
-}
-
-// address returns the value of a bare hex token (optional 0x), as re.py's address() did.
 func address(s string) (uint64, bool) {
 	t := strings.TrimPrefix(strings.TrimPrefix(s, "0x"), "0X")
-	if t == "" {
-		return 0, false
-	}
-	for i := 0; i < len(t); i++ {
-		c := t[i]
-		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F') {
+	for i := range len(t) {
+		if c := t[i]; !(c >= '0' && c <= '9' || c|32 >= 'a' && c|32 <= 'f') {
 			return 0, false
 		}
 	}
@@ -96,118 +62,75 @@ func address(s string) (uint64, bool) {
 }
 
 func splitLines(s string) []string {
-	s = strings.ReplaceAll(s, "\r\n", "\n")
-	s = strings.ReplaceAll(s, "\r", "\n")
-	out := strings.Split(s, "\n")
+	out := strings.Split(strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n"), "\n")
 	if len(out) > 0 && out[len(out)-1] == "" {
 		out = out[:len(out)-1]
 	}
 	return out
 }
 
-// readTSV reads backslash-escaped TSV, accepting comment headers and legacy files.
 func readTSV(path string, legacy []string) ([]row, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	var header []string
+	var hdr []string
 	var rows []row
-	for n, line := range splitLines(string(data)) {
-		number := n + 1
-		if strings.TrimSpace(line) == "" {
+	for n, ln := range splitLines(string(data)) {
+		if strings.TrimSpace(ln) == "" {
 			continue
 		}
-		if strings.HasPrefix(line, "#") {
-			cells := strings.Split(strings.TrimSpace(line[1:]), "\t")
-			if cells[0] == "addr" && len(cells) > 1 {
-				header = make([]string, len(cells))
-				for i, v := range cells {
-					switch {
-					case strings.HasPrefix(v, "kind("):
-						v = "kind"
-					case strings.HasPrefix(v, "confidence("):
-						v = "confidence"
-					case v == "note/evidence":
-						v = "note"
+		if strings.HasPrefix(ln, "#") {
+			if c := strings.Split(strings.TrimSpace(ln[1:]), "\t"); c[0] == "addr" && len(c) > 1 {
+				hdr = c
+				for i, v := range hdr {
+					if strings.HasPrefix(v, "kind(") {
+						hdr[i] = "kind"
+					} else if strings.HasPrefix(v, "confidence(") {
+						hdr[i] = "confidence"
+					} else if v == "note/evidence" {
+						hdr[i] = "note"
 					}
-					header[i] = v
 				}
 			}
 			continue
 		}
-		cells := strings.Split(line, "\t")
+		cells := strings.Split(ln, "\t")
 		for i := range cells {
 			cells[i] = unescape(cells[i])
 		}
-		if header == nil {
-			switch cells[0] {
-			case "addr", "index", "entry", "from_func":
-				header = cells
+		if hdr == nil {
+			if slices.Contains([]string{"addr", "index", "entry", "from_func"}, cells[0]) {
+				hdr = cells
 				continue
 			}
 			if legacy == nil {
-				return nil, fmt.Errorf("%s:%d: missing header", path, number)
+				return nil, fmt.Errorf("%s:%d: missing header", path, n+1)
 			}
-			header = legacy
+			hdr = legacy
 		}
-		if len(cells) > len(header) {
-			return nil, fmt.Errorf("%s:%d: too many fields", path, number)
-		}
-		hasTrust := false
-		for _, h := range header {
-			if h == "trust" {
-				hasTrust = true
-			}
-		}
-		if hasTrust && len(cells) != len(header) {
-			return nil, fmt.Errorf("%s:%d: missing provenance fields", path, number)
+		if len(cells) > len(hdr) || (slices.Contains(hdr, "trust") && len(cells) != len(hdr)) {
+			return nil, fmt.Errorf("%s:%d: bad field count / missing provenance fields", path, n+1)
 		}
 		r := row{}
 		for i, c := range cells {
-			r[header[i]] = c
+			r[hdr[i]] = c
 		}
 		rows = append(rows, r)
 	}
 	return rows, nil
 }
 
-func provenanceOf(r row, fallback string) (string, string, error) {
-	q := strings.HasPrefix(r["name"], "q_")
-	trust, ok := r["trust"]
-	if !ok {
-		trust = "reviewed"
-		if q {
-			trust = "provisional"
-		}
-	}
-	evidence, ok := r["evidence"]
-	if !ok {
-		evidence = fallback
-		if q {
-			evidence = "librarian q_: legacy suggestion"
-		}
-	}
-	if !trustSet[trust] || strings.TrimSpace(evidence) == "" {
-		return "", "", fmt.Errorf("invalid trust or empty evidence")
-	}
-	if q && trust != "provisional" {
-		return "", "", fmt.Errorf("q_ names must remain provisional (rename after review)")
-	}
-	return trust, evidence, nil
-}
-
 func readNames(path string) ([]row, error) {
-	rows, err := readTSV(path, namesLegacy)
+	rows, err := readTSV(path, []string{"addr", "name", "signature", "comment"})
 	if err != nil {
 		return nil, err
 	}
-	seen := map[uint64]bool{}
-	names := map[string]uint64{}
+	seen, names := map[uint64]bool{}, map[string]uint64{}
 	for _, r := range rows {
-		addr, err := hexLiteral(r["addr"])
-		if err != nil {
-			return nil, err
+		addr, ok := parseHex(r["addr"])
+		if !ok {
+			return nil, fmt.Errorf("invalid literal for int() with base 16: '%s'", r["addr"])
 		}
 		if seen[addr] || strings.TrimSpace(r["name"]) == "" {
 			return nil, fmt.Errorf("duplicate address or empty name: %s", r["addr"])
@@ -217,16 +140,25 @@ func readNames(path string) ([]row, error) {
 			return nil, fmt.Errorf("name %s used at two addresses: %08x, %08x", r["name"], prev, addr)
 		}
 		names[r["name"]] = addr
-		r["trust"], r["evidence"], err = provenanceOf(r, filepath.Base(path)+": legacy row")
-		if err != nil {
-			return nil, err
+		q := strings.HasPrefix(r["name"], "q_")
+		defT, defE := "reviewed", filepath.Base(path)+": legacy row"
+		if q {
+			defT, defE = "provisional", "librarian q_: legacy suggestion"
+		}
+		if _, ok := r["trust"]; !ok {
+			r["trust"] = defT
+		}
+		if _, ok := r["evidence"]; !ok {
+			r["evidence"] = defE
+		}
+		if !trustSet[r["trust"]] || strings.TrimSpace(r["evidence"]) == "" {
+			return nil, fmt.Errorf("invalid trust or empty evidence")
+		}
+		if q && r["trust"] != "provisional" {
+			return nil, fmt.Errorf("q_ names must remain provisional (rename after review)")
 		}
 		if _, ok := r["kind"]; !ok {
-			if r["signature"] != "" {
-				r["kind"] = "func"
-			} else {
-				r["kind"] = "unknown"
-			}
+			r["kind"] = cmp.Or(map[bool]string{true: "func"}[r["signature"] != ""], "unknown")
 		}
 		if !kindSet[r["kind"]] {
 			return nil, fmt.Errorf("invalid kind: %s", r["kind"])

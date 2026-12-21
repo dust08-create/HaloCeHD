@@ -559,3 +559,25 @@ func TestIssueLedgerAndPerfBank(t *testing.T) {
 		Added:   m{bytes: 100000}, BugIssue: true, ParentIssue: "477", IssueSettle: true})
 	chk(t, bs.Verdict == "FAIL", bs.Line())
 }
+
+func TestLockBudgetBankAndPerfCredit(t *testing.T) {
+	f := mk(row("tools/code", "lock", "-", "-", "budget", "on"), row("oxos/kernel/bytes", "lock", "-", "-", "none", "on"))
+	// 1. Shrinkage on lock+budget banks up to 2% of anchor; lock+none does not bank.
+	s1, err := Judge(Input{Head: f, Base: f, HeadVal: m{"tools/code": 99500, "oxos/kernel/bytes": 990},
+		BaseVal: m{"tools/code": 100000, "oxos/kernel/bytes": 1000}, Added: m{"tools/code": 100000, "oxos/kernel/bytes": 1000}})
+	chk(t, err == nil && s1.Verdict == "PASS" && get(t, s1, "tools/code").Bank == 500 && get(t, s1, "oxos/kernel/bytes").Bank == 0, err, s1.Line())
+	// 2. Growth spends existing tools/code/bank balance; fails when exceeding bank.
+	s2, _ := Judge(Input{Head: f, Base: f, HeadVal: m{"tools/code": 100400, "oxos/kernel/bytes": 1000},
+		BaseVal: m{"tools/code": 100000, "tools/code/bank": 500, "oxos/kernel/bytes": 1000}, Added: m{"tools/code": 100000}})
+	chk(t, s2.Verdict == "PASS" && get(t, s2, "tools/code").Bank == -400 && strings.Contains(s2.Line(), "bank-used=400"), s2.Line())
+	s3, _ := Judge(Input{Head: f, Base: f, HeadVal: m{"tools/code": 100600, "oxos/kernel/bytes": 1000},
+		BaseVal: m{"tools/code": 100000, "tools/code/bank": 500, "oxos/kernel/bytes": 1000}, Added: m{"tools/code": 100000}})
+	chk(t, s3.Verdict == "FAIL" && get(t, s3, "tools/code").Bank == 0, s3.Line())
+	// 3. Hardware PerfCredit (>=0.50ms) banks 1% step on untouched tools/code, and offsets same-PR tool growth.
+	s4, _ := Judge(Input{Head: f, Base: f, HeadVal: m{"tools/code": 100000, "oxos/kernel/bytes": 1000},
+		BaseVal: m{"tools/code": 100000, "oxos/kernel/bytes": 1000}, PerfCredit: m{"tools/code": 1}})
+	chk(t, s4.Verdict == "PASS" && get(t, s4, "tools/code").Bank == 1000, s4.Line())
+	s5, _ := Judge(Input{Head: f, Base: f, HeadVal: m{"tools/code": 100350, "oxos/kernel/bytes": 1000},
+		BaseVal: m{"tools/code": 100000, "oxos/kernel/bytes": 1000}, Added: m{"tools/code": 100000}, PerfCredit: m{"tools/code": 1}})
+	chk(t, s5.Verdict == "PASS" && get(t, s5, "tools/code").Bank == 650, s5.Line(), get(t, s5, "tools/code"))
+}
