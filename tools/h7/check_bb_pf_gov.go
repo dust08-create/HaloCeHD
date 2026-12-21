@@ -3,7 +3,6 @@ package main
 import (
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 )
 
@@ -137,25 +136,7 @@ func bbPfGovScan(files sxStrMap) (sxIntMap, sxFindings) {
 }
 
 func parseBBGovList(text string) (sxIntMap, sxFindings) {
-	list := sxIntMap{}
-	var bad sxFindings
-	for _, ln := range dataLines(text, xtr, false) {
-		f := strings.Split(ln.text, "\t")
-		n, err := 0, error(nil)
-		if len(f) == 3 {
-			n, err = strconv.Atoi(xtr(f[2]))
-		}
-		if len(f) != 3 || err != nil || n < 0 || !bbGovClasses[f[1]] {
-			bad = append(bad, Finding{
-				File: govExceptions, Line: ln.no, Rule: "bb-pf-gov",
-				Msg: "not `path<TAB>pf|gov|shadow<TAB>sites`: " + ln.text,
-				Fix: "write path, TAB, class (pf, gov or shadow), TAB, integer site count",
-			})
-			continue
-		}
-		list[f[0]] += n
-	}
-	return list, bad
+	return parseBBList(text, govExceptions, "bb-pf-gov", "pf|gov|shadow", "write path, TAB, class (pf, gov or shadow), TAB, integer site count", bbGovClasses)
 }
 
 func judgeBBPfGov(sites, list sxIntMap, extra sxFindings) sxFindings {

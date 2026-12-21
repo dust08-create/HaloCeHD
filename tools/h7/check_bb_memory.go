@@ -120,7 +120,7 @@ func bbMemCountSites(files sxStrMap) (sxIntMap, sxFindings) {
 	return sites, findings
 }
 
-func parseBBMemList(text string) (sxIntMap, sxFindings) {
+func parseBBList(text, file, rule, spec, fix string, cls sxSet) (sxIntMap, sxFindings) {
 	list := sxIntMap{}
 	var bad sxFindings
 	for _, ln := range dataLines(text, xtr, false) {
@@ -129,17 +129,19 @@ func parseBBMemList(text string) (sxIntMap, sxFindings) {
 		if len(f) == 3 {
 			n, err = strconv.Atoi(xtr(f[2]))
 		}
-		if len(f) != 3 || err != nil || n < 0 || !bbMemClasses[f[1]] {
-			bad = append(bad, Finding{
-				File: memExceptions, Line: ln.no, Rule: "bb-memory",
-				Msg: "not `path<TAB>alloc|bss|pair<TAB>sites`: " + ln.text,
-				Fix: "write path, TAB, class (alloc, bss or pair), TAB, integer site count",
-			})
+		if len(f) != 3 || err != nil || n < 0 || !cls[f[1]] {
+			fnd := *hwFail(file, rule, "not `path<TAB>"+spec+"<TAB>sites`: "+ln.text, fix)
+			fnd.Line = ln.no
+			bad = append(bad, fnd)
 			continue
 		}
 		list[f[0]] += n
 	}
 	return list, bad
+}
+
+func parseBBMemList(text string) (sxIntMap, sxFindings) {
+	return parseBBList(text, memExceptions, "bb-memory", "alloc|bss|pair", "write path, TAB, class (alloc, bss or pair), TAB, integer site count", bbMemClasses)
 }
 
 func judgeBBMemory(sites, list sxIntMap, extra sxFindings) sxFindings {
