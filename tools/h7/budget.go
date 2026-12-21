@@ -342,17 +342,47 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 			}
 		}
 	}
-	if tr, _, terr := readToolReceipt(e.Head); terr == nil && added["tools/code"] > 0 {
-		if why := toolParetoWin(&tr, e.MergeBase, e.Head, "h7_gate", toolArgvHash("h7_gate", "gate", "--merge")); why != "" { // tooling A/B win pays only for tooling domain (#1103)
+	var touchedTools []string
+	for k, v := range added {
+		if v > 0 && strings.HasPrefix(k, "tools/code/") && strings.Count(k, "/") == 2 {
+			touchedTools = append(touchedTools, strings.TrimPrefix(k, "tools/code/"))
+		}
+	}
+	slices.Sort(touchedTools)
+	paidTools := 0
+	lastWhy := ""
+	for _, tool := range touchedTools {
+		wl, ok := toolWorkloads[tool]
+		if !ok {
+			continue
+		}
+		if tr, _, terr := readToolReceipt(tool, e.Head); terr == nil {
+			if why := toolParetoWin(&tr, tool, e.MergeBase, e.Head, wl[0], toolArgvHash(wl[0], wl[1:]...)); why != "" {
+				if in.Paid == nil {
+					in.Paid = map[string]string{}
+				}
+				tk := "tools/code/" + tool
+				in.Paid[tk] = why
+				if in.PerfCredit == nil {
+					in.PerfCredit = map[string]int64{}
+				}
+				in.PerfCredit[tk] = max(in.PerfCredit[tk], 1)
+				paidTools++
+				lastWhy = why
+			}
+		}
+	}
+	// While aggregate tools/code remains active (until Slice 3 valve switches to per-tool tools/code/*),
+	// credit it only when every touched tool executable proved its own Pareto win (never cross-tool).
+	if len(touchedTools) > 0 && paidTools == len(touchedTools) && added["tools/code"] > 0 {
 			if in.Paid == nil {
 				in.Paid = map[string]string{}
 			}
-			in.Paid["tools/code"] = why
+			in.Paid["tools/code"] = lastWhy
 			if in.PerfCredit == nil {
 				in.PerfCredit = map[string]int64{}
 			}
 			in.PerfCredit["tools/code"] = max(in.PerfCredit["tools/code"], 1)
-		}
 	}
 	in.Grants, in.Approvals = ownerTexts(ctx, e, ticket)
 	if err == nil {

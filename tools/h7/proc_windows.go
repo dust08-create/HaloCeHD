@@ -53,29 +53,40 @@ func killTree(pid int) error {
 // included. The process runs for a moment before it is assigned: what it spent then, and any child it started then (which
 // escapes the job), is not counted; a suspended start would need the thread handle that os/exec does not give. cpu reads
 // the time; done closes the job. Where the job cannot be made or joined, cpu gives the child's own time.
-func trackTree(pid int) (cpu func(*os.ProcessState) time.Duration, done func()) {
+func trackTree(pid int) (stats func(*os.ProcessState) (time.Duration, int64), done func()) {
+	fallback := func(ps *os.ProcessState) (time.Duration, int64) { return cpuOf(ps), 0 }
 	job, _, _ := pCreateJob.Call(0, 0)
 	if job == 0 {
-		return cpuOf, func() {}
+		return fallback, func() {}
 	}
 	done = func() { jobs.Delete(pid); syscall.CloseHandle(syscall.Handle(job)) }
 	var lim [144]byte // JOBOBJECT_EXTENDED_LIMIT_INFORMATION; LimitFlags (offset 16) = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
 	*(*uint32)(unsafe.Pointer(&lim[16])) = 0x2000
 	h, err := syscall.OpenProcess(0x0100|0x0001, false, uint32(pid)) // PROCESS_SET_QUOTA | PROCESS_TERMINATE
 	if err != nil {
-		return cpuOf, done
+		return fallback, done
 	}
 	defer syscall.CloseHandle(h)
 	set, _, _ := pSetJob.Call(job, 9, uintptr(unsafe.Pointer(&lim)), unsafe.Sizeof(lim))
 	if r, _, _ := pAssignJob.Call(job, uintptr(h)); set == 0 || r == 0 {
-		return cpuOf, done
+		return fallback, done
 	}
 	jobs.Store(pid, job)
-	return func(ps *os.ProcessState) time.Duration {
+	return func(ps *os.ProcessState) (time.Duration, int64) {
 		var t [6]int64 // JOBOBJECT_BASIC_ACCOUNTING_INFORMATION: total user and kernel time, 100 ns units, then counters
-		if r, _, _ := pQueryJob.Call(job, 1, uintptr(unsafe.Pointer(&t)), unsafe.Sizeof(t), 0); r == 0 {
-			return cpuOf(ps)
+		d := cpuOf(ps)
+		if r, _, _ := pQueryJob.Call(job, 1, uintptr(unsafe.Pointer(&t)), unsafe.Sizeof(t), 0); r != 0 {
+			d = time.Duration(t[0]+t[1]) * 100
 		}
-		return time.Duration(t[0]+t[1]) * 100
+		var ext [144]byte // JOBOBJECT_EXTENDED_LIMIT_INFORMATION: PeakProcessMemoryUsed@128, PeakJobMemoryUsed@136
+		var kb int64
+		if r, _, _ := pQueryJob.Call(job, 9, uintptr(unsafe.Pointer(&ext)), unsafe.Sizeof(ext), 0); r != 0 {
+			peak := *(*uintptr)(unsafe.Pointer(&ext[136]))
+			if peak == 0 {
+				peak = *(*uintptr)(unsafe.Pointer(&ext[128]))
+			}
+			kb = int64(peak / 1024)
+		}
+		return d, kb
 	}, done
 }

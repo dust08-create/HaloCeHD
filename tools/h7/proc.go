@@ -16,8 +16,11 @@ func pathMatch(p, s string) (bool, error) { return path.Match(p, s) }
 // killGrace is how long a cancelled command gets to be reaped before Wait gives up on its pipes.
 const killGrace = 2 * time.Second
 
-// cpuMeter adds up the CPU time (user + kernel) of the process trees a check started; the runner reads it into the row.
-type cpuMeter struct{ ns atomic.Int64 }
+// cpuMeter adds up the CPU time (user + kernel) and tracks peak RSS KB of the process trees a check started.
+type cpuMeter struct {
+	ns    atomic.Int64
+	rssKB atomic.Int64
+}
 
 type meterKey struct{}
 
@@ -38,11 +41,14 @@ func runTracked(ctx context.Context, cmd *exec.Cmd) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	cpu, done := trackTree(cmd.Process.Pid)
+	stats, done := trackTree(cmd.Process.Pid)
 	defer done() // after the time is read
 	err := cmd.Wait()
 	if m, ok := ctx.Value(meterKey{}).(*cpuMeter); ok && cmd.ProcessState != nil {
-		m.ns.Add(int64(cpu(cmd.ProcessState)))
+		d, kb := stats(cmd.ProcessState)
+		m.ns.Add(int64(d))
+		for cur := m.rssKB.Load(); kb > cur && !m.rssKB.CompareAndSwap(cur, kb); cur = m.rssKB.Load() {
+		}
 	}
 	return err
 }
