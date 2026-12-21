@@ -134,29 +134,19 @@ type CrashDump struct {
 
 func decodeCrashDump(b xbs) (d CrashDump, err error) {
 	if len(b) < crashSize {
-		err = xef("crash dump: %d bytes, want at least %d", len(b), crashSize)
-		return
+		return d, xef("crash dump: %d bytes, want at least %d", len(b), crashSize)
 	}
 	b = b[:crashSize]
-	w16 := func(o int) uint16 { return uint16(b[o]) | uint16(b[o+1])<<8 }
 	if m := le32(b, 0); m != crashMagic {
-		err = xef("crash dump: bad magic 0x%08x, want H7CR (0x%08x)", m, crashMagic)
-		return
+		return d, xef("crash dump: bad magic 0x%08x, want H7CR (0x%08x)", m, crashMagic)
 	}
-	if v, sz := w16(4), w16(6); v != crashVersion || sz != crashSize {
-		err = xef("crash dump: version %d size %d, want version %d size %d", v, sz, crashVersion, crashSize)
-		return
+	if v, sz := le16(b, 4), le16(b, 6); v != crashVersion || sz != crashSize {
+		return d, xef("crash dump: version %d size %d, want version %d size %d", v, sz, crashVersion, crashSize)
 	}
 	if got, want := crc32.ChecksumIEEE(b[0x10:]), le32(b, 8); got != want {
-		err = xef("crash dump: crc32 0x%08x, record says 0x%08x (torn or corrupt record)", got, want)
-		return
+		return d, xef("crash dump: crc32 0x%08x, record says 0x%08x (torn or corrupt record)", got, want)
 	}
-	d.Flags = le32(b, 0xC)
-	d.Trigger = le32(b, 0x10)
-	d.Vector = le32(b, 0x14)
-	d.ErrCode = le32(b, 0x18)
-	d.BootID = le32(b, 0x1C)
-	d.UptimeMS = le32(b, 0x20)
+	d.Flags, d.Trigger, d.Vector, d.ErrCode, d.BootID, d.UptimeMS = le32(b, 0xC), le32(b, 0x10), le32(b, 0x14), le32(b, 0x18), le32(b, 0x1C), le32(b, 0x20)
 	d.BuildTag = strings.TrimRight(string(b[0x24:0x34]), "\x00")
 	fill := func(dst xus, o int) {
 		for i := range dst {
@@ -165,14 +155,15 @@ func decodeCrashDump(b xbs) (d CrashDump, err error) {
 	}
 	fill(d.Regs[:], 0x34)
 	fill(d.CR[:], 0x5C)
-	for i := range d.Segs {
-		d.Segs[i] = w16(0x68 + 2*i)
-	}
 	fill(d.Telem[:], 0x74)
 	fill(d.NV2A[:], 0x94)
+	fill(d.Watchdog[:], 0x2D0)
+	for i := range d.Segs {
+		d.Segs[i] = le16(b, 0x68+2*i)
+	}
 	for i := range min(int(d.Telem[6]), 16) {
 		o := 0xD0 + 16*i
-		d.Crumbs = append(d.Crumbs, Crumb{le32(b, o), w16(o + 4), w16(o + 6), le32(b, o+8), le32(b, o+12)})
+		d.Crumbs = append(d.Crumbs, Crumb{le32(b, o), le16(b, o+4), le16(b, o+6), le32(b, o+8), le32(b, o+12)})
 	}
 	mask := uint64(le32(b, 0xC8)) | uint64(le32(b, 0xCC))<<32
 	for i := range 64 {
@@ -180,7 +171,6 @@ func decodeCrashDump(b xbs) (d CrashDump, err error) {
 			d.Stack = append(d.Stack, le32(b, 0x1D0+4*i))
 		}
 	}
-	fill(d.Watchdog[:], 0x2D0)
 	return
 }
 

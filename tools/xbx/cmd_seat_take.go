@@ -52,12 +52,12 @@ Example:
 
 Exit codes: 0 taken or renewed; 2 refused (held by someone else, no ticket,
 bad --ttl-min); 1 failed (cannot write agent/seat.lock or the log).`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
+		Setup: func(fs xfs) xrun {
 			holder := fs.String("holder", "", "holder name")
 			ttl := fs.Int("ttl-min", 0, "minutes until expiry (default from data)")
 			pid := fs.Int("pid", 0, "PID of the holding process (0 = expiry only)")
 			wait := fs.Int("wait", 0, "wait up to SECS seconds (max 240) for the seat (FIFO) instead of refusing at once")
-			return func(c *Ctx, _ []string) int {
+			return func(c *Ctx, _ xss) int {
 				if c.Ticket == "" {
 					return c.Refuse("no-ticket", "seat take needs --ticket N (or env XBX_TICKET)")
 				}
@@ -70,7 +70,7 @@ bad --ttl-min); 1 failed (cannot write agent/seat.lock or the log).`,
 				if ttlSet && *ttl <= 0 {
 					return c.Refuse("bad-ttl", "--ttl-min must be more than 0")
 				}
-				h := cmp.Or(*holder, os.Getenv("XBX_HOLDER"), "ticket-"+c.Ticket)
+				h := cmp.Or(*holder, xenv("XBX_HOLDER"), "ticket-"+c.Ticket)
 				c.Detail = "holder=" + h
 				t, err := loadTimings()
 				if err != nil {
@@ -86,7 +86,7 @@ bad --ttl-min); 1 failed (cannot write agent/seat.lock or the log).`,
 				if err != nil {
 					return c.FailErr(err)
 				}
-				life := time.Duration(ttlMin) * time.Minute
+				life := xdur(ttlMin) * time.Minute
 				now := env.Now()
 				want := Lock{Holder: h, Ticket: c.Ticket, PID: *pid, Taken: now.Unix(), Expires: now.Add(life).Unix()}
 				var res takeResult

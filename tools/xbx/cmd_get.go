@@ -1,11 +1,8 @@
 package main
 
 import (
-	"flag"
-	"os"
 	"path"
 	"path/filepath"
-	"strings"
 )
 
 func init() {
@@ -39,18 +36,18 @@ Example:
   xbx --ticket 630 get maps/ ./maps_copy
 
 Exit codes: 0 fetched; 1 the console refused or failed (no such file); 2 refused (bad name, no seat); 3 console down.`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
+		Setup: func(fs xfs) xrun {
 			resume := fs.Bool("resume", false, "skip identical local files")
-			return func(c *Ctx, pos []string) int {
+			return func(c *Ctx, pos xss) int {
 				if len(pos) < 2 {
 					return c.Refuse("usage", "want REMOTE... LOCAL (see: xbx get --help)")
 				}
 				remotes, local := pos[:len(pos)-1], pos[len(pos)-1]
-				localDir := strings.HasSuffix(local, "/") || strings.HasSuffix(local, "\\")
-				if fi, err := os.Stat(local); err == nil && fi.IsDir() {
+				localDir := xsuf(local, "/") || xsuf(local, "\\")
+				if fi, err := xst(local); err == nil && fi.IsDir() {
 					localDir = true
 				}
-				var names []string
+				var names xss
 				for _, r := range remotes {
 					if _, err := checkRemote(r, true); err != nil {
 						return c.RefuseErr("bad-name", err)
@@ -75,8 +72,8 @@ Exit codes: 0 fetched; 1 the console refused or failed (no such file); 2 refused
 								if e.Dir {
 									continue
 								}
-								rel := strings.TrimPrefix(strings.TrimPrefix(e.Path, n), "/")
-								dest[e.Path] = filepath.Join(local, filepath.FromSlash(rel))
+								rel := xtpre(xtpre(e.Path, n), "/")
+								dest[e.Path] = pjoin(local, filepath.FromSlash(rel))
 								names = append(names, e.Path)
 							}
 							continue
@@ -87,7 +84,7 @@ Exit codes: 0 fetched; 1 the console refused or failed (no such file); 2 refused
 						if single {
 							dest[n] = local
 						} else {
-							dest[n] = filepath.Join(local, path.Base(n))
+							dest[n] = pjoin(local, path.Base(n))
 						}
 						names = append(names, n)
 					}
@@ -98,7 +95,7 @@ Exit codes: 0 fetched; 1 the console refused or failed (no such file); 2 refused
 					if err != nil {
 						return c.TransferFail(s, err, "get")
 					}
-					var b strings.Builder
+					var b xsb
 					for _, k := range res.Skipped {
 						xfp(&b, "skipped %s (the local copy is identical)\n", k)
 					}

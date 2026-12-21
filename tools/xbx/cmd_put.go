@@ -2,10 +2,7 @@ package main
 
 import (
 	"errors"
-	"flag"
-	"os"
 	"path/filepath"
-	"strings"
 )
 
 func init() {
@@ -53,7 +50,7 @@ Example:
   xbx --ticket 630 put --resume big/ h720dev/xbx/big
 
 Exit codes: 0 sent (or nothing to send); 1 the console refused or failed; 2 refused (bad name or file, no seat); 3 console down.`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, xss) int {
+		Setup: func(fs xfs) xrun {
 			resume := fs.Bool("resume", false, "skip identical files, continue an interrupted put")
 			dry := fs.Bool("dry-run", false, "show the plan only")
 			bootOK := fs.Bool("boot-file", false, "allow a put to dev.xbe, good.xbe, test.xbe or rescue.xbe")
@@ -67,12 +64,12 @@ Exit codes: 0 sent (or nothing to send); 1 the console refused or failed; 2 refu
 					return c.Refuse("usage", "want LOCAL... REMOTE (see: xbx put --help)")
 				}
 				locals, rem := pos[:len(pos)-1], pos[len(pos)-1]
-				trail := strings.HasSuffix(rem, "/") || strings.HasSuffix(rem, "\\")
+				trail := xsuf(rem, "/") || xsuf(rem, "\\")
 				remote := normRemote(rem)
 				var files []PutFile
 				seen := map[string]string{}
 				for _, l := range locals {
-					fi, err := os.Stat(l)
+					fi, err := xst(l)
 					if err != nil {
 						return c.RefuseErr("bad-file", err)
 					}
@@ -135,7 +132,7 @@ Exit codes: 0 sent (or nothing to send); 1 the console refused or failed; 2 refu
 					if rc != ExitOK {
 						return rc
 					}
-					var b strings.Builder
+					var b xsb
 					writeRotated(&b, rotated)
 					for _, k := range res.Skipped {
 						xfp(&b, "skipped %s (already the same on the console)\n", k)
@@ -150,7 +147,7 @@ Exit codes: 0 sent (or nothing to send); 1 the console refused or failed; 2 refu
 					}
 					for _, f := range files { // #823: the symbols of a build on the console stay under agent/syms/<tag>/
 						if t := xbeTag(f.Remote); t != "" && keepDeploySyms(xpdir(f.Local), t) {
-							noteConsoleTag("put:"+strings.ToLower(f.Remote), t, t)
+							noteConsoleTag("put:"+xlow(f.Remote), t, t)
 							xfp(&b, "kept the symbols of %s in agent/syms/%s/\n", t, t)
 						}
 					}
@@ -189,7 +186,7 @@ func (c *Ctx) TransferFail(s *Session, err error, what string) int {
 	return c.FailErr(err)
 }
 
-func writeRotated(b *strings.Builder, rotated xss) {
+func writeRotated(b *xsb, rotated xss) {
 	for _, k := range rotated {
 		xfp(b, "removed %s (the oldest, over the folder's cap)\n", k)
 	}

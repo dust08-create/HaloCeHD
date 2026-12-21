@@ -1,7 +1,6 @@
 package main
 
 import (
-	"flag"
 	"io"
 	"os"
 	"os/signal"
@@ -11,7 +10,7 @@ import (
 
 // Seams of --for, so the tests can drive the panic and signal paths without killing the test process.
 var (
-	forRun     = func(args []string, out, errw io.Writer) int { return realMain(args, out, errw) }
+	forRun     = func(args xss, out, errw io.Writer) int { return realMain(args, out, errw) }
 	forExit    = os.Exit
 	forSignals = func() (chan os.Signal, func()) {
 		ch := make(chan os.Signal, 1)
@@ -22,7 +21,7 @@ var (
 
 // splitQuoted splits a command line on spaces, keeping "double" or 'single' quoted parts together (no escapes: a
 // backslash is a path separator here).
-func splitQuoted(s string) ([]string, error) { return tokenize(s) }
+func splitQuoted(s string) (xss, error) { return tokenize(s) }
 
 // The kernel's disk stats block (OXOS H720_DISK_STATS, #825): ks_stats holds its address; the block starts
 // with the magic "H7B1" and its own size; WritesOn is the byte at +0x158 (frozen offset).
@@ -45,9 +44,9 @@ func resolveWritesOn(s *Session) (addr uint32, level byte, refusal string, err e
 	if err != nil {
 		return 0, 0, err.Error(), nil
 	}
-	peek := func(a uint32, n int, why string) []byte {
+	peek := func(a uint32, n int, why string) xbs {
 		var ok bool
-		var b []byte
+		var b xbs
 		if b, ok, err = s.X.peek1(a, n, s.Deadline); err == nil && !ok {
 			refusal = why
 		}
@@ -96,10 +95,10 @@ func setWriteLevel(s *Session, want byte) (addr uint32, old, now byte, refusal s
 		now = old
 		return
 	}
-	if err = s.X.poke1(addr, []byte{want}, xsp("writing WritesOn (%#x)", addr), s.Deadline); err != nil {
+	if err = s.X.poke1(addr, xbs{want}, xsp("writing WritesOn (%#x)", addr), s.Deadline); err != nil {
 		return
 	}
-	var b []byte
+	var b xbs
 	if b, err = s.X.peekMust(addr, 1, s.Deadline, xsp("WritesOn (%#x) is not readable after the write", addr)); err == nil {
 		now = b[0]
 	}
@@ -136,9 +135,9 @@ Example:
   xbx --ticket 858 writes 2 --for "put build/x.xbe h720dev/xbx/x.xbe"
 
 Exit codes: 0 done (or already at that level); 1 the write did not read back, or the command failed; 2 refused (bad level, no stats block, bad header, no seat); 3 console down.`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
+		Setup: func(fs xfs) xrun {
 			forCmd := fs.String("for", "", "command to run at the raised level")
-			return func(c *Ctx, pos []string) int {
+			return func(c *Ctx, pos xss) int {
 				var want byte
 				switch {
 				case len(pos) == 0 && *forCmd == "":
@@ -150,7 +149,7 @@ Exit codes: 0 done (or already at that level); 1 the write did not read back, or
 				if *forCmd != "" && want == 0 {
 					return c.Refuse("usage", "--for needs the level to run at: writes 2 --for \"put ...\"")
 				}
-				var inner []string
+				var inner xss
 				if *forCmd != "" {
 					var qerr error
 					inner, qerr = splitQuoted(*forCmd)

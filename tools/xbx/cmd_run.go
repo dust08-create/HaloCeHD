@@ -1,20 +1,19 @@
 package main
 
 import (
-	"flag"
 	"os"
 	"path/filepath"
-	"strings"
+	"strconv"
 )
 
-func runCmd(c *Ctx, pos []string, lookEvery int, keep bool, size string, replay bool, tag string, noLink, resume, allowKSwap bool) int {
+func runCmd(c *Ctx, pos xss, lookEvery int, keep bool, size string, replay bool, tag string, noLink, resume, allowKSwap bool) int {
 	if len(pos) != 1 {
 		return c.Refuse("usage", "want: run SCRIPT or run LOCAL.xbe")
 	}
-	if !replay && strings.HasSuffix(strings.ToLower(pos[0]), ".xbe") {
+	if !replay && xsuf(xlow(pos[0]), ".xbe") {
 		return runXbe(c, pos[0], tag, noLink, resume, allowKSwap)
 	}
-	b, err := os.ReadFile(pos[0])
+	b, err := xrf(pos[0])
 	if err != nil {
 		return c.RefuseErr("no-script", err)
 	}
@@ -57,7 +56,7 @@ func runCmd(c *Ctx, pos []string, lookEvery int, keep bool, size string, replay 
 // runTarget maps a local xbe to h720dev/xbx/<basename>.xbe, enforcing relaunch's 47-char limit.
 func runTarget(local string) (string, error) {
 	base := filepath.Base(local)
-	if len(base) <= len(".xbe") || !strings.HasSuffix(strings.ToLower(base), ".xbe") {
+	if len(base) <= len(".xbe") || !xsuf(xlow(base), ".xbe") {
 		return "", xef("%s: run takes a local .xbe file", local)
 	}
 	remote := "h720dev/xbx/" + base
@@ -68,16 +67,15 @@ func runTarget(local string) (string, error) {
 }
 
 func localKernelIDW(local string) (uint32, bool) {
-	dir := filepath.Dir(local)
+	dir := xpdir(local)
 	for i := 0; i < 4; i++ {
-		p := filepath.Join(dir, "src", "recipe", "kernel.tsv")
-		if b, err := os.ReadFile(p); err == nil {
+		if b, err := os.ReadFile(pjoin(dir, "src", "recipe", "kernel.tsv")); err == nil {
 			var relH, devH string
-			for _, ln := range strings.Split(string(b), "\n") {
-				if strings.HasPrefix(ln, "dev_sha256\t") {
-					devH = strings.TrimSpace(strings.TrimPrefix(ln, "dev_sha256\t"))
-				} else if strings.HasPrefix(ln, "sha256\t") {
-					relH = strings.TrimSpace(strings.TrimPrefix(ln, "sha256\t"))
+			for _, ln := range xsplit(string(b), "\n") {
+				if xpre(ln, "dev_sha256\t") {
+					devH = xtrim(xtpre(ln, "dev_sha256\t"))
+				} else if xpre(ln, "sha256\t") {
+					relH = xtrim(xtpre(ln, "sha256\t"))
 				}
 			}
 			h := devH
@@ -85,26 +83,13 @@ func localKernelIDW(local string) (uint32, bool) {
 				h = relH
 			}
 			if len(h) >= 8 {
-				var v uint32
-				for j := 0; j < 8; j++ {
-					c := h[j]
-					var n uint32
-					switch {
-					case c >= '0' && c <= '9':
-						n = uint32(c - '0')
-					case c >= 'a' && c <= 'f':
-						n = uint32(c-'a') + 10
-					case c >= 'A' && c <= 'F':
-						n = uint32(c-'A') + 10
-					default:
-						return 0, false
-					}
-					v = (v << 4) | n
+				if v, err := strconv.ParseUint(h[:8], 16, 32); err == nil {
+					return uint32(v), true
 				}
-				return v, true
+				return 0, false
 			}
 		}
-		parent := filepath.Dir(dir)
+		parent := xpdir(dir)
 		if parent == dir {
 			break
 		}
@@ -126,7 +111,7 @@ func runXbe(c *Ctx, local, tag string, noLink, resume, allowKSwap bool) int {
 		return c.RefuseErr("bad-file", err)
 	}
 	ftag := xbeTag(remote)
-	stag, rc := c.checkTargetLink(ftag, tag, filepath.Dir(local), "runs", noLink)
+	stag, rc := c.checkTargetLink(ftag, tag, xpdir(local), "runs", noLink)
 	if rc != ExitOK {
 		return rc
 	}
@@ -139,9 +124,7 @@ func runXbe(c *Ctx, local, tag string, noLink, resume, allowKSwap bool) int {
 				if t, err := s.Symbols(); err == nil {
 					if va, err := tableLookup(t)("ks_idw"); err == nil {
 						if res, err := s.X.Peek(xpr{{Addr: va, Len: 4}}, s.Soon()); err == nil && len(res) == 1 && res[0].Status == 0 && len(res[0].Data) == 4 {
-							d := res[0].Data
-							liveIDW := uint32(d[0]) | uint32(d[1])<<8 | uint32(d[2])<<16 | uint32(d[3])<<24
-							if liveIDW != 0 && liveIDW != wantIDW {
+							if liveIDW := le32(res[0].Data, 0); liveIDW != 0 && liveIDW != wantIDW {
 								return c.Refuse("kernel-mismatch", xsp("refusing to run %s: local kernel.tsv pin 0x%08x != running console ks_idw 0x%08x (rebase onto main or pass --allow-kernel-swap)", filepath.Base(local), wantIDW, liveIDW))
 							}
 						}
@@ -153,8 +136,8 @@ func runXbe(c *Ctx, local, tag string, noLink, resume, allowKSwap bool) int {
 		if rc != ExitOK {
 			return rc
 		}
-		if ftag != "" && keepDeploySyms(filepath.Dir(local), ftag) {
-			noteConsoleTag("put:"+strings.ToLower(remote), ftag, ftag)
+		if ftag != "" && keepDeploySyms(xpdir(local), ftag) {
+			noteConsoleTag("put:"+xlow(remote), ftag, ftag)
 		}
 		was := s.Hello.Tag
 		r, err := s.Relaunch(remote, tag, 0, 0)
@@ -162,7 +145,7 @@ func runXbe(c *Ctx, local, tag string, noLink, resume, allowKSwap bool) int {
 			c.Errorf("xbx: %s is staged on the console; retry with: xbx relaunch %s\n", remote, remote)
 			return c.Fatal(s, err)
 		}
-		var b strings.Builder
+		var b xsb
 		writeRotated(&b, rotated)
 		if res.Files == 0 {
 			xfp(&b, "%s already on the console, nothing sent\n", remote)
@@ -190,8 +173,8 @@ The first line that fails (exit code not 0) stops the run unless --keep-going. T
 every step and the look paths: open two or three of them to confirm the script flowed as intended
 (right menu, right level, the effect on screen) without running it again.`
 
-func runSetup(replay bool) func(*flag.FlagSet) func(*Ctx, []string) int {
-	return func(fs *flag.FlagSet) func(*Ctx, []string) int {
+func runSetup(replay bool) func(xfs) xrun {
+	return func(fs xfs) xrun {
 		every := fs.Int("look-every", 0, "a picture after every Nth step")
 		keep := fs.Bool("keep-going", false, "do not stop at a failed step")
 		size := fs.String("size", "tiny", "size of the pictures")
@@ -203,7 +186,7 @@ func runSetup(replay bool) func(*flag.FlagSet) func(*Ctx, []string) int {
 			fs.BoolVar(&resume, "resume", false, "xbe: skip upload if already on console")
 			fs.BoolVar(&allowKSwap, "allow-kernel-swap", false, "xbe: allow running a build whose kernel.tsv pin differs from live ks_idw")
 		}
-		return func(c *Ctx, pos []string) int {
+		return func(c *Ctx, pos xss) int {
 			return runCmd(c, pos, *every, *keep, *size, replay, tag, noLink, resume, allowKSwap)
 		}
 	}

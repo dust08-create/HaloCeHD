@@ -2,9 +2,7 @@ package main
 
 import (
 	"errors"
-	"flag"
 	"sort"
-	"strings"
 )
 
 func init() {
@@ -33,15 +31,15 @@ The console runs ONE job at a time: this waits for a held transfer to end (60 s 
 A folder given without -d or -r fails with 0xc00000ba; the error then says "use -r for a folder".
 
 Exit codes: 0 all deleted; 1 the console refused or failed one (the rest are still tried); 2 refused (bad name, no seat); 3 console down.`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
+		Setup: func(fs xfs) xrun {
 			dir := fs.Bool("d", false, "PATH is an empty folder")
 			rec := fs.Bool("r", false, "delete a folder's contents too")
 			saves := fs.Bool("delete-saves", false, "allow a delete in the saves folder (the player's saves)")
-			return func(c *Ctx, pos []string) int {
+			return func(c *Ctx, pos xss) int {
 				if len(pos) == 0 {
 					return c.Refuse("usage", "give at least one PATH (see: xbx rm --help)")
 				}
-				var names []string
+				var names xss
 				for _, p := range pos {
 					n := normRemote(p)
 					if n == "" {
@@ -58,7 +56,7 @@ Exit codes: 0 all deleted; 1 the console refused or failed one (the rest are sti
 				return c.withSession(func(s *Session) int {
 					s.AllowSaves = *saves
 					code := ExitOK
-					var b strings.Builder
+					var b xsb
 					var rows []M
 					del := func(path string, isDir bool) error {
 						err := s.Rm(path, isDir, s.Soon())

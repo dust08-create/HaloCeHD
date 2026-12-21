@@ -1,10 +1,5 @@
 package main
 
-import (
-	"flag"
-	"strings"
-)
-
 func init() {
 	register(&Cmd{
 		Name:  "ls",
@@ -26,9 +21,9 @@ The console runs ONE job at a time (ls, rm, df, hash, put, get share its slot): 
 transfer is still held (it ends after 60 s without progress) this waits, then says the slot stayed busy.
 
 Exit codes: 0 listed; 1 the console failed the job (no such folder, not a folder); 2 refused (bad name, no seat); 3 console down.`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
+		Setup: func(fs xfs) xrun {
 			rec := fs.Bool("R", false, "recurse")
-			return func(c *Ctx, pos []string) int {
+			return func(c *Ctx, pos xss) int {
 				if len(pos) > 1 {
 					return c.Refuse("usage", "ls takes one PATH (see: xbx ls --help)")
 				}
@@ -50,7 +45,7 @@ Exit codes: 0 listed; 1 the console failed the job (no such folder, not a folder
 					if err != nil {
 						return c.Fatal(s, err)
 					}
-					var b strings.Builder
+					var b xsb
 					for _, e := range es {
 						d := " "
 						if e.Dir {

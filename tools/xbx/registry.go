@@ -12,8 +12,13 @@ import (
 	"time"
 )
 
-// M is a JSON object map.
-type M = map[string]any
+// Shared command/JSON type aliases.
+type (
+	M    = map[string]any
+	xfs  = *flag.FlagSet
+	xrun = func(*Ctx, xss) int
+	xsb  = strings.Builder
+)
 
 // Exit codes (the contract every command keeps).
 const (
@@ -46,8 +51,8 @@ type Cmd struct {
 	Name, Short, Usage, Help string
 	// Setup registers the command's own flags on fs and returns the run function.
 	// pos are the non-flag arguments. The return value is the exit code.
-	Setup func(fs *flag.FlagSet) func(c *Ctx, pos []string) int
-	Run   func(c *Ctx, pos []string) int
+	Setup func(fs xfs) xrun
+	Run   xrun
 	// Removed: main refuses such a command before it runs. No command sets it since the
 	// #733 stubs were culled; those names get the generic unknown-command refusal.
 	Removed bool
@@ -55,8 +60,8 @@ type Cmd struct {
 
 var registry = map[string]*Cmd{}
 
-func setOf(words ...string) map[string]bool {
-	m := map[string]bool{}
+func setOf(words ...string) xmb {
+	m := xmb{}
 	for _, w := range words {
 		m[w] = true
 	}
@@ -73,7 +78,7 @@ func register(c *Cmd) {
 	registry[c.Name] = c
 }
 
-func sortedNames() []string { return slices.Sorted(maps.Keys(registry)) }
+func sortedNames() xss { return slices.Sorted(maps.Keys(registry)) }
 
 // Printf writes to the command's stdout.
 func (c *Ctx) Printf(format string, a ...any) { xfp(c.Out, format, a...) }
@@ -91,16 +96,16 @@ func (c *Ctx) needSyms(s *Session, specs ...string) (symLookup, int) {
 
 // withBootNote adds "boot_note" to a JSON object (every --json result carries it when the console
 // restarted since xbx last looked; a non-object value is left alone).
-func withBootNote(b []byte, note string) []byte {
+func withBootNote(b xbs, note string) xbs {
 	if note == "" || len(b) < 2 || b[0] != '{' {
 		return b
 	}
 	nb, _ := json.Marshal(note)
 	out := strings.TrimRight(string(b[:len(b)-1]), " \t\r\n")
-	if !strings.HasSuffix(out, "{") {
+	if !xsuf(out, "{") {
 		out += ","
 	}
-	return []byte(out + `"boot_note":` + string(nb) + "}")
+	return xbs(out + `"boot_note":` + string(nb) + "}")
 }
 
 // Emit prints v as one JSON object with --json, else the text. The JSON carries boot_note when the
@@ -119,7 +124,7 @@ func (c *Ctx) Emit(v any, text string) {
 		xfp(c.Out, "%s\n", b)
 		return
 	}
-	fmt.Fprintln(c.Out, strings.TrimSuffix(text, "\n"))
+	fmt.Fprintln(c.Out, xtsuf(text, "\n"))
 }
 
 func (c *Ctx) errOut(code int, m M, msg string) int {
@@ -131,7 +136,7 @@ func (c *Ctx) errOut(code int, m M, msg string) int {
 	return code
 }
 
-func (c *Ctx) emitXfer(n int, skipped []string, st xferStats, m M, b *strings.Builder) int {
+func (c *Ctx) emitXfer(n int, skipped xss, st xferStats, m M, b *xsb) int {
 	c.Detail = xsp("%d files %.2fMB/s skipped=%d", n, st.MBps(), len(skipped))
 	m["ok"], m["skipped"], m["bytes"] = true, skipped, st.Bytes
 	if n > 0 {
@@ -172,8 +177,8 @@ func (c *Ctx) Crashed(msg string) int {
 }
 
 // parseIntermixed parses flags that may come before, between or after positional arguments.
-func parseIntermixed(fs *flag.FlagSet, args []string) ([]string, error) {
-	var pos []string
+func parseIntermixed(fs xfs, args xss) (xss, error) {
+	var pos xss
 	for len(args) > 0 {
 		if err := fs.Parse(args); err != nil {
 			return nil, err

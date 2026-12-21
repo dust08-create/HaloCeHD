@@ -2,7 +2,6 @@ package main
 
 import (
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -55,15 +54,15 @@ func devFolder(name string) (DevFolder, bool) {
 // What the game root may hold (lower case). Anything else is a stray.
 var (
 	// the boot chain and its settings: fixed names the modchip, the boot guard and the ini loader open
-	rootBootNames = []string{"dev.xbe", "good.xbe", "test.xbe", "rescue.xbe", "halo_hd.ini"}
+	rootBootNames = xss{"dev.xbe", "good.xbe", "test.xbe", "rescue.xbe", "halo_hd.ini"}
 	// fixed names a build opens by itself before or without any folder logic, each bounded (why: see docs/modules/filesystem.md)
-	rootFixedNames = []string{"h720ini.bad", "replay.dwb"}
+	rootFixedNames = xss{"h720ini.bad", "replay.dwb"}
 	// the owner kept these two old mod images (D-proc-218)
-	rootOwnerKept = []string{"defaultv1.xbe", "defaultnewcavev2.xbe"}
+	rootOwnerKept = xss{"defaultv1.xbe", "defaultnewcavev2.xbe"}
 	// the stock install when the mirror (Halo 720p/) cannot be read
-	rootStock = []string{"default.xbe", "default.xbe_orig", "default_hdd_patched.xbe", "default.tbn", "fanart.jpg", "icon.png", "maps", "bink", "xdemos", "_resources"}
+	rootStock = xss{"default.xbe", "default.xbe_orig", "default_hdd_patched.xbe", "default.tbn", "fanart.jpg", "icon.png", "maps", "bink", "xdemos", "_resources"}
 	// folders owned by other modules, each with its own cap (shotfs.c, dw_boot.c, core save)
-	rootOwned = []string{devRoot, "screenshots", "bugs", "crashes", "core", savesRoot}
+	rootOwned = xss{devRoot, "screenshots", "bugs", "crashes", "core", savesRoot}
 )
 
 // savesRoot is the player's saves folder in the game root (#778, D-arch-252): the game's whole U: and T: drives (src/sv.c).
@@ -74,7 +73,7 @@ const savesRoot = "saves"
 // isSavesPath says whether the remote path n is, or is inside, a folder named saves anywhere under the game root (any part, any case): saves/UDATA, h720dev/xbx/saves/a,
 // and h720dev/../saves (the parts are looked at before any dot-dot is resolved, so it cannot hide).
 func isSavesPath(n string) bool {
-	return slices.ContainsFunc(strings.Split(normRemote(n), "/"), func(p string) bool { return strings.EqualFold(p, savesRoot) })
+	return slices.ContainsFunc(xsplit(normRemote(n), "/"), func(p string) bool { return strings.EqualFold(p, savesRoot) })
 }
 
 // errSavesProtected is the refusal of a delete in the saves folder.
@@ -83,15 +82,15 @@ func errSavesProtected(n string) error {
 }
 
 // mirrorNames is the top level of the PC mirror of the stock install (Halo 720p/), lower case.
-func mirrorNames() map[string]bool {
-	m := map[string]bool{}
+func mirrorNames() xmb {
+	m := xmb{}
 	for _, n := range rootStock {
 		m[n] = true
 	}
 	if r, err := projectRoot(); err == nil {
-		if es, err := os.ReadDir(filepath.Join(r, "Halo 720p")); err == nil {
+		if es, err := os.ReadDir(pjoin(r, "Halo 720p")); err == nil {
 			for _, e := range es {
-				m[strings.ToLower(e.Name())] = true
+				m[xlow(e.Name())] = true
 			}
 		}
 	}
@@ -114,8 +113,8 @@ const (
 )
 
 // classifyRoot says what a game-root entry is. For a legacy file it also gives the new home.
-func classifyRoot(name string, dir bool, mirror map[string]bool) (class, moveTo string) {
-	l := strings.ToLower(name)
+func classifyRoot(name string, dir bool, mirror xmb) (class, moveTo string) {
+	l := xlow(name)
 	switch {
 	case mirror[l]:
 		return clsStock, ""
@@ -142,14 +141,14 @@ func classifyRoot(name string, dir bool, mirror map[string]bool) (class, moveTo 
 // h720dev/<folder>/ where the folder takes puts.
 func checkPutName(remote string) error {
 	n := normRemote(remote)
-	l := strings.ToLower(n)
+	l := xlow(n)
 	if !strings.Contains(l, "/") {
 		if slices.Contains(rootBootNames, l) || l == "replay.dwb" {
 			return nil
 		}
-		return xef("%q would be a new file in the game root. The root keeps the stock install and the boot chain (%s); put your file under %s/xbx/ (agent scratch, wiped at seat release) or another owning folder", n, strings.Join(rootBootNames, ", "), devRoot)
+		return xef("%q would be a new file in the game root. The root keeps the stock install and the boot chain (%s); put your file under %s/xbx/ (agent scratch, wiped at seat release) or another owning folder", n, xjoin(rootBootNames, ", "), devRoot)
 	}
-	parts := strings.Split(l, "/")
+	parts := xsplit(l, "/")
 	if parts[0] != devRoot {
 		return xef("%q is outside %s/: xbx writes only under %s/<folder>/ (%s)", n, devRoot, devRoot, putFolders())
 	}
@@ -164,13 +163,13 @@ func checkPutName(remote string) error {
 }
 
 func putFolders() string {
-	var l []string
+	var l xss
 	for _, f := range devFolders {
 		if f.PutOK {
 			l = append(l, f.Name)
 		}
 	}
-	return "folders that take a put: " + strings.Join(l, ", ")
+	return "folders that take a put: " + xjoin(l, ", ")
 }
 
 // byAge sorts entries oldest first: by write time (an empty time first), then by name (the console's

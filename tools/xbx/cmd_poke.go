@@ -1,10 +1,6 @@
 package main
 
-import (
-	"encoding/hex"
-	"flag"
-	"strings"
-)
+import "encoding/hex"
 
 func init() {
 	register(&Cmd{
@@ -38,9 +34,9 @@ Example:
   xbx --ticket 628 poke --code 0x109a80=hex:c3
 
 Exit codes: 0 every write accepted; 1 some write refused by the console; 2 refused (bad SPEC or VALUE, no symbols for the console's build, no seat); 3 console down.`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
+		Setup: func(fs xfs) xrun {
 			code := fs.Bool("code", false, "code poke")
-			return func(c *Ctx, pos []string) int {
+			return func(c *Ctx, pos xss) int {
 				if len(pos) == 0 {
 					return c.Refuse("no-target", "give at least one SPEC=TYPE:VALUE (see: xbx poke --help)")
 				}
@@ -52,7 +48,7 @@ Exit codes: 0 every write accepted; 1 some write refused by the console; 2 refus
 						if _, err := parsePokeSpec(p, nil); err != nil {
 							return c.RefuseErr("bad-target", err)
 						}
-					} else if _, v, ok := strings.Cut(p, "="); !ok {
+					} else if _, v, ok := xcut(p, "="); !ok {
 						return c.Refuse("bad-target", xsp("%q: want SPEC=TYPE:VALUE, for example cm_req=u32:1", p))
 					} else if _, err := parseValue(v); err != nil {
 						return c.RefuseErr("bad-target", err)
@@ -63,7 +59,7 @@ Exit codes: 0 every write accepted; 1 some write refused by the console; 2 refus
 					if rc != 0 {
 						return rc
 					}
-					var reqs []PokeReq
+					var reqs xpw
 					for _, p := range pos {
 						r, err := parsePokeSpec(p, sym)
 						if err != nil {
@@ -77,7 +73,7 @@ Exit codes: 0 every write accepted; 1 some write refused by the console; 2 refus
 					if sym != nil {
 						if t, terr := s.Symbols(); terr == nil {
 							for i, p := range pos {
-								name, _, _ := strings.Cut(specOf(p), "+")
+								name, _, _ := xcut(specOf(p), "+")
 								if why := detBitRefusal(name, reqs[i].Data, t); why != "" {
 									return c.Refuse("det-ctr-needed", why)
 								}
@@ -85,7 +81,7 @@ Exit codes: 0 every write accepted; 1 some write refused by the console; 2 refus
 						}
 					}
 					exit := ExitOK
-					var b strings.Builder
+					var b xsb
 					var out []M
 					if *code {
 						for i, r := range reqs {

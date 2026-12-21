@@ -23,6 +23,13 @@ var (
 	xfp    = fmt.Fprintf
 	xsplit = strings.Split
 	xcut   = strings.Cut
+	xtrim  = strings.TrimSpace
+	xlow   = strings.ToLower
+	xjoin  = strings.Join
+	xpre   = strings.HasPrefix
+	xsuf   = strings.HasSuffix
+	xtpre  = strings.TrimPrefix
+	xtsuf  = strings.TrimSuffix
 	xnow   = time.Now
 	xslp   = time.Sleep
 	xms    = time.Millisecond

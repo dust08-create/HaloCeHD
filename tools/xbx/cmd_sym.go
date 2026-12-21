@@ -1,9 +1,7 @@
 package main
 
 import (
-	"flag"
 	"strconv"
-	"strings"
 )
 
 func resolveMaxGap(gap int) (int, error) {
@@ -50,14 +48,14 @@ Example:
   xbx sym --kernel --idw 0xf55d7036 KeBugCheckEx 0x80010548
 
 Exit codes: 0 every query resolved; 1 some query matched nothing, or no symbol files found.`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
+		Setup: func(fs xfs) xrun {
 			tag := fs.String("tag", "", "build tag")
 			exact := fs.Bool("exact", false, "exact names only")
 			limit := fs.Int("limit", 20, "results per query")
 			kernel := fs.Bool("kernel", false, "look the queries up in our kernel's map (an address at or above 0x80010000 does this by itself)")
 			idw := fs.String("idw", "", "ks_idw of the running kernel (xbx peek ks_idw): picks its map in the h7 kernel store; default the pinned kernel")
 			gap := fs.Int("max-gap", 0, "an address farther than this above its symbol has no symbol (default: data/timings.tsv sym_max_gap_bytes)")
-			return func(c *Ctx, pos []string) int {
+			return func(c *Ctx, pos xss) int {
 				if len(pos) == 0 {
 					return c.Refuse("no-query", "give a symbol name or a 0x address (see: xbx sym --help)")
 				}
@@ -68,7 +66,7 @@ Exit codes: 0 every query resolved; 1 some query matched nothing, or no symbol f
 				var idwV uint32
 				hasIdw := false
 				if *idw != "" {
-					v, err := strconv.ParseUint(strings.TrimPrefix(strings.ToLower(*idw), "0x"), 16, 32)
+					v, err := strconv.ParseUint(xtpre(xlow(*idw), "0x"), 16, 32)
 					if err != nil {
 						return c.Refuse("bad-idw", xsp("--idw %q is not a hex word (read it with: xbx peek ks_idw)", *idw))
 					}
@@ -79,7 +77,7 @@ Exit codes: 0 every query resolved; 1 some query matched nothing, or no symbol f
 					if *kernel {
 						return true
 					}
-					if strings.HasPrefix(strings.ToLower(q), "0x") {
+					if xpre(xlow(q), "0x") {
 						a, err := strconv.ParseUint(q[2:], 16, 32)
 						return err == nil && a >= kernelImageBase
 					}
@@ -109,13 +107,13 @@ Exit codes: 0 every query resolved; 1 some query matched nothing, or no symbol f
 					Hits  []hit  `json:"hits"`
 				}
 				var results []result
-				var b strings.Builder
+				var b xsb
 				code := ExitOK
 				if t != nil {
-					xfp(&b, "# tag %s (%s)\n", t.Tag, strings.Join(t.Sources, ", "))
+					xfp(&b, "# tag %s (%s)\n", t.Tag, xjoin(t.Sources, ", "))
 				}
 				if kt != nil {
-					xfp(&b, "# %s (%s)\n", kinfo, strings.Join(kt.Sources, ", "))
+					xfp(&b, "# %s (%s)\n", kinfo, xjoin(kt.Sources, ", "))
 				}
 				for _, q := range pos {
 					r := result{Query: q, Hits: []hit{}}
@@ -123,7 +121,7 @@ Exit codes: 0 every query resolved; 1 some query matched nothing, or no symbol f
 					if isKernel(q) {
 						t = kt
 					}
-					isHex := strings.HasPrefix(strings.ToLower(q), "0x")
+					isHex := xpre(xlow(q), "0x")
 					if isHex {
 						a, err := strconv.ParseUint(q[2:], 16, 32)
 						if err != nil {

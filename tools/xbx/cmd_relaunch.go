@@ -2,7 +2,6 @@ package main
 
 import (
 	"cmp"
-	"flag"
 	"maps"
 )
 
@@ -51,13 +50,13 @@ Example:
   xbx --ticket 764 relaunch h720dev/xbx/t764dev4.xbe --tag t764dev4
 
 Exit codes: 0 the new boot said hello and draws frames; 1 refused by the console or the file check, or came back as another build; 2 refused (no seat, no symbols, target without the xbx link); 3 no hello (the console may be locked, or at the dashboard because the xbe did not load: the owner resets or launches it).`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
+		Setup: func(fs xfs) xrun {
 			tag := fs.String("tag", "", "demand this build tag")
 			drill := fs.Uint("drill", 0, "refused: the LaunchData carry does not work yet")
 			snap := fs.Bool("snap", false, "refused: the LaunchData carry does not work yet")
 			gpu := fs.Bool("snap-gpu", false, "refused: the LaunchData carry does not work yet")
 			noLink := fs.Bool("no-link", false, "relaunch a build without the xbx link anyway (the console goes silent)")
-			return func(c *Ctx, pos []string) int {
+			return func(c *Ctx, pos xss) int {
 				if *drill != 0 || *snap || *gpu {
 					return c.Refuse("not-supported", "--drill, --snap and --snap-gpu: the LaunchData carry does not reach the next boot yet (rl_boot reads 0 at kernel_init, #764 23:47; moves to #763 P7)")
 				}

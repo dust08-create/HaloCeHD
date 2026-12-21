@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"cmp"
-	"flag"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -55,13 +54,13 @@ Example:
   xbx --ticket 700 gc --console
 
 Exit codes: 0 done (also when nothing was over a cap); 1 a rule table or folder could not be read, a delete failed, or the console's game root holds a stray; 2 refused (unknown kind, or --console without the seat); 3 console down (--console).`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
+		Setup: func(fs xfs) xrun {
 			dry := fs.Bool("dry-run", false, "list, delete nothing")
 			kind := fs.String("kind", "", "only this kind")
 			con := fs.Bool("console", false, "also sweep the console's disk (needs the seat); the default does it when this ticket holds the seat")
 			noCon := fs.Bool("no-console", false, "PC outputs only")
 			wipe := fs.Bool("wipe-scratch", false, "with the console sweep: empty h720dev/xbx too (seat release does)")
-			return func(c *Ctx, _ []string) int {
+			return func(c *Ctx, _ xss) int {
 				code := c.gcPC(*dry, *kind)
 				if *noCon || (*kind != "" && !*con) {
 					return code
@@ -101,13 +100,13 @@ Example:
 
 Exit codes: 0 kept (the new path is printed); 1 the move failed; 2 refused (no note, not inside a cleaned
 output folder, tracked by git, already under keep/, no such path).`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
+		Setup: func(fs xfs) xrun {
 			note := fs.String("note", "", "why it is kept")
-			return func(c *Ctx, pos []string) int {
+			return func(c *Ctx, pos xss) int {
 				if len(pos) != 1 {
 					return c.Refuse("usage", "want PATH (see: xbx keep --help)")
 				}
-				if strings.TrimSpace(*note) == "" {
+				if xtrim(*note) == "" {
 					return c.Refuse("no-note", `a kept file needs a reason: --note "why"`)
 				}
 				return c.keepPath(pos[0], *note)
@@ -123,19 +122,19 @@ func (c *Ctx) gcPC(dry bool, kind string) int {
 		return c.FailErr(err)
 	}
 	if kind != "" {
-		var names []string
+		var names xss
 		found := false
 		for _, r := range rules {
 			names, found = append(names, r.Kind), found || r.Kind == kind
 		}
 		if !found {
-			return c.Refuse("bad-kind", xsp("no output kind %q (have: %s)", kind, strings.Join(names, ", ")))
+			return c.Refuse("bad-kind", xsp("no output kind %q (have: %s)", kind, xjoin(names, ", ")))
 		}
 	}
-	now := time.Now()
+	now := xnow()
 	rs := gcAll(rules, kind, dry, now)
 	if !dry {
-		kinds := make([]string, len(rs))
+		kinds := make(xss, len(rs))
 		for i, r := range rs {
 			kinds[i] = r.Kind
 		}
@@ -145,7 +144,7 @@ func (c *Ctx) gcPC(dry bool, kind string) int {
 	if dry {
 		verb = "would free"
 	}
-	var b strings.Builder
+	var b xsb
 	var failed int
 	var before, freed int64
 	for _, r := range rs {
@@ -195,7 +194,7 @@ func (c *Ctx) keepPath(arg, note string) int {
 	if err != nil {
 		return c.FailErr(err)
 	}
-	kd := filepath.Join(a, "keep")
+	kd := pjoin(a, "keep")
 	if isUnder(kd, src) {
 		return c.Refuse("already-kept", src+" is already under agent/keep")
 	}
@@ -219,21 +218,21 @@ func (c *Ctx) keepPath(arg, note string) int {
 	if err := os.MkdirAll(kd, 0o755); err != nil {
 		return c.FailErr(err)
 	}
-	f, err := os.OpenFile(filepath.Join(kd, "keep.tsv"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	f, err := os.OpenFile(pjoin(kd, "keep.tsv"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
 		return c.Fail("keep.tsv cannot be written, nothing was moved: " + err.Error())
 	}
 	defer f.Close()
-	now := time.Now()
+	now := xnow()
 	stem := now.Format("20060102_150405.000") + "_" + filepath.Base(src)
-	dst := filepath.Join(kd, stem)
+	dst := pjoin(kd, stem)
 	for i := 2; exists(dst); i++ { // never overwrite a kept file
-		dst = filepath.Join(kd, xsp("%s_%d", stem, i))
+		dst = pjoin(kd, xsp("%s_%d", stem, i))
 	}
 	if err := os.Rename(src, dst); err != nil {
 		return c.Fail("move failed: " + err.Error())
 	}
-	line := strings.Join([]string{now.Format(time.RFC3339), clean(c.Ticket), clean(src), clean(dst), clean(note)}, "\t") + "\n"
+	line := xjoin(xss{now.Format(time.RFC3339), clean(c.Ticket), clean(src), clean(dst), clean(note)}, "\t") + "\n"
 	if _, err := f.WriteString(line); err != nil {
 		if rerr := os.Rename(dst, src); rerr != nil {
 			return c.Fail(xsp("keep.tsv write failed (%v) and the file could not be moved back: it is at %s", err, dst))

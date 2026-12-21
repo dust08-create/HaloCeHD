@@ -5,7 +5,6 @@ import (
 	"crypto/sha1"
 	"encoding/json"
 	"errors"
-	"flag"
 	"maps"
 	"os"
 	"os/exec"
@@ -124,7 +123,7 @@ Example:
   xbx --ticket 941 bench --scenes a30_sun,b30_battle --samples 3 --frames 60 --json
 
 Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4 CRASHED.`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, xss) int {
+		Setup: func(fs xfs) xrun {
 			scenesFlag := fs.String("scenes", defaultBenchScenes, "comma-separated saved scene names")
 			samples := fs.Int("samples", 3, "passes over the scene list")
 			frames := fs.Int("frames", 60, "frames sampled per scene per pass")
@@ -165,7 +164,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 				if *covDiff != "" && *covElf == "" {
 					return usage("--cov-branch-diff needs --cov-branch-elf (the dev occ.elf that maps PCs to lines)")
 				}
-				var covChanged map[string]bool
+				var covChanged xmb
 				if *covDiff != "" {
 					b, err := os.ReadFile(*covDiff)
 					if err != nil {
@@ -183,7 +182,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 				}
 				var targets []benchTarget
 				for _, raw := range xsplit(*scenesFlag, ",") {
-					name := strings.TrimSpace(raw)
+					name := xtrim(raw)
 					if name == "" {
 						continue
 					}
@@ -221,7 +220,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 						local := src
 						if i == 1 && len(funcs) > 0 {
 							// The .nm that h7 build writes beside the .xbe names the armed sites.
-							if arm, err = armHits(local, strings.TrimSuffix(local, ".xbe")+".nm", funcs); err != nil {
+							if arm, err = armHits(local, xtsuf(local, ".xbe")+".nm", funcs); err != nil {
 								return c.RefuseErr("bad-file", err)
 							}
 							defer os.RemoveAll(xpdir(arm.Path))
@@ -322,7 +321,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 						return nil
 					}
 					var cover, baseTag, headTag string
-					ran := map[string]bool{}
+					ran := xmb{}
 					emit := func(detail string, base *BenchBuild, head BenchBuild, extra M, cmpBase *BenchBuild, baseErr error) int {
 						c.Detail = detail
 						gateOK, gateNote := true, ""
@@ -375,7 +374,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 						extra["cov_overflow"], extra["cov_table_hits"] = covOverflow, len(pcs)
 						cover += xsp("branch coverage: %d hit blocks, %d missed, overflow %d, %d table hits\n", len(hit), len(missed), covOverflow, len(pcs))
 						if len(missed) > 0 {
-							cover += "missed_blocks: " + strings.Join(missed, ",") + "\n"
+							cover += "missed_blocks: " + xjoin(missed, ",") + "\n"
 						}
 						return nil
 					}
@@ -462,7 +461,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 						addList := func(k string, l xss) {
 							if len(l) > 0 {
 								extra[k] = l
-								cover += k + ": " + strings.Join(l, ",") + "\n"
+								cover += k + ": " + xjoin(l, ",") + "\n"
 							}
 						}
 						addList("missed_funcs", missed)
@@ -601,7 +600,7 @@ func summarizeBench(tag string, targets []benchTarget, acc []sceneAcc, ramCap fl
 // benchGitSHA is git's short HEAD, or "" outside a checkout (tests stub it).
 var benchGitSHA = func() string {
 	if b, err := exec.Command("git", "rev-parse", "--short", "HEAD").Output(); err == nil {
-		return strings.TrimSpace(string(b))
+		return xtrim(string(b))
 	}
 	return ""
 }
@@ -698,7 +697,7 @@ const (
 type hitArm struct {
 	Path           string   // armed copy (same base name as the input, in a temp dir)
 	TableVA        uint32   // dv_hit
-	VAs            []uint32 // dv_hit.e[i].va
+	VAs            xus      // dv_hit.e[i].va
 	Names, Unarmed xss      // requested name behind each slot; requested but not armed (unknown, too short, outside .cave, or over DV_HIT_N)
 }
 
@@ -725,7 +724,7 @@ func hitCoverList(funcs, file string) (xss, error) {
 		}
 	}
 	for _, n := range append(xsplit(funcs, ","), l...) {
-		if n = strings.TrimSpace(n); n != "" && !slices.Contains(res, n) {
+		if n = xtrim(n); n != "" && !slices.Contains(res, n) {
 			res = append(res, n)
 		}
 	}
@@ -775,8 +774,8 @@ func armHits(xbe, nm string, funcs xss) (*hitArm, error) {
 		return va - cva, va >= cva && uint64(va-cva)+uint64(n) <= uint64(rs)
 	}
 	var tva, stub uint32
-	var addrs []uint32
-	byName := map[string][]uint32{}
+	var addrs xus
+	byName := map[string]xus{}
 	for _, s := range symsList {
 		switch s.Name {
 		case "dv_hit":
@@ -845,14 +844,14 @@ func armHits(xbe, nm string, funcs xss) (*hitArm, error) {
 
 // mark records, from a dv_hit read-back (at least 4+n*12 bytes), which armed names ran.
 // A name armed at several VAs (clones) counts as run if any of them ran.
-func (a *hitArm) mark(tbl xbs, ran map[string]bool) error {
-	if n := len(a.VAs); len(tbl) < 4+n*hitEnt || le.Uint32(tbl) != uint32(n) {
+func (a *hitArm) mark(tbl xbs, ran xmb) error {
+	if n := len(a.VAs); len(tbl) < 4+n*hitEnt || le32(tbl, 0) != uint32(n) {
 		return xef("dv_hit does not hold the armed table (running build not the armed copy?)")
 	}
 	for i, va := range a.VAs {
 		e := tbl[4+i*hitEnt:]
-		if le.Uint32(e) != va {
-			return xef("dv_hit.e[%d].va = %#x, armed %#x", i, le.Uint32(e), va)
+		if le32(e, 0) != va {
+			return xef("dv_hit.e[%d].va = %#x, armed %#x", i, le32(e, 0), va)
 		}
 		if e[9] != 0 {
 			ran[a.Names[i]] = true
@@ -862,7 +861,7 @@ func (a *hitArm) mark(tbl xbs, ran map[string]bool) error {
 }
 
 // split lists the armed names that ran and those that did not, in arming order.
-func (a *hitArm) split(ran map[string]bool) (hit, missed xss) {
+func (a *hitArm) split(ran xmb) (hit, missed xss) {
 	hit = xss{}
 	for _, n := range slices.Compact(slices.Clone(a.Names)) {
 		if ran[n] {
@@ -879,19 +878,19 @@ func (a *hitArm) split(ran map[string]bool) (hit, missed xss) {
 const covN = 4096 // DV_COV_N
 
 // parseCovTable decodes a dv_cov_tbl read-back: n, overflow, then n PCs.
-func parseCovTable(tbl xbs) (pcs []uint32, overflow uint32, err error) {
+func parseCovTable(tbl xbs) (pcs xus, overflow uint32, err error) {
 	if len(tbl) < 8 {
 		return nil, 0, xef("dv_cov_tbl read-back is %d bytes, want at least 8", len(tbl))
 	}
-	n, overflow := le.Uint32(tbl), le.Uint32(tbl[4:])
+	n, overflow := le32(tbl, 0), le32(tbl, 4)
 	if n > covN {
 		return nil, 0, xef("dv_cov_tbl n=%d exceeds DV_COV_N=%d", n, covN)
 	}
 	if len(tbl) < 8+4*int(n) {
 		return nil, 0, xef("dv_cov_tbl read-back is %d bytes, want %d for n=%d", len(tbl), 8+4*n, n)
 	}
-	for i := range n {
-		pcs = append(pcs, le.Uint32(tbl[8+4*i:]))
+	for i := range int(n) {
+		pcs = append(pcs, le32(tbl, 8+4*i))
 	}
 	return pcs, overflow, nil
 }
@@ -903,28 +902,27 @@ var covHunkRe = regexp.MustCompile(`^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@`)
 // dropped: no basic block maps to them, so counting them would manufacture
 // missed_blocks. A changed line inside a macro or a multi-line expression
 // can still be a false miss; cover-waive is the escape hatch, as for funcs.
-func parseCovDiff(diff string) map[string]bool {
-	changed := map[string]bool{}
+func parseCovDiff(diff string) xmb {
+	changed := xmb{}
 	path, line := "", 0
 	for _, l := range xsplit(strings.ReplaceAll(diff, "\r\n", "\n"), "\n") {
 		switch {
-		case strings.HasPrefix(l, "+++ "):
-			path = strings.TrimSpace(strings.TrimPrefix(l, "+++ "))
-			path = strings.TrimPrefix(path, "b/")
+		case xpre(l, "+++ "):
+			path = xtpre(xtrim(xtpre(l, "+++ ")), "b/")
 			if path == "/dev/null" {
 				path = ""
 			}
-		case strings.HasPrefix(l, "@@ "):
+		case xpre(l, "@@ "):
 			if m := covHunkRe.FindStringSubmatch(l); m != nil {
 				line, _ = strconv.Atoi(m[1])
 			}
 		case path == "" || line == 0:
-		case strings.HasPrefix(l, "+"):
+		case xpre(l, "+"):
 			if covExecutableLine(l[1:]) {
 				changed[xsp("%s:%d", path, line)] = true
 			}
 			line++
-		case strings.HasPrefix(l, "-"), strings.HasPrefix(l, "\\"):
+		case xpre(l, "-"), xpre(l, "\\"):
 		default: // context line
 			line++
 		}
@@ -934,19 +932,11 @@ func parseCovDiff(diff string) map[string]bool {
 
 // covExecutableLine reports whether a source line can own a basic block.
 func covExecutableLine(s string) bool {
-	t := strings.TrimSpace(s)
-	for {
-		u := strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(t, "{"), "}"))
-		u = strings.TrimSpace(strings.TrimSuffix(u, ";"))
-		if u == t {
-			break
-		}
-		t = u
-	}
+	t := xtrim(strings.TrimRight(s, " \t\r\n{};"))
 	switch {
 	case t == "", t == "else", t == "do":
 		return false
-	case strings.HasPrefix(t, "//"), strings.HasPrefix(t, "/*"), strings.HasPrefix(t, "*"), strings.HasPrefix(t, "#"):
+	case xpre(t, "//"), xpre(t, "/*"), xpre(t, "*"), xpre(t, "#"):
 		return false
 	}
 	return true
@@ -957,12 +947,12 @@ func covExecutableLine(s string) bool {
 // Windows), the diff says "src/...".
 func normalizeCovPath(p string) string {
 	p = strings.ReplaceAll(p, "\\", "/")
-	for _, root := range []string{"src/", "tools/", "oxos/", "loader/", "re/"} {
+	for _, root := range xsplit("src/,tools/,oxos/,loader/,re/", ",") {
 		if i := strings.LastIndex(p, "/"+root); i >= 0 {
 			return p[i+1:]
 		}
 	}
-	return strings.TrimPrefix(p, "./")
+	return xtpre(p, "./")
 }
 
 var covLineRe = regexp.MustCompile(`^(.+):(\d+)(?: \(discriminator \d+\))?$`)
@@ -970,10 +960,10 @@ var covLineRe = regexp.MustCompile(`^(.+):(\d+)(?: \(discriminator \d+\))?$`)
 // parseAddr2line returns the "path:line" set from `addr2line -a -f -i`
 // output: an address line, then function / file:line pairs (extra pairs for
 // inlined frames, which is how a changed line in an inlined helper counts).
-func parseAddr2line(out string) map[string]bool {
-	lines := map[string]bool{}
+func parseAddr2line(out string) xmb {
+	lines := xmb{}
 	for _, l := range xsplit(strings.ReplaceAll(out, "\r\n", "\n"), "\n") {
-		l = strings.TrimSpace(l)
+		l = xtrim(l)
 		m := covLineRe.FindStringSubmatch(l)
 		if m == nil || m[1] == "??" {
 			continue
@@ -985,9 +975,9 @@ func parseAddr2line(out string) map[string]bool {
 
 // covAddr2line resolves hit PCs to source lines against the dev occ.elf.
 // The mingw-prefixed name is tried second: the PM toolchain is Windows.
-func covAddr2line(elf string, pcs []uint32) (map[string]bool, error) {
+func covAddr2line(elf string, pcs xus) (xmb, error) {
 	if len(pcs) == 0 {
-		return map[string]bool{}, nil
+		return xmb{}, nil
 	}
 	var in strings.Builder
 	for _, pc := range pcs {
@@ -1029,16 +1019,16 @@ func parseXBESections(d xbs) []XSection {
 	if len(d) < 0x124 || string(d[:4]) != "XBEH" {
 		return nil
 	}
-	base := int64(le.Uint32(d[0x104:]))
-	n := int64(le.Uint32(d[0x11C:]))
-	tab := int64(le.Uint32(d[0x120:])) - base
+	base := int64(le32(d, 0x104))
+	n := int64(le32(d, 0x11C))
+	tab := int64(le32(d, 0x120)) - base
 	var out []XSection
 	for i := int64(0); i < n; i++ {
 		o := tab + 56*i
 		if o < 0 || o+0x38 > int64(len(d)) {
 			return out
 		}
-		no := int64(le.Uint32(d[o+20:])) - base
+		no := int64(le32(d, int(o+20))) - base
 		if no < 0 || no >= int64(len(d)) {
 			continue
 		}
@@ -1046,7 +1036,7 @@ func parseXBESections(d xbs) []XSection {
 		for end < int64(len(d)) && d[end] != 0 {
 			end++
 		}
-		out = append(out, XSection{string(d[no:end]), le.Uint32(d[o+4:]), le.Uint32(d[o+8:]), le.Uint32(d[o+12:]), le.Uint32(d[o+16:]), int(o)})
+		out = append(out, XSection{string(d[no:end]), le32(d, int(o+4)), le32(d, int(o+8)), le32(d, int(o+12)), le32(d, int(o+16)), int(o)})
 	}
 	return out
 }
@@ -1054,7 +1044,7 @@ func parseXBESections(d xbs) []XSection {
 // covBlocks splits changed lines into hit and missed against the executed
 // line set. With no diff (changed nil) every executed line is a hit block
 // and nothing is missed. Both lists are non-nil and sorted.
-func covBlocks(changed, hitLines map[string]bool) (hit, missed xss) {
+func covBlocks(changed, hitLines xmb) (hit, missed xss) {
 	hit, missed = xss{}, xss{}
 	if changed == nil {
 		hit = slices.AppendSeq(hit, maps.Keys(hitLines))
@@ -1088,7 +1078,7 @@ func (e *BenchEnv) slots() []benchEnvSlot {
 }
 
 func parseExpectRes(s string) (uint32, uint32, error) {
-	ws, hs, ok := strings.Cut(strings.ToLower(strings.TrimSpace(s)), "x")
+	ws, hs, ok := xcut(xlow(xtrim(s)), "x")
 	if !ok {
 		return 0, 0, xef("bad --expect-res %q: want WxH (e.g. 1280x720)", s)
 	}
@@ -1113,7 +1103,7 @@ func (s *Session) readBenchEnv(lookup func(string) (uint32, error)) *BenchEnv {
 		}
 		v := uint32(b[0])
 		if sl.n == 4 {
-			v = le.Uint32(b[:4])
+			v = le32(b, 0)
 		}
 		*sl.p, any = &v, true
 	}
@@ -1130,11 +1120,11 @@ func checkBenchRes(env *BenchEnv, wantW, wantH uint32) error {
 	return nil
 }
 
-func diffBenchEnv(base, head *BenchEnv) []string {
+func diffBenchEnv(base, head *BenchEnv) xss {
 	if base == nil || head == nil {
 		return nil
 	}
-	var diffs []string
+	var diffs xss
 	bs, hs := base.slots(), head.slots()
 	for i := range bs {
 		if *bs[i].p != nil && *hs[i].p != nil && **bs[i].p != **hs[i].p {
@@ -1146,8 +1136,8 @@ func diffBenchEnv(base, head *BenchEnv) []string {
 
 func loadBaselineReceipt(path string) (*BenchBuild, string, error) {
 	if path == "" {
-		if st := os.Getenv("H7_STATE"); st != "" {
-			if cand := filepath.Join(st, "receipts", "main.json"); func() bool { _, e := os.Stat(cand); return e == nil }() {
+		if st := xenv("H7_STATE"); st != "" {
+			if cand := pjoin(st, "receipts", "main.json"); exists(cand) {
 				path = cand
 			}
 		}
@@ -1177,7 +1167,7 @@ func applyBenchCompare(base, head *BenchBuild, extra M, noPerfFail bool) (bool, 
 		return true, ""
 	}
 	if diffs := diffBenchEnv(base.Env, head.Env); len(diffs) > 0 {
-		msg := "settings mismatch: " + strings.Join(diffs, ", ")
+		msg := "settings mismatch: " + xjoin(diffs, ", ")
 		extra["env_mismatch"], extra["env_error"] = diffs, msg
 		return false, msg + "\n"
 	}
@@ -1186,7 +1176,7 @@ func applyBenchCompare(base, head *BenchBuild, extra M, noPerfFail bool) (bool, 
 		byName[sc.Scene] = sc
 	}
 	var deltas []BenchSceneDelta
-	var regressed []string
+	var regressed xss
 	var bestWinMS float64
 	for _, hs := range head.Scenes {
 		bs, ok := byName[hs.Scene]
@@ -1216,7 +1206,7 @@ func applyBenchCompare(base, head *BenchBuild, extra M, noPerfFail bool) (bool, 
 	}
 	if len(regressed) > 0 {
 		extra["perf_regressions"] = regressed
-		note.WriteString("perf regression: " + strings.Join(regressed, ", ") + "\n")
+		note.WriteString("perf regression: " + xjoin(regressed, ", ") + "\n")
 		return noPerfFail, note.String()
 	}
 	return true, note.String()
