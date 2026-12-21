@@ -59,9 +59,7 @@ type CrashVerifyReport struct {
 	Errors    []string   `json:"errors,omitempty"`
 }
 
-func leF32(b []byte, o int) float32 {
-	return math.Float32frombits(le32(b, o))
-}
+func leF32(b []byte, o int) float32 { return math.Float32frombits(le32(b, o)) }
 
 func decodeCrashExt(b []byte) (CrashExt, error) {
 	var e CrashExt
@@ -69,34 +67,24 @@ func decodeCrashExt(b []byte) (CrashExt, error) {
 		return e, xef("crash ext: %d bytes, want at least %d", len(b), pktExtSize)
 	}
 	b = b[:pktExtSize]
-	w16 := func(o int) uint16 { return uint16(b[o]) | uint16(b[o+1])<<8 }
 	if m := le32(b, 0); m != pktExtMagic {
-		return e, xef("crash ext: bad magic 0x%08x, want H7CP (0x%08x)", m, pktExtMagic)
+		return e, xef("crash ext: bad magic 0x%08x", m)
 	}
-	if v, sz := w16(4), w16(6); v != pktExtVersion || sz != pktExtSize {
-		return e, xef("crash ext: version %d size %d, want version %d size %d", v, sz, pktExtVersion, pktExtSize)
+	if v, sz := le16(b, 4), le16(b, 6); v != pktExtVersion || sz != pktExtSize {
+		return e, xef("crash ext: version %d size %d", v, sz)
 	}
 	if got, want := crc32.ChecksumIEEE(b[0x10:]), le32(b, 8); got != want {
-		return e, xef("crash ext: crc32 0x%08x, record says 0x%08x (torn or corrupt H7CP trailer)", got, want)
+		return e, xef("crash ext: crc32 0x%08x != 0x%08x", got, want)
 	}
-	e.ReportID = le32(b, 0x0C)
-	e.MapName = strings.TrimRight(string(b[0x10:0x30]), "\x00")
-	e.BuildTag = strings.TrimRight(string(b[0x30:0x40]), "\x00")
+	e.ReportID, e.BSPIdx, e.SceneFlags, e.GovAllow, e.GovResSteps = le32(b, 0x0C), le32(b, 0x78), le32(b, 0x7C), le32(b, 0x98), le32(b, 0x9C)
+	e.MapName, e.BuildTag = strings.TrimRight(string(b[0x10:0x30]), "\x00"), strings.TrimRight(string(b[0x30:0x40]), "\x00")
 	for i := range 3 {
-		e.CamPos[i] = leF32(b, 0x40+4*i)
-		e.CamFwd[i] = leF32(b, 0x4C+4*i)
-		e.PlayerPos[i] = leF32(b, 0x58+4*i)
-		e.PlayerVel[i] = leF32(b, 0x64+4*i)
+		e.CamPos[i], e.CamFwd[i], e.PlayerPos[i], e.PlayerVel[i] = leF32(b, 0x40+4*i), leF32(b, 0x4C+4*i), leF32(b, 0x58+4*i), leF32(b, 0x64+4*i)
 	}
-	e.YawPitch[0] = leF32(b, 0x70)
-	e.YawPitch[1] = leF32(b, 0x74)
-	e.BSPIdx = le32(b, 0x78)
-	e.SceneFlags = le32(b, 0x7C)
+	e.YawPitch[0], e.YawPitch[1] = leF32(b, 0x70), leF32(b, 0x74)
 	for i := range e.GovLv {
 		e.GovLv[i] = le32(b, 0x80+4*i)
 	}
-	e.GovAllow = le32(b, 0x98)
-	e.GovResSteps = le32(b, 0x9C)
 	for i := range e.FrameTimesMS {
 		e.FrameTimesMS[i] = le32(b, 0xA0+4*i)
 	}
@@ -104,97 +92,70 @@ func decodeCrashExt(b []byte) (CrashExt, error) {
 }
 
 type verifyCrashOpts struct {
-	caseName     string
-	file         string
+	caseName, file, expectMap string
 	expectVector int
 	expectCR2    bool
-	expectMap    string
 }
 
 func verifyCrashPacket(raw []byte, opts verifyCrashOpts) (CrashVerifyReport, CrashDump, CrashExt) {
-	rep := CrashVerifyReport{
-		Case: opts.caseName,
-		File: filepath.Base(opts.file),
+	rep := CrashVerifyReport{Case: opts.caseName}
+	if opts.file != "" {
+		rep.File = filepath.Base(opts.file)
+		if rep.Case == "" {
+			rep.Case = strings.TrimSuffix(rep.File, filepath.Ext(rep.File))
+		}
 	}
-	if opts.file == "" {
-		rep.File = ""
-	}
-	if rep.Case == "" && opts.file != "" {
-		rep.Case = strings.TrimSuffix(filepath.Base(opts.file), filepath.Ext(opts.file))
-	}
+	fail := func(f string, a ...any) { rep.Errors = append(rep.Errors, xsp(f, a...)) }
 	if len(raw) != pktSize {
-		rep.Errors = append(rep.Errors, xsp("packet size %d bytes, want %d (H7PK = 1024 B H7CR + 512 B H7CP)", len(raw), pktSize))
+		fail("packet size %d bytes, want %d", len(raw), pktSize)
 		return rep, CrashDump{}, CrashExt{}
 	}
 	rec, err := decodeCrashDump(raw[:crashSize])
 	if err != nil {
-		rep.Errors = append(rep.Errors, err.Error())
+		fail("%s", err)
 		return rep, CrashDump{}, CrashExt{}
 	}
 	ext, err := decodeCrashExt(raw[crashSize:])
 	if err != nil {
-		rep.Errors = append(rep.Errors, err.Error())
+		fail("%s", err)
 		return rep, rec, CrashExt{}
 	}
-
-	// Enforce h7_crash_packet_valid (src/dev/crumb.c:122-142) cross-half invariants:
-	// 1) ext.build_tag (0x30..0x40) mirrors rec.build_tag (0x24..0x34) byte-for-byte
-	// 2) ext.report_id == rec.crc32 ^ ext.ext_crc32 ^ (rec.boot_id * 0x9E3779B1)
 	if !bytes.Equal(raw[0x024:0x034], raw[crashSize+0x030:crashSize+0x040]) {
-		rep.Errors = append(rep.Errors, "packet seal mismatch: ext.build_tag does not match rec.build_tag bytes (spliced H7PK)")
+		fail("seal mismatch: ext.build_tag != rec.build_tag")
 		return rep, rec, ext
 	}
-	wantReportID := le32(raw, 0x008) ^ le32(raw[crashSize:], 0x008) ^ (le32(raw, 0x01C) * 0x9E3779B1)
-	if ext.ReportID != wantReportID {
-		rep.Errors = append(rep.Errors, xsp("packet seal mismatch: report_id 0x%08x, want 0x%08x (torn or spliced H7PK)", ext.ReportID, wantReportID))
+	if w := le32(raw, 8) ^ le32(raw[crashSize:], 8) ^ (le32(raw, 0x1C) * 0x9E3779B1); ext.ReportID != w {
+		fail("seal mismatch: report_id 0x%08x != 0x%08x", ext.ReportID, w)
 		return rep, rec, ext
 	}
-
-	rep.Decoded = true
-	rep.CRCOk = true
-	rep.Vector = rec.Vector
-	rep.ErrCode = rec.ErrCode
-	rep.EIP = xsp("0x%08x", rec.Regs[8])
-	rep.CR2 = xsp("0x%08x", rec.CR[1])
-	rep.MapName = ext.MapName
-	rep.BuildTag = rec.BuildTag
+	rep.Decoded, rep.CRCOk, rep.Vector, rep.ErrCode = true, true, rec.Vector, rec.ErrCode
+	rep.EIP, rep.CR2, rep.MapName, rep.BuildTag = xsp("0x%08x", rec.Regs[8]), xsp("0x%08x", rec.CR[1]), ext.MapName, rec.BuildTag
 	if rep.BuildTag == "" {
 		rep.BuildTag = ext.BuildTag
 	}
-	rep.ReportID = ext.ReportID
-	rep.CamPos = ext.CamPos
-	rep.PlayerPos = ext.PlayerPos
-	rep.Crumbs = len(rec.Crumbs)
-
-	// Reject non-finite scene floats and zero them in report so JSON emission never breaks.
-	finite3 := func(label string, v *[3]float32, zeroOnErr bool) {
-		for i := range 3 {
-			if math.IsNaN(float64(v[i])) || math.IsInf(float64(v[i]), 0) {
-				rep.Errors = append(rep.Errors, xsp("non-finite %s[%d] value in H7CP trailer", label, i))
-				if zeroOnErr {
-					v[i] = 0
+	rep.ReportID, rep.CamPos, rep.PlayerPos, rep.Crumbs = ext.ReportID, ext.CamPos, ext.PlayerPos, len(rec.Crumbs)
+	for _, g := range []struct {
+		s string
+		v []float32
+		z bool
+	}{{"cam_pos", rep.CamPos[:], true}, {"cam_fwd", ext.CamFwd[:], false}, {"player_pos", rep.PlayerPos[:], true}, {"player_vel", ext.PlayerVel[:], false}, {"player_yaw_pitch", ext.YawPitch[:], false}} {
+		for i, x := range g.v {
+			if f := float64(x); math.IsNaN(f) || math.IsInf(f, 0) {
+				fail("non-finite %s[%d]", g.s, i)
+				if g.z {
+					g.v[i] = 0
 				}
 			}
 		}
 	}
-	finite3("cam_pos", &rep.CamPos, true)
-	finite3("cam_fwd", &ext.CamFwd, false)
-	finite3("player_pos", &rep.PlayerPos, true)
-	finite3("player_vel", &ext.PlayerVel, false)
-	for i := range 2 {
-		if math.IsNaN(float64(ext.YawPitch[i])) || math.IsInf(float64(ext.YawPitch[i]), 0) {
-			rep.Errors = append(rep.Errors, xsp("non-finite player_yaw_pitch[%d] value in H7CP trailer", i))
-		}
-	}
-
 	if opts.expectVector >= 0 && rec.Vector != uint32(opts.expectVector) {
-		rep.Errors = append(rep.Errors, xsp("vector %d does not match expected %d", rec.Vector, opts.expectVector))
+		fail("vector %d does not match expected %d", rec.Vector, opts.expectVector)
 	}
 	if opts.expectCR2 && rec.CR[1] == 0 {
-		rep.Errors = append(rep.Errors, "expected non-zero CR2 faulting address, got 0x00000000")
+		fail("expected non-zero CR2")
 	}
 	if opts.expectMap != "" && !strings.Contains(strings.ToLower(ext.MapName), strings.ToLower(opts.expectMap)) {
-		rep.Errors = append(rep.Errors, xsp("map_name %q does not contain expected %q", ext.MapName, opts.expectMap))
+		fail("map_name %q missing %q", ext.MapName, opts.expectMap)
 	}
 	return rep, rec, ext
 }
