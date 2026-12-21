@@ -375,14 +375,14 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 	// While aggregate tools/code remains active (until Slice 3 valve switches to per-tool tools/code/*),
 	// credit it only when every touched tool executable proved its own Pareto win (never cross-tool).
 	if len(touchedTools) > 0 && paidTools == len(touchedTools) && added["tools/code"] > 0 {
-			if in.Paid == nil {
-				in.Paid = map[string]string{}
-			}
-			in.Paid["tools/code"] = lastWhy
-			if in.PerfCredit == nil {
-				in.PerfCredit = map[string]int64{}
-			}
-			in.PerfCredit["tools/code"] = max(in.PerfCredit["tools/code"], 1)
+		if in.Paid == nil {
+			in.Paid = map[string]string{}
+		}
+		in.Paid["tools/code"] = lastWhy
+		if in.PerfCredit == nil {
+			in.PerfCredit = map[string]int64{}
+		}
+		in.PerfCredit["tools/code"] = max(in.PerfCredit["tools/code"], 1)
 	}
 	in.Grants, in.Approvals = ownerTexts(ctx, e, ticket)
 	if err == nil {

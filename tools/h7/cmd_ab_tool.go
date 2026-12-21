@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 )
 
 type abSample struct {
@@ -123,7 +124,7 @@ func runToolAB(ctx context.Context, tool, baseBin, headBin, workload, baseSHA, h
 	r.DeltaCPUMS, r.NoiseCPUMS = r.HeadCPUMS-r.BaseCPUMS, max(madVal(bCPU), madVal(hCPU))
 	r.BaseRSSKB, r.HeadRSSKB = medianVal(bRSS), medianVal(hRSS)
 	r.DeltaRSSKB, r.NoiseRSSKB = r.HeadRSSKB-r.BaseRSSKB, max(madVal(bRSS), madVal(hRSS))
-	r.OK = r.ExitMatch && samples >= 3 && r.BaseRSSKB > 0 && r.HeadRSSKB > 0
+	r.OK = r.ExitMatch && samples >= 3 && r.BaseCPUMS > 0 && r.HeadCPUMS > 0 && r.BaseRSSKB > 0 && r.HeadRSSKB > 0
 	return r, nil
 }
 
@@ -138,7 +139,8 @@ func runABToolCmd(c *Ctx, tool, baseBin, headBin, workload, baseSHA, headSHA, ou
 			return ExitRefused
 		}
 	}
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
 	if headSHA == "" || baseSHA == "" {
 		if wd, err := os.Getwd(); err == nil {
 			if headSHA == "" {
@@ -174,12 +176,16 @@ func runABToolCmd(c *Ctx, tool, baseBin, headBin, workload, baseSHA, headSHA, ou
 		xfp(c.Err, "h7 ab-tool: %v\n", err)
 		return ExitTool
 	}
+	cpuInfo := xsp("%+.1fms(noise %.1f)", r.DeltaCPUMS, r.NoiseCPUMS)
+	if r.BaseCPUMS <= 0 || r.HeadCPUMS <= 0 {
+		cpuInfo = "UNMEASURED"
+	}
 	rssInfo := xsp("%+.0fKB(noise %.0f)", r.DeltaRSSKB, r.NoiseRSSKB)
 	if r.BaseRSSKB <= 0 || r.HeadRSSKB <= 0 {
 		rssInfo = "UNMEASURED"
 	}
-	xfp(c.Out, "tool-ab %s/%s (%s): ok=%v exit_match=%v cpu=%+.1fms(noise %.1f) rss=%s -> %s\n",
-		tool, workload, short(headSHA), r.OK, r.ExitMatch, r.DeltaCPUMS, r.NoiseCPUMS, rssInfo, outPath)
+	xfp(c.Out, "tool-ab %s/%s (%s): ok=%v exit_match=%v cpu=%s rss=%s -> %s\n",
+		tool, workload, short(headSHA), r.OK, r.ExitMatch, cpuInfo, rssInfo, outPath)
 	if !r.OK {
 		return ExitFail
 	}
@@ -205,18 +211,15 @@ func measureToolAB(_ context.Context, e *Env, m *vals) error {
 		if err != nil || !r.OK || !r.ExitMatch || !strings.EqualFold(r.Mode, "ab") ||
 			r.Tool != tool || r.Samples < 3 || r.Workload != wl[0] ||
 			r.ArgvHash != toolArgvHash(wl[0], wl[1:]...) ||
+			r.BaseCPUMS <= 0 || r.HeadCPUMS <= 0 || r.BaseRSSKB <= 0 || r.HeadRSSKB <= 0 ||
 			(r.BaseSHA != e.MergeBase && r.BaseSHA != short(e.MergeBase)) ||
 			(r.HeadSHA != e.Head && r.HeadSHA != short(e.Head)) {
 			continue
 		}
-		if r.BaseCPUMS > 0 && r.HeadCPUMS > 0 {
-			m.base["tools/cpu/"+tool] = int64(math.Round(r.BaseCPUMS))
-			m.head["tools/cpu/"+tool] = int64(math.Round(r.HeadCPUMS))
-		}
-		if r.BaseRSSKB > 0 && r.HeadRSSKB > 0 {
-			m.base["tools/mem/"+tool] = int64(math.Round(r.BaseRSSKB))
-			m.head["tools/mem/"+tool] = int64(math.Round(r.HeadRSSKB))
-		}
+		m.base["tools/cpu/"+tool] = int64(math.Round(r.BaseCPUMS))
+		m.head["tools/cpu/"+tool] = int64(math.Round(r.HeadCPUMS))
+		m.base["tools/mem/"+tool] = int64(math.Round(r.BaseRSSKB))
+		m.head["tools/mem/"+tool] = int64(math.Round(r.HeadRSSKB))
 	}
 	return nil
 }

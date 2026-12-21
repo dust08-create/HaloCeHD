@@ -75,6 +75,30 @@ func TestToolABUnmeasuredRSSFailsClosed(t *testing.T) {
 	}
 }
 
+func TestToolABUnmeasuredCPUFailsClosed(t *testing.T) {
+	run := func(_ context.Context, bin string, _ []string) (abSample, error) {
+		if bin == "A" {
+			return abSample{exit: 0, cpuMS: 20, rssKB: 8192}, nil
+		}
+		return abSample{exit: 0, cpuMS: 0, rssKB: 8192}, nil
+	}
+	var out, errw bytes.Buffer
+	tmp := filepath.Join(t.TempDir(), "r.json")
+	code := runABToolCmd(&Ctx{Out: &out, Err: &errw}, "h7", "A", "B", "h7_gate", "aaaa1111", "bbbb2222", tmp, 3, []string{"gate", "--merge"}, run)
+	if code != ExitFail || !strings.Contains(out.String(), "cpu=UNMEASURED") {
+		t.Fatalf("expected ExitFail with cpu=UNMEASURED, got code=%d out=%q err=%q", code, out.String(), errw.String())
+	}
+}
+
+func TestToolABRefusesNonCanonicalDefaultReceipt(t *testing.T) {
+	var out, errw bytes.Buffer
+	run := func(_ context.Context, _ string, _ []string) (abSample, error) { return abSample{cpuMS: 10, rssKB: 4096}, nil }
+	code := runABToolCmd(&Ctx{Out: &out, Err: &errw}, "h7", "A", "B", "trivial", "aaaa1111", "bbbb2222", "", 3, []string{"help"}, run)
+	if code != ExitRefused || !strings.Contains(errw.String(), "non-canonical") {
+		t.Fatalf("expected ExitRefused on non-canonical default receipt, got code=%d err=%q", code, errw.String())
+	}
+}
+
 func TestMeasureToolABPerExecutableIsolation(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("H7_STATE", tmp)
@@ -109,10 +133,20 @@ func TestMeasureToolABPerExecutableIsolation(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "tool_ab_xbepack_bbbb2222.json"), b3, 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// A receipt with zero RSS must populate neither tools/cpu/<tool> nor tools/mem/<tool>.
+	zeroRSS := rec
+	zeroRSS.Tool = "oxosbuild"
+	zeroRSS.Workload = "oxosbuild_help"
+	zeroRSS.ArgvHash = toolArgvHash("oxosbuild_help", "--help")
+	zeroRSS.BaseRSSKB, zeroRSS.HeadRSSKB, zeroRSS.DeltaRSSKB = 0, 0, 0
+	b4, _ := json.Marshal(zeroRSS)
+	if err := os.WriteFile(filepath.Join(dir, "tool_ab_oxosbuild_bbbb2222.json"), b4, 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	m := &vals{
-		head:  map[string]int64{"tools/code/h7": 100, "tools/code/xbx": 100, "tools/code/xbepack": 100},
-		base:  map[string]int64{"tools/code/h7": 100, "tools/code/xbx": 100, "tools/code/xbepack": 100},
+		head:  map[string]int64{"tools/code/h7": 100, "tools/code/xbx": 100, "tools/code/xbepack": 100, "tools/code/oxosbuild": 100},
+		base:  map[string]int64{"tools/code/h7": 100, "tools/code/xbx": 100, "tools/code/xbepack": 100, "tools/code/oxosbuild": 100},
 		added: map[string]int64{},
 	}
 	if err := measureToolAB(context.Background(), &Env{MergeBase: "aaaa1111", Head: "bbbb2222"}, m); err != nil {
@@ -126,6 +160,9 @@ func TestMeasureToolABPerExecutableIsolation(t *testing.T) {
 	}
 	if _, ok := m.head["tools/cpu/xbepack"]; ok {
 		t.Fatalf("non-canonical workload/argv receipt must not populate tools/cpu/xbepack")
+	}
+	if _, ok := m.head["tools/cpu/oxosbuild"]; ok {
+		t.Fatalf("zero-RSS receipt must not populate tools/cpu/oxosbuild")
 	}
 	if _, ok := m.head["xbe/release/bytes"]; ok {
 		t.Fatalf("tooling receipt must never touch console rows")
