@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -59,6 +60,21 @@ func TestToolABExitMismatchFails(t *testing.T) {
 	}
 }
 
+func TestToolABUnmeasuredRSSFailsClosed(t *testing.T) {
+	run := func(_ context.Context, bin string, _ []string) (abSample, error) {
+		if bin == "A" {
+			return abSample{exit: 0, cpuMS: 100, rssKB: 0}, nil
+		}
+		return abSample{exit: 0, cpuMS: 60, rssKB: 0}, nil
+	}
+	var out, errw bytes.Buffer
+	tmp := filepath.Join(t.TempDir(), "r.json")
+	code := runABToolCmd(&Ctx{Out: &out, Err: &errw}, "h7", "A", "B", "h7_gate", "aaaa1111", "bbbb2222", tmp, 3, []string{"gate", "--merge"}, run)
+	if code != ExitFail || !strings.Contains(out.String(), "rss=UNMEASURED") {
+		t.Fatalf("expected ExitFail with rss=UNMEASURED, got code=%d out=%q err=%q", code, out.String(), errw.String())
+	}
+}
+
 func TestMeasureToolABPerExecutableIsolation(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("H7_STATE", tmp)
@@ -66,9 +82,10 @@ func TestMeasureToolABPerExecutableIsolation(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	wantH := toolArgvHash("h7_gate", "gate", "--merge")
 	rec := toolReceipt{
 		OK: true, Mode: "ab", Tool: "h7", BaseSHA: "aaaa1111", HeadSHA: "bbbb2222",
-		Workload: "h7_gate", ArgvHash: "deadbeef", ExitMatch: true, Samples: 3,
+		Workload: "h7_gate", ArgvHash: wantH, ExitMatch: true, Samples: 3,
 		BaseCPUMS: 120.4, HeadCPUMS: 95.6, DeltaCPUMS: -24.8,
 		BaseRSSKB: 10240, HeadRSSKB: 9000, DeltaRSSKB: -1240,
 	}
@@ -83,10 +100,19 @@ func TestMeasureToolABPerExecutableIsolation(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "tool_ab_xbx_bbbb2222.json"), b2, 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// A receipt with a non-canonical workload/argv_hash must be ignored (fail closed).
+	wrongWL := rec
+	wrongWL.Tool = "xbepack"
+	wrongWL.Workload = "trivial"
+	wrongWL.ArgvHash = "deadbeef"
+	b3, _ := json.Marshal(wrongWL)
+	if err := os.WriteFile(filepath.Join(dir, "tool_ab_xbepack_bbbb2222.json"), b3, 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	m := &vals{
-		head:  map[string]int64{"tools/code/h7": 100, "tools/code/xbx": 100},
-		base:  map[string]int64{"tools/code/h7": 100, "tools/code/xbx": 100},
+		head:  map[string]int64{"tools/code/h7": 100, "tools/code/xbx": 100, "tools/code/xbepack": 100},
+		base:  map[string]int64{"tools/code/h7": 100, "tools/code/xbx": 100, "tools/code/xbepack": 100},
 		added: map[string]int64{},
 	}
 	if err := measureToolAB(context.Background(), &Env{MergeBase: "aaaa1111", Head: "bbbb2222"}, m); err != nil {
@@ -97,6 +123,9 @@ func TestMeasureToolABPerExecutableIsolation(t *testing.T) {
 	}
 	if _, ok := m.head["tools/cpu/xbx"]; ok {
 		t.Fatalf("mismatched tool field must not populate tools/cpu/xbx")
+	}
+	if _, ok := m.head["tools/cpu/xbepack"]; ok {
+		t.Fatalf("non-canonical workload/argv receipt must not populate tools/cpu/xbepack")
 	}
 	if _, ok := m.head["xbe/release/bytes"]; ok {
 		t.Fatalf("tooling receipt must never touch console rows")

@@ -340,16 +340,26 @@ func TestToolWinIsolatedPerExecutable(t *testing.T) {
 	os.MkdirAll(filepath.Join(stateDir(), "receipts"), 0o755)
 	h := toolArgvHash("h7_gate", "gate", "--merge")
 	write(t, stateDir(), "receipts/tool_ab_h7_"+short(e.Head)+".json",
-		`{"ok":true,"mode":"ab","tool":"h7","base_sha":"`+e.MergeBase+`","head_sha":"`+e.Head+`","workload":"h7_gate","argv_hash":"`+h+`","exit_match":true,"samples":3,"delta_cpu_ms":-20,"noise_cpu_ms":1,"delta_rss_kb":0,"noise_rss_kb":10}`)
+		`{"ok":true,"mode":"ab","tool":"h7","base_sha":"`+e.MergeBase+`","head_sha":"`+e.Head+`","workload":"h7_gate","argv_hash":"`+h+`","exit_match":true,"samples":3,"base_rss_kb":8192,"head_rss_kb":8192,"delta_cpu_ms":-20,"noise_cpu_ms":1,"delta_rss_kb":0,"noise_rss_kb":10}`)
 	rep := &Report{}
 	addBudget(context.Background(), e, rep)
 	errIf(t, len(rep.Checks) == 0 || rep.Checks[0].Verdict != VFail, "h7 A/B win must not pay for tools/code/xbx growth: %+v", rep.Checks)
-	if rep.Ratchet != nil {
-		msg := rep.Ratchet.Line()
-		for _, row := range rep.Ratchet.Rows {
-			if row.Key == "tools/code/h7" && row.Verdict != "PASS" || row.Key == "tools/code/xbx" && row.Verdict != "FAIL" {
-				t.Fatalf("expected h7 PASS and xbx FAIL, got %s", msg)
-			}
+	if rep.Ratchet == nil {
+		t.Fatalf("expected non-nil ratchet report")
+	}
+	msg := rep.Ratchet.Line()
+	var seenH7, seenXBX bool
+	for _, row := range rep.Ratchet.Rows {
+		switch row.Key {
+		case "tools/code/h7":
+			seenH7 = true
+			errIf(t, row.Verdict != "PASS", "expected h7 PASS, got %s", msg)
+		case "tools/code/xbx":
+			seenXBX = true
+			errIf(t, row.Verdict != "FAIL", "expected xbx FAIL, got %s", msg)
 		}
+	}
+	if !seenH7 || !seenXBX {
+		t.Fatalf("expected both tools/code/h7 and tools/code/xbx rows, got %s", msg)
 	}
 }

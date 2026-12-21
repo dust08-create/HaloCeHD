@@ -349,6 +349,7 @@ func toolParetoWin(r *toolReceipt, tool, base, head, wantWork, wantArgv string) 
 		wantWork == "" || r.Workload != wantWork || wantArgv == "" || r.ArgvHash != wantArgv ||
 		base == "" || r.BaseSHA == "" || (r.BaseSHA != base && r.BaseSHA != short(base)) ||
 		head == "" || r.HeadSHA == "" || (r.HeadSHA != head && r.HeadSHA != short(head)) ||
+		r.BaseRSSKB <= 0 || r.HeadRSSKB <= 0 ||
 		r.DeltaCPUMS > 0 || r.DeltaRSSKB > 0 {
 		return ""
 	}

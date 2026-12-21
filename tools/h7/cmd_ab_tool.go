@@ -123,7 +123,7 @@ func runToolAB(ctx context.Context, tool, baseBin, headBin, workload, baseSHA, h
 	r.DeltaCPUMS, r.NoiseCPUMS = r.HeadCPUMS-r.BaseCPUMS, max(madVal(bCPU), madVal(hCPU))
 	r.BaseRSSKB, r.HeadRSSKB = medianVal(bRSS), medianVal(hRSS)
 	r.DeltaRSSKB, r.NoiseRSSKB = r.HeadRSSKB-r.BaseRSSKB, max(madVal(bRSS), madVal(hRSS))
-	r.OK = r.ExitMatch && samples >= 3
+	r.OK = r.ExitMatch && samples >= 3 && r.BaseRSSKB > 0 && r.HeadRSSKB > 0
 	return r, nil
 }
 
@@ -131,6 +131,12 @@ func runABToolCmd(c *Ctx, tool, baseBin, headBin, workload, baseSHA, headSHA, ou
 	if tool == "" || strings.ContainsAny(tool, "/\\.") || baseBin == "" || headBin == "" || workload == "" || samples < 3 {
 		xfp(c.Err, "h7 ab-tool: --tool, --base-bin, --head-bin, --workload required and --samples >= 3\n")
 		return ExitRefused
+	}
+	if outPath == "" {
+		if wl, ok := toolWorkloads[tool]; !ok || workload != wl[0] || toolArgvHash(workload, args...) != toolArgvHash(wl[0], wl[1:]...) {
+			xfp(c.Err, "h7 ab-tool: non-canonical workload/argv for tool %q (use --out for exploratory runs)\n", tool)
+			return ExitRefused
+		}
 	}
 	ctx := context.Background()
 	if headSHA == "" || baseSHA == "" {
@@ -168,8 +174,12 @@ func runABToolCmd(c *Ctx, tool, baseBin, headBin, workload, baseSHA, headSHA, ou
 		xfp(c.Err, "h7 ab-tool: %v\n", err)
 		return ExitTool
 	}
-	xfp(c.Out, "tool-ab %s/%s (%s): ok=%v exit_match=%v cpu=%+.1fms(noise %.1f) rss=%+.0fKB(noise %.0f) -> %s\n",
-		tool, workload, short(headSHA), r.OK, r.ExitMatch, r.DeltaCPUMS, r.NoiseCPUMS, r.DeltaRSSKB, r.NoiseRSSKB, outPath)
+	rssInfo := xsp("%+.0fKB(noise %.0f)", r.DeltaRSSKB, r.NoiseRSSKB)
+	if r.BaseRSSKB <= 0 || r.HeadRSSKB <= 0 {
+		rssInfo = "UNMEASURED"
+	}
+	xfp(c.Out, "tool-ab %s/%s (%s): ok=%v exit_match=%v cpu=%+.1fms(noise %.1f) rss=%s -> %s\n",
+		tool, workload, short(headSHA), r.OK, r.ExitMatch, r.DeltaCPUMS, r.NoiseCPUMS, rssInfo, outPath)
 	if !r.OK {
 		return ExitFail
 	}
@@ -187,9 +197,14 @@ func measureToolAB(_ context.Context, e *Env, m *vals) error {
 		}
 	}
 	for tool := range seen {
+		wl, ok := toolWorkloads[tool]
+		if !ok {
+			continue
+		}
 		r, _, err := readToolReceipt(tool, e.Head)
 		if err != nil || !r.OK || !r.ExitMatch || !strings.EqualFold(r.Mode, "ab") ||
-			r.Tool != tool || r.Samples < 3 || r.ArgvHash == "" || r.Workload == "" ||
+			r.Tool != tool || r.Samples < 3 || r.Workload != wl[0] ||
+			r.ArgvHash != toolArgvHash(wl[0], wl[1:]...) ||
 			(r.BaseSHA != e.MergeBase && r.BaseSHA != short(e.MergeBase)) ||
 			(r.HeadSHA != e.Head && r.HeadSHA != short(e.Head)) {
 			continue
