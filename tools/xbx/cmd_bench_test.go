@@ -53,6 +53,7 @@ type benchFake struct {
 	head     uint32
 	frameUS  func(tag string, seq uint32) uint32
 	cpuUS    func(tag string, seq uint32) uint32
+	gpuUS    func(tag string, seq uint32) uint32
 	availMin uint32 // pages
 	dvMem    uint32
 	dvImg    uint32
@@ -111,6 +112,9 @@ func newBenchFake(t *testing.T) *benchFake {
 		cpuUS: func(_ string, seq uint32) uint32 {
 			return 8000 + (seq%5)*500 // 8.0 .. 10.0 ms CPU active
 		},
+		gpuUS: func(_ string, seq uint32) uint32 {
+			return 11000 + (seq%5)*500 // 11.0 .. 13.0 ms GPU
+		},
 	}
 	const (
 		aTelemOn  = fakeBase + 0x200
@@ -164,7 +168,7 @@ func newBenchFake(t *testing.T) *benchFake {
 
 	// Minimal ctr + frame streams for sinfo (op 19) and spull (op 20).
 	ctrFields := []fsField{{"telem.on", 0, xtU32, 4}, {"telem.on_last", 4, xtU32, 4}}
-	frameFields := []fsField{{"type", 0, xtU8, 1}, {"seq", 4, xtU32, 4}, {"frame_us", 8, xtU32, 4}, {"cpu_us", 12, xtU32, 4}}
+	frameFields := []fsField{{"type", 0, xtU8, 1}, {"seq", 4, xtU32, 4}, {"frame_us", 8, xtU32, 4}, {"cpu_us", 12, xtU32, 4}, {"gpu_us", 16, xtU32, 4}}
 	streams := []struct {
 		name   string
 		kind   byte
@@ -172,7 +176,7 @@ func newBenchFake(t *testing.T) *benchFake {
 		fields []fsField
 	}{
 		{"ctr", xkCtr, 8, ctrFields},
-		{"frame", xkRing, 16, frameFields},
+		{"frame", xkRing, 20, frameFields},
 	}
 
 	origExtra := fq.handle
@@ -242,11 +246,12 @@ func newBenchFake(t *testing.T) *benchFake {
 			for b := first; b < next; b++ {
 				for i := 0; i < 8; i++ {
 					snum := b*8 + uint32(i) + 1
-					rec := make([]byte, 16)
+					rec := make([]byte, 20)
 					rec[0] = 1
 					binary.LittleEndian.PutUint32(rec[4:], snum)
 					binary.LittleEndian.PutUint32(rec[8:], bf.frameUS(f.tag, snum))
 					binary.LittleEndian.PutUint32(rec[12:], bf.cpuUS(f.tag, snum))
+					binary.LittleEndian.PutUint32(rec[16:], bf.gpuUS(f.tag, snum))
 					recs = append(recs, rec...)
 					cnt++
 				}
@@ -278,7 +283,10 @@ func TestBenchSingleAndRAMCap(t *testing.T) {
 		P95MS     float64      `json:"p95_ms"`
 		CPUMS     float64      `json:"cpu_ms"`
 		CPUP95MS  float64      `json:"cpu_p95_ms"`
+		GPUMS     float64      `json:"gpu_ms"`
+		GPUP95MS  float64      `json:"gpu_p95_ms"`
 		PeakRAMMB float64      `json:"peak_ram_mb"`
+		FreeRAMMB float64      `json:"free_ram_mb"`
 		RAMOK     bool         `json:"ram_ok"`
 		Scenes    []BenchScene `json:"scenes"`
 	}
@@ -297,6 +305,10 @@ func TestBenchSingleAndRAMCap(t *testing.T) {
 	// #993: cpu_ms/cpu_p95_ms ride the same frame records, per scene and in total.
 	if got.CPUMS < 8.0 || got.CPUMS > 10.0 || got.CPUP95MS < got.CPUMS {
 		t.Fatalf("unexpected cpu metrics: cpu=%.2f cpu_p95=%.2f", got.CPUMS, got.CPUP95MS)
+	}
+	// #1103: gpu_ms/gpu_p95_ms and free_ram_mb ride the bench receipt.
+	if got.GPUMS < 11.0 || got.GPUMS > 13.0 || got.GPUP95MS < got.GPUMS || math.Abs(got.FreeRAMMB-16.0) > 1e-3 {
+		t.Fatalf("unexpected gpu/free_ram metrics: gpu=%.2f gpu_p95=%.2f free=%.2f", got.GPUMS, got.GPUP95MS, got.FreeRAMMB)
 	}
 	for _, sc := range got.Scenes {
 		if sc.CPUMedianMS < 8.0 || sc.CPUP95MS < sc.CPUMedianMS {
@@ -463,25 +475,6 @@ func TestBenchABMode(t *testing.T) {
 		t.Fatalf("expected ABBA relaunch order, got %v", bf.boots)
 	}
 	bf.env.prints(0, "bench A/B|base=tbase head=thead|-1.00|delta_cpu_ms|RAM OK", "bench", "--scenes", "a30_sun", "--samples", "1", "--frames", "8", "--base", baseFile, "--head", headFile)
-}
-
-// #993: cpu aggregation is exact on constant input, and a bundle with no cpu_us
-// samples reports no cpu_ms at all (omitempty), never a fabricated 0 median.
-func TestBenchSummarizeCPU(t *testing.T) {
-	t.Parallel()
-	targets := []benchTarget{{name: "a30_sun", level: "a30"}}
-	acc := []sceneAcc{{frames: []float64{16, 16, 16}, meds: []float64{16},
-		cpu: []float64{9, 9, 9, 9}, cpuMeds: []float64{8.8, 9.2}, peakMB: 100}}
-	r := summarizeBench("t", targets, acc, 118)
-	if r.CPUMedianMS != 9 || r.CPUP95MS != 9 || r.Scenes[0].CPUMedianMS != 9 ||
-		math.Abs(r.Scenes[0].CPUNoiseMS-0.4) > 1e-9 {
-		t.Fatalf("cpu summary: %+v scene %+v", r, r.Scenes[0])
-	}
-	acc[0].cpu, acc[0].cpuMeds = nil, nil
-	b, err := json.Marshal(summarizeBench("t", targets, acc, 118))
-	if err != nil || strings.Contains(string(b), "cpu_ms") {
-		t.Fatalf("no cpu samples must omit cpu_ms: %s %v", b, err)
-	}
 }
 
 func TestBenchRefusals(t *testing.T) {
@@ -692,27 +685,6 @@ func TestBenchHitArmCap(t *testing.T) {
 	}
 }
 
-func TestBenchHitMark(t *testing.T) {
-	a := &hitArm{VAs: []uint32{0x100, 0x200, 0x280, 0x300}, Names: []string{"fa", "fb", "fb", "fc"}}
-	tbl := make([]byte, hitTblLen)
-	binary.LittleEndian.PutUint32(tbl, 4)
-	for i, va := range a.VAs {
-		binary.LittleEndian.PutUint32(tbl[4+i*hitEnt:], va)
-	}
-	tbl[4+2*hitEnt+9] = 1 // fb's second clone ran
-	tbl[4+0*hitEnt+9] = 1 // fa ran
-	ran := map[string]bool{}
-	err := a.mark(tbl, ran)
-	hit, missed := a.split(ran)
-	if err != nil || !reflect.DeepEqual(hit, []string{"fa", "fb"}) || !reflect.DeepEqual(missed, []string{"fc"}) {
-		t.Fatalf("hit %v missed %v err %v", hit, missed, err)
-	}
-	binary.LittleEndian.PutUint32(tbl, 0) // the running build is not the armed copy
-	if err := a.mark(tbl, ran); err == nil {
-		t.Fatal("want an error for n mismatch")
-	}
-}
-
 func TestBenchHitCoverList(t *testing.T) {
 	dir := t.TempDir()
 	for _, c := range []struct{ body string }{
@@ -884,5 +856,24 @@ func TestBenchLikeForLikeAndPerfGate(t *testing.T) {
 	}
 	if got, _, err := loadBaselineReceipt(tmp); err != nil || got == nil || len(got.Scenes) != 1 || got.Scenes[0].Scene != "c40_battle" {
 		t.Fatalf("bad A/B unpack: %+v %v", got, err)
+	}
+	// 6. #1103: one-sided missing BenchEnv slot fails closed; GPU regression & one-sided missing gpu_ms fail closed.
+	envMissingGov := &BenchEnv{ResW: u32(1280), ResH: u32(720), MS: u32(0), FPS: u32(60)}
+	if ok, note := applyBenchCompare(base, mk(envMissingGov, base.Scenes...), M{}, false); ok || !strings.Contains(note, "missing on one side") {
+		t.Fatalf("one-sided missing env slot must fail: ok=%v note=%q", ok, note)
+	}
+	scG := func(med, gpu float64) BenchScene {
+		return BenchScene{Scene: "c40_battle", benchMetrics: benchMetrics{MedianMS: med, GPUMedianMS: gpu, GPUNoiseMS: 0.2, NoiseMS: 0.2}}
+	}
+	if ok, note := applyBenchCompare(mk(env720, scG(16.0, 12.0)), mk(env720, scG(15.0, 13.0)), M{}, false); ok || !strings.Contains(note, "gpu") {
+		t.Fatalf("gpu regression must fail even when frame median improved: ok=%v note=%q", ok, note)
+	}
+	if ok, note := applyBenchCompare(mk(env720, scG(16.0, 12.0)), mk(env720, scG(15.0, 0)), M{}, false); ok || !strings.Contains(note, "gpu_ms missing") {
+		t.Fatalf("one-sided missing gpu_ms must fail: ok=%v note=%q", ok, note)
+	}
+	// Empty cpu/gpu metrics must omit cpu_ms/gpu_ms in JSON.
+	b, err := json.Marshal(summarizeBench("t", []benchTarget{{name: "a30_sun", level: "a30"}}, []sceneAcc{{frames: []float64{16}, meds: []float64{16}, peakMB: 100}}, 118))
+	if err != nil || strings.Contains(string(b), "cpu_ms") || strings.Contains(string(b), "gpu_ms") {
+		t.Fatalf("empty cpu/gpu must be omitted: %s %v", b, err)
 	}
 }

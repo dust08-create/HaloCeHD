@@ -24,26 +24,19 @@ func init() {
 		Short: "the code map of the build the console runs: where to read it",
 		Usage: "xbx codemap [MODULE] [--tag TAG] [--print] [--no-make] [--root DIR]",
 		Help: `
-Asks the console which build it runs (the build tag of xbx status), finds that build's code map under
-builds/codemap/<tag>/ and prints the entry page path (index.md: the modules, who calls whom, every function with its
-address). The same files are what the owner opens, so an agent and the owner read one map, and it matches the xbe that
-is running because it is made from that build's own symbols and commit. When the tag has no map yet, h7 map <tag> is
-run to make it (about 2 s; the symbols come from builds/<tag>.nm and .map, or from agent/ftp/default.* when that is
-the owner's FTP build of the tag).
+Prints the code map path (builds/codemap/<tag>/index.md or modules/MODULE.md) for the running build (or --tag), running h7 map if absent.
 
 Arguments:
-  MODULE     print the page of that module (modules/MODULE.md) instead of the index
-  --tag TAG  skip the console and use this tag (no seat taken)
-  --print    also print the page itself
-  --no-make  do not run h7 map when the map is missing: refuse instead
-  --root DIR the checkout h7 map runs in (default: the checkout of the working directory, else the project's HaloCeHD)
+  MODULE     module page instead of index.md
+  --tag TAG  use tag directly (no console)
+  --print    print page contents
+  --no-make  refuse if missing
+  --root DIR checkout for h7 map
 
 Example:
-  xbx codemap                      the entry page of the running build
-  xbx codemap memory --print       the memory module page
-  xbx codemap --tag t746dev4       a build you name, console not asked
+  xbx codemap memory --print
 
-Exit codes: 0 the page exists (JSON: tag, entry, page); 1 h7 map failed; 2 refused (no tag, no h7, no such module, no seat); 3 console down.`,
+Exit codes: 0 ok; 1 h7 map failed; 2 refused; 3 console down.`,
 		Setup: func(fs xfs) xrun {
 			tagF := fs.String("tag", "", "build tag (skips the console)")
 			show := fs.Bool("print", false, "also print the page")

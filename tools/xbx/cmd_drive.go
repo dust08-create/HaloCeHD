@@ -141,14 +141,7 @@ func padText(st PadState) string {
 }
 
 const padHelp = `
-Input goes through the console's frame queue: it is stamped with the Present it applies at, so the
-hold and the wait are counted in console frames (60 per second) whatever the link does. The console
-has no real controller, so every input also sets the port's fake-pad bit (it clears itself after
-120 s without input, or on a reboot). Button names are rows of tools/xbx/data/pads.tsv: UP DOWN LEFT
-RIGHT START BACK L3 R3 A B X Y BLACK WHITE LT RT, and Halo's own names for them (JUMP MELEE ACTION
-RELOAD SWAP GRENADE GRENADETYPE FIRE FLASHLIGHT CROUCH ZOOM). Join several with + (A+X).
-Sticks: --ls X,Y and --rs X,Y, each axis -1..1 (left stick 0,1 walks forward; right stick 1,0
-turns right). See: xbx help play.`
+Buttons from data/pads.tsv (join with +); sticks --ls/--rs X,Y (-1..1). See: xbx help play.`
 
 func init() {
 	register(&Cmd{
@@ -156,14 +149,9 @@ func init() {
 		Short: "press pad buttons one after another",
 		Usage: "xbx --ticket N press BUTTONS... [--hold N] [--gap N] [--port N] [--shot SIZE]",
 		Help: `
-Presses each argument in turn: press A, then DOWN+A after the gap. Returns when the last one is
-released. With --shot SIZE it takes a picture (tiny 320x180, half, full) one step_wait after the
-last release and prints the PNG path.` + padHelp + `
-
-Example:
-  xbx --ticket 632 press DOWN DOWN A --shot tiny
-
-Exit codes: 0 done; 1 the console refused or failed; 2 refused (bad button, no seat); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: the owner relaunches; xbx status shows the build; there is no crash record).`,
+Presses buttons sequentially (optional --shot after last release).` + padHelp + `
+Example: xbx --ticket 632 press DOWN A --shot tiny
+Exit codes: 0 done; 1 failed; 2 refused; 3 console down; 4 CRASHED.`,
 		Setup: func(fs xfs) xrun {
 			f := addPadFlags(fs, false)
 			gap := fs.Int("gap", -1, "Presents between two presses (default: data/timings.tsv press_gap_frames)")
@@ -222,16 +210,9 @@ Exit codes: 0 done; 1 the console refused or failed; 2 refused (bad button, no s
 		Short: "hold buttons or sticks for N frames",
 		Usage: "xbx --ticket N pad [BUTTONS] [--ls X,Y] [--rs X,Y] [--for N] [--port N] [--no-wait] [--shot SIZE]",
 		Help: `
-Holds the given buttons and stick positions for --for frames (default press_hold_frames), then the
-pad is released by the console itself. Waits for the hold to end unless --no-wait. At 60 frames a
-second, --for 60 walks about one second.` + padHelp + `
-
-Example:
-  xbx --ticket 632 pad --ls 0,1 --for 90            walk forward 1.5 s
-  xbx --ticket 632 pad --rs 1,0 --for 20 --shot tiny  turn right, then look
-  xbx --ticket 632 pad FIRE --for 30                 fire for half a second
-
-Exit codes: 0 done; 1 the console refused or failed; 2 refused (bad button or stick, no seat); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: the owner relaunches; xbx status shows the build; there is no crash record).`,
+Holds buttons/sticks for --for frames (60 fps).` + padHelp + `
+Example: xbx --ticket 632 pad --ls 0,1 --for 60
+Exit codes: 0 done; 1 failed; 2 refused; 3 console down; 4 CRASHED.`,
 		Setup: func(fs xfs) xrun {
 			f := addPadFlags(fs, true)
 			hold := fs.Int("for", 0, "Presents (frames) to hold")
@@ -253,20 +234,16 @@ Exit codes: 0 done; 1 the console refused or failed; 2 refused (bad button or st
 		Short: "take a screenshot as a PNG on the PC",
 		Usage: "xbx --ticket N shot [--size tiny|half|full] [--out PATH] [--name FILE]",
 		Help: `
-Grabs the front buffer on the console (the GPU scales it down), fetches it over the link and saves it as
-a PNG in HaloCeHD/screenshots (local only, never in the repo; XBX_SHOTS overrides the folder; --out PATH
-writes directly to PATH, creating parent directories). The path is printed (and is "path" in --json):
-open it with your image viewer or the Read tool.
-Sizes and what they cost an agent that looks at them: tiny 320x180 (about 80 image tokens, the
-default), half 640x360 (about 300), full 1280x720 (about 1200; use it only when detail matters).
-Needs a build with the frame queue (S6, #631).
+Grabs the console front buffer via GPU downscale and saves a PNG.
+
+Arguments:
+  --size S   tiny (320x180), half (640x360), full (1280x720)
+  --out FILE / --name N / --label L  output file options
 
 Example:
-  xbx --ticket 632 shot
-  xbx --ticket 632 shot --size half --name a30_cliff_check
-  xbx --ticket 632 shot --size full --out tmp/a30_check.png
+  xbx --ticket 631 shot --size half
 
-Exit codes: 0 saved; 1 the console failed the grab; 2 refused (bad size, no seat); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: the owner relaunches; xbx status shows the build; there is no crash record).`,
+Exit codes: 0 saved; 1 failed; 2 refused; 3 console down; 4 CRASHED.`,
 		Setup: func(fs xfs) xrun {
 			f := addPadFlags(flag.NewFlagSet("shot", flag.ContinueOnError), true) // the input flags are not offered; the pointers stay valid
 			fs.StringVar(f.size, "size", "tiny", "picture size: tiny 320x180, half 640x360, full 1280x720")
@@ -287,15 +264,9 @@ Exit codes: 0 saved; 1 the console failed the grab; 2 refused (bad size, no seat
 		Short: "press, wait N frames, take a shot in one call",
 		Usage: "xbx --ticket N step [BUTTONS] [--ls X,Y] [--rs X,Y] [--hold N] [--wait N] [--size tiny|half|full]",
 		Help: `
-The agent's loop: press (held --hold frames), wait --wait frames after the release, grab a picture
-(tiny by default) and save it. One call acts and sees. Without buttons or sticks it is just a shot
-after --wait frames.` + padHelp + `
-
-Example:
-  xbx --ticket 632 step DOWN
-  xbx --ticket 632 step --ls 0,1 --hold 60 --wait 5       walk forward a second, look
-
-Exit codes: 0 done; 1 the console refused or failed; 2 refused; 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: the owner relaunches; xbx status shows the build; there is no crash record).`,
+Presses (--hold), waits (--wait), and grabs a PNG.` + padHelp + `
+Example: xbx --ticket 632 step DOWN
+Exit codes: 0 done; 1 failed; 2 refused; 3 console down; 4 CRASHED.`,
 		Setup: func(fs xfs) xrun {
 			f := addPadFlags(fs, true)
 			return func(c *Ctx, pos xss) int { return runStep(c, f, pos, false, true, true) }

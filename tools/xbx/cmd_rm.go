@@ -11,26 +11,16 @@ func init() {
 		Short: "delete files or folders on the console disk",
 		Usage: "xbx --ticket N rm [-d | -r] PATH...",
 		Help: `
-Deletes each PATH on the console. The console refuses (status "protected name") the game's own
-folders and files (maps, bink, xdemos, _resources, default.*, test.xbe, fanart.jpg, icon.png) and,
-for rm, the boot chain and its settings (dev.xbe, good.xbe, rescue.xbe, halo_hd.ini, ini.old)
-in the root folder. A delete cannot be undone.
+Deletes files or folders on the console (refuses protected stock/boot files; saves/ requires --delete-saves).
 
 Arguments:
-  -d   PATH is an empty folder
-  -r   PATH is a folder: delete everything below it (files, then folders, deepest first), then it
-  --delete-saves  allow a delete in the saves folder (saves/, the player's profiles and campaign saves). Without it xbx refuses
-                   any delete of saves or of anything inside it, here and in every cleanup (#778)
+  -r              remove directory recursively
+  --delete-saves  allow deleting under saves/
 
 Example:
-  xbx --ticket 630 rm xlt/old.bin
-  xbx --ticket 630 rm -r xlt
+  xbx --ticket 630 rm h720dev/xbx/old.xbe
 
-The console runs ONE job at a time: this waits for a held transfer to end (60 s without progress).
-
-A folder given without -d or -r fails with 0xc00000ba; the error then says "use -r for a folder".
-
-Exit codes: 0 all deleted; 1 the console refused or failed one (the rest are still tried); 2 refused (bad name, no seat); 3 console down.`,
+Exit codes: 0 deleted; 1 failed; 2 refused; 3 console down.`,
 		Setup: func(fs xfs) xrun {
 			dir := fs.Bool("d", false, "PATH is an empty folder")
 			rec := fs.Bool("r", false, "delete a folder's contents too")

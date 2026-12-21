@@ -8,28 +8,18 @@ func init() {
 		Short: "give the seat back and book the console time",
 		Usage: "xbx --ticket N seat release [--holder NAME] [--no-console] [--force --why TEXT]",
 		Help: `
-Books the hold time (now minus the take time, never past the expiry) to agent/xbx.log.tsv as
-console time for the lock's ticket, then removes agent/seat.lock. If the booking cannot be
-written, the command fails and the lock stays. Releasing when nobody holds the seat is fine
-(exit 0).
-
-Before it lets go, release sweeps the console (#700, D-proc-216) while it still holds the seat: it empties the agent scratch folder
-D:\h720dev\xbx, and checks the game root against the mirror and the allowlist, as xbx gc does. A stray there is listed and the exit
-code is 1 (the seat is released all the same). A console that does not answer skips the sweep (said, exit 0). Releasing someone else's live seat is refused unless --force, which needs --why (a forced release does no sweep).
+Releases the console seat, sweeps h720dev/xbx scratch, checks game root cleanliness, and logs hold time.
 
 Arguments:
-  --ticket N     the ticket you took the seat for, digits (global flag, or env XBX_TICKET)
-  --holder NAME  must match the take (default: env XBX_HOLDER, else the holder of this ticket's seat)
-  --no-console   skip the console sweep
-  --force        release a live seat held by someone else (the PM only)
-  --why TEXT     required with --force; written to the log with the booked time
+  --ticket N     ticket number
+  --holder NAME  seat holder name
+  --no-console   skip console sweep
+  --force --why  PM-only forced release with reason
 
 Example:
-  xbx --ticket 625 seat release --holder author-625
-  xbx seat release --force --why "author session died, console idle"
+  xbx --ticket 625 seat release
 
-Exit codes: 0 released (or nothing held), game root clean; 1 released but the game root holds a stray, or the release failed (log or lock could not be written); 2 refused (live seat of another holder, --force without
---why).`,
+Exit codes: 0 released and clean; 1 stray/failed; 2 refused.`,
 		Setup: func(fs xfs) xrun {
 			holder := fs.String("holder", "", "holder name")
 			force := fs.Bool("force", false, "release someone else's live seat")

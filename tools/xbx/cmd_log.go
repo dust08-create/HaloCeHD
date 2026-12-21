@@ -8,20 +8,9 @@ func init() {
 		Short: "show wall time per command and per ticket",
 		Usage: "xbx [--ticket N] log [--tail N] [--sum]",
 		Help: `
-Every xbx command appends one line to agent/xbx.log.tsv (append-only, retried 3 times because
-the folder is under OneDrive). Columns: time, ticket, command, exit, wall_ms, detail. Seat hold
-times are lines with command "seat.time" and detail "secs=N"; they are the console time.
-
-Arguments:
-  --ticket N  only this ticket's lines (global flag)
-  --tail N    show the last N lines (default 20; 0 = all)
-  --sum       instead of lines: per ticket, the commands run, their summed wall time and the console time
-
-Example:
-  xbx --ticket 625 log --sum
-  xbx log --tail 50 --json
-
-Exit codes: 0 shown (an empty log is fine); 1 failed (cannot read the log).`,
+Shows recent lines or per-ticket totals (--sum) from agent/xbx.log.tsv.
+Example: xbx log --sum
+Exit codes: 0 ok; 1 failed.`,
 		Setup: func(fs xfs) xrun {
 			tail := fs.Int("tail", 20, "last N lines (0 = all)")
 			sum := fs.Bool("sum", false, "per-ticket totals")

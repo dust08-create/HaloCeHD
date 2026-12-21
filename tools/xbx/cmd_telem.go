@@ -134,20 +134,9 @@ func init() {
 		Short: "list the console's streams and their fields",
 		Usage: "xbx --ticket N telem ls [STREAM]",
 		Help: `
-Lists the streams the console registered (src/dev/xl/xs.c): name, kind, record size and field
-count; for a ring stream also the batches it holds right now. With a STREAM name it prints that
-stream's schema: offset, type, size and name of every field. The schema comes from the console,
-so a counter added there (one line of C) is listed here with no change to xbx.
-
-Kinds: ring = records of the telem batch ring (cursor = batch number; filled while a capture
-runs, see telem pull --capture), snapshot = one record read live, counters = every console
-counter as u32.
-
-Example:
-  xbx --ticket 633 telem ls
-  xbx --ticket 633 telem ls frame
-
-Exit codes: 0 listed; 1 failed; 2 refused (no such stream, no seat); 3 console down.`,
+Lists console telemetry streams, or prints one stream's field schema.
+Example: xbx --ticket 633 telem ls frame
+Exit codes: 0 listed; 1 failed; 2 refused; 3 console down.`,
 		Run: func(c *Ctx, pos xss) int {
 			if len(pos) > 1 {
 				return c.Refuse("usage", "telem ls takes at most one STREAM (see: xbx telem ls --help)")
@@ -199,31 +188,16 @@ Exit codes: 0 listed; 1 failed; 2 refused (no such stream, no seat); 3 console d
 		Short: "pull streams and write one TSV per stream",
 		Usage: "xbx --ticket N telem pull [--capture 20s] [--out DIR] [STREAM...]",
 		Help: `
-Reads streams by cursor and decodes every record with the field names, types and offsets the
-console sent (telem ls shows them). Writes DIR/<stream>.tsv, one row per record, array fields
-comma separated, and prints a summary: for the frame stream the frame, CPU and GPU times
-(min, mean, median, 99th percentile, max) and the frame rate; the counters that moved; batches
-lost to ring wrap.
-
-STREAM names default to ctr, pf, frame, cpu, win, phase and event (every stream but the boot
-record). Ring streams are filled only while a capture runs:
-
-  --capture D   turn the capture on (writes telem_on, found in the build map of the console's own
-                build), pull the ring every telem_poll_ms while it runs for D, turn it off, pull
-                the rest, and write the files. A capture that was already running is left on.
-  without it    pull whatever the ring holds now.
-Pulling during a capture also tells the console a client is reading, so the capture's end does not
-also write D:\h720dev\telem\telemNNNN.bin.
+Pulls console telemetry streams by schema and writes DIR/<stream>.tsv plus frame/CPU/GPU summary.
 
 Arguments:
-  --capture D   capture length, for example 20s
-  --out DIR     where the files go (default agent/telem/<tag>_<time>)
+  --capture D   enable telem_on for duration D while pulling
+  --out DIR     output folder (default agent/telem/<tag>_<time>)
 
 Example:
   xbx --ticket 633 telem pull --capture 20s
-  xbx --ticket 633 telem pull --json ctr pf
 
-Exit codes: 0 pulled; 1 failed (the capture is switched off again); 2 refused (no such stream, bad length, no seat, no symbols); 3 console down.`,
+Exit codes: 0 pulled; 1 failed; 2 refused; 3 console down.`,
 		Setup: func(fs xfs) xrun {
 			capture := fs.Duration("capture", 0, "capture length")
 			out := fs.String("out", "", "output folder")
@@ -271,23 +245,18 @@ Exit codes: 0 pulled; 1 failed (the capture is switched off again); 2 refused (n
 		Short: "follow a stream live as decoded records",
 		Usage: "xbx --ticket N telem tail [--seconds N] [--fields a,b] [--capture] [STREAM]",
 		Help: `
-Prints the new records of a stream as they arrive (default stream: frame), one line each, with the
-fields the console's schema names (default: every scalar field; --fields picks and orders them).
-A ring stream is only filled while a capture runs: add --capture to switch it on for the length of
-the tail (and off again), or start one with telem pull or the old tools. A counter or snapshot
-stream prints one line per poll; with --diff only the values that changed.
+Streams live decoded records from a telemetry stream (default: frame).
 
 Arguments:
-  --seconds N   how long to follow (default 10)
-  --fields a,b  columns, by field name
-  --capture     switch the capture on for the tail
-  --diff        counters / snapshots: print only the fields that changed since the last line
+  --seconds N   duration (default 10)
+  --fields a,b  columns to print
+  --capture     enable telem_on during tail
+  --diff        counters/snapshots: print changed fields only
 
 Example:
-  xbx --ticket 633 telem tail --capture --seconds 5 --fields seq,frame_us,cpu_us,gpu_us
-  xbx --ticket 633 telem tail ctr --diff --seconds 30
+  xbx --ticket 633 telem tail --capture --seconds 5
 
-Exit codes: 0 followed; 1 failed; 2 refused (no such stream or field, no seat, no symbols); 3 console down.`,
+Exit codes: 0 ok; 1 failed; 2 refused; 3 console down.`,
 		Setup: func(fs xfs) xrun {
 			secs := fs.Int("seconds", 10, "how long")
 			fields := fs.String("fields", "", "columns")

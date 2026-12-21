@@ -12,18 +12,9 @@ func init() {
 		Short: "show who holds the seat and time used per ticket",
 		Usage: "xbx seat status [--all]",
 		Help: `
-Shows the seat (free, held, or stale with the reason) and the console time used (information only, no cap)
-for the --ticket (or, with --all, for every ticket in the log). Always exits 0 when it can read
-the state; the answer is in the output (JSON: "state": "free" | "held" | "stale").
-
-Arguments:
-  --all   list every ticket's console time, not just one
-
-Example:
-  xbx --ticket 625 seat status
-  xbx --json seat status --all
-
-Exit codes: 0 state shown; 1 failed (cannot read agent/ or the data files).`,
+Shows console seat state (free/held/stale) and logged console time (--all for all tickets).
+Example: xbx seat status --all
+Exit codes: 0 ok; 1 failed.`,
 		Setup: func(fs xfs) xrun {
 			all := fs.Bool("all", false, "every ticket")
 			return func(c *Ctx, _ xss) int {

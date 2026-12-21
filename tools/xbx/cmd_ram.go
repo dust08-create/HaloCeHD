@@ -18,23 +18,15 @@ func init() {
 		Short: "capture console memory to a file",
 		Usage: "xbx --ticket N ram [--out FILE] ADDR LEN",
 		Help: `
-Copies LEN bytes of console memory from ADDR to a file by many peeks in flight at once (up to
-data/timings.tsv ram_inflight, each ram_piece bytes). A peek is answered in the console's receive
-handler without stopping the game, so the capture is live, not a snapshot: a value the game
-thread writes meanwhile can be torn between pieces. (There is no freeze: the console has no op
-that stops the game thread.) A page the console cannot read is a hole, filled with zero bytes and
-listed in the report (exit 1: the file is complete only where there is no hole).
-
-ADDR and LEN are numbers (0x hex or decimal); LEN accepts a K or M suffix (64M = 64 MiB).
-Default file: ram_<ADDR>_<LEN>.bin in the current folder.
+Captures LEN bytes of console memory from ADDR to a file via pipelined peeks.
 
 Arguments:
-  --out FILE   the file to write
+  --out FILE   output file path
 
 Example:
-  xbx --ticket 630 ram --out hud.bin 0x2f0000 64K
+  xbx --ticket 630 ram --out dump.bin 0x10000 0x10000
 
-Exit codes: 0 captured; 1 some range unreadable (holes) or failed; 2 refused (bad ADDR or LEN, no seat); 3 console down.`,
+Exit codes: 0 captured; 1 holes/failed; 2 refused; 3 console down.`,
 		Setup: func(fs xfs) xrun {
 			out := fs.String("out", "", "output file")
 			return func(c *Ctx, pos xss) int {

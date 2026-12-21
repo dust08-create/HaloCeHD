@@ -11,29 +11,15 @@ func init() {
 		Short: "switch a console feature on or off, or show it",
 		Usage: "xbx --ticket N toggle NAME on|off|show   |   xbx toggle --list",
 		Help: `
-A toggle is a row of tools/xbx/data/toggles.tsv: the symbol that is written, the values, the
-symbol that is read to know the state, and whether the game applies the write at once (level) or
-at the next frame (edge: the symbol is a request flag; the state symbol shows the result). Symbols
-resolve in the build map of the console's own build (the tag from the hello).
-
-on / off: reads the state first; if it already is what you asked, nothing is written. Otherwise it
-writes the request and polls the state (every toggle_poll_ms) for up to toggle_verify_ms (default
-2 s) until it reads as asked: the command exits 0 only when the console shows the new state.
-show: prints the state (on, off, or other with the raw value) and writes nothing.
---list: prints the toggles in data/toggles.tsv; talks to nothing and needs no seat.
-
-Start of the list: camo (active camo on the player; dev builds; needs a level with a player: a
-request outside a level, or within 10 Presents of the previous one, is dropped and the verify fails).
+Reads or switches a toggle defined in tools/xbx/data/toggles.tsv and verifies the console state.
 
 Arguments:
-  --list   list the toggles
+  --list   list available toggles (local, no seat)
 
 Example:
   xbx --ticket 628 toggle camo on
-  xbx --ticket 628 toggle camo show --json
 
-Exit codes: 0 the console shows the asked state; 1 the write was refused or the state did not
-change in time; 2 refused (unknown toggle or action, no seat, no symbols for the console's build); 3 console down.`,
+Exit codes: 0 verified; 1 failed; 2 refused; 3 console down.`,
 		Setup: func(fs xfs) xrun {
 			list := fs.Bool("list", false, "list the toggles")
 			return func(c *Ctx, pos xss) int {

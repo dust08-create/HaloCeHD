@@ -11,31 +11,15 @@ func init() {
 		Short: "download files or a folder from the console disk",
 		Usage: "xbx --ticket N get [--resume] REMOTE... LOCAL",
 		Help: `
-Downloads from the console's D: drive. The last argument is the PC side.
-
-  one REMOTE file, LOCAL not an existing folder   LOCAL is the file's new name
-  REMOTE file(s), LOCAL a folder (or ending in /) the files go into it under their own names
-  REMOTE folder                                    its contents go under LOCAL/ (the folder is made)
-
-Every file is checked against the crc the console sends; it is written as <name>.xbxpart and
-renamed only when the crc holds, so a cut-off or corrupt download never leaves a half file.
-The console serves the blocks; the PC asks for ranges and never has more than 96 blocks
-outstanding (a burst of 128+ overran the console's transmit pool in #629).
-
-With --resume: a file whose local copy already has the console's size and crc is skipped. (A
-single big file cut off in the middle starts again: the console cannot serve from an offset.)
-
-Rate: about 8 MB/s over Wi-Fi (#629 hardware); the report shows bytes, MB/s, the share of blocks
-asked for again and the RTT.
+Downloads files or a folder from D:\ on the console to the PC.
 
 Arguments:
-  --resume   skip files that are already here and identical
+  --resume   skip identical local files
 
 Example:
-  xbx --ticket 630 get halo_hd.ini halo_hd.ini
-  xbx --ticket 630 get maps/ ./maps_copy
+  xbx --ticket 630 get h720dev/crash/CRASH.BIN crash.bin
 
-Exit codes: 0 fetched; 1 the console refused or failed (no such file); 2 refused (bad name, no seat); 3 console down.`,
+Exit codes: 0 fetched; 1 failed; 2 refused; 3 console down.`,
 		Setup: func(fs xfs) xrun {
 			resume := fs.Bool("resume", false, "skip identical local files")
 			return func(c *Ctx, pos xss) int {

@@ -11,45 +11,18 @@ func init() {
 		Short: "upload files or a folder to the console disk",
 		Usage: "xbx --ticket N put [--resume] [--dry-run] LOCAL... REMOTE",
 		Help: `
-Uploads to the console's D: drive. The last argument is the console side. All files go in one
-bundle stream: per file a header, the name, the data and a crc32. The console writes each file as
-<name>.tmp, checks the crc and only then renames it over the name: a corrupt upload is refused
-and leaves the old file where it was (exit 1, "crc mismatch").
-
-  LOCAL file, REMOTE not ending in /     REMOTE is the file's new name (one LOCAL only)
-  LOCAL file(s), REMOTE ending in /      the files go into that folder, under their own names
-  LOCAL folder                           its contents go under REMOTE/ (REMOTE is the folder)
-
-Names are relative to D:\ with / as separator: at most 110 bytes, parts of at most 42, no part
-starting with a dot. The console keeps 64 MiB free and takes at most 700 entries per folder, and it
-refuses to overwrite the game's own files. It also lists a stream of 2 GiB or more as too big.
-
-Where (#700, D-proc-216): the game root stays clean, so xbx refuses (exit 2, "outside-owning-folder") any put that is not
-a boot-chain name in the root (dev.xbe, good.xbe, test.xbe, rescue.xbe, halo_hd.ini; replay.dwb) or a file in
-h720dev/xbx/ (agent scratch: at most 64 entries and 256 MiB, the oldest go first, wiped when you release the seat),
-h720dev/scenes/ or h720dev/rec/.
-
-With --resume: a file that the console already holds with the same size and crc is skipped, and if
-an earlier, interrupted put of exactly these files is still held by the console (it waits 60 s for
-blocks), this run continues that put from where it stopped instead of starting over. Without it
-every file is sent.
-
-Rate: about 5 MB/s over Wi-Fi (#629 hardware); the report shows bytes, MB/s, the share of blocks
-sent again and the RTT.
+Uploads files or folders to D:\ on the console via CRC-verified atomic .tmp -> rename.
 
 Arguments:
-  --resume    skip identical files; continue an interrupted put
-  --boot-file allow a put to dev.xbe, good.xbe, test.xbe or rescue.xbe (refused otherwise)
-  --dry-run   show what would be sent and send nothing (still needs the seat, not the console)
-  --fault F   self-test of the hardware proofs: crc (send a wrong crc for the first file: the console must
-              refuse and keep the old file) or abort=N (stop after N blocks as if this process died; the
-              same command run again continues the put)
+  --resume     skip identical files; resume interrupted upload
+  --boot-file  allow dev.xbe/good.xbe/test.xbe/rescue.xbe
+  --dry-run    show plan only
+  --fault F    self-test: crc or abort=N
 
 Example:
-  xbx --ticket 630 put --boot-file build/dev.xbe dev.xbe
-  xbx --ticket 630 put --resume big/ h720dev/xbx/big
+  xbx --ticket 630 put builds/tdev.xbe h720dev/xbx/tdev.xbe
 
-Exit codes: 0 sent (or nothing to send); 1 the console refused or failed; 2 refused (bad name or file, no seat); 3 console down.`,
+Exit codes: 0 sent; 1 failed; 2 refused; 3 console down.`,
 		Setup: func(fs xfs) xrun {
 			resume := fs.Bool("resume", false, "skip identical files, continue an interrupted put")
 			dry := fs.Bool("dry-run", false, "show the plan only")

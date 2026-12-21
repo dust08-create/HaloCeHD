@@ -30,26 +30,19 @@ func init() {
 		Short: "go to a level through the game's menus, or --direct",
 		Usage: "xbx --ticket N map LEVEL [--diff D] [--look] [--direct]",
 		Help: `
-The default way to a level is the menus: from the main menu campaign-open, the level carousel (shortest way round, it wraps) and campaign-go of data/menus.tsv are walked
-(each step: the screen it starts from, the presses, the screen it must reach; a wrong screen stops
-the walk with a picture of what is there). One pad press first ends a playing attract video
-(D-proc-152). From inside a level the console is relaunched to the main menu first (a direct load of the menu map leaves no menu drawn: #225).
---direct and scene load from the menu map first check a menu widget is on screen and refuse otherwise (recover: xbx launch).
---direct is the dev fallback: the console's own map request, no menus, 10 to 20 s.
---look saves a tiny picture after each menu step.
+Loads a campaign level via the menus (or directly via --direct).
 
 Arguments:
-  LEVEL     a10 a30 a50 b30 b40 c10 c20 c40 d20 d40 (or levels\a30\a30)
-  --diff D  easy, normal, hard or legendary (default: unchanged)
-  --from L  the level the carousel opens on (it wraps and opens on the level last played; remembered in agent/menu_last.json)
-  --direct  load the map at once without the menus
-  --look    a picture after each step
+  LEVEL     a10 a30 a50 b30 b40 c10 c20 c40 d20 d40
+  --diff D  easy, normal, hard, legendary
+  --from L  carousel start level
+  --direct  load directly without menus
+  --look    save shot per menu step
 
 Example:
-  xbx --ticket 632 map a30 --look
-  xbx --ticket 632 relaunch                back to the main menu from a level
+  xbx --ticket 632 map a30 --direct
 
-Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the load failed; 2 refused (no route, no seat); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: the owner relaunches; xbx status shows the build; there is no crash record).`,
+Exit codes: 0 loaded; 1 failed; 2 refused; 3 console down; 4 CRASHED.`,
 		Setup: func(fs xfs) xrun {
 			diff := fs.String("diff", "", "difficulty")
 			direct := fs.Bool("direct", false, "load the map at once, no menus")
@@ -198,17 +191,9 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 		Short: "show the screen id, or walk a menu route",
 		Usage: "xbx --ticket N menu [ROUTE] [--list] [--look]",
 		Help: `
-Without ROUTE: prints the screen id (the name of the top UI widget, read with peeks: no picture) and the
-map name. An agent navigates by this: press, check the id, decide, press again; take a tiny shot only
-when the id is not enough.
-With ROUTE: walks that route of data/menus.tsv (--list shows them). A step that does not reach its
-screen stops with a picture. --look saves a tiny picture after each step.
-
-Example:
-  xbx --ticket 632 menu
-  xbx --ticket 632 menu --list
-
-Exit codes: 0 ok; 1 a step went wrong; 2 refused (no such route, no seat); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: the owner relaunches; xbx status shows the build; there is no crash record).`,
+Prints current UI screen id, or walks a route in data/menus.tsv (--list lists routes).
+Example: xbx --ticket 632 menu
+Exit codes: 0 ok; 1 failed; 2 refused; 3 console down; 4 CRASHED.`,
 		Setup: func(fs xfs) xrun {
 			list := fs.Bool("list", false, "list the routes")
 			look := fs.Bool("look", false, "a tiny picture after each step")

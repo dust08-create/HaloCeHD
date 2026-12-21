@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha1"
 	"encoding/json"
 	"errors"
@@ -45,6 +46,7 @@ type BenchSceneDelta struct {
 	Scene         string  `json:"scene"`
 	DeltaMedianMS float64 `json:"delta_median_ms"`
 	DeltaCPUMS    float64 `json:"delta_cpu_ms,omitempty"`
+	DeltaGPUMS    float64 `json:"delta_gpu_ms,omitempty"`
 	NoiseMS       float64 `json:"noise_ms"`
 	Regressed     bool    `json:"regressed,omitempty"`
 }
@@ -55,8 +57,12 @@ type benchMetrics struct {
 	CPUMedianMS float64 `json:"cpu_ms,omitempty"`
 	CPUP95MS    float64 `json:"cpu_p95_ms,omitempty"`
 	CPUNoiseMS  float64 `json:"cpu_noise_ms,omitempty"`
+	GPUMedianMS float64 `json:"gpu_ms,omitempty"`
+	GPUP95MS    float64 `json:"gpu_p95_ms,omitempty"`
+	GPUNoiseMS  float64 `json:"gpu_noise_ms,omitempty"`
 	NoiseMS     float64 `json:"noise_ms"`
 	PeakRAMMB   float64 `json:"peak_ram_mb"`
+	FreeRAMMB   float64 `json:"free_ram_mb,omitempty"`
 }
 
 // BenchScene is the aggregated result for one scene.
@@ -82,8 +88,8 @@ type benchTarget struct {
 }
 
 type sceneAcc struct {
-	frames, meds, cpu, cpuMeds []float64
-	peakMB                     float64
+	frames, meds, cpu, cpuMeds, gpu, gpuMeds []float64
+	peakMB, freeMB                           float64
 }
 
 func init() {
@@ -92,54 +98,41 @@ func init() {
 		Short: "benchmark frame/CPU time and peak RAM on saved scenes",
 		Usage: "xbx --ticket N bench [--scenes a,b] [--samples N] [--frames N] [--ram-cap-mb 118] [--base FILE --head FILE [--cover-funcs a,b | --cover-file F]]",
 		Help: `
-Measures frame time (median, p95, noise band in ms), CPU active time (cpu_ms median/p95) and Release peak RAM (MB) on saved scenes
-(xbx scene ls), enforcing the hard Release RAM cap (default 118 MB). Without --base/--head it
-benchmarks the running build for --samples passes; with both, it uploads them to h720dev/xbx/ and
-alternates base -> head via relaunch on each pass to cancel thermal/load drift.
-God mode is enabled after each scene load, before sampling.
+Benchmarks frame/CPU/GPU time (ms) and Release peak/free RAM (MiB) on saved scenes.
+Without --base/--head benchmarks the running build; with both alternates base/head passes (ABBA).
 
 Arguments:
-  --scenes a,b     saved scene names (default: a10_owner1,b30_warthog,dropship_shadow,c40_battle)
-  --expect-res WxH expected logical resolution g_res_W x g_res_H (default: 1280x720)
-  --allow-res      skip the expected resolution check
-  --baseline-receipt F  compare single-mode run against a saved baseline JSON receipt
-  --no-perf-fail   do not exit 1 on perf regression beyond max(noise_ms, 0.50 ms)
-  --samples N      passes over the scene list (default 3)
-  --frames N       frames per scene per pass (default 60)
-  --ram-cap-mb F   hard Release peak RAM cap in MiB (default 118)
-  --base/--head    optional baseline/candidate dev .xbe files for A/B mode
-  --cover-funcs    A/B only: arm one-shot entry probes (#964) for these functions in a copy of
-                   --head (never --base), and report hit_funcs / missed_funcs / unarmed_funcs
-  --cover-file F   the same, from a file (JSON list, changed_funcs, or lines)
-  --cov-branch-elf F  dev occ.elf (-g1) from a --cov-branch build: peek dv_cov_tbl after
-                   head pass(es) and report hit_blocks / cov_overflow / cov_table_hits
-  --cov-branch-diff F  git diff -U0 file: also report missed_blocks (changed lines not hit);
-                   needs --cov-branch-elf
-  --head-sha SHA   recorded as head_sha (default: git rev-parse --short HEAD, else omitted)
-  --save-receipt   also write the JSON receipt to $H7_STATE/receipts/<head_sha>.json
-                   (else %LOCALAPPDATA%/h7/state/receipts/); needs a head_sha
+  --scenes a,b         saved scenes (default: a10_owner1,b30_warthog,dropship_shadow,c40_battle)
+  --expect-res WxH     expected logical resolution (default: 1280x720; --allow-res skips)
+  --baseline-receipt F compare single-mode run against saved JSON receipt
+  --no-perf-fail       do not fail on perf regression
+  --samples N / --frames N / --ram-cap-mb F  passes (3), frames/pass (60), RAM cap (118)
+  --base/--head        dev .xbe files for A/B mode
+  --cover-funcs/--cover-file  arm entry probes in --head (A/B)
+  --cov-branch-elf/--cov-branch-diff  branch coverage against occ.elf and diff
+  --head-sha SHA / --save-receipt  stamp SHA and save receipt under H7_STATE/receipts/
 
 Example:
   xbx --ticket 941 bench --scenes a30_sun,b30_battle --samples 3 --frames 60 --json
 
-Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4 CRASHED.`,
+Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRASHED.`,
 		Setup: func(fs xfs) xrun {
-			scenesFlag := fs.String("scenes", defaultBenchScenes, "comma-separated saved scene names")
-			samples := fs.Int("samples", 3, "passes over the scene list")
-			frames := fs.Int("frames", 60, "frames sampled per scene per pass")
-			ramCap := fs.Float64("ram-cap-mb", 118, "hard Release peak RAM cap in MiB")
-			baseXBE := fs.String("base", "", "baseline dev .xbe for A/B mode")
-			headXBE := fs.String("head", "", "candidate dev .xbe for A/B mode")
-			headSHA := fs.String("head-sha", "", "git commit SHA recorded as head_sha in JSON (default: git rev-parse --short HEAD)")
-			saveReceipt := fs.Bool("save-receipt", false, "also write the JSON receipt under $H7_STATE/receipts/ (else %LOCALAPPDATA%/h7/state/receipts/)")
-			coverFuncs := fs.String("cover-funcs", "", "A/B: functions to arm in --head and report as hit or missed")
-			coverFile := fs.String("cover-file", "", "A/B: file listing functions to arm (JSON list, changed_funcs, or lines)")
-			covElf := fs.String("cov-branch-elf", "", "dev occ.elf from a --cov-branch build: report branch coverage blocks")
-			covDiff := fs.String("cov-branch-diff", "", "git diff -U0 file: changed lines for missed_blocks (needs --cov-branch-elf)")
-			expectRes := fs.String("expect-res", defaultExpectRes, "expected logical resolution WxH (g_res_W x g_res_H)")
-			allowRes := fs.Bool("allow-res", false, "skip expected resolution enforcement")
-			baselineReceipt := fs.String("baseline-receipt", "", "baseline JSON receipt path for single-mode comparison")
-			noPerfFail := fs.Bool("no-perf-fail", false, "do not exit 1 on perf regression beyond noise band")
+			scenesFlag := fs.String("scenes", defaultBenchScenes, "saved scene names")
+			samples := fs.Int("samples", 3, "passes")
+			frames := fs.Int("frames", 60, "frames per scene")
+			ramCap := fs.Float64("ram-cap-mb", 118, "RAM cap MiB")
+			baseXBE := fs.String("base", "", "base dev .xbe")
+			headXBE := fs.String("head", "", "head dev .xbe")
+			headSHA := fs.String("head-sha", "", "head commit SHA")
+			saveReceipt := fs.Bool("save-receipt", false, "save JSON receipt")
+			coverFuncs := fs.String("cover-funcs", "", "functions to arm")
+			coverFile := fs.String("cover-file", "", "file of functions to arm")
+			covElf := fs.String("cov-branch-elf", "", "dev occ.elf for branch cov")
+			covDiff := fs.String("cov-branch-diff", "", "git diff -U0 for missed_blocks")
+			expectRes := fs.String("expect-res", defaultExpectRes, "expected WxH")
+			allowRes := fs.Bool("allow-res", false, "skip res check")
+			baselineReceipt := fs.String("baseline-receipt", "", "baseline receipt JSON")
+			noPerfFail := fs.Bool("no-perf-fail", false, "ignore perf regression")
 			return func(c *Ctx, pos xss) int {
 				usage := func(msg string) int { return c.Refuse("usage", msg) }
 				switch {
@@ -304,19 +297,25 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 						if envOut != nil && *envOut == nil {
 							*envOut = s.readBenchEnv(tableLookup(t))
 						}
+						addMed := func(dst *[]float64, v []float64) {
+							if len(v) > 0 {
+								slices.Sort(v)
+								*dst = append(*dst, pct(v, 50))
+							}
+						}
 						for i, tg := range targets {
-							fms, cms, peakMB, err := s.benchScene(pm, c.Ticket, infos, fr, tg, *frames, ramAddrs)
+							fms, cms, gms, peakMB, freeMB, err := s.benchScene(pm, c.Ticket, infos, fr, tg, *frames, ramAddrs)
 							if err != nil {
 								return err
 							}
 							a := &acc[i]
-							a.frames, a.cpu, a.peakMB = append(a.frames, fms...), append(a.cpu, cms...), max(a.peakMB, peakMB)
-							slices.Sort(fms)
-							a.meds = append(a.meds, pct(fms, 50))
-							if len(cms) > 0 {
-								slices.Sort(cms)
-								a.cpuMeds = append(a.cpuMeds, pct(cms, 50))
+							a.frames, a.cpu, a.gpu, a.peakMB = append(a.frames, fms...), append(a.cpu, cms...), append(a.gpu, gms...), max(a.peakMB, peakMB)
+							if freeMB > 0 && (a.freeMB == 0 || freeMB < a.freeMB) {
+								a.freeMB = freeMB
 							}
+							addMed(&a.meds, fms)
+							addMed(&a.cpuMeds, cms)
+							addMed(&a.gpuMeds, gms)
 						}
 						return nil
 					}
@@ -398,8 +397,15 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 						if headEnv != nil {
 							extra["env"] = headEnv
 						}
-						if r.CPUMedianMS > 0 {
-							extra["cpu_ms"], extra["cpu_p95_ms"], extra["cpu_noise_ms"] = r.CPUMedianMS, r.CPUP95MS, r.CPUNoiseMS
+						addTriple := func(p string, med, p95, n float64) {
+							if med > 0 {
+								extra[p+"_ms"], extra[p+"_p95_ms"], extra[p+"_noise_ms"] = med, p95, n
+							}
+						}
+						addTriple("cpu", r.CPUMedianMS, r.CPUP95MS, r.CPUNoiseMS)
+						addTriple("gpu", r.GPUMedianMS, r.GPUP95MS, r.GPUNoiseMS)
+						if r.FreeRAMMB > 0 {
+							extra["free_ram_mb"] = r.FreeRAMMB
 						}
 						if err := addCov(extra); err != nil {
 							return c.Fatal(s, err)
@@ -451,8 +457,16 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 					baseRes.Env, headRes.Env = baseEnv, headEnv
 					dMS := headRes.MedianMS - baseRes.MedianMS
 					extra := M{"mode": "ab", "base": baseRes, "head": headRes, "delta_ms": dMS, "delta_ram_mb": headRes.PeakRAMMB - baseRes.PeakRAMMB}
-					if baseRes.CPUMedianMS > 0 && headRes.CPUMedianMS > 0 {
-						extra["delta_cpu_ms"] = headRes.CPUMedianMS - baseRes.CPUMedianMS
+					addDelta := func(k string, b, h float64) {
+						if b > 0 && h > 0 {
+							extra[k] = h - b
+						}
+					}
+					addDelta("delta_cpu_ms", baseRes.CPUMedianMS, headRes.CPUMedianMS)
+					addDelta("delta_gpu_ms", baseRes.GPUMedianMS, headRes.GPUMedianMS)
+					addDelta("delta_free_ram_mb", baseRes.FreeRAMMB, headRes.FreeRAMMB)
+					if (baseRes.Env == nil) != (headRes.Env == nil) {
+						return emit("env lock failed", &baseRes, headRes, extra, nil, xef("A/B environment lock failed: env missing on one build"))
 					}
 					if arm != nil {
 						hit, missed := arm.split(ran)
@@ -477,7 +491,7 @@ Exit codes: 0 passed; 1 RAM cap exceeded or failed; 2 refused; 3 console down; 4
 	})
 }
 
-func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr StreamInfo, tg benchTarget, wantFrames int, ramAddrs [5]uint32) (us, cpu []float64, mb float64, err error) {
+func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr StreamInfo, tg benchTarget, wantFrames int, ramAddrs [5]uint32) (us, cpu, gpu []float64, mb, freeMB float64, err error) {
 	// Reset dv_avail_min before loading so peak RAM captures both load and steady-state.
 	err = s.X.poke1(ramAddrs[1], xbs("\xff\xff\xff\xff"), "dv_avail_min reset", s.Soon())
 	if err == nil {
@@ -513,7 +527,7 @@ func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr St
 	for len(recs) < wantFrames && xnow().Before(end) {
 		rp, err := s.X.PullRing(fr, cur, maxb, s.Soon())
 		if err != nil {
-			return nil, nil, 0, err
+			return nil, nil, nil, 0, 0, err
 		}
 		cur = rp.Next
 		recs = append(recs, rp.Recs...)
@@ -526,14 +540,17 @@ func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr St
 	}
 	us = column(fr, recs, "frame_us")
 	if len(us) == 0 {
-		return nil, nil, 0, xef("scene %s: collected 0 frame_us records", tg.name)
+		return nil, nil, nil, 0, 0, xef("scene %s: collected 0 frame_us records", tg.name)
 	}
-	// cpu_us rides the same frame records (src/dev/telem.c tl_frame); absent/misaligned
-	// on an older build means no cpu_ms is reported, never a fabricated zero median.
+	// cpu_us and gpu_us ride the same frame records (src/dev/telem.c tl_frame); absent/misaligned
+	// on an older build means omitted, never a fabricated zero median.
 	if cpu = column(fr, recs, "cpu_us"); len(cpu) != len(us) {
 		cpu = nil
 	}
-	for _, s := range []*[]float64{&us, &cpu} {
+	if gpu = column(fr, recs, "gpu_us"); len(gpu) != len(us) {
+		gpu = nil
+	}
+	for _, s := range []*[]float64{&us, &cpu, &gpu} {
 		if len(*s) > wantFrames {
 			*s = (*s)[len(*s)-wantFrames:] // keep the latest frames: skip streaming warm-up
 		}
@@ -546,10 +563,15 @@ func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr St
 		return
 	}
 	if bad >= 0 {
-		return nil, nil, 0, xef("peak RAM peek failed at %#x", ramAddrs[bad])
+		return nil, nil, nil, 0, 0, xef("peak RAM peek failed at %#x", ramAddrs[bad])
 	}
 	mb, err = calcReleasePeakRAMMB(v[0], v[1], v[2], v[3], v[4])
-	return us, cpu, mb, err
+	avail := v[1]
+	if avail == 0xFFFFFFFF {
+		avail = v[2]
+	}
+	freeMB = float64(avail) * 4096 / (1 << 20)
+	return us, cpu, gpu, mb, freeMB, err
 }
 
 // calcReleasePeakRAMMB computes Release peak RAM in MiB: total - avail_min*4K - (dv_mem + dv_img).
@@ -567,7 +589,7 @@ func calcReleasePeakRAMMB(tot, availMin, availNow, dvMem, dvImg uint32) (float64
 
 func summarizeBench(tag string, targets []benchTarget, acc []sceneAcc, ramCap float64) BenchBuild {
 	out := BenchBuild{Tag: tag, Scenes: make([]BenchScene, len(targets))}
-	var allMeds, cpuMeds []float64
+	var allMeds, cpuMeds, gpuMeds []float64
 	stat := func(v, m []float64) (p50, p95, n float64) {
 		if len(v) == 0 {
 			return
@@ -578,21 +600,31 @@ func summarizeBench(tag string, targets []benchTarget, acc []sceneAcc, ramCap fl
 		}
 		return pct(v, 50), pct(v, 95), n
 	}
+	addPos := func(dst *[]float64, v float64) {
+		if v > 0 {
+			*dst = append(*dst, v)
+		}
+	}
 	for i, tg := range targets {
 		a := acc[i]
 		sc := BenchScene{Scene: tg.name, Level: tg.level, Frames: len(a.frames)}
 		sc.MedianMS, sc.P95MS, sc.NoiseMS = stat(a.frames, a.meds)
 		sc.CPUMedianMS, sc.CPUP95MS, sc.CPUNoiseMS = stat(a.cpu, a.cpuMeds)
-		sc.PeakRAMMB = a.peakMB
+		sc.GPUMedianMS, sc.GPUP95MS, sc.GPUNoiseMS = stat(a.gpu, a.gpuMeds)
+		sc.PeakRAMMB, sc.FreeRAMMB = a.peakMB, a.freeMB
 		out.Scenes[i] = sc
 		allMeds = append(allMeds, sc.MedianMS)
-		if sc.CPUMedianMS > 0 {
-			cpuMeds = append(cpuMeds, sc.CPUMedianMS)
+		addPos(&cpuMeds, sc.CPUMedianMS)
+		addPos(&gpuMeds, sc.GPUMedianMS)
+		if sc.FreeRAMMB > 0 && (out.FreeRAMMB == 0 || sc.FreeRAMMB < out.FreeRAMMB) {
+			out.FreeRAMMB = sc.FreeRAMMB
 		}
 		out.P95MS, out.CPUP95MS, out.NoiseMS, out.CPUNoiseMS, out.PeakRAMMB = max(out.P95MS, sc.P95MS), max(out.CPUP95MS, sc.CPUP95MS), max(out.NoiseMS, sc.NoiseMS), max(out.CPUNoiseMS, sc.CPUNoiseMS), max(out.PeakRAMMB, sc.PeakRAMMB)
+		out.GPUP95MS, out.GPUNoiseMS = max(out.GPUP95MS, sc.GPUP95MS), max(out.GPUNoiseMS, sc.GPUNoiseMS)
 	}
 	out.MedianMS, _, _ = stat(allMeds, nil)
 	out.CPUMedianMS, _, _ = stat(cpuMeds, nil)
+	out.GPUMedianMS, _, _ = stat(gpuMeds, nil)
 	out.RAMOK = out.PeakRAMMB <= ramCap
 	return out
 }
@@ -606,12 +638,7 @@ var benchGitSHA = func() string {
 }
 
 // benchSHA is the explicit --head-sha, else the auto-detected one.
-func benchSHA(flag string) string {
-	if flag != "" {
-		return flag
-	}
-	return benchGitSHA()
-}
+func benchSHA(flag string) string { return cmp.Or(flag, benchGitSHA()) }
 
 // saveBenchReceipt atomically writes m as indented JSON to receipts/<sha>.json under
 // $H7_STATE, else %LOCALAPPDATA%/h7/state, and returns the path.
@@ -1127,7 +1154,9 @@ func diffBenchEnv(base, head *BenchEnv) xss {
 	var diffs xss
 	bs, hs := base.slots(), head.slots()
 	for i := range bs {
-		if *bs[i].p != nil && *hs[i].p != nil && **bs[i].p != **hs[i].p {
+		if (*bs[i].p == nil) != (*hs[i].p == nil) {
+			diffs = append(diffs, xsp("%s missing on one side", bs[i].sym))
+		} else if *bs[i].p != nil && *hs[i].p != nil && **bs[i].p != **hs[i].p {
 			diffs = append(diffs, xsp("%s=%d vs %d", bs[i].sym, **bs[i].p, **hs[i].p))
 		}
 	}
@@ -1188,6 +1217,16 @@ func applyBenchCompare(base, head *BenchBuild, extra M, noPerfFail bool) (bool, 
 		d := BenchSceneDelta{Scene: hs.Scene, DeltaMedianMS: dMed, NoiseMS: noise, Regressed: dMed > thresh}
 		if bs.CPUMedianMS > 0 && hs.CPUMedianMS > 0 {
 			d.DeltaCPUMS = hs.CPUMedianMS - bs.CPUMedianMS
+		}
+		if bs.GPUMedianMS > 0 && hs.GPUMedianMS > 0 {
+			d.DeltaGPUMS = hs.GPUMedianMS - bs.GPUMedianMS
+			if gth := max(bs.GPUNoiseMS, hs.GPUNoiseMS, noise, benchPerfMinMS); d.DeltaGPUMS > gth {
+				d.Regressed = true
+				regressed = append(regressed, xsp("%s gpu %+.2fms (>%.2fms)", hs.Scene, d.DeltaGPUMS, gth))
+			}
+		} else if (bs.GPUMedianMS > 0) != (hs.GPUMedianMS > 0) {
+			d.Regressed = true
+			regressed = append(regressed, xsp("%s gpu_ms missing on one side", hs.Scene))
 		}
 		if d.Regressed {
 			regressed = append(regressed, xsp("%s %+.2fms (>%.2fms)", hs.Scene, dMed, thresh))

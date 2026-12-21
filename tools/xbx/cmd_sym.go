@@ -21,33 +21,21 @@ func init() {
 		Short: "look up a symbol address or the symbol at an address",
 		Usage: "xbx sym [--tag TAG] [--kernel] [--idw WORD] [--exact] [--limit N] NAME|0xADDR...",
 		Help: `
-Looks symbols up in builds/<tag>.nm, builds/<tag>.map (the cave's NASM map: the C functions and the asm labels), agent/ftp/default.* when that is the owner's FTP build of the tag, and the RE ledger
-re/names.tsv. Local only; sends nothing to the console.
-
-A NAME resolves to every symbol with exactly that name; if none, to every symbol whose name
-contains it (case-insensitive). An address (0x prefix) resolves to the nearest symbol at or below
-it, with the offset: "0x003d2010 = slw_nop+0x10".
+Resolves symbols or 0xADDR locally against builds/<tag>.nm/.map, re/names.tsv, or OXOS kernel map (--kernel).
 
 Arguments:
   NAME|0xADDR   one or more queries
-  --tag TAG     build tag, e.g. m1971pta (default: the newest builds/*.nm)
-  --exact       names must match exactly (no substring fallback)
-  --limit N     at most N results per query (default 20)
-  --max-gap N   an address more than N bytes above the nearest symbol has "no symbol" (default: data/timings.tsv sym_max_gap_bytes)
-  --kernel      the queries are our kernel's (the OXOS fork the game runs on): looked up in its linker map. An address at or above 0x80010000 is the kernel's
-                without the flag; names need it (a name is the linker's, for example _KeBugCheckEx@20 or a C++ name with @ in it: substring search finds the part)
-  --idw WORD    ks_idw of the running kernel (xbx peek ks_idw: the first four bytes of its SHA-256): the map of the store entry whose SHA starts with it is used;
-                without it, or when none matches, the pinned kernel's (src/recipe/kernel.tsv). The first output line says which kernel and why.
-
-The kernel's map is local only: store it once with "h7 kernel FILE --map MAP" (%LOCALAPPDATA%\h7\kernel\<sha256>.map).
-To read the kernel's stats block (H720Stats) on a --det-ctr dev build: xbx peek ks_stats gives its address; then xbx peek 0xADDR:LEN --full.
+  --tag TAG     build tag (default newest)
+  --exact       exact match only
+  --limit N     max results per query (default 20)
+  --max-gap N   max address offset above symbol
+  --kernel      search OXOS kernel map (auto for >=0x80010000)
+  --idw WORD    select kernel map matching ks_idw
 
 Example:
-  xbx sym slw_nop
-  xbx sym 0x1B2A40 0x003d2010 --tag m1971pta --json
-  xbx sym --kernel --idw 0xf55d7036 KeBugCheckEx 0x80010548
+  xbx sym --kernel --idw 0x32cad89e KeBugCheckEx
 
-Exit codes: 0 every query resolved; 1 some query matched nothing, or no symbol files found.`,
+Exit codes: 0 resolved; 1 unmatched or missing symbols.`,
 		Setup: func(fs xfs) xrun {
 			tag := fs.String("tag", "", "build tag")
 			exact := fs.Bool("exact", false, "exact names only")
