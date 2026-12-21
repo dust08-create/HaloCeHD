@@ -82,46 +82,31 @@ func parseArgs(args []string) (*opts, error) {
 		if a == "-" || !strings.HasPrefix(a, "-") {
 			break
 		}
-		name, val, hasVal := strings.Cut(a, "=")
-		need := func() (string, error) {
-			if hasVal {
-				return val, nil
+		name, v, hasVal := strings.Cut(a, "=")
+		if name != "--time" && name != "--cpus" && name != "--cwd" {
+			return nil, fmt.Errorf("unknown flag %s (scratch help)", name)
+		}
+		if !hasVal {
+			if i++; i >= len(args) {
+				return nil, fmt.Errorf("%s needs a value", name)
 			}
-			if i+1 >= len(args) {
-				return "", fmt.Errorf("%s needs a value", name)
-			}
-			i++
-			return args[i], nil
+			v = args[i]
 		}
 		switch name {
 		case "--time":
-			v, err := need()
-			if err != nil {
-				return nil, err
-			}
 			d, err := parseTime(v)
 			if err != nil || d <= 0 || d > maxTime {
 				return nil, fmt.Errorf("--time %q: want 1s to 30m (seconds, 90s, 5m)", v)
 			}
 			o.timeLimit = d
 		case "--cpus":
-			v, err := need()
-			if err != nil {
-				return nil, err
-			}
 			n, err := strconv.Atoi(v)
 			if err != nil || n < 1 || n > 256 {
 				return nil, fmt.Errorf("--cpus %q: want a whole number from 1", v)
 			}
 			o.cpus = n
 		case "--cwd":
-			v, err := need()
-			if err != nil {
-				return nil, err
-			}
 			o.cwd = v
-		default:
-			return nil, fmt.Errorf("unknown flag %s (scratch help)", name)
 		}
 	}
 	if i < len(args) {
@@ -257,28 +242,23 @@ func runPy(o *opts, out, errw io.Writer) int {
 
 	// The script: a file in place, or all of stdin, saved first.
 	var src []byte
-	script := o.file
-	if o.file == "" || o.file == "-" {
+	script, fromStdin := o.file, o.file == "" || o.file == "-"
+	if fromStdin {
 		if isTerminal(os.Stdin) {
 			return refuse(errw, "no FILE and stdin is a terminal; give FILE.py or a heredoc")
 		}
 		src, err = readStdin(o.timeLimit)
-		if err != nil {
-			return refuse(errw, "%v", err)
-		}
-	} else {
-		if src, err = os.ReadFile(script); err != nil {
-			return refuse(errw, "%v", err)
-		}
-		if script, err = filepath.Abs(script); err != nil {
-			return refuse(errw, "%v", err)
-		}
+	} else if src, err = os.ReadFile(script); err == nil {
+		script, err = filepath.Abs(script)
+	}
+	if err != nil {
+		return refuse(errw, "%v", err)
 	}
 	if len(bytes.TrimSpace(bytes.TrimPrefix(src, []byte("\xef\xbb\xbf")))) == 0 {
 		return refuse(errw, "empty script, nothing started")
 	}
 	stamp := fmt.Sprintf("%s-%d", time.Now().Format("20060102-150405"), os.Getpid())
-	if o.file == "" || o.file == "-" {
+	if fromStdin {
 		script = filepath.Join(dir, stamp+".py")
 		if err := os.WriteFile(script, src, 0o644); err != nil {
 			return refuse(errw, "%v", err)
@@ -306,35 +286,29 @@ func runPy(o *opts, out, errw io.Writer) int {
 	if err != nil {
 		return refuse(errw, "%v", err)
 	}
+	defer job.Kill()
 	notes = append(notes, lim.Notes...)
-
 	pr, pw, err := os.Pipe()
 	if err != nil {
-		job.Kill()
 		return refuse(errw, "%v", err)
 	}
 	nul, err := os.Open(os.DevNull)
 	if err != nil {
-		job.Kill()
 		return refuse(errw, "%v", err)
 	}
 	defer nul.Close()
-
 	cwd := root
 	if o.cwd != "" {
 		if cwd, err = filepath.Abs(o.cwd); err != nil {
-			job.Kill()
 			return refuse(errw, "%v", err)
 		}
 	}
 	env := append(os.Environ(), "PYTHONUTF8=1", "PYTHONIOENCODING=utf-8", "PYTHONUNBUFFERED=1",
 		"PYTHONDONTWRITEBYTECODE=1", "SCRATCH_ROOT="+root)
 	t0 := time.Now()
-	// The child is created inside the job in one step: no moment outside, no breakaway flag anywhere.
 	proc, _, err := job.Spawn(py, append([]string{"-X", "utf8", "-u", "-B", runner, script}, o.args...), env, cwd, syscall.Handle(nul.Fd()), syscall.Handle(pw.Fd()))
 	pw.Close()
 	if err != nil {
-		job.Kill()
 		return refuse(errw, "cannot start %s: %v", py, err)
 	}
 	defer syscall.CloseHandle(proc)

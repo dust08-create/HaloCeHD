@@ -1,14 +1,14 @@
-// re: compact offline queries over the GhidraExport directory and the git-authored RE ledger
-// (re/names.tsv). Go standard library only. Same subcommands and output as the retired re.py.
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -40,8 +40,6 @@ options (before or after the command)
 
 func main() { os.Exit(realMain(os.Args[1:], os.Stdout, os.Stderr)) }
 
-// findUp returns rel under the first folder, walking up from the working directory, that has it,
-// also looking in a HaloCeHD checkout beside that folder (worktrees keep no export or base/).
 func findUp(rel string) string {
 	dir, err := os.Getwd()
 	if err != nil {
@@ -49,15 +47,15 @@ func findUp(rel string) string {
 	}
 	for {
 		for _, p := range []string{filepath.Join(dir, rel), filepath.Join(dir, "HaloCeHD", rel)} {
-			if _, err := os.Stat(p); err == nil {
+			if fileExists(p) {
 				return p
 			}
 		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
+		if p := filepath.Dir(dir); p != dir {
+			dir = p
+		} else {
 			return ""
 		}
-		dir = parent
 	}
 }
 
@@ -66,16 +64,12 @@ func parseDec(s string) (uint64, bool) {
 	return v, err == nil
 }
 
-type options struct {
-	export, knowledge, xbe string
-	full, check            bool
-	out                    string
-	lines                  int
-	linesSet               bool
-}
+func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
 
 func realMain(args []string, out, errw io.Writer) int {
-	var o options
+	var export, knowledge, xbe, outDir string
+	var full, check, linesSet bool
+	lines := 40
 	var pos []string
 	fail := func(msg string) int {
 		fmt.Fprintf(errw, "re: %s\n(see: re --help)\n", msg)
@@ -83,8 +77,8 @@ func realMain(args []string, out, errw io.Writer) int {
 	}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
-		if a == "-h" || a == "--help" || a == "help" && len(pos) == 0 {
-			io.WriteString(out, usage)
+		if a == "-h" || a == "--help" || (a == "help" && len(pos) == 0) {
+			_, _ = io.WriteString(out, usage)
 			return 0
 		}
 		if !strings.HasPrefix(a, "--") {
@@ -92,129 +86,104 @@ func realMain(args []string, out, errw io.Writer) int {
 			continue
 		}
 		name, val, hasVal := strings.Cut(a, "=")
-		take := func() (string, bool) {
-			if hasVal {
-				return val, true
-			}
-			if i+1 < len(args) {
-				i++
-				return args[i], true
-			}
-			return "", false
-		}
 		switch name {
 		case "--check":
-			o.check = true
+			check = true
 		case "--full":
-			o.full = true
+			full = true
 		case "--export", "--knowledge", "--xbe", "--lines", "--out":
-			v, ok := take()
-			if !ok {
-				return fail(name + " needs a value")
+			if !hasVal {
+				if i+1 >= len(args) {
+					return fail(name + " needs a value")
+				}
+				i++
+				val = args[i]
 			}
 			switch name {
 			case "--export":
-				o.export = v
+				export = val
 			case "--knowledge":
-				o.knowledge = v
+				knowledge = val
 			case "--out":
-				o.out = v
+				outDir = val
 			case "--xbe":
-				o.xbe = v
+				xbe = val
 			default:
-				n, err := strconv.Atoi(v)
-				if err != nil {
-					return fail("--lines needs an integer, got " + v)
+				n, err := strconv.Atoi(val)
+				if err != nil || n < 0 {
+					return fail("--lines needs a nonnegative integer")
 				}
-				if n < 0 {
-					return fail("--lines must be nonnegative")
-				}
-				o.lines, o.linesSet = n, true
+				lines, linesSet = n, true
 			}
 		default:
 			return fail("unknown option " + name)
 		}
 	}
 	if len(pos) == 0 {
-		return fail("a command is required: fn xrefs callers callees find stats asm lint ep")
+		return fail("a command is required")
 	}
-	command, rest := pos[0], pos[1:]
-	lines := 40
-	if o.linesSet {
-		lines = o.lines
-	} else if o.full {
+	cmd, rest := pos[0], pos[1:]
+	if !linesSet && full {
 		lines = -1
 	}
-	switch command {
-	case "fn", "xrefs", "callers", "callees", "find":
+	switch {
+	case slices.Contains([]string{"fn", "xrefs", "callers", "callees", "find"}, cmd):
 		if len(rest) != 1 {
-			return fail(command + " needs exactly one TARGET")
+			return fail(cmd + " needs one TARGET")
 		}
-	case "stats", "lint", "ep":
+	case slices.Contains([]string{"stats", "lint", "ep"}, cmd):
 		if len(rest) != 0 {
-			return fail(command + " takes no arguments")
+			return fail(cmd + " takes no arguments")
 		}
-	case "asm":
+	case cmd == "asm":
 		if len(rest) < 1 || len(rest) > 2 {
-			return fail("asm needs ADDR and an optional count")
+			return fail("asm needs ADDR [N]")
 		}
 	default:
-		return fail("unknown command " + command)
+		return fail("unknown command " + cmd)
 	}
-	if command == "ep" {
-		return epCommand(out, errw, o.xbe, o.out, o.check)
+	if cmd == "ep" {
+		return epCommand(out, errw, xbe, outDir, check)
 	}
-	if command == "lint" {
+	if cmd == "lint" {
 		return lint(out, errw)
 	}
-	exp := o.export
-	if exp == "" {
-		exp = findUp(filepath.Join("re", "export"))
-		if exp == "" {
-			exp = filepath.Join("re", "export")
-		}
-	}
-	db, err := newDatabase(exp, o.knowledge)
+	exp := cmp.Or(export, findUp(filepath.Join("re", "export")), filepath.Join("re", "export"))
+	db, err := newDatabase(exp, knowledge)
 	if err != nil {
-		if o.export == "" {
-			err = fmt.Errorf("using export %s (default, found by walking up from the working directory; use --export DIR): %v", exp, err)
+		msg := compact(err.Error())
+		if export == "" {
+			msg += " (export " + exp + "; pass --export DIR)"
 		}
-		fmt.Fprintf(errw, "re: %s\n", compact(err.Error()))
+		fmt.Fprintf(errw, "re: %s\n", msg)
 		return 1
 	}
-	var result []string
-	if command == "asm" {
-		count := 24
+	var res []string
+	if cmd == "asm" {
+		cnt := 24
 		if len(rest) == 2 {
-			n, e := strconv.Atoi(rest[1])
-			if e != nil {
-				return fail("asm count must be an integer, got " + rest[1])
+			if cnt, err = strconv.Atoi(rest[1]); err != nil {
+				return fail("asm count must be an integer")
 			}
-			count = n
 		}
-		result, err = disassemble(db, rest[0], count, o.xbe)
+		res, err = disassemble(db, rest[0], cnt, xbe)
 	} else {
-		target := ""
+		tgt := ""
 		if len(rest) > 0 {
-			target = rest[0]
+			tgt = rest[0]
 		}
-		result, err = db.query(command, target, lines)
+		res, err = db.query(cmd, tgt, lines)
 	}
-	if o.full || command == "asm" {
-		for _, l := range result {
-			fmt.Fprintln(out, l)
+	if !full && cmd != "asm" {
+		if err != nil && len(res) <= 60 {
+			res = nil
 		}
-	} else {
-		if err != nil && len(result) <= 60 {
-			result = nil
+		if len(res) > 60 {
+			res, err = append(res[:59:59], "... output capped at 60 lines; use --full"), nil
 		}
-		if len(result) > 60 {
-			result = append(result[:59:59], "... output capped at 60 lines; use --full")
-			err = nil
-		}
-		for _, l := range result {
-			fmt.Fprintln(out, l)
-		}
+	}
+	for _, l := range res {
+		fmt.Fprintln(out, l)
 	}
 	if err != nil {
 		fmt.Fprintf(errw, "re: %s\n", compact(err.Error()))
@@ -223,7 +192,6 @@ func realMain(args []string, out, errw io.Writer) int {
 	return 0
 }
 
-// lint hands over to the h7 gate's relint check (the ledger lint is a Go check there).
 func lint(out, errw io.Writer) int {
 	name := "h7"
 	if runtime.GOOS == "windows" {
@@ -231,23 +199,20 @@ func lint(out, errw io.Writer) int {
 	}
 	h7, err := exec.LookPath(name)
 	if err != nil {
-		if exe, e := os.Executable(); e == nil {
-			if p := filepath.Join(filepath.Dir(exe), name); fileExists(p) {
-				h7, err = p, nil
-			}
+		if exe, e := os.Executable(); e == nil && fileExists(filepath.Join(filepath.Dir(exe), name)) {
+			h7, err = filepath.Join(filepath.Dir(exe), name), nil
 		}
 	}
 	if err != nil {
-		fmt.Fprintln(errw, "re: no h7 binary on PATH or beside re (toolchain/bin/h7.exe); run: h7 check relint")
+		fmt.Fprintln(errw, "re: no h7 binary found; run: h7 check relint")
 		return 1
 	}
-	cmd := exec.Command(h7, "check", "relint")
-	cmd.Stdout, cmd.Stderr = out, errw
-	// h7 judges the repository it runs in: use the root where re/names.tsv was found, not the cwd.
+	c := exec.Command(h7, "check", "relint")
+	c.Stdout, c.Stderr = out, errw
 	if names := findUp(filepath.Join("re", "names.tsv")); names != "" {
-		cmd.Dir = filepath.Dir(filepath.Dir(names))
+		c.Dir = filepath.Dir(filepath.Dir(names))
 	}
-	if err := cmd.Run(); err != nil {
+	if err := c.Run(); err != nil {
 		if ee, ok := err.(*exec.ExitError); ok {
 			return ee.ExitCode()
 		}
@@ -256,5 +221,3 @@ func lint(out, errw io.Writer) int {
 	}
 	return 0
 }
-
-func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }

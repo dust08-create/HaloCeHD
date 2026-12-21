@@ -351,6 +351,21 @@ func Judge(in Input) (Report, error) {
 				h = effH
 				x.Head = effH
 			}
+		} else if r.Rule == "lock" && r.Grow == "budget" && st == "on" {
+			x.Paid = in.Paid[k]
+			bal, step := in.BaseVal[k+"/bank"], max(1, (anchor+99)/100)
+			cred := min(max(0, in.PerfCredit[k])*step, max(0, 2*step-bal))
+			if hok && a > 0 && x.Grant == 0 && x.Paid == "" && anchor > h {
+				x.Bank = min(anchor-h, max(0, 2*step-bal))
+			}
+			if need := h - anchor - x.Grant - band; hok && need > 0 {
+				due -= min(need, cred)
+				if need <= bal+cred {
+					x.Bank = cred - need
+				}
+			} else if hok && cred > 0 {
+				x.Bank = max(x.Bank, cred)
+			}
 		}
 		x.Allowed = anchor - due + x.Grant + band
 		if r.Rule == "cap" {
