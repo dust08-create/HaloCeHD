@@ -3,7 +3,6 @@ package main
 import (
 	"flag"
 	"math"
-	"time"
 )
 
 // `xbx audio-check` (#1174): automated AC97 + PCM-out DMA + PCM sample energy
@@ -34,7 +33,7 @@ type AudioReport struct {
 	PCMPeak      int      `json:"pcm_peak"`
 	PCMRMS       float64  `json:"pcm_rms"`
 	SampleCount  int      `json:"sample_count"`
-	Errors       []string `json:"errors"`
+	Errors       xss      `json:"errors"`
 }
 
 func physToKVA(p uint32) uint32 {
@@ -44,8 +43,8 @@ func physToKVA(p uint32) uint32 {
 	return 0x80000000 | p&0x07FFFFFF
 }
 
-func evalAudioHealth(peek func(addr uint32, n int) (xbs, bool, error), sleep func(time.Duration), window time.Duration, allowSilent bool) (AudioReport, error) {
-	rep := AudioReport{Errors: []string{}}
+func evalAudioHealth(peek func(addr uint32, n int) (xbs, bool, error), sleep func(xdur), window xdur, allowSilent bool) (AudioReport, error) {
+	rep := AudioReport{Errors: xss{}}
 	addErr := func(f string, a ...any) { rep.Errors = append(rep.Errors, xsp(f, a...)) }
 	rd := func(a ...uint32) ([]uint32, bool, error) {
 		o := make([]uint32, len(a))
@@ -136,7 +135,7 @@ func init() {
 					return code
 				}
 				return c.withSession(func(s *Session) int {
-					rep, err := evalAudioHealth(func(a uint32, n int) (xbs, bool, error) { return s.X.peek1(a, n, s.Deadline) }, time.Sleep, time.Duration(*winMS)*time.Millisecond, *allowSilent)
+					rep, err := evalAudioHealth(func(a uint32, n int) (xbs, bool, error) { return s.X.peek1(a, n, s.Deadline) }, xslp, xdur(*winMS)*xms, *allowSilent)
 					if err != nil {
 						return c.Fatal(s, err)
 					}

@@ -32,7 +32,7 @@ const (
 
 // instKept says whether a file under h720dev/boot is one install keeps across the sweep's rotation and its floor drops.
 func instKept(path string) bool {
-	p := strings.ToLower(normRemote(path))
+	p := xlow(normRemote(path))
 	return p == instNew || p == instRst
 }
 
@@ -64,13 +64,13 @@ func failInst(f string, a ...any) *instError { return &instError{Msg: xsp(f, a..
 
 // instBuildDirs are the folders a TAG is looked for in, in order: XBX_BUILDS, else the builds folder above the working directory
 // (a worktree's own, when the command runs inside it), then the project checkout's builds folder.
-func instBuildDirs() []string {
-	var out []string
+func instBuildDirs() xss {
+	var out xss
 	if d, err := buildsDir(); err == nil {
 		out = append(out, d)
 	}
 	if r, err := projectRoot(); err == nil {
-		d := filepath.Join(r, "HaloCeHD", "builds")
+		d := pjoin(r, "HaloCeHD", "builds")
 		if len(out) == 0 || filepath.Clean(out[0]) != filepath.Clean(d) {
 			out = append(out, d)
 		}
@@ -81,7 +81,7 @@ func instBuildDirs() []string {
 // resolveInstall finds the image: TAG in the build folders, or a path to an .xbe (its .json beside it).
 func resolveInstall(arg string, allowDirty, release bool) (*instImage, error) {
 	var xbe string
-	if strings.ContainsAny(arg, `/\`) || strings.HasSuffix(strings.ToLower(arg), ".xbe") {
+	if strings.ContainsAny(arg, `/\`) || xsuf(xlow(arg), ".xbe") {
 		xbe = arg
 		if _, err := os.Stat(xbe); err != nil {
 			return nil, refuseInst("bad-image", "no file %s", arg)
@@ -92,16 +92,16 @@ func resolveInstall(arg string, allowDirty, release bool) (*instImage, error) {
 		}
 		dirs := instBuildDirs()
 		for _, d := range dirs {
-			if p := filepath.Join(d, arg+".xbe"); exists(p) {
+			if p := pjoin(d, arg+".xbe"); exists(p) {
 				xbe = p
 				break
 			}
 		}
 		if xbe == "" {
-			return nil, refuseInst("bad-image", "no builds/%s.xbe (looked in: %s); build it first, or give the path of the .xbe", arg, strings.Join(dirs, ", "))
+			return nil, refuseInst("bad-image", "no builds/%s.xbe (looked in: %s); build it first, or give the path of the .xbe", arg, xjoin(dirs, ", "))
 		}
 	}
-	jp := strings.TrimSuffix(xbe, filepath.Ext(xbe)) + ".json"
+	jp := xtsuf(xbe, filepath.Ext(xbe)) + ".json"
 	b, err := os.ReadFile(jp)
 	if err != nil {
 		return nil, refuseInst("no-record", "no %s beside the image: only a build of the build tool is installed", filepath.Base(jp))
@@ -120,7 +120,7 @@ func resolveInstall(arg string, allowDirty, release bool) (*instImage, error) {
 	}
 	img := &instImage{Tag: meta.Tag, Path: xbe, Flavour: meta.Flags.Flavour, Dev: meta.Flags.Dev || meta.Flags.Flavour == "dev"}
 	if img.Tag == "" {
-		img.Tag = strings.TrimSuffix(filepath.Base(xbe), filepath.Ext(xbe))
+		img.Tag = xtsuf(filepath.Base(xbe), filepath.Ext(xbe))
 	}
 	switch meta.Flags.Flavour {
 	case "dev", "playtest":
@@ -212,7 +212,7 @@ func (s *Session) stockInfo() fileInfo {
 		return fi
 	}
 	if r, err := projectRoot(); err == nil {
-		if size, crc, err := crcFile(filepath.Join(r, "Halo 720p", instStock)); err == nil {
+		if size, crc, err := crcFile(pjoin(r, "Halo 720p", instStock)); err == nil {
 			return fileInfo{true, crc, uint32(size)}
 		}
 	}

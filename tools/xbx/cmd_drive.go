@@ -3,8 +3,6 @@ package main
 import (
 	"flag"
 	"os"
-	"strings"
-	"time"
 )
 
 // press, pad, shot, step: live driving. Each is one queue datagram on the console (drive.go).
@@ -37,7 +35,7 @@ func addPadFlags(fs *flag.FlagSet, withShot bool) *padFlags {
 	return f
 }
 
-func (f *padFlags) state(pos []string) (PadState, error) {
+func (f *padFlags) state(pos xss) (PadState, error) {
 	var st PadState
 	for _, p := range pos {
 		st.Buttons = append(st.Buttons, splitButtons(p)...)
@@ -59,7 +57,7 @@ func loadPadDrive() (pm PadMap, t Timings, cfg driveCfg, err error) {
 	return
 }
 
-func runStep(c *Ctx, f *padFlags, pos []string, needPad, needShot bool, defaultShot bool) int {
+func runStep(c *Ctx, f *padFlags, pos xss, needPad, needShot bool, defaultShot bool) int {
 	pm, _, cfg, err := loadPadDrive()
 	if err != nil {
 		return c.FailErr(err)
@@ -132,14 +130,14 @@ func (c *Ctx) emitStep(r *StepRes, prefix string) int {
 }
 
 func padText(st PadState) string {
-	p := append([]string(nil), st.Buttons...)
+	p := append(xss(nil), st.Buttons...)
 	if st.LS != (Stick{}) {
 		p = append(p, xsp("ls=%.2f,%.2f", st.LS.X, st.LS.Y))
 	}
 	if st.RS != (Stick{}) {
 		p = append(p, xsp("rs=%.2f,%.2f", st.RS.X, st.RS.Y))
 	}
-	return strings.Join(p, "+")
+	return xjoin(p, "+")
 }
 
 const padHelp = `
@@ -166,12 +164,12 @@ Example:
   xbx --ticket 632 press DOWN DOWN A --shot tiny
 
 Exit codes: 0 done; 1 the console refused or failed; 2 refused (bad button, no seat); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: the owner relaunches; xbx status shows the build; there is no crash record).`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
+		Setup: func(fs *flag.FlagSet) func(*Ctx, xss) int {
 			f := addPadFlags(fs, false)
 			gap := fs.Int("gap", -1, "Presents between two presses (default: data/timings.tsv press_gap_frames)")
 			shot := fs.String("shot", "", "take a picture after the last press: tiny, half or full")
 			wait := fs.Int("wait", -1, "Presents between the last release and the picture")
-			return func(c *Ctx, pos []string) int {
+			return func(c *Ctx, pos xss) int {
 				if len(pos) == 0 {
 					return c.Refuse("usage", "press needs buttons: xbx press A or xbx press DOWN DOWN A")
 				}
@@ -214,7 +212,7 @@ Exit codes: 0 done; 1 the console refused or failed; 2 refused (bad button, no s
 					if err != nil {
 						return c.Fatal(s, err)
 					}
-					return c.emitStep(r, xsp("pressed %s on port %d (%d frames each, %d apart)\n", strings.Join(pos, " "), *f.port, hold, g))
+					return c.emitStep(r, xsp("pressed %s on port %d (%d frames each, %d apart)\n", xjoin(pos, " "), *f.port, hold, g))
 				})
 			}
 		},
@@ -234,12 +232,12 @@ Example:
   xbx --ticket 632 pad FIRE --for 30                 fire for half a second
 
 Exit codes: 0 done; 1 the console refused or failed; 2 refused (bad button or stick, no seat); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: the owner relaunches; xbx status shows the build; there is no crash record).`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
+		Setup: func(fs *flag.FlagSet) func(*Ctx, xss) int {
 			f := addPadFlags(fs, true)
 			hold := fs.Int("for", 0, "Presents (frames) to hold")
 			f.noWait = fs.Bool("no-wait", false, "return at once, do not wait for the hold to end")
 			shot := fs.String("shot", "", "take a picture after the hold: tiny, half or full")
-			return func(c *Ctx, pos []string) int {
+			return func(c *Ctx, pos xss) int {
 				if *hold > 0 {
 					*f.hold = *hold
 				}
@@ -269,13 +267,13 @@ Example:
   xbx --ticket 632 shot --size full --out tmp/a30_check.png
 
 Exit codes: 0 saved; 1 the console failed the grab; 2 refused (bad size, no seat); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: the owner relaunches; xbx status shows the build; there is no crash record).`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
+		Setup: func(fs *flag.FlagSet) func(*Ctx, xss) int {
 			f := addPadFlags(flag.NewFlagSet("shot", flag.ContinueOnError), true) // the input flags are not offered; the pointers stay valid
 			fs.StringVar(f.size, "size", "tiny", "picture size: tiny 320x180, half 640x360, full 1280x720")
 			fs.StringVar(f.name, "name", "", "PNG file name (default: a fresh name in the screenshots folder)")
 			f.out = fs.String("out", "", "write the PNG to this exact path instead of the screenshots folder")
 			fs.StringVar(f.label, "label", "", "text added to the PNG file name")
-			return func(c *Ctx, pos []string) int {
+			return func(c *Ctx, pos xss) int {
 				if len(pos) > 0 {
 					return c.Refuse("usage", "shot takes no arguments (see: xbx shot --help)")
 				}
@@ -298,9 +296,9 @@ Example:
   xbx --ticket 632 step --ls 0,1 --hold 60 --wait 5       walk forward a second, look
 
 Exit codes: 0 done; 1 the console refused or failed; 2 refused; 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: the owner relaunches; xbx status shows the build; there is no crash record).`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
+		Setup: func(fs *flag.FlagSet) func(*Ctx, xss) int {
 			f := addPadFlags(fs, true)
-			return func(c *Ctx, pos []string) int { return runStep(c, f, pos, false, true, true) }
+			return func(c *Ctx, pos xss) int { return runStep(c, f, pos, false, true, true) }
 		},
 	})
 }
@@ -315,7 +313,7 @@ func (s *Session) PressSeq(pm PadMap, ticket string, port int, seq []PadState, h
 	if port < 0 || port > 3 || hold < 1 || hold > 0xFFFF {
 		return nil, xef("port %d / hold %d out of range", port, hold)
 	}
-	t0 := time.Now()
+	t0 := xnow()
 	var es []qEntry
 	at := uint32(1)
 	var lastID uint32
@@ -340,7 +338,7 @@ func (s *Session) PressSeq(pm PadMap, ticket string, port int, seq []PadState, h
 		es = append(es, qEntry{Frame: lastEnd + uint32(wait), ID: shotID, Kind: qkShot, Fl: qfRel, A: code, B: shotID})
 		lastID = shotID
 	}
-	dl := s.Soon().Add(time.Duration(at+uint32(wait))*time.Second/time.Duration(cfg.PresentHz) + cfg.HoldSlack)
+	dl := s.Soon().Add(xdur(at+uint32(wait))*xsec/xdur(cfg.PresentHz) + cfg.HoldSlack)
 	ack, err := s.X.Queue(es, dl)
 	if err != nil {
 		return nil, err
@@ -361,6 +359,6 @@ func (s *Session) PressSeq(pm PadMap, ticket string, port int, seq []PadState, h
 	if err != nil {
 		return nil, err
 	}
-	res.Millis = ms(time.Since(t0))
+	res.Millis = ms(xsince(t0))
 	return res, nil
 }

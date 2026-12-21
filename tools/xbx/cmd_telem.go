@@ -27,7 +27,7 @@ func streamNames(infos []StreamInfo) string {
 	for i, s := range infos {
 		n[i] = s.Name
 	}
-	return strings.Join(n, ", ")
+	return xjoin(n, ", ")
 }
 
 // counters reads the counter stream into a name -> value map.
@@ -78,7 +78,7 @@ func (s *Session) setCapture(infos []StreamInfo, on bool) error {
 	if on {
 		v = 1
 	}
-	if err := s.X.poke1(addr, []byte{v}, "telem_on", s.Soon()); err != nil {
+	if err := s.X.poke1(addr, xbs{v}, "telem_on", s.Soon()); err != nil {
 		return err
 	}
 	in, err := s.Timings.Ints("telem_on_wait_ms", "telem_poll_ms")
@@ -104,9 +104,9 @@ func (s *Session) setCapture(infos []StreamInfo, on bool) error {
 
 func writeTSV(path string, header xss, rows []xss) error {
 	var b strings.Builder
-	b.WriteString(strings.Join(header, "\t") + "\n")
+	b.WriteString(xjoin(header, "\t") + "\n")
 	for _, r := range rows {
-		b.WriteString(strings.Join(r, "\t") + "\n")
+		b.WriteString(xjoin(r, "\t") + "\n")
 	}
 	return os.WriteFile(path, xbs(b.String()), 0o644)
 }
@@ -321,7 +321,7 @@ Exit codes: 0 followed; 1 failed; 2 refused (no such stream or field, no seat, n
 					if err != nil {
 						return c.FailErr(err)
 					}
-					put := func(s xss) { fmt.Fprintln(c.Out, strings.Join(s, "\t")) }
+					put := func(s xss) { fmt.Fprintln(c.Out, xjoin(s, "\t")) }
 					put(colNames(cols))
 					end := xnow().Add(xdur(*secs) * xsec)
 					n := 0
@@ -362,7 +362,7 @@ Exit codes: 0 followed; 1 failed; 2 refused (no such stream or field, no seat, n
 										}
 									}
 									if len(ch) > 0 {
-										xfp(c.Out, "presents=%d\t%s\n", r.Presents, strings.Join(ch, " "))
+										xfp(c.Out, "presents=%d\t%s\n", r.Presents, xjoin(ch, " "))
 										n++
 									}
 								} else {
@@ -410,7 +410,7 @@ func tailColumns(si StreamInfo, list string) ([]StreamField, error) {
 		return cols, nil
 	}
 	for _, n := range xsplit(list, ",") {
-		f, ok := si.Field(strings.TrimSpace(n))
+		f, ok := si.Field(xtrim(n))
 		if !ok {
 			return nil, xef("stream %q has no field %q (telem ls %s lists them)", si.Name, n, si.Name)
 		}

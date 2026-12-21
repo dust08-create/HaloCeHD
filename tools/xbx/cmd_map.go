@@ -6,7 +6,6 @@ import (
 	"io"
 	"slices"
 	"strings"
-	"time"
 )
 
 func walkMenuLogs(c *Ctx, s *Session, pm PadMap, steps []MenuStep, look bool, to io.Writer) ([]MenuLog, error) {
@@ -52,12 +51,12 @@ Example:
   xbx --ticket 632 relaunch                back to the main menu from a level
 
 Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the load failed; 2 refused (no route, no seat); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: the owner relaunches; xbx status shows the build; there is no crash record).`,
-		Setup: func(fs *flag.FlagSet) func(*Ctx, []string) int {
+		Setup: func(fs *flag.FlagSet) func(*Ctx, xss) int {
 			diff := fs.String("diff", "", "difficulty")
 			direct := fs.Bool("direct", false, "load the map at once, no menus")
 			from := fs.String("from", "", "the level the carousel opens on (default: the level last played, remembered in agent/menu_last.json)")
 			look := fs.Bool("look", false, "a tiny picture after each menu step")
-			return func(c *Ctx, pos []string) int {
+			return func(c *Ctx, pos xss) int {
 				if len(pos) != 1 {
 					return c.Refuse("usage", "want: map LEVEL")
 				}
@@ -85,10 +84,10 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 					return c.FailErr(err)
 				}
 				if !*direct && level != "ui" && !slices.Contains(levels, level) {
-					return c.Refuse("no-route", xsp("%s is not in the campaign carousel (%s); use --direct to load it without the menus", level, strings.Join(levels, " ")))
+					return c.Refuse("no-route", xsp("%s is not in the campaign carousel (%s); use --direct to load it without the menus", level, xjoin(levels, " ")))
 				}
 				if *from != "" && !slices.Contains(levels, *from) {
-					return c.Refuse("bad-from", xsp("--from %q: want one of %s", *from, strings.Join(levels, " ")))
+					return c.Refuse("bad-from", xsp("--from %q: want one of %s", *from, xjoin(levels, " ")))
 				}
 				return c.withSession(func(s *Session) int {
 					if *direct {
@@ -100,7 +99,7 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 						c.Emit(M{"ok": true, "level": level, "direct": true, "wall_s": r.Wall}, xsp("map %s loaded directly in %.1f s\n", level, r.Wall))
 						return ExitOK
 					}
-					t0 := time.Now()
+					t0 := xnow()
 					st, _, err := s.X.Status(s.Soon())
 					if err != nil {
 						return c.Fatal(s, err)
@@ -122,7 +121,7 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 						if _, err := s.Relaunch("", "", 0, 0); err != nil {
 							return c.Fatal(s, err)
 						}
-						if _, ok, err := s.WaitScreen("the_main_menu", 30*time.Second, 300*time.Millisecond); err != nil || !ok {
+						if _, ok, err := s.WaitScreen("the_main_menu", 30*xsec, 300*xms); err != nil || !ok {
 							return c.Fail("relaunched from level " + st.Map + " but the main menu did not come up")
 						}
 						xfp(&text, "was in level %s: relaunched to the main menu first\n", st.Map)
@@ -160,9 +159,9 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 					}
 					// the level is up when the console's map name is the level and it ticks
 					wait, _ := s.jobWait()
-					end := time.Now().Add(wait)
+					end := xnow().Add(wait)
 					var last StatusInfo
-					for time.Now().Before(end) {
+					for xnow().Before(end) {
 						last, _, err = s.X.Status(s.Soon())
 						if err == nil {
 							if cerr := s.checkBoot(last.Boot, "the level load"); cerr != nil {
@@ -172,7 +171,7 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 								break
 							}
 						}
-						time.Sleep(200 * time.Millisecond)
+						xslp(200 * xms)
 					}
 					if slices.Contains(levels, last.Map) {
 						writeMenuLast(last.Map) // what the carousel will open on next time
@@ -186,7 +185,7 @@ Exit codes: 0 the level is up; 1 a menu step went wrong (see the picture) or the
 						}
 						return c.Fail(msg)
 					}
-					wall := time.Since(t0).Seconds()
+					wall := xsince(t0).Seconds()
 					c.Detail = xsp("%s via menus %.1fs", level, wall)
 					xfp(&text, "map %s up through the menus in %.1f s (%d steps)\n", level, wall, len(logs))
 					c.Emit(M{"ok": true, "level": level, "direct": false, "wall_s": wall, "steps": logs}, text.String())

@@ -5,7 +5,6 @@ import (
 	"hash/crc32"
 	"io"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 )
@@ -38,10 +37,10 @@ func checkRemoteName(n string) error {
 	if len(n) > maxRemoteName {
 		return xef("%q is %d bytes, the console takes at most %d", n, len(n), maxRemoteName)
 	}
-	if strings.HasPrefix(n, "/") || strings.HasSuffix(n, "/") || strings.Contains(n, "//") {
+	if xpre(n, "/") || xsuf(n, "/") || strings.Contains(n, "//") {
 		return xef("%q: no empty path part (use a/b/c, relative to the console's D:\\)", n)
 	}
-	for _, part := range strings.Split(n, "/") {
+	for _, part := range xsplit(n, "/") {
 		if len(part) > maxNamePart {
 			return xef("%q: the part %q is over %d bytes", n, part, maxNamePart)
 		}
@@ -62,9 +61,9 @@ func checkRemoteName(n string) error {
 // or "/", no trailing "/".
 func normRemote(p string) string {
 	p = strings.ReplaceAll(p, "\\", "/")
-	p = strings.TrimPrefix(p, "D:/")
-	p = strings.TrimPrefix(p, "d:/")
-	for strings.HasPrefix(p, "./") {
+	p = xtpre(p, "D:/")
+	p = xtpre(p, "d:/")
+	for xpre(p, "./") {
 		p = p[2:]
 	}
 	p = strings.Trim(p, "/")
@@ -110,13 +109,13 @@ type bundleSrc struct {
 	// a read-ahead of the file under the cursor
 	cf    *os.File
 	cfIdx int
-	cbuf  []byte
+	cbuf  xbs
 	coff  int64
 }
 
 type bseg struct {
 	off, n int64
-	mem    []byte // header / name / pad / crc bytes
+	mem    xbs    // header / name / pad / crc bytes
 	file   int    // index of the file whose data this is, if mem == nil
 }
 
@@ -127,7 +126,7 @@ func pad4(n int) int { return (4 - n&3) & 3 }
 // newBundle lays out the stream; crc and size of each file must be filled in (crcFile).
 func newBundle(files []PutFile) (*bundleSrc, error) {
 	b := &bundleSrc{files: files, cfIdx: -1}
-	add := func(m []byte) {
+	add := func(m xbs) {
 		if len(m) > 0 {
 			b.segs = append(b.segs, bseg{off: b.total, n: int64(len(m)), mem: m})
 			b.total += int64(len(m))
@@ -140,25 +139,25 @@ func newBundle(files []PutFile) (*bundleSrc, error) {
 		if f.Size >= int64(maxStreamBytes) {
 			return nil, xef("%s is %d bytes: the console takes a stream of less than 2 GiB", f.Local, f.Size)
 		}
-		h := make([]byte, 16, 16+len(f.Remote)+3)
+		h := make(xbs, 16, 16+len(f.Remote)+3)
 		copy(h, bundleMagicF)
 		le.PutUint32(h[4:], uint32(f.Size))
 		le.PutUint16(h[8:], uint16(len(f.Remote)))
 		h = append(h, f.Remote...)
-		h = append(h, make([]byte, pad4(len(f.Remote)))...)
+		h = append(h, make(xbs, pad4(len(f.Remote)))...)
 		add(h)
 		if f.Size > 0 {
 			b.segs = append(b.segs, bseg{off: b.total, n: f.Size, file: i})
 			b.total += f.Size
 		}
-		tail := make([]byte, pad4(int(f.Size)), pad4(int(f.Size))+4)
+		tail := make(xbs, pad4(int(f.Size)), pad4(int(f.Size))+4)
 		crc := f.CRC
 		if faultCRC && i == 0 {
 			crc ^= 0x1 // --fault crc: the console must refuse this stream
 		}
 		add(appendU32(tail, crc))
 	}
-	e := make([]byte, 16)
+	e := make(xbs, 16)
 	copy(e, bundleMagicE)
 	le.PutUint32(e[4:], uint32(len(files)))
 	add(e)
@@ -176,7 +175,7 @@ func (b *bundleSrc) Close() {
 }
 
 // ReadAt implements io.ReaderAt over the stream.
-func (b *bundleSrc) ReadAt(p []byte, off int64) (int, error) {
+func (b *bundleSrc) ReadAt(p xbs, off int64) (int, error) {
 	n := 0
 	for n < len(p) {
 		pos := off + int64(n)
@@ -197,7 +196,7 @@ func (b *bundleSrc) ReadAt(p []byte, off int64) (int, error) {
 	return n, nil
 }
 
-func (b *bundleSrc) readFile(idx int, off int64, dst []byte) error {
+func (b *bundleSrc) readFile(idx int, off int64, dst xbs) error {
 	for len(dst) > 0 {
 		if b.cfIdx != idx || off < b.coff || off >= b.coff+int64(len(b.cbuf)) {
 			if b.cfIdx != idx {
@@ -210,10 +209,10 @@ func (b *bundleSrc) readFile(idx int, off int64, dst []byte) error {
 			}
 			want := min(int64(bundleReadAhead), b.files[idx].Size-off)
 			if int64(cap(b.cbuf)) < want {
-				b.cbuf = make([]byte, want)
+				b.cbuf = make(xbs, want)
 			}
 			b.cbuf = b.cbuf[:want]
-			if _, err := b.cf.ReadAt(b.cbuf, off); err != nil && !(errors.Is(err, io.EOF) && int64(len(b.cbuf)) == want) {
+			if _, err := b.cf.ReadAt(b.cbuf, off); err != nil && !(xis(err, io.EOF) && int64(len(b.cbuf)) == want) {
 				return xef("%s: %w (changed while sending?)", b.files[idx].Local, err)
 			}
 			b.coff = off
@@ -234,7 +233,7 @@ type bundleSink struct {
 
 	phase   int // 0 header, 1 name, 2 data, 3 pad+crc, 4 end seen
 	need    int
-	buf     []byte
+	buf     xbs
 	size    int64
 	nlen    int
 	name    string
@@ -244,7 +243,7 @@ type bundleSink struct {
 	left    int64
 	files   int
 	Bytes   int64
-	Written []string // local paths finished
+	Written xss // local paths finished
 }
 
 func newBundleSink(m func(string) (string, bool)) *bundleSink {
@@ -271,7 +270,7 @@ func (s *bundleSink) Abort() {
 // Done: the END record came and the file count matches.
 func (s *bundleSink) Done() bool { return s.phase == 4 }
 
-func (s *bundleSink) Write(p []byte) error {
+func (s *bundleSink) Write(p xbs) error {
 	for len(p) > 0 {
 		switch s.phase {
 		case 4:
@@ -328,7 +327,7 @@ func (s *bundleSink) step() error {
 		if !ok {
 			return xef("the console sent %q, which was not asked for", s.name)
 		}
-		if err := os.MkdirAll(filepath.Dir(local), 0o755); err != nil {
+		if err := os.MkdirAll(xpdir(local), 0o755); err != nil {
 			return err
 		}
 		f, err := os.Create(local + ".xbxpart")
