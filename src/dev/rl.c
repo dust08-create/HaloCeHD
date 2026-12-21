@@ -19,6 +19,10 @@
 #pragma GCC optimize("Os,no-tree-vectorize")
 #include "ep_wd_gpu.h"
 u32 ep_wd_gpu_gate_en;                          /* 0 = default off; 1 = skip EP pet on NV2A PFIFO stall (#763 Case 5 drill) */
+u32 rl_scanout_wd_en, rl_scanout_corrupt_rem;   /* 0 = default off; 1 = per-Present NV2A PCRTC/PGRAPH scanout watchdog (#763 Row #12) */
+u32 rl_nic_wd_en, rl_nic_no_restore;            /* 0 = default off; 1 = per-Present NVNet TX/RX stall watchdog (#763 Row #9) */
+static struct ep_wd_scanout_state g_rl_scanout_wd;
+static struct ep_wd_nic_state g_rl_nic_wd;
 #define RL_MAGIC 0x4C523748u                    /* 'H7RL' */
 #define RL_G_APU  1u
 #define RL_G_NIC  2u
@@ -42,7 +46,7 @@ u32 ep_wd_gpu_gate_en;                          /* 0 = default off; 1 = skip EP 
 #endif
 #include "ep_wd.c"
 u32 rl_req, rl_mask = RL_DEF, rl_drill;         /* PC pokes: rl_req last */
-volatile u32 rl_fault;                          /* #763 TELEM-only one-shot fault injector (1..13), cleared before firing */
+volatile u32 rl_fault;                          /* #763 TELEM-only one-shot fault injector (1..19), cleared before firing */
 volatile u32 rl_io_fail_once;                   /* #763 Row #8: force next h7_crash_boot_flush FATX ops to fail (0 B release) */
 char rl_name[48];                               /* PC pokes: the xbe to relaunch ("" = ours; a name is relative to the game root (the D: link target), may hold a subfolder; a name starting with '\\' is an absolute device path) */
 static char rl_full[540];
@@ -303,6 +307,42 @@ void rl_ep_wd_tick(u32 frame)
     static u32 ew_dsp_tried;
     u32 ew_now, ew_ac3, ew_to = 0u, ew_rst = 0u;
     rl_wd_hb_kick((u8)WD_HB_STAGE_GAME);
+    if (rl_scanout_wd_en && !rl_req) {
+        if (rl_scanout_corrupt_rem) {
+            *(volatile u32 *)EP_WD_NV_PCRTC_START = 0u; /* null scanout base survives 60 Hz Present flips across debounce */
+            rl_scanout_corrupt_rem--;
+        }
+        u32 pcrtc = *(volatile u32 *)EP_WD_NV_PCRTC_START;
+        u32 pgintr = *(volatile u32 *)EP_WD_NV_PGRAPH_INTR;
+        u32 pgnsrc = *(volatile u32 *)EP_WD_NV_PGRAPH_NSOURCE;
+        u32 pgtrap = *(volatile u32 *)EP_WD_NV_PGRAPH_TRAPPED;
+        u32 pgbad = ep_wd_pgraph_fatal(pgintr, pgnsrc, pgtrap);
+        if (!ep_wd_scanout_ok_s(&g_rl_scanout_wd, pcrtc, pgbad, EP_WD_SCANOUT_BAD_LIMIT)) {
+            rl_scanout_wd_en = 0u;
+            ep_wd_scanout_reset(&g_rl_scanout_wd);
+            h7_crumb_push(rl_now_ms(), (u16)RL_CRUMB_L4, 0x5CA0u, pcrtc, pgintr);
+            rl_drill = 15u | (RL_CRUMB_L4 << 16);
+            rl_req = 5u;
+            return;
+        }
+    }
+    if (rl_nic_wd_en && !rl_req) {
+        u32 tx_c = *(volatile u32 *)EP_WD_NVNET_TX_CTL;
+        u32 rx_c = *(volatile u32 *)EP_WD_NVNET_RX_CTL;
+        u32 act = ep_wd_nic_step_s(&g_rl_nic_wd, tx_c, rx_c, rl_nic_no_restore, EP_WD_NIC_BAD_LIMIT);
+        if (act == 1u) {
+            *(volatile u32 *)EP_WD_NVNET_TX_CTL = tx_c | 1u;
+            *(volatile u32 *)EP_WD_NVNET_RX_CTL = rx_c | 1u;
+        } else if (act == 2u) {
+            rl_nic_wd_en = 0u;
+            rl_nic_no_restore = 0u;
+            ep_wd_nic_reset(&g_rl_nic_wd);
+            h7_crumb_push(rl_now_ms(), (u16)RL_CRUMB_L4, 0x4E1Cu, tx_c, rx_c);
+            rl_drill = 16u | (RL_CRUMB_L4 << 16);
+            rl_req = 5u;
+            return;
+        }
+    }
     if (!ep_wd_en) { ew_dsp_tried = 0u; return; }
     if (!ep_wd_dsp_live_en) ew_dsp_tried = 0u;
     ew_now = rl_now_ms();
@@ -357,15 +397,18 @@ static void rl_fault_run_once(void)
     case 3u:                                    /* #GP: invalid GS selector load (preserves CS/SS/DS/ES/FS) */
         __asm__ volatile("movl $0x0000FFF8, %%eax; movw %%ax, %%gs" ::: "eax", "memory");
         break;
-    case 4u: {                                  /* Case 5: GPU-progress gate stall simulation */
+    case 4u: {                                  /* #763 Row #10: GPU-progress self-check + real NV2A PFIFO DMA/puller halt */
         struct ep_wd_gpu_state st;
         u32 ok0, ok1;
         ep_wd_gpu_reset(&st);
-        ep_wd_gpu_gate_en = 1u;
         ok0 = ep_wd_gpu_progress_ok_s(&st, 0x100u, 0x080u, 1000u, EP_WD_GPU_STALL_MS_DEFAULT);
         ok1 = ep_wd_gpu_progress_ok_s(&st, 0x100u, 0x080u, 1000u + EP_WD_GPU_STALL_MS_DEFAULT, EP_WD_GPU_STALL_MS_DEFAULT);
-        rl_st = (ok0 == 1u && ok1 == 0u) ? 9u : 2u;
         rl_err = (ok0 << 1) | ok1;
+        if (ok0 != 1u || ok1 != 0u) { rl_st = 2u; break; }
+        ep_wd_gpu_gate_en = 1u;
+        *(volatile u32 *)0xFD003220u = 0u;      /* PFIFO_CACHE1_DMA_PUSH off -> next D3D push/Present stalls */
+        *(volatile u32 *)0xFD003250u = 0u;      /* PFIFO_CACHE1_PULL0 off */
+        rl_st = 9u;
         break;
     }
     case 5u:                                    /* L4 warm self-recovery */
@@ -407,13 +450,77 @@ static void rl_fault_run_once(void)
         __asm__ volatile("xorl %%edx, %%edx; movl $1, %%eax; xorl %%ecx, %%ecx; divl %%ecx"
                          ::: "eax", "ecx", "edx", "cc", "memory");
         break;
-    case 13u:                                   /* #763 Row #8: one-shot FATX I/O fail injection (no stall/deadlock) */
+    case 13u:                                   /* #763 Row #15: one-shot FATX I/O fail injection (no stall/deadlock) */
         rl_io_fail_once = 1u;
         rl_pkt_seal_and_handoff(0, 13u, RL_CRUMB_SNAP);
         rl_pkt_flush_pending = 1u;
         rl_pkt_report_id = g_h7_crash_packet.ext.report_id;
         rl_st = 13u;
         break;
+    case 14u: {                                 /* #763 Row #5: real DISPATCH_LEVEL DPC livelock (IF=1 -> IRQ0 H7HB preempts) */
+        u32 t0, old_irql;
+        if (!kx_has(129u)) { rl_st = 2u; rl_err = 14u; break; }
+        rl_st = 14u;
+        old_irql = (u32)((u8 (WS_STDCALL *)(void))kx_export(129u))(); /* KeRaiseIrqlToDpcLevel */
+        t0 = rl_now_ms();
+        while ((u32)(rl_now_ms() - t0) < 15000u)
+            __asm__ volatile("pause" ::: "memory");
+        if (kx_has(161u))
+            ((void (__attribute__((fastcall)) *)(u32))kx_export(161u))(old_irql); /* KfLowerIrql fallback */
+        break;
+    }
+    case 15u:                                   /* #763 Row #12: real corrupted NV_PCRTC_START -> scanout watchdog L4 recovery */
+        ep_wd_scanout_reset(&g_rl_scanout_wd);
+        rl_scanout_wd_en = 1u;
+        rl_scanout_corrupt_rem = EP_WD_SCANOUT_BAD_LIMIT;
+        *(volatile u32 *)EP_WD_NV_PCRTC_START = 0u; /* null/sub-1MB scanout base (immune to NV2A high-bit masking) */
+        rl_st = 15u;
+        break;
+    case 16u:                                   /* #763 Row #9: real NVNet TX (0x084) + RX (0x094) disable -> NIC watchdog L4 */
+        ep_wd_nic_reset(&g_rl_nic_wd);
+        rl_nic_wd_en = 1u;
+        rl_nic_no_restore = 1u;                 /* skip soft-restore so real 0x084/0x094==0 read path reaches 3-Present L4 */
+        *(volatile u32 *)EP_WD_NVNET_TX_CTL = 0u;
+        *(volatile u32 *)EP_WD_NVNET_RX_CTL = 0u;
+        rl_st = 16u;
+        break;
+    case 17u: {                                 /* #763 Row #13: active-low NV_PAPU_EPRST=0 (H7_EPWD_EPRST_HALT: EP+DSP held in reset; IF=1 -> H7HB) */
+        u32 t0 = rl_now_ms();
+        u32 old_ep = *(volatile u32 *)0xFE85FFFCu;
+        rl_st = 17u;
+        *(volatile u32 *)0xFE85FFFCu = H7_EPWD_EPRST_HALT; /* active-low 0u: EP + DSP56300 held in reset (ep_wd_dsp.h:84,101) */
+        while (((*(volatile u32 *)0xFE85FFFCu) & H7_EPWD_EPRST_DSPRST) == 0u && (u32)(rl_now_ms() - t0) < 15000u)
+            __asm__ volatile("pause" ::: "memory");
+        /* Fallback only if H7HB is disarmed: 0->3 re-runs EP boot ROM over P-RAM, so EP state is sacrificed until reboot. */
+        *(volatile u32 *)0xFE85FFFCu = old_ep;
+        break;
+    }
+    case 18u: {                                 /* #763 Row #11: NV2A PCRTC VBLANK (60 Hz) + PFIFO IRQs enabled while polling PFIFO/PCRTC_INTR (IF=1 -> H7HB) */
+        u32 t0 = rl_now_ms();
+        u32 old_pfifo_en = *(volatile u32 *)0xFD002140u;
+        u32 old_pcrtc_en = *(volatile u32 *)0xFD600140u;
+        rl_st = 18u;
+        *(volatile u32 *)0xFD002140u = 0x00011111u; /* PFIFO error/cache/runout/semaphore sources enabled */
+        *(volatile u32 *)0xFD600140u = old_pcrtc_en | 1u; /* PCRTC VBLANK enabled (asserts at 60 Hz on live NV2A) */
+        while ((u32)(rl_now_ms() - t0) < 15000u) {
+            (void)*(volatile u32 *)0xFD002100u;     /* poll PFIFO_INTR_0 */
+            (void)*(volatile u32 *)0xFD600100u;     /* poll PCRTC_INTR_0 */
+            __asm__ volatile("pause" ::: "memory");
+        }
+        /* Fallback only if H7HB is disarmed: ACK pending sources BEFORE restoring enables. */
+        *(volatile u32 *)0xFD002100u = 0xFFFFFFFFu;
+        *(volatile u32 *)0xFD600100u = 1u;
+        *(volatile u32 *)0xFD002140u = old_pfifo_en;
+        *(volatile u32 *)0xFD600140u = old_pcrtc_en;
+        break;
+    }
+    case 19u: {                                 /* #763 Row #16: ATA alternate-status (0x3F6, preserves INTRQ) wait hang (IF=1 -> H7HB) */
+        u32 t0 = rl_now_ms();
+        rl_st = 19u;
+        while ((kio_in8(0x3F6u) & 0x88u) != 0x08u && (u32)(rl_now_ms() - t0) < 15000u)
+            __asm__ volatile("pause" ::: "memory");
+        break;
+    }
     default:
         rl_st = 2u;
         rl_err = 12u;
@@ -476,9 +583,9 @@ static void __attribute__((noreturn)) rl_l4_recover(u32 cause, u32 stage)
 {
     volatile u32 *r = rl_rb_cell();
     u32 fails = (r && r[0] == RL_RBMAGIC) ? r[1] + 1u : 1u;
-    kern_rb_write(r, fails, (cause & 0xFFFFu) | ((stage & 0xFFFFu) << 16), 0u);    /* (writes nothing when r is 0) */
     h7_crumb_push(rl_now_ms(), (u16)RL_CRUMB_L4, (u16)rl_stk_st, cause, stage);
-    rl_seal_record((cause & 0xFFFFu) | ((stage & 0xFFFFu) << 16), RL_CRUMB_L4, rl_stk_in[1], rl_shell_mode);
+    rl_pkt_seal_and_handoff(0, cause, stage);
+    kern_rb_write(r, fails, (cause & 0xFFFFu) | ((stage & 0xFFFFu) << 16), H7_RB_FLAG_PKT_PEND); /* preserve fails++ & PKT_PEND */
     if (!g_oxos) rl_quiesce_hw();   /* OXOS _KiQuickReboot handles quiesce safely */
     rl_kexec();
 }

@@ -194,8 +194,41 @@ void h7_crash_fname83(char out[13], u32 report_id)
         out[i] = fn[i];
 }
 
+#ifdef TELEM
+static u32 h7_put_hex8(char *buf, u32 n, u32 cap, u32 val)
+{
+    static const char hx[] = "0123456789ABCDEF";
+    int sh;
+    for (sh = 28; sh >= 0 && n + 1u < cap; sh -= 4)
+        buf[n++] = hx[(val >> sh) & 0xFu];
+    return n;
+}
+#endif
+
 u32 h7_crash_ui_format(char *buf, u32 cap)
 {
+#ifdef TELEM
+    static const char pre[] = "Crash recovered [v=";
+    static const char mid[] = " id=";
+    static const char suf[] = "]! Upload h720\\crash\\CRASH.BIN before next crash.";
+    u32 i, n = 0u;
+    if (!buf || cap == 0u)
+        return 0u;
+    if (!g_h7_crash_ui.pending) {
+        buf[0] = '\0';
+        return 0u;
+    }
+    for (i = 0u; i + 1u < sizeof(pre) && n + 1u < cap; i++)
+        buf[n++] = pre[i];
+    n = h7_put_hex8(buf, n, cap, g_h7_crash_packet.rec.vector);
+    for (i = 0u; i + 1u < sizeof(mid) && n + 1u < cap; i++)
+        buf[n++] = mid[i];
+    n = h7_put_hex8(buf, n, cap, g_h7_crash_ui.report_id);
+    for (i = 0u; i + 1u < sizeof(suf) && n + 1u < cap; i++)
+        buf[n++] = suf[i];
+    buf[n] = '\0';
+    return n;
+#else
     static const char msg[] = "Crash recovered! Upload h720\\crash\\CRASH.BIN to GitHub before another crash overwrites it.";
     u32 i, n = 0u, mlen = sizeof(msg) - 1u;
     if (!buf || cap == 0u)
@@ -208,6 +241,7 @@ u32 h7_crash_ui_format(char *buf, u32 cap)
         buf[n++] = msg[i];
     buf[n] = '\0';
     return n;
+#endif
 }
 
 int h7_crash_boot_flush(volatile u32 *rb, struct h7_crash_packet *p,

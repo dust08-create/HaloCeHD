@@ -746,6 +746,8 @@ void ss_poll(void);                       /* shotfs.c : the `ss_prune_keep` mail
 void seam_frame(void);                    /* seam.c : SEAM's telem part: span readback, probe / sweep polling */
 void dv_avail_sample(void);
 extern u32 rl_req, rl_shell_mode, rl_shell_ticks, rl_pkt_flush_pending; /* src/dev/rl.c (#764, #763 L5, #987 PR 3) */
+extern u32 g_h7_shell_banner_ready; /* src/pf_ov.c: set only after L5 shell banner text is written */
+static u32 rl_shell_banner_seen_p;
 extern volatile u32 rl_fault;
 void rl_service(void);
 void rl_ep_wd_tick(u32 frame);
@@ -753,6 +755,8 @@ void telem_net_tick(void)
 { DEV_SCOPE();
     telem_presents++;
     dv_avail_sample();
+    if (rl_shell_mode != 1u)
+        rl_shell_banner_seen_p = 0u;
     if (rl_shell_mode) {
         /* #763 Slice 3 L5 minimal dev recovery shell: skip risky game/mod hooks; once XNet is up, park here keeping xl + telem + rl_service alive. */
         static const long long sh_dly = -100000LL; /* 10 ms relative */
@@ -761,7 +765,16 @@ void telem_net_tick(void)
         if (!tl_rx && HALO_NET_UP) tl_rx = EXALLOC(TL_RXN);
         tl_socket_open();
         tl_poll();
-        if (HALO_NET_UP && rl_shell_mode == 1u) rl_shell_mode = 2u;
+        /* Park only after the dedicated L5 shell banner flag is set (never stale crash text)
+         * AND >= 3 Presents have elapsed since first seeing it so the banner frame has flipped to TV. */
+        if (rl_shell_mode == 1u && g_h7_shell_banner_ready) {
+            if (!rl_shell_banner_seen_p)
+                rl_shell_banner_seen_p = telem_presents ? telem_presents : 1u;
+            else if (HALO_NET_UP && (u32)(telem_presents - rl_shell_banner_seen_p) >= 3u)
+                rl_shell_mode = 2u;
+        } else {
+            rl_shell_banner_seen_p = 0u;
+        }
         while (rl_shell_mode >= 2u) {
             rl_shell_ticks++;
             if (rl_req || rl_pkt_flush_pending) rl_service();
@@ -771,6 +784,8 @@ void telem_net_tick(void)
             tl_poll();
             ((s32 (WS_STDCALL *)(u32, u32, const long long *))kx_export(99u))(0u, 0u, &sh_dly);
         }
+        if (rl_shell_mode != 1u)
+            rl_shell_banner_seen_p = 0u;
         telem_where = 0;
         return;
     }
