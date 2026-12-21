@@ -85,6 +85,14 @@ func TestEvalAudioHealthCases(t *testing.T) {
 		t.Fatalf("expected cold-reset AC97 to FAIL, got %+v", rep)
 	}
 
+	// 2b. Secondary-codec-only ready (bit 9, 0x200) must FAIL primary codec check
+	secMem := newHealthyAC97(2400, true)
+	secMem.regs[ac97GlobSta] = 0x00000200
+	rep, _ = evalAudioHealth(secMem.peek, secMem.step, 50*time.Millisecond, false)
+	if rep.OK || rep.AC97Ready {
+		t.Fatalf("expected secondary-only AC97 (0x200) to FAIL, got %+v", rep)
+	}
+
 	// 3. DMA stalled (CIV and PICB unchanged)
 	stallMem := newHealthyAC97(2400, false)
 	rep, _ = evalAudioHealth(stallMem.peek, stallMem.step, 50*time.Millisecond, false)
