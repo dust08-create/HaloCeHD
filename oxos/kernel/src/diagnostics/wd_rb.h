@@ -79,6 +79,8 @@ typedef char wd_rb_size_check_[(sizeof(wd_rb_t) == WD_RB_SIZE) ? 1 : -1];
 typedef char wd_rb_u32_check_[(sizeof(wd_u32) == 4u) ? 1 : -1];
 
 /* #763 Recovery PR 2: EP co-host P: RAM MMIO apertures (read-only harvest before APU quiesce). */
+#define WD_EP_MMIO_EPRST      0xFE85FFFCu /* NV_PAPU_EPRST (active-low: 3 = EP+DSP running) */
+#define WD_EP_EPRST_RUN       3u          /* RST | DSPRST: required before reading EP P: RAM MMIO */
 #define WD_EP_MMIO_MAGIC      0xFE85A5C4u /* P_MAGIC (P:$0171) */
 #define WD_EP_MMIO_TICKS      0xFE85A5D0u /* P_EP_TICKS (P:$0174) */
 #define WD_EP_MMIO_FAULT_FLAG 0xFE85A5DCu /* P_FAULT_FLAG (P:$0177) */

@@ -104,9 +104,11 @@ bool WdIsArmed() {
         HalReturnToFirmware(4); // re-entrant fault during handoff: immediate fatal reset (no FS wait under cli())
     WdInHandoff = 1;
     // Read-only pre-quiesce EP fault harvest (before KiQuickRebootQuiesce halts the APU; store nothing to MMIO).
+    // Guard on NV_PAPU_EPRST == 3 (EP+DSP running): reading EP P-RAM while EPRST=0 can wedge MCPX silicon.
     bool haveEpFault = false;
     wd_u32 epFlag = 0, epSeq = 0, epTicks = 0;
-    if ((*(const volatile wd_u32 *)WD_EP_MMIO_MAGIC & 0x00FFFFFFu) == WD_EP_MAGIC_VALUE) {
+    if (((*(const volatile wd_u32 *)WD_EP_MMIO_EPRST) & WD_EP_EPRST_RUN) == WD_EP_EPRST_RUN &&
+        (*(const volatile wd_u32 *)WD_EP_MMIO_MAGIC & 0x00FFFFFFu) == WD_EP_MAGIC_VALUE) {
         epFlag = *(const volatile wd_u32 *)WD_EP_MMIO_FAULT_FLAG & 0x00FFFFFFu;
         epSeq = *(const volatile wd_u32 *)WD_EP_MMIO_FAULT_SEQ & 0x00FFFFFFu;
         epTicks = *(const volatile wd_u32 *)WD_EP_MMIO_TICKS & 0x00FFFFFFu;
