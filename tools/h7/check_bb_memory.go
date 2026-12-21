@@ -1,9 +1,7 @@
 package main
 
 import (
-	"context"
 	"maps"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -26,19 +24,19 @@ var (
 		"src/fb_pool.c", "src/gpu_arena.c",
 		"src/dev/dv_mem.c", "src/dev/dv_mem.h",
 	)
-	bbMemAllocWords = []string{
+	bbMemAllocWords = sxStrs{
 		"MmAllocateContiguousMemory", "MmAllocateContiguousMemoryEx",
 		"ExAllocatePool", "ExAllocatePoolWithTag",
 		"malloc", "calloc", "realloc", "alloca",
 	}
 	bbMemClasses  = setOf("alloc", "bss", "pair")
-	bbMemBssRe    = regexp.MustCompile(`\bstatic\b[^;=\n]*\b([A-Za-z_][A-Za-z0-9_]*)\s*\[\s*(\d+)[uUlL]*\s*\]`)
-	bbMemDeclRe   = regexp.MustCompile(`\bmem_contract_t\b[^;]*;`)
-	bbMemProfRe   = regexp.MustCompile(`\bMEM_(?:PROFILE|PROF)_(FIXED|STEPPED|CONTINUOUS|ARENA)\b`)
-	bbMemLifeRe   = regexp.MustCompile(`\bMEM_LIFE_(PERM|MAP|FRAME|DEV|TRANSIENT|PERSISTENT)\b`)
-	bbMemAcqRe    = regexp.MustCompile(`\bmem_(?:acquire|req)\s*\(`)
-	bbMemRelRe    = regexp.MustCompile(`\bmem_release\s*\(`)
-	bbMemPermRe   = regexp.MustCompile(`\bMEM_LIFE_(PERM|PERSISTENT)\b`)
+	bbMemBssRe    = sxRe(`\bstatic\b[^;=\n]*\b([A-Za-z_][A-Za-z0-9_]*)\s*\[\s*(\d+)[uUlL]*\s*\]`)
+	bbMemDeclRe   = sxRe(`\bmem_contract_t\b[^;]*;`)
+	bbMemProfRe   = sxRe(`\bMEM_(?:PROFILE|PROF)_(FIXED|STEPPED|CONTINUOUS|ARENA)\b`)
+	bbMemLifeRe   = sxRe(`\bMEM_LIFE_(PERM|MAP|FRAME|DEV|TRANSIENT|PERSISTENT)\b`)
+	bbMemAcqRe    = sxRe(`\bmem_(?:acquire|req)\s*\(`)
+	bbMemRelRe    = sxRe(`\bmem_release\s*\(`)
+	bbMemPermRe   = sxRe(`\bMEM_LIFE_(PERM|PERSISTENT)\b`)
 )
 
 func init() {
@@ -46,7 +44,7 @@ func init() {
 		ID:     "bb-memory",
 		Short:  "backbone memory walls, 4-profile mem_contract_t declarations, and acquire/release pairing",
 		Rule:   "#1153, backbone.md §3.2, §6.3",
-		Inputs: []string{"src/**/*.c", "src/**/*.h", "src/**/*.asm", "src/**/*.inc", memExceptions},
+		Inputs: sxStrs{"src/**/*.c", "src/**/*.h", "src/**/*.asm", "src/**/*.inc", memExceptions},
 		Run:    checkBBMemory,
 	})
 }
@@ -60,26 +58,26 @@ func bbMemMaskC(text string) string {
 	})
 }
 
-func bbMemCountSites(files map[string]string) (map[string]int, []Finding) {
-	sites := map[string]int{}
-	var findings []Finding
+func bbMemCountSites(files sxStrMap) (sxIntMap, sxFindings) {
+	sites := sxIntMap{}
+	var findings sxFindings
 	for _, rel := range slices.Sorted(maps.Keys(files)) {
 		if bbMemModule[rel] {
 			continue
 		}
 		text := files[rel]
-		asm := strings.HasSuffix(rel, ".asm") || strings.HasSuffix(rel, ".inc")
-		csrc := strings.HasSuffix(rel, ".c") || strings.HasSuffix(rel, ".h")
+		asm := sxHasSuffix(rel, ".asm") || sxHasSuffix(rel, ".inc")
+		csrc := sxHasSuffix(rel, ".c") || sxHasSuffix(rel, ".h")
 		if csrc {
 			text = bbMemMaskC(text)
 		}
 		n := 0
 		for _, line := range strings.Split(text, "\n") {
 			if asm {
-				line, _, _ = strings.Cut(line, ";")
+				line, _, _ = sxCut(line, ";")
 			}
 			for _, w := range bbMemAllocWords {
-				n += meterCount(line, strings.ToLower(w))
+				n += meterCount(line, xlo(w))
 			}
 			if csrc {
 				for _, m := range bbMemBssRe.FindAllStringSubmatch(line, -1) {
@@ -87,7 +85,7 @@ func bbMemCountSites(files map[string]string) (map[string]int, []Finding) {
 					if err != nil {
 						continue
 					}
-					byteElem := strings.Contains(line, "char") || strings.Contains(line, "u8") || strings.Contains(line, "uint8_t") || strings.Contains(line, "int8_t")
+					byteElem := sxContains(line, "char") || sxContains(line, "u8") || sxContains(line, "uint8_t") || sxContains(line, "int8_t")
 					if (byteElem && sz >= 4096) || (!byteElem && sz >= 1024) {
 						n++
 					}
@@ -97,7 +95,7 @@ func bbMemCountSites(files map[string]string) (map[string]int, []Finding) {
 		if csrc {
 			for _, m := range bbMemDeclRe.FindAllStringIndex(text, -1) {
 				decl := text[m[0]:m[1]]
-				if strings.HasPrefix(strings.TrimSpace(decl), "mem_contract_t") && (strings.Contains(decl, "(") && !strings.Contains(decl, "=")) {
+				if hp(xtr(decl), "mem_contract_t") && (sxContains(decl, "(") && !sxContains(decl, "=")) {
 					continue
 				}
 				if !bbMemProfRe.MatchString(decl) || !bbMemLifeRe.MatchString(decl) {
@@ -122,14 +120,14 @@ func bbMemCountSites(files map[string]string) (map[string]int, []Finding) {
 	return sites, findings
 }
 
-func parseBBMemList(text string) (map[string]int, []Finding) {
-	list := map[string]int{}
-	var bad []Finding
-	for _, ln := range dataLines(text, strings.TrimSpace, false) {
+func parseBBMemList(text string) (sxIntMap, sxFindings) {
+	list := sxIntMap{}
+	var bad sxFindings
+	for _, ln := range dataLines(text, xtr, false) {
 		f := strings.Split(ln.text, "\t")
 		n, err := 0, error(nil)
 		if len(f) == 3 {
-			n, err = strconv.Atoi(strings.TrimSpace(f[2]))
+			n, err = strconv.Atoi(xtr(f[2]))
 		}
 		if len(f) != 3 || err != nil || n < 0 || !bbMemClasses[f[1]] {
 			bad = append(bad, Finding{
@@ -144,8 +142,8 @@ func parseBBMemList(text string) (map[string]int, []Finding) {
 	return list, bad
 }
 
-func judgeBBMemory(sites, list map[string]int, extra []Finding) []Finding {
-	out := append([]Finding(nil), extra...)
+func judgeBBMemory(sites, list sxIntMap, extra sxFindings) sxFindings {
+	out := append(sxFindings(nil), extra...)
 	for _, p := range slices.Sorted(maps.Keys(sites)) {
 		n := sites[p]
 		maxSites, ok := list[p]
@@ -176,7 +174,7 @@ func judgeBBMemory(sites, list map[string]int, extra []Finding) []Finding {
 	return out
 }
 
-func checkBBMemory(ctx context.Context, e *Env) ([]Finding, error) {
+func checkBBMemory(ctx xctx, e *Env) (sxFindings, error) {
 	t, err := treeOf(ctx, e)
 	if err != nil {
 		return nil, err

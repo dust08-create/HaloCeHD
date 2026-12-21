@@ -1,12 +1,10 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path"
-	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -35,17 +33,17 @@ func init() {
 		ID:     "hw-proof",
 		Short:  "runtime/closeout PRs declare Caller, PASS HW-Receipt JSON, crash proofs, and Visual-Shot",
 		Rule:   "#1151 / #1099 hw-proof gate",
-		Inputs: []string{"src/**", "oxos/kernel/**"},
+		Inputs: sxStrs{"src/**", "oxos/kernel/**"},
 		Run:    checkHWProof,
 	})
 }
 
 var (
-	hwCloseIssueRe = regexp.MustCompile(`(?im)\b(?:closes|fixes)\s+#(\d+)\b`)
-	hwCallerRe     = regexp.MustCompile(`(?im)^Caller:\s*(\S+:\S+)\s*$`)
-	hwUnwiredRe    = regexp.MustCompile(`(?im)\bunwired-helper\b`)
-	hwReceiptRe    = regexp.MustCompile(`(?im)^HW-Receipt:\s*(\S+)\s*$`)
-	hwVisualShotRe = regexp.MustCompile(`(?im)^Visual-Shot:\s*(\S+)\s*$`)
+	hwCloseIssueRe = sxRe(`(?im)\b(?:closes|fixes)\s+#(\d+)\b`)
+	hwCallerRe     = sxRe(`(?im)^Caller:\s*(\S+:\S+)\s*$`)
+	hwUnwiredRe    = sxRe(`(?im)\bunwired-helper\b`)
+	hwReceiptRe    = sxRe(`(?im)^HW-Receipt:\s*(\S+)\s*$`)
+	hwVisualShotRe = sxRe(`(?im)^Visual-Shot:\s*(\S+)\s*$`)
 )
 
 type hwAssertion struct {
@@ -74,14 +72,14 @@ type hwProofReceipt struct {
 	Tree          string             `json:"tree"`
 	BuildTag      string             `json:"build_tag"`
 	Coverage      map[string]int     `json:"coverage,omitempty"`
-	ExecutedFuncs []string           `json:"executed_funcs,omitempty"`
+	ExecutedFuncs sxStrs             `json:"executed_funcs,omitempty"`
 	Assertions    []hwAssertion      `json:"assertions,omitempty"`
 	CrashDumps    []hwCrashDumpProof `json:"crash_dumps,omitempty"`
-	VisualShots   []string           `json:"visual_shots,omitempty"`
+	VisualShots   sxStrs             `json:"visual_shots,omitempty"`
 }
 
 type hwProofInput struct {
-	Paths    []string
+	Paths    sxStrs
 	Message  string
 	HeadSHA  string
 	HeadTree string
@@ -89,62 +87,42 @@ type hwProofInput struct {
 	ReadFile func(p string) ([]byte, error)
 }
 
-func isRuntimePath(p string) bool {
+func hwFail(file, rule, msg, fix string) *Finding {
+	return &Finding{File: file, Rule: rule, Msg: msg, Fix: fix}
+}
+
+func hwPathMatch(p string, exact, pfx sxStrs) bool {
 	p = path.Clean(strings.TrimPrefix(p, "./"))
-	return strings.HasPrefix(p, "src/") || strings.HasPrefix(p, "oxos/kernel/")
+	if slices.Contains(exact, p) {
+		return true
+	}
+	for _, s := range pfx {
+		if hp(p, s) {
+			return true
+		}
+	}
+	return false
+}
+
+func isRuntimePath(p string) bool {
+	return hwPathMatch(p, nil, sxStrs{"src/", "oxos/kernel/"})
 }
 
 func isVisualPath(p string) bool {
-	p = path.Clean(strings.TrimPrefix(p, "./"))
-	switch {
-	case p == "src/pf_ov.c",
-		p == "src/asm/61_stats.asm",
-		p == "src/res_modes.c",
-		p == "src/res_switch.c",
-		p == "src/gpu_res.c",
-		p == "src/gpu_hybrid.c",
-		p == "src/gpu_resolve.c",
-		p == "src/dyn_res.c",
-		p == "src/present_pacing.c",
-		p == "src/asm/20_menu.asm":
-		return true
-	case strings.HasPrefix(p, "src/occ"),
-		strings.HasPrefix(p, "src/shd"),
-		strings.HasPrefix(p, "src/refl"),
-		strings.HasPrefix(p, "src/asm/30_"),
-		strings.HasPrefix(p, "src/asm/31_"),
-		strings.HasPrefix(p, "src/asm/32_"),
-		strings.HasPrefix(p, "src/asm/33_"),
-		strings.HasPrefix(p, "src/asm/34_"),
-		strings.HasPrefix(p, "src/asm/35_"),
-		strings.HasPrefix(p, "src/asm/36_"),
-		strings.HasPrefix(p, "src/asm/50_"),
-		strings.HasPrefix(p, "src/asm/51_"),
-		strings.HasPrefix(p, "src/ui_"),
-		strings.HasPrefix(p, "oxos/kernel/src/hardware/video/"):
-		return true
-	}
-	return false
+	return hwPathMatch(p,
+		sxStrs{"src/pf_ov.c", "src/asm/61_stats.asm", "src/res_modes.c", "src/res_switch.c", "src/gpu_res.c", "src/gpu_hybrid.c", "src/gpu_resolve.c", "src/dyn_res.c", "src/present_pacing.c", "src/asm/20_menu.asm"},
+		sxStrs{"src/occ", "src/shd", "src/refl", "src/asm/30_", "src/asm/31_", "src/asm/32_", "src/asm/33_", "src/asm/34_", "src/asm/35_", "src/asm/36_", "src/asm/50_", "src/asm/51_", "src/ui_", "oxos/kernel/src/hardware/video/"})
 }
 
 func isCrashPath(p string) bool {
-	p = path.Clean(strings.TrimPrefix(p, "./"))
-	switch {
-	case p == "src/dev/rl.c",
-		p == "src/dev/crumb.c",
-		p == "oxos/kernel/src/core/exceptions.cpp":
-		return true
-	case strings.HasPrefix(p, "src/dev/crash_"),
-		strings.HasPrefix(p, "src/dev/ep_wd"),
-		strings.HasPrefix(p, "oxos/kernel/src/diagnostics/"):
-		return true
-	}
-	return false
+	return hwPathMatch(p,
+		sxStrs{"src/dev/rl.c", "src/dev/crumb.c", "oxos/kernel/src/core/exceptions.cpp"},
+		sxStrs{"src/dev/crash_", "src/dev/ep_wd", "oxos/kernel/src/diagnostics/"})
 }
 
 func isRemoteURL(s string) bool {
-	ls := strings.ToLower(strings.TrimSpace(s))
-	return strings.HasPrefix(ls, "http://") || strings.HasPrefix(ls, "https://")
+	ls := xlo(xtr(s))
+	return hp(ls, "http://") || hp(ls, "https://")
 }
 
 func closesIssue(closes [][]string, num string) bool {
@@ -157,20 +135,20 @@ func closesIssue(closes [][]string, num string) bool {
 }
 
 func hexPrefixMatch(want, got string) bool {
-	want = strings.ToLower(strings.TrimSpace(want))
-	got = strings.ToLower(strings.TrimSpace(got))
+	want = xlo(xtr(want))
+	got = xlo(xtr(got))
 	if want == "" || got == "" {
 		return false
 	}
 	if want == got {
 		return true
 	}
-	return len(want) >= 7 && strings.HasPrefix(got, want)
+	return len(want) >= 7 && hp(got, want)
 }
 
 func firstNonEmpty(vals ...string) string {
 	for _, v := range vals {
-		if s := strings.TrimSpace(v); s != "" {
+		if s := xtr(v); s != "" {
 			return s
 		}
 	}
@@ -188,74 +166,53 @@ func validateHWReceiptEvidence(clean string, r hwProofReceipt, requireCrash bool
 			}
 		}
 		if !anyHit {
-			f := Finding{
-				File: clean, Rule: "hw-proof/coverage",
-				Msg: "HW-Receipt coverage map has no executed counts > 0",
-				Fix: "exercise the changed code path on hardware and record non-zero coverage counts",
-			}
-			return &f
+			return hwFail(clean, "hw-proof/coverage",
+				"HW-Receipt coverage map has no executed counts > 0",
+				"exercise the changed code path on hardware and record non-zero coverage counts")
 		}
 	}
 
 	// Assertions: every declared assertion must pass.
 	for _, a := range r.Assertions {
 		if !a.OK {
-			name := strings.TrimSpace(a.Name)
+			name := xtr(a.Name)
 			if name == "" {
 				name = "(unnamed)"
 			}
-			f := Finding{
-				File: clean, Rule: "hw-proof/assertion",
-				Msg: fmt.Sprintf("HW-Receipt assertion %q failed (got %q, want %q)", name, a.Got, a.Want),
-				Fix: "fix the failing hardware behavior and re-run xbx verification until all assertions pass",
-			}
-			return &f
+			return hwFail(clean, "hw-proof/assertion",
+				xsp("HW-Receipt assertion %q failed (got %q, want %q)", name, a.Got, a.Want),
+				"fix the failing hardware behavior and re-run xbx verification until all assertions pass")
 		}
 	}
 
 	// Crash dumps (#763): required on closeout of #763 or crash-path closeouts;
 	// whenever present, every entry must be decoded with a verified CRC and cause.
 	if requireCrash && len(r.CrashDumps) == 0 {
-		f := Finding{
-			File: clean, Rule: "hw-proof/crash-dump",
-			Msg: "HW-Receipt lacks decoded crash_dumps entries required for crash/#763 closeout",
-			Fix: "pull and decode CRASH.BIN with `xbx verify-crash --in CRASH.BIN --out ...` and list it in crash_dumps",
-		}
-		return &f
+		return hwFail(clean, "hw-proof/crash-dump",
+			"HW-Receipt lacks decoded crash_dumps entries required for crash/#763 closeout",
+			"pull and decode CRASH.BIN with `xbx verify-crash --in CRASH.BIN --out ...` and list it in crash_dumps")
 	}
 	for i, cd := range r.CrashDumps {
-		if strings.TrimSpace(cd.Case) == "" || strings.TrimSpace(cd.File) == "" {
-			f := Finding{
-				File: clean, Rule: "hw-proof/crash-dump",
-				Msg: fmt.Sprintf("HW-Receipt crash_dumps[%d] lacks case or file", i),
-				Fix: "populate case and file for each verified crash dump",
-			}
-			return &f
+		if xtr(cd.Case) == "" || xtr(cd.File) == "" {
+			return hwFail(clean, "hw-proof/crash-dump",
+				xsp("HW-Receipt crash_dumps[%d] lacks case or file", i),
+				"populate case and file for each verified crash dump")
 		}
-		cf := strings.ReplaceAll(strings.TrimSpace(cd.File), "\\", "/")
-		if strings.HasPrefix(cf, "/") || (len(cf) >= 2 && cf[1] == ':') || strings.Contains(cf, "..") {
-			f := Finding{
-				File: clean, Rule: "hw-proof/crash-dump",
-				Msg: fmt.Sprintf("HW-Receipt crash_dumps[%d] (%s) file %q must be a repo-relative basename without ..", i, cd.Case, cd.File),
-				Fix: "re-run `xbx verify-crash` to emit a clean basename-only receipt file field",
-			}
-			return &f
+		cf := strings.ReplaceAll(xtr(cd.File), "\\", "/")
+		if hp(cf, "/") || (len(cf) >= 2 && cf[1] == ':') || sxContains(cf, "..") {
+			return hwFail(clean, "hw-proof/crash-dump",
+				xsp("HW-Receipt crash_dumps[%d] (%s) file %q must be a repo-relative basename without ..", i, cd.Case, cd.File),
+				"re-run `xbx verify-crash` to emit a clean basename-only receipt file field")
 		}
 		if !cd.Decoded || !cd.CRCOk {
-			f := Finding{
-				File: clean, Rule: "hw-proof/crash-dump",
-				Msg: fmt.Sprintf("HW-Receipt crash_dumps[%d] (%s) is not verified (decoded=%t crc_ok=%t)", i, cd.Case, cd.Decoded, cd.CRCOk),
-				Fix: "decode and CRC-verify the pulled CRASH.BIN using `xbx verify-crash`",
-			}
-			return &f
+			return hwFail(clean, "hw-proof/crash-dump",
+				xsp("HW-Receipt crash_dumps[%d] (%s) is not verified (decoded=%t crc_ok=%t)", i, cd.Case, cd.Decoded, cd.CRCOk),
+				"decode and CRC-verify the pulled CRASH.BIN using `xbx verify-crash`")
 		}
-		if cd.Vector == nil && strings.TrimSpace(cd.EIP) == "" {
-			f := Finding{
-				File: clean, Rule: "hw-proof/crash-dump",
-				Msg: fmt.Sprintf("HW-Receipt crash_dumps[%d] (%s) lacks diagnostic cause (vector or eip)", i, cd.Case),
-				Fix: "record decoded vector and eip from `xbx verify-crash` in crash_dumps",
-			}
-			return &f
+		if cd.Vector == nil && xtr(cd.EIP) == "" {
+			return hwFail(clean, "hw-proof/crash-dump",
+				xsp("HW-Receipt crash_dumps[%d] (%s) lacks diagnostic cause (vector or eip)", i, cd.Case),
+				"record decoded vector and eip from `xbx verify-crash` in crash_dumps")
 		}
 	}
 	return nil
@@ -263,87 +220,60 @@ func validateHWReceiptEvidence(clean string, r hwProofReceipt, requireCrash bool
 
 func validateHWReceipt(receiptPath string, in hwProofInput, requireCrash bool) (*hwProofReceipt, *Finding) {
 	clean := path.Clean(strings.TrimPrefix(receiptPath, "./"))
-	if clean == "." || strings.HasPrefix(clean, "/") || strings.HasPrefix(clean, "..") {
-		f := Finding{
-			File: receiptPath, Rule: "hw-proof/receipt",
-			Msg: "HW-Receipt path must be a repo-relative path without '..'",
-			Fix: "point HW-Receipt: to a committed or reachable repo-relative xbx receipt JSON",
-		}
-		return nil, &f
+	if clean == "." || hp(clean, "/") || hp(clean, "..") {
+		return nil, hwFail(receiptPath, "hw-proof/receipt",
+			"HW-Receipt path must be a repo-relative path without '..'",
+			"point HW-Receipt: to a committed or reachable repo-relative xbx receipt JSON")
 	}
 	if in.ReadFile == nil {
-		f := Finding{
-			File: clean, Rule: "hw-proof/receipt",
-			Msg: "cannot read HW-Receipt JSON (no file reader configured)",
-			Fix: "ensure the xbx receipt JSON is readable by the gate",
-		}
-		return nil, &f
+		return nil, hwFail(clean, "hw-proof/receipt",
+			"cannot read HW-Receipt JSON (no file reader configured)",
+			"ensure the xbx receipt JSON is readable by the gate")
 	}
 	raw, err := in.ReadFile(clean)
 	if err != nil {
-		f := Finding{
-			File: clean, Rule: "hw-proof/receipt",
-			Msg: fmt.Sprintf("missing or unreadable HW-Receipt JSON: %v", err),
-			Fix: "run xbx hardware proof and commit/attach the receipt JSON at " + clean,
-		}
-		return nil, &f
+		return nil, hwFail(clean, "hw-proof/receipt",
+			xsp("missing or unreadable HW-Receipt JSON: %v", err),
+			"run xbx hardware proof and commit/attach the receipt JSON at "+clean)
 	}
 	var r hwProofReceipt
 	if err := json.Unmarshal(raw, &r); err != nil {
-		f := Finding{
-			File: clean, Rule: "hw-proof/receipt",
-			Msg: fmt.Sprintf("invalid HW-Receipt JSON: %v", err),
-			Fix: "regenerate the xbx receipt JSON with valid JSON fields (verdict, commit/tree/build_tag)",
-		}
-		return nil, &f
+		return nil, hwFail(clean, "hw-proof/receipt",
+			xsp("invalid HW-Receipt JSON: %v", err),
+			"regenerate the xbx receipt JSON with valid JSON fields (verdict, commit/tree/build_tag)")
 	}
 	verdict := strings.ToUpper(firstNonEmpty(r.Verdict, r.Status))
 	if verdict != "PASS" {
 		if verdict == "" {
 			verdict = "MISSING"
 		}
-		f := Finding{
-			File: clean, Rule: "hw-proof/receipt",
-			Msg: fmt.Sprintf("HW-Receipt verdict is %s (expected PASS)", verdict),
-			Fix: "re-run the xbx hardware proof on the current HEAD until verdict is PASS",
-		}
-		return nil, &f
+		return nil, hwFail(clean, "hw-proof/receipt",
+			xsp("HW-Receipt verdict is %s (expected PASS)", verdict),
+			"re-run the xbx hardware proof on the current HEAD until verdict is PASS")
 	}
 
 	rcCommit := firstNonEmpty(r.Commit, r.Head, r.SHA)
-	rcTree := strings.TrimSpace(r.Tree)
-	rcTag := strings.TrimSpace(r.BuildTag)
+	rcTree := xtr(r.Tree)
+	rcTag := xtr(r.BuildTag)
 	if rcCommit == "" && rcTree == "" && rcTag == "" {
-		f := Finding{
-			File: clean, Rule: "hw-proof/receipt",
-			Msg: "HW-Receipt JSON lacks commit, tree, and build_tag (cannot verify freshness)",
-			Fix: "include commit/tree (or build_tag) in the xbx receipt JSON matching HEAD",
-		}
-		return nil, &f
+		return nil, hwFail(clean, "hw-proof/receipt",
+			"HW-Receipt JSON lacks commit, tree, and build_tag (cannot verify freshness)",
+			"include commit/tree (or build_tag) in the xbx receipt JSON matching HEAD")
 	}
 	if rcCommit != "" && !hexPrefixMatch(rcCommit, in.HeadSHA) {
-		f := Finding{
-			File: clean, Rule: "hw-proof/receipt",
-			Msg: fmt.Sprintf("stale HW-Receipt commit %s does not match HEAD %s", rcCommit, in.HeadSHA),
-			Fix: "re-run xbx hardware proof on the current HEAD commit",
-		}
-		return nil, &f
+		return nil, hwFail(clean, "hw-proof/receipt",
+			xsp("stale HW-Receipt commit %s does not match HEAD %s", rcCommit, in.HeadSHA),
+			"re-run xbx hardware proof on the current HEAD commit")
 	}
 	if rcTree != "" && !hexPrefixMatch(rcTree, in.HeadTree) {
-		f := Finding{
-			File: clean, Rule: "hw-proof/receipt",
-			Msg: fmt.Sprintf("stale HW-Receipt tree %s does not match HEAD tree %s", rcTree, in.HeadTree),
-			Fix: "re-run xbx hardware proof on the current HEAD tree",
-		}
-		return nil, &f
+		return nil, hwFail(clean, "hw-proof/receipt",
+			xsp("stale HW-Receipt tree %s does not match HEAD tree %s", rcTree, in.HeadTree),
+			"re-run xbx hardware proof on the current HEAD tree")
 	}
-	if rcTag != "" && in.BuildTag != "" && rcTag != strings.TrimSpace(in.BuildTag) {
-		f := Finding{
-			File: clean, Rule: "hw-proof/receipt",
-			Msg: fmt.Sprintf("stale HW-Receipt build_tag %s does not match %s", rcTag, in.BuildTag),
-			Fix: "re-run xbx hardware proof for build_tag " + in.BuildTag,
-		}
-		return nil, &f
+	if rcTag != "" && in.BuildTag != "" && rcTag != xtr(in.BuildTag) {
+		return nil, hwFail(clean, "hw-proof/receipt",
+			xsp("stale HW-Receipt build_tag %s does not match %s", rcTag, in.BuildTag),
+			"re-run xbx hardware proof for build_tag "+in.BuildTag)
 	}
 	if f := validateHWReceiptEvidence(clean, r, requireCrash); f != nil {
 		return nil, f
@@ -351,7 +281,7 @@ func validateHWReceipt(receiptPath string, in hwProofInput, requireCrash bool) (
 	return &r, nil
 }
 
-func judgeHWProof(in hwProofInput) []Finding {
+func judgeHWProof(in hwProofInput) sxFindings {
 	var hasRuntime, hasVisual, hasCrash bool
 	var visualPath string
 	for _, p := range in.Paths {
@@ -376,7 +306,7 @@ func judgeHWProof(in hwProofInput) []Finding {
 		return nil
 	}
 
-	var out []Finding
+	var out sxFindings
 	hasCaller := hwCallerRe.MatchString(in.Message)
 	hasUnwired := hwUnwiredRe.MatchString(in.Message)
 
@@ -384,16 +314,13 @@ func judgeHWProof(in hwProofInput) []Finding {
 	if hasRuntime {
 		if !hasCaller && !hasUnwired {
 			out = append(out, Finding{
-				Rule: "hw-proof/caller",
-				Msg:  "runtime change lacks `Caller: <file:func>` or `unwired-helper` declaration",
+				Rule: "hw-proof/caller", Msg: "runtime change lacks `Caller: <file:func>` or `unwired-helper` declaration",
 				Fix:  "add `Caller: <file:func>` (or `unwired-helper` if staging an unwired helper) to the PR/commit message",
 			})
 		} else if hasUnwired && hasClose {
-			out = append(out, Finding{
-				Rule: "hw-proof/unwired-closeout",
-				Msg:  fmt.Sprintf("cannot close #%s with `unwired-helper`", closes[0][1]),
-				Fix:  "wire the helper and declare `Caller: <file:func>`, or remove Closes/Fixes #" + closes[0][1],
-			})
+			out = append(out, *hwFail("", "hw-proof/unwired-closeout",
+				xsp("cannot close #%s with `unwired-helper`", closes[0][1]),
+				"wire the helper and declare `Caller: <file:func>`, or remove Closes/Fixes #"+closes[0][1]))
 		}
 	}
 
@@ -402,11 +329,9 @@ func judgeHWProof(in hwProofInput) []Finding {
 	if hasRuntime || hasClose {
 		m := hwReceiptRe.FindStringSubmatch(in.Message)
 		if m == nil {
-			out = append(out, Finding{
-				Rule: "hw-proof/receipt",
-				Msg:  "missing `HW-Receipt: <path>` trailer for runtime change or issue closeout",
-				Fix:  "add `HW-Receipt: <repo-relative-path-to-xbx-receipt.json>` with verdict PASS matching HEAD",
-			})
+			out = append(out, *hwFail("", "hw-proof/receipt",
+				"missing `HW-Receipt: <path>` trailer for runtime change or issue closeout",
+				"add `HW-Receipt: <repo-relative-path-to-xbx-receipt.json>` with verdict PASS matching HEAD"))
 		} else {
 			var f *Finding
 			receipt, f = validateHWReceipt(m[1], in, requireCrash)
@@ -418,7 +343,7 @@ func judgeHWProof(in hwProofInput) []Finding {
 
 	// Rule 3: Visual-Shot reference required for visual path changes; local files must exist.
 	if hasVisual {
-		var shots []string
+		var shots sxStrs
 		for _, m := range hwVisualShotRe.FindAllStringSubmatch(in.Message, -1) {
 			shots = append(shots, m[1])
 		}
@@ -426,34 +351,25 @@ func judgeHWProof(in hwProofInput) []Finding {
 			shots = append(shots, receipt.VisualShots...)
 		}
 		if len(shots) == 0 {
-			out = append(out, Finding{
-				File: visualPath,
-				Rule: "hw-proof/visual-shot",
-				Msg:  "visual change lacks `Visual-Shot: <path-or-url>` hardware screencapture reference",
-				Fix:  "add at least one `Visual-Shot: <path-or-url>` capturing the changed rendering/UI on hardware",
-			})
+			out = append(out, *hwFail(visualPath, "hw-proof/visual-shot",
+				"visual change lacks `Visual-Shot: <path-or-url>` hardware screencapture reference",
+				"add at least one `Visual-Shot: <path-or-url>` capturing the changed rendering/UI on hardware"))
 		} else if in.ReadFile != nil {
 			for _, s := range shots {
 				if isRemoteURL(s) {
 					continue
 				}
 				clean := path.Clean(strings.TrimPrefix(s, "./"))
-				if clean == "." || strings.HasPrefix(clean, "/") || strings.HasPrefix(clean, "..") {
-					out = append(out, Finding{
-						File: s,
-						Rule: "hw-proof/visual-shot",
-						Msg:  "Visual-Shot local path must be repo-relative without '..'",
-						Fix:  "commit/stage the PNG at a repo-relative path or use an https:// URL",
-					})
+				if clean == "." || hp(clean, "/") || hp(clean, "..") {
+					out = append(out, *hwFail(s, "hw-proof/visual-shot",
+						"Visual-Shot local path must be repo-relative without '..'",
+						"commit/stage the PNG at a repo-relative path or use an https:// URL"))
 					break
 				}
 				if _, err := in.ReadFile(clean); err != nil {
-					out = append(out, Finding{
-						File: clean,
-						Rule: "hw-proof/visual-shot",
-						Msg:  fmt.Sprintf("Visual-Shot file missing or unreadable: %v", err),
-						Fix:  "attach the hardware screencapture PNG at " + clean + " or update Visual-Shot:",
-					})
+					out = append(out, *hwFail(clean, "hw-proof/visual-shot",
+						xsp("Visual-Shot file missing or unreadable: %v", err),
+						"attach the hardware screencapture PNG at "+clean+" or update Visual-Shot:"))
 					break
 				}
 			}
@@ -463,8 +379,8 @@ func judgeHWProof(in hwProofInput) []Finding {
 	return out
 }
 
-func checkHWProof(ctx context.Context, e *Env) ([]Finding, error) {
-	var paths []string
+func checkHWProof(ctx xctx, e *Env) (sxFindings, error) {
+	var paths sxStrs
 	for _, ch := range e.Changes {
 		if ch.Status != 'D' {
 			paths = append(paths, ch.Path)
@@ -481,11 +397,11 @@ func checkHWProof(ctx context.Context, e *Env) ([]Finding, error) {
 
 	headSHA := ""
 	if out, err := e.Git(ctx, "rev-parse", "HEAD"); err == nil {
-		headSHA = strings.TrimSpace(string(out))
+		headSHA = xtr(string(out))
 	}
 	headTree := ""
 	if out, err := e.Git(ctx, "rev-parse", "HEAD^{tree}"); err == nil {
-		headTree = strings.TrimSpace(string(out))
+		headTree = xtr(string(out))
 	}
 
 	in := hwProofInput{
