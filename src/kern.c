@@ -287,7 +287,7 @@ static void __attribute__((unused)) rl_quiesce_hw(void)
     /* NIC (0xFEF00000, nForce MAC, forcedeth / nvnet register names): store-only. 0x088 is TransmitterStatus (read-only state), not RX control. */
     *(volatile u32 *)0xFEF00004u = 0u;     /* IrqMask: all off */
     *(volatile u32 *)0xFEF00084u = 0u;     /* TransmitterControl: TX start off */
-    *(volatile u32 *)0xFEF0008Cu = 0u;     /* ReceiverControl: RX start off (RX DMA stops writing the old rings) */
+    *(volatile u32 *)0xFEF00094u = 0u;     /* ReceiverControl (0x094; 0x08C is packet filter): RX start off */
     /* IDE: mask IRQ, stop primary bus-master DMA, TSC-bounded wait (<= 50 ms) for BSY clear */
     kio_out8(0x3F6u, 0x02u);               /* nIEN = 1 */
     kio_out8(0xFF60u, 0x00u);              /* BMIDE stop */

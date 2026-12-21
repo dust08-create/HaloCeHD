@@ -523,11 +523,27 @@ static u32 ov_hint;                                       /* ticks of the "BACK+
 #if defined(TELEM) || defined(PLAYTEST)
 #define OV_CRASH_BANNER_TICKS 12u                         /* ~12 s onscreen before auto-dismiss */
 u16 g_h7_crash_banner_wstr[128];                          /* dedicated centered banner buffer (61_stats.asm) */
+#ifdef TELEM
+extern u32 rl_shell_mode;
+u32 g_h7_shell_banner_ready;                              /* set to 1 only after L5 shell banner text is written */
+#endif
 static u32 ov_crash_ticks;
 static void ov_crash_banner_update(void)
 {
     char cbuf[128];
     u32 n, i;
+#ifdef TELEM
+    if (rl_shell_mode) {
+        static const char sh_msg[] = "H720 DEV RECOVERY SHELL (L5 fails>=3) - awaiting xbx (or power-cycle)";
+        g_h7_crash_ui.pending = 1u;
+        for (i = 0u; i + 1u < (u32)sizeof(sh_msg) && i < 127u; i++)
+            g_h7_crash_banner_wstr[i] = (u16)(u8)sh_msg[i];
+        g_h7_crash_banner_wstr[i] = 0u;
+        g_h7_shell_banner_ready = 1u;
+        return;
+    }
+    g_h7_shell_banner_ready = 0u;
+#endif
     if (!g_h7_crash_ui.pending) {
         ov_crash_ticks = 0u;
         g_h7_crash_banner_wstr[0] = 0u;
