@@ -6,35 +6,18 @@ func init() {
 		Short: "read console memory by address or symbol",
 		Usage: "xbx --ticket N peek [--max-len N] [--hexdump|--u32] SPEC[:LEN]...",
 		Help: `
-Reads memory on the console. Every SPEC is read in the same call, packed into as few datagrams
-as fit (up to 64 ranges and 1400 reply bytes each; a longer range is split over datagrams).
-Served in the console's receive handler, so it works during loads and with a hung game thread;
-it reads live memory without stopping the game, so a value that the game thread is writing can
-be torn.
-
-SPEC is a raw address 0x4a6e00, a symbol cm_on (the exact name in builds/<tag>.nm, .map or the RE
-ledger of the console's own build: the tag comes from the hello, so a symbol is never resolved
-against another build), or either plus an offset: cm_on+0x4. LEN is the byte count after a colon
-(decimal or 0x hex, default 4): 0x2fc6ac:16, cm_on:1. A range the console cannot read is reported as
-unreadable (and the exit code is 1); the others still return.
+Reads console memory by raw 0xADDR or symbol (SPEC[:LEN], default 4 B), served from the NIC receive DPC.
 
 Arguments:
-  --max-len N   refuse a LEN above N (default: data/timings.tsv peek_max_len)
-  --full        print every byte of a long range. Without it a range over 32 bytes prints its first 32 and says so (the --json output always has all of them).
-  --hexdump     16 B/row ADDR: xx ... |ASCII| (implies --full)
-  --u32         4 LE dwords/row (implies --full)
-
-Our kernel's stats block (#825): a --det-ctr dev build publishes the address of H720Stats (the kernel's data export 446, the counter block) as the variable ks_stats
-(0 on a kernel without it). Read the address, then the block:
-  xbx --ticket N peek ks_stats            -> the block's address
-  xbx --ticket N peek 0xADDR:0x80 --full  -> its first 0x80 bytes (the field layout is in the kernel's H720Stats; names of its code are in: xbx sym --kernel)
-Which kernel runs: xbx peek ks_id ks_idw (ks_idw feeds xbx sym --kernel --idw).
+  --max-len N  override peek_max_len
+  --full       print all bytes (default truncates >32 B)
+  --hexdump    16 B/row hex + ASCII (implies --full)
+  --u32        4 LE dwords/row (implies --full)
 
 Example:
-  xbx --ticket 628 peek cm_on cm_n_on 0x2e3594:2
-  xbx --ticket 628 peek --json telem_presents
+  xbx --ticket 628 peek --json telem_presents ks_idw
 
-Exit codes: 0 all read; 1 some range unreadable or failed; 2 refused (bad SPEC, no symbols for the console's build, no seat); 3 console down.`,
+Exit codes: 0 all read; 1 unreadable/failed; 2 refused; 3 console down.`,
 		Setup: func(fs xfs) xrun {
 			maxLen := fs.Int("max-len", 0, "longest range (0 = data/timings.tsv peek_max_len)")
 			full := fs.Bool("full", false, "print every byte of a long range (the text shows the first 32 bytes; --json always has all)")

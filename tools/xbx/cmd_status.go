@@ -13,33 +13,18 @@ func init() {
 		Short: "console status: build, boot id, map, counters",
 		Usage: "xbx --ticket N status [--screen] [--soak D] [--hz N] [--slow D]",
 		Help: `
-One status request: Present count, tick and frame counters, network-up flag, boot id, the map
-name and the link's own counters (rx, tx, replayed requests, bad checksums, bad requests,
-transmit drops, ARP announces, hellos, broadcasts, requests without a session). The reply is
-built in the console's network receive handler, so it answers during level loads, the intro and a
-hung game thread.
-
-With --soak D (a duration such as 10m) it instead polls status at --hz (default data/timings.tsv soak_hz, 50).
-Every poll is its own command with its own resend timer (smoothed RTT plus 4 times its
-variance, clamped to 30-500 ms, never giving up before the command deadline, --timeout, default 20 s) and its own
-goroutine, so a slow command does not delay the next poll. The report: polls sent, answered, lost
-(no reply by the deadline), polls that needed a resend and how many resends, latency per poll
-from first send to reply (min, avg, p50, p90, p99, max), polls slower than --slow, the longest
-time without any reply, and the last counters. #628 done-when: 0 lost and p99 under 50 ms.
+Reads console status (presents, ticks, frame, netup, boot_id, map, link counters), or runs a poll soak with --soak.
 
 Arguments:
-  --screen     also the screen id: the name of the top UI widget (which menu page is up), read with peeks
-  --soak D     poll for D, e.g. 10m
-  --hz N       polls per second in --soak (default: data/timings.tsv soak_hz)
-  --slow D     a poll slower than this counts as slow in the report (default: data/timings.tsv soak_slow_ms)
-  --bind IP    (global) the PC adapter address
-  --timeout D  (global) command deadline: a command is lost only when it got no reply in this long
+  --screen     also read current UI screen id
+  --soak D     poll continuously for duration D
+  --hz N       polls/sec in soak
+  --slow D     slow-poll threshold
 
 Example:
   xbx --ticket 628 status --json
-  xbx --ticket 628 status --soak 10m --json
 
-Exit codes: 0 answered (soak: 0 lost); 1 failed (soak: some polls lost); 2 refused (no seat, port busy, no adapter); 3 console down.`,
+Exit codes: 0 ok; 1 soak loss/failed; 2 refused; 3 console down.`,
 		Setup: func(fs xfs) xrun {
 			soak := fs.Duration("soak", 0, "poll for this long")
 			hz := fs.Int("hz", 0, "polls per second")

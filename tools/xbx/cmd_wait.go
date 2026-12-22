@@ -92,22 +92,15 @@ func init() {
 		Short: "wait until status fields or memory meet conditions",
 		Usage: "xbx --ticket N wait [--timeout D] COND...",
 		Help: `
-Polls the console at 20 Hz (data/timings.tsv wait_poll_ms) until every COND holds, or the
-timeout passes. A COND is NAME OP VALUE as one argument, OP one of == != >= <= > <:
-  status fields   presents ticks frame netup boot map rx tx replay badsum badreq txdrop arps hellos bc nosess
-                  (map compares text: map==b30; the rest numbers: frame>=600, netup==1)
-  memory          SPEC or SPEC:u8|u16|u32 (default u32), a raw address or a symbol of the console's own
-                  build: cm_on:u8==1, 0x2e3594:u16>=1
-Quote a condition that the shell would split ("frame>=600" is safe, "frame >= 600" needs quotes).
-Each poll is a command with its own resend timer, so a console that goes silent during a load does
-not end the wait: the wait ends when the conditions hold or the timeout (--timeout, default 20 s) passes.
+Polls status fields or memory (SPEC[:u8|u16|u32] OP VALUE) at 20 Hz until all conditions hold or timeout.
+
+Arguments:
+  --timeout D  max wait duration
 
 Example:
-  xbx --ticket 628 wait --timeout 90s "map==b30" frame>=300
+  xbx --ticket 628 wait --timeout 30s presents>=200 map==a10
 
-Exit codes: 0 every condition held (the values are printed); 1 timeout with the console answering
-(the last values are printed); 2 refused (bad condition, no seat, no symbols); 3 the console was
-silent at the end of the timeout (or never answered).`,
+Exit codes: 0 all held; 1 timeout; 2 refused; 3 console down.`,
 		Run: func(c *Ctx, pos []string) int {
 			if len(pos) == 0 {
 				return c.Refuse("no-condition", "give at least one condition, for example frame>=600 (see: xbx wait --help)")

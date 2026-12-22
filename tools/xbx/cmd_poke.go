@@ -8,32 +8,15 @@ func init() {
 		Short: "write console memory by address or symbol",
 		Usage: "xbx --ticket N poke [--code] SPEC=TYPE:VALUE...",
 		Help: `
-Writes memory on the console. Every SPEC=VALUE is sent in the same call, packed into as few
-datagrams as fit (up to 64 entries and 1400 request bytes each). The console parses a whole
-datagram before it writes a byte, and a resent request is replayed from its reply cache, never
-executed twice. Several datagrams are not atomic together.
-
-SPEC is a raw address 0x4a6e00, a symbol (exact name, resolved in the console's own build) or
-either plus an offset, as for peek. VALUE is TYPE:VALUE, little-endian as the console reads it:
-u8:N, u16:N, u32:N, i32:N, f32:X, hex:AABBCC (N is decimal or 0x hex). Example: cm_req=u32:1.
-
-A plain poke is applied at once in the console's receive handler, so it can race the game thread.
-Refused by the console (per entry, exit 1): the read-only image (use --code), memory that is not
-readable, and the link's own memory (stub pages, frame pool, sessions).
-
---code writes code bytes (cpoke: at most 64 bytes, in the code range only, interrupts off with
-write-protect cleared around the copy, then a read-back). With --code each SPEC=VALUE is one
-cpoke and the read-back is shown; a hook site of the link itself is refused. Code pokes go into
-the live image: every one is a decision, never a guess.
+Writes console memory (SPEC=TYPE:VALUE where TYPE is u8, u16, u32, i32, f32, hex).
 
 Arguments:
-  --code   code poke (cpoke) instead of a plain poke
+  --code   write code range with CR0.WP cleared and read-back (max 64 B)
 
 Example:
   xbx --ticket 628 poke cm_req=u32:1
-  xbx --ticket 628 poke --code 0x109a80=hex:c3
 
-Exit codes: 0 every write accepted; 1 some write refused by the console; 2 refused (bad SPEC or VALUE, no symbols for the console's build, no seat); 3 console down.`,
+Exit codes: 0 accepted; 1 refused by console; 2 refused locally; 3 console down.`,
 		Setup: func(fs xfs) xrun {
 			code := fs.Bool("code", false, "code poke")
 			return func(c *Ctx, pos xss) int {

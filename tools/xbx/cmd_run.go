@@ -159,19 +159,7 @@ func runXbe(c *Ctx, local, tag string, noLink, resume, allowKSwap bool) int {
 }
 
 const scriptHelp = `
-A script is a text file of xbx command lines, one per line (# starts a comment; "quotes" keep a word
-together), run in one process: a script line and a live command are the same thing, so anything you
-type live works in a script. Besides every xbx command (press, pad, step, toggle, scene load, map,
-wait COND ...) it has:
-  look [SIZE]          a picture (tiny by default), saved as <run>_sNN_fFRAME.png: the step number and
-                       the console frame are in the name, and the summary lists the paths
-  wait N               pause N console frames (60 per second); wait with a condition is the xbx wait
-  sleep DURATION       pause on the PC clock (500ms, 2s)
-  expect map LEVEL     stop unless the console's map is LEVEL
-  expect screen ID     stop unless the top UI widget is ID
-The first line that fails (exit code not 0) stops the run unless --keep-going. The run summary lists
-every step and the look paths: open two or three of them to confirm the script flowed as intended
-(right menu, right level, the effect on screen) without running it again.`
+Script directives: look [SIZE], wait N, sleep DUR, expect map LEVEL|screen ID.`
 
 func runSetup(replay bool) func(xfs) xrun {
 	return func(fs xfs) xrun {
@@ -198,19 +186,9 @@ func init() {
 		Short: "run an xbx script or stage+relaunch a local .xbe",
 		Usage: "xbx --ticket N run SCRIPT|LOCAL.xbe [--tag TAG] [--no-link] [--resume] [--look-every N] [--size S] [--keep-going]",
 		Help: `
-When given a local .xbe file, stages it as h720dev/xbx/<basename>.xbe and relaunches it in one session
-(same #823 link check, put checks, and relaunch checks as put + relaunch; --tag, --no-link, --resume).
-Otherwise runs SCRIPT line by line.` + scriptHelp + `
-
---look-every N takes a tiny picture after every Nth step (besides the look steps).
-
-Example:
-  xbx --ticket 764 run builds/t764dev4.xbe
-  xbx --ticket 764 run --resume builds/t764dev4.xbe
-  xbx --ticket 632 run tools/xbx/scripts/camo.xbx
-  xbx --ticket 632 run tools/xbx/scripts/menu_a30.xbx --look-every 3
-
-Exit codes: 0 ok; 1 failed; 2 refused (bad file/script/name, no seat, no xbx link); 3 console down; 4 CRASHED.`,
+Stages+relaunches a local .xbe under h720dev/xbx/, or runs an xbx script.` + scriptHelp + `
+Example: xbx --ticket 764 run builds/tdev.xbe
+Exit codes: 0 ok; 1 failed; 2 refused; 3 console down; 4 CRASHED.`,
 		Setup: runSetup(false),
 	})
 	register(&Cmd{
@@ -218,12 +196,8 @@ Exit codes: 0 ok; 1 failed; 2 refused (bad file/script/name, no seat, no xbx lin
 		Short: "run a script and look after every step",
 		Usage: "xbx --ticket N replay SCRIPT [--look-every N] [--size S] [--keep-going]",
 		Help: `
-Runs SCRIPT exactly as run does, with a picture after every step (--look-every 1) unless you give
-another N. Use it to re-check a flow you wrote earlier: the summary lists one picture per step.` + scriptHelp + `
-
-Example:
-  xbx --ticket 632 replay tools/xbx/scripts/camo.xbx
-
+Runs an xbx script with --look-every 1 by default.` + scriptHelp + `
+Example: xbx --ticket 632 replay tools/xbx/scripts/camo.xbx
 Exit codes: as run.`,
 		Setup: runSetup(true),
 	})

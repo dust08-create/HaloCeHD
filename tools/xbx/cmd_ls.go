@@ -6,21 +6,9 @@ func init() {
 		Short: "list a folder on the console disk",
 		Usage: "xbx --ticket N ls [-R] [PATH]",
 		Help: `
-Lists PATH on the console (names are relative to D:\ with / as separator; no PATH is the root).
-Each line shows the size in bytes, the time of the last write (UTC), a d for a folder and the name.
-Served by the console's worker thread, so a listing waits for Halo's own core save or load.
-
-Arguments:
-  -R    list every folder below PATH too (one job per folder)
-
-Example:
-  xbx --ticket 630 ls
-  xbx --ticket 630 ls -R maps
-
-The console runs ONE job at a time (ls, rm, df, hash, put, get share its slot): while an earlier
-transfer is still held (it ends after 60 s without progress) this waits, then says the slot stayed busy.
-
-Exit codes: 0 listed; 1 the console failed the job (no such folder, not a folder); 2 refused (bad name, no seat); 3 console down.`,
+Lists a console directory under D:\ (-R recurses).
+Example: xbx --ticket 630 ls -R h720dev
+Exit codes: 0 listed; 1 failed; 2 refused; 3 console down.`,
 		Setup: func(fs xfs) xrun {
 			rec := fs.Bool("R", false, "recurse")
 			return func(c *Ctx, pos xss) int {

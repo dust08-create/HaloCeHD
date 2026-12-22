@@ -19,21 +19,12 @@ scripts|run,replay
 crash and telemetry|crash status,crash dump,telem ls,telem pull,telem tail,bench
 outputs and cleanup|gc,keep`
 
-const outputsHelp = `outputs and cleanup
-  xbx cleans its own outputs as it writes them (caps in tools/xbx/data/gc.tsv): screenshots 300 MB / 3 days, pulls 200 MB / 14 days,
-  ram captures 1 GB, the command log rotated at 20 MB, old builds and symbol copies by count. Oldest go first; nothing needs a script.
-  xbx gc [--dry-run]   run every kind now and print before / freed / after
-  xbx keep PATH --note "why"   pin a screenshot or pull as evidence (moved to agent/keep/, never cleaned): do this before a ticket needs it`
+const outputsHelp = `outputs: xbx gc [--dry-run] cleans per data/gc.tsv; xbx keep PATH --note "why" pins evidence.`
 
-const verifyHelp = `how to verify things
-  look      xbx shot (tiny 320x180 PNG, about 80 image tokens; --size half 300, full 1200 only when detail matters)
-  state     xbx status --screen (map, frame counters, and the screen id = the top menu widget): no picture needed
-  act+look  xbx step A (press, wait, shot in one call); in a script: look, or run --look-every N
-  bookmark  xbx scene save a30_cliff --note "where and why": reload it any time with scene load
-  then open the PNG path the command printed (Read tool or an image viewer)`
+const verifyHelp = `verify: xbx shot (tiny/half/full), xbx status --screen, xbx step A, xbx scene save NAME.`
 
 func printSurface(w io.Writer) {
-	xfp(w, "xbx - drive the Halo720 console from the PC. One command per call, no daemon. xbx help COMMAND, or COMMAND --help, gives the details.\nState: agent/ (seat.lock, xbx.log.tsv, one line per command); tunables and tables: tools/xbx/data/*.tsv.\nGlobal flags: --ticket N (or env XBX_TICKET), --json, --timeout D, --bind IP (the PC adapter address). Exit: 0 ok, 1 failed, 2 refused (nothing sent), 3 console down, 4 the game CRASHED (JSON: crashed true; the owner relaunches; xbx status shows the build; no crash record).\n")
+	xfp(w, "xbx - Halo720 console CLI (xbx help COMMAND for details; tables in tools/xbx/data/*.tsv).\nFlags: --ticket N, --json, --timeout D, --bind IP. Exit: 0 ok, 1 fail, 2 refused, 3 down, 4 CRASHED.\n")
 	used := xmb{}
 	for _, line := range xsplit(surfaceGroups, "\n") {
 		title, cmds, _ := xcut(line, "|")
@@ -54,7 +45,7 @@ func printSurface(w io.Writer) {
 	if rest != "" {
 		xfp(w, "%s", "\nother\n"+rest)
 	}
-	xfp(w, "\n%s\n\n%s\n\nxbx help play: the play card (controls, walking, cheats, bookmarks, the way to a level).\n", verifyHelp, outputsHelp)
+	xfp(w, "\n%s\n%s\nxbx help play: play card.\n", verifyHelp, outputsHelp)
 }
 
 // playCard reads the card from docs/modules/tooling.md (one copy: the repo's).

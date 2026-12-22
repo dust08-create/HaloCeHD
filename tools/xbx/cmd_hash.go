@@ -6,21 +6,9 @@ func init() {
 		Short: "crc32 and size of console files",
 		Usage: "xbx --ticket N hash [--against LOCALFILE] PATH...",
 		Help: `
-The console reads each file and reports its CRC-32 (the same CRC-32 as zip and the put/get streams)
-and size. With --against the one PATH is compared with a local file: exit 0 when both size and
-crc match, 1 when they differ. A file that is not there is reported as missing (exit 1).
-
-Arguments:
-  --against FILE   compare the (single) console PATH with this local file
-
-Example:
-  xbx --ticket 630 hash dev.xbe good.xbe
-  xbx --ticket 630 hash --against builds/t630pta1.xbe dev.xbe
-
-The console runs ONE job at a time (ls, rm, df, hash, put, get share its slot): while an earlier
-transfer is still held (it ends after 60 s without progress) this waits, then says the slot stayed busy.
-
-Exit codes: 0 all hashed (and equal with --against); 1 a file is missing, the console failed, or the files differ; 2 refused (bad name, no seat); 3 console down.`,
+Computes console CRC-32 and size for PATH..., optionally comparing --against a local file.
+Example: xbx --ticket 630 hash dev.xbe
+Exit codes: 0 ok/equal; 1 missing/differs/failed; 2 refused; 3 console down.`,
 		Setup: func(fs xfs) xrun {
 			against := fs.String("against", "", "local file to compare with")
 			return func(c *Ctx, pos xss) int {

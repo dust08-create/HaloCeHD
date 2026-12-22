@@ -111,30 +111,15 @@ func init() {
 		Short: "show or set the kernel's disk write level (1 or 2)",
 		Usage: "xbx --ticket N writes [1|2] [--for \"COMMAND ARGS\"]",
 		Help: `
-Shows (no argument) or sets the write level of our kernel's disk driver (WritesOn in the stats block H720Stats):
-1 = writes to the cache partitions only, 2 = also the proven ones, which includes the game partition. Our kernel
-starts at 2 by itself when the host's partitions are proven (D-arch-336, #908); at 1 it says why (H720HostProof byte
-+7: 1 started, 2 build did not ask, 3 no proof ran, 4 nothing proven). Agents do not raise the level; this command is
-for lowering it (writes 1) and for reading it.
-
-The address is never a constant: it is resolved from the running kernel (the variable ks_stats = the block, +0x158).
-It refuses (exit 2, nothing written) when ks_stats is 0 (no stats block: stock, Cerbios, older OXOS), when the header at
-that address is not the stats magic "H7B1" or its size is too short, when the level now is not 1 or 2, or when the
-console has no symbols for its build. After a write it reads the byte back and exits 1 if it is not what was written.
-Needs a --det-ctr dev build and the seat.
+Shows or sets OXOS disk WritesOn (1 = cache only, 2 = proven partitions) via ks_stats + 0x158.
 
 Arguments:
-  --for "CMD"   raise to the level, run the xbx command CMD (for example "put a.xbe h720dev/xbx/a.xbe"), and always
-                set the level back to what it was; the exit code is the command's (or 1 if the restore failed).
-                Quote parts with spaces ("put 'my dir/a.xbe' h720dev/xbx/a.xbe"). The level is restored on a panic and on
-                Ctrl-C or SIGTERM too; only a hard kill of xbx leaves it raised (then run: xbx writes 1)
+  --for "CMD"   temporarily apply level while running an xbx command, then restore
 
 Example:
-  xbx --ticket 858 writes
-  xbx --ticket 858 writes 2
-  xbx --ticket 858 writes 2 --for "put build/x.xbe h720dev/xbx/x.xbe"
+  xbx --ticket 825 writes
 
-Exit codes: 0 done (or already at that level); 1 the write did not read back, or the command failed; 2 refused (bad level, no stats block, bad header, no seat); 3 console down.`,
+Exit codes: 0 ok; 1 failed; 2 refused; 3 console down.`,
 		Setup: func(fs xfs) xrun {
 			forCmd := fs.String("for", "", "command to run at the raised level")
 			return func(c *Ctx, pos xss) int {

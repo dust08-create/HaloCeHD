@@ -153,16 +153,9 @@ func init() {
 		Short: "show the recovery block and recovery-shell state",
 		Usage: "xbx --ticket N crash status [--live]",
 		Help: `
-Reads the #763 recovery block (H7RB) and recovery-shell cells by symbol and decodes them: carrier
-state, the block read at kernel_init (previous boot's fail history), the live block in the STICKY
-slack cell, shell armed/parked, settled, and the last rl request with its refusal reason.
-With --live, takes one batched Peek() health snapshot of dev globals (ks_id, ks_idw, ks_stats,
-ts_state, uibake_state, svs_state, telem_presents, g_h7_crash_record) and NV2A PFIFO/PGRAPH
-registers (0xFD003240/44, 0xFD002100, 0xFD400700/100). Read-only; nothing is poked or relaunched.
-
-Example: xbx --ticket 628 crash status [--live] [--json]
-Exit codes: 0 read; 1 a cell, register or live block unreadable; 2 refused (arguments, no seat, no
-symbols); 3 console down.`,
+Decodes H7RB recovery block & shell state, or takes a batched --live health snapshot (dev globals + NV2A regs).
+Example: xbx --ticket 628 crash status --live --json
+Exit codes: 0 ok; 1 unreadable; 2 refused; 3 console down.`,
 		Run: crashStatusRun,
 		Setup: func(fs xfs) xrun {
 			live := fs.Bool("live", false, "one batched Peek() health snapshot of dev globals and NV2A PFIFO/PGRAPH")
@@ -174,13 +167,9 @@ symbols); 3 console down.`,
 		Short: "decode a saved H7CR crash record file (offline)",
 		Usage: "xbx crash dump FILE",
 		Help: `
-Reads a 1024-byte H7CR crash record (#987) from a local file, validates magic, version, size and
-CRC32, and prints it: trigger/vector, registers, telem slots, NV2A values, watchdog, crumbs and
-valid stack words. Offline: no seat, no console. Symbolizing eip/stack needs the build's symbols
-and is not done here. --json gives the same fields structured.
-
-Example: xbx crash dump crash.bin [--json]
-Exit codes: 0 decoded; 1 unreadable or invalid record; 2 refused (arguments).`,
+Validates and prints a saved 1024-byte H7CR crash record locally (offline).
+Example: xbx crash dump crash.bin --json
+Exit codes: 0 decoded; 1 invalid/unreadable; 2 refused.`,
 		Run: func(c *Ctx, pos xss) int {
 			if len(pos) != 1 {
 				return c.Refuse("bad-args", "crash dump takes one FILE argument (see: xbx crash dump --help)")

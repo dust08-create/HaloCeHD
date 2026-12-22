@@ -15,21 +15,9 @@ func init() {
 		Short: "list the saved scenes with level and note",
 		Usage: "xbx scene ls [--level L] [--console]",
 		Help: `
-Lists tools/xbx/data/scenes.tsv, the sidecar of the scenes on the console (D:\h720dev\scenes\NAME.bin).
-The naming convention is <level>_<zone or encounter>: a30_cliff, b30_beach, c20_library_2. Build the
-library up as you play: whenever you find a spot worth coming back to, scene save it with a note, so
-any later agent can jump straight to that zone with scene load.
---console also lists the console's scene files (needs --ticket and the seat): a row whose .bin is
-not on the console is marked missing, and a .bin with no row is listed as untracked.
-
-Arguments:
-  --level L    only this level (a10, a30, b30 ...)
-  --console    check the console's disk too
-
-Example:
-  xbx scene ls --level a30
-
-Exit codes: 0 listed; 2 refused; 3 console down (with --console).`,
+Lists saved scenes in data/scenes.tsv (and D:\h720dev\scenes with --console).
+Example: xbx scene ls --level a30
+Exit codes: 0 listed; 2 refused; 3 console down.`,
 		Setup: func(fs xfs) xrun {
 			level := fs.String("level", "", "only this level")
 			con := fs.Bool("console", false, "also check the console's disk")
@@ -90,16 +78,9 @@ Exit codes: 0 listed; 2 refused; 3 console down (with --console).`,
 		Short: "jump to a saved scene",
 		Usage: "xbx --ticket N scene load NAME [--map LEVEL] [--diff D]",
 		Help: `
-Loads D:\h720dev\scenes\NAME.bin on the console. The level (and difficulty) come from the scene's row in
-data/scenes.tsv, else from the name (a30_cliff is level a30), else --map. In the menu map one press first
-ends an attract video (D-proc-152: a load asked for during the video is lost), then the scene loads;
-the console loads the level first when it is not the current one. Waits for the console's result
-(0.4 s same map, about 2 to 13 s from another map).
-
-Example:
-  xbx --ticket 632 scene load a30_cliff
-
-Exit codes: 0 loaded; 1 the console failed the load; 2 refused (unknown scene, no seat); 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: the owner relaunches; xbx status shows the build; there is no crash record).`,
+Loads D:\h720dev\scenes\NAME.bin (loading its level first if needed).
+Example: xbx --ticket 632 scene load a30_cliff
+Exit codes: 0 loaded; 1 failed; 2 refused; 3 console down; 4 CRASHED.`,
 		Setup: func(fs xfs) xrun {
 			mp := fs.String("map", "", "level of the scene when it has no row")
 			diff := fs.String("diff", "", "difficulty: easy, normal, hard, legendary (default: the row's, else unchanged)")
@@ -142,16 +123,16 @@ Exit codes: 0 loaded; 1 the console failed the load; 2 refused (unknown scene, n
 		Short: "bookmark the current spot as a scene",
 		Usage: "xbx --ticket N scene save NAME [--note TEXT]",
 		Help: `
-Saves the game state of the running level (Halo's core save, then a copy to D:\h720dev\scenes\NAME.bin; the folder keeps at most 32 scenes, the oldest scene no table lists goes first) and adds
-or updates the row of agent/scenes.local.tsv (local and untracked, so the checkout stays clean; name, level, map, difficulty, note). Name it <level>_<zone or
-encounter> (a30_cliff): a name that does not start with the running level gets a warning. A scene worth
-keeping for everyone is moved into data/scenes.tsv by the PM; the .bin stays on the console.
-Needs a level to be running (not the menu).
+Saves the running level state to D:\h720dev\scenes\NAME.bin and records it in agent/scenes.local.tsv.
+
+Arguments:
+  NAME        scene name
+  --note TEXT description
 
 Example:
-  xbx --ticket 632 scene save a30_cliff --note "the cliff above the first bridge, looking at the sun"
+  xbx --ticket 632 scene save a30_cliff --note "cliff view"
 
-Exit codes: 0 saved; 1 the console failed the save (not in a level, core save busy); 2 refused; 3 console down; 4 the game CRASHED and was relaunched (JSON crashed true: the owner relaunches; xbx status shows the build; there is no crash record).`,
+Exit codes: 0 saved; 1 failed; 2 refused; 3 console down; 4 CRASHED.`,
 		Setup: func(fs xfs) xrun {
 			note := fs.String("note", "", "one-line note: where this is and why it is worth coming back to")
 			return func(c *Ctx, pos xss) int {

@@ -50,10 +50,10 @@ Builds are reproducible: the same commit and the same TAG give the same bytes an
 5. Runtime/visual PRs must satisfy `#1151` (`check_hw_proof.go`): `Caller: <file:func>` (or `unwired-helper`), fresh `HW-Receipt: <repo-relative-json>` (`verdict: PASS`), and `Visual-Shot: <path-or-url>` for visual paths. Report on the issue, including what was not tested.
 
 Size & backbone rules (`tools/h7/data/targets.tsv`, `#1153`):
-- **Issue-scoped 1% ratchet:** Intermediate slice PRs (`Parent: #N` or `Part of #N`) accumulate signed deltas into `issue/<N>/<key>` in `values.tsv` until the closing PR (`Closes #N`) settles once against 1% (surplus credits `xbe/release/bytes/bank`). Bug fixes (`H7_BUG=1`) are enforced at `<= 0 B` growth with no 1% penalty.
+- **Per-executable issue-scoped ratchet (`#1103`):** Console (`xbe/release/bytes` + `oxos/kernel/bytes`) and each PC tool executable (`tools/code/<tool>`, `tools/cpu/<tool>`, `tools/mem/<tool>`) are accounted separately — never borrow across tools or between console and tools. Intermediate slice PRs (`Parent: #N`) accumulate signed deltas in `issue/<N>/<key>` until `Closes #N` settles cumulatively once (surplus banks up to 2 steps on `<key>/bank`). Verified Pareto wins (`>= 0.50 ms` frame/CPU/GPU on console via `xbx bench`; strict CPU/RSS win per tool via `h7 ab-tool --tool <name>`) credit only their own executable. Bug fixes (`H7_BUG=1` / `Kind: bug`) enforce `<= 0` growth with no 1% penalty.
 - **Two RAM buckets:** `118 MB` release vs. `10 MB` dev/playtest reserve (`D-arch-237`; `src/dev/` and `src/playtest/` live outside Memory Manager enforcement).
 - **Backbone gates (`#1153`):** `bb-memory`, `bb-pf-gov` (`src/dev/*` exempt), and `bb-sched` enforce module boundaries via shrink-only `tools/h7/data/*_exceptions.tsv`.
-- **Tool code:** `tools/code` is zero-growth unless owner-granted (`tools/h7/checks` also requires an owner grant). Only the owner grants exceptions.
+- **Tool code & checks:** Each PC tool executable ratchets down on owning issue closure (`tools/h7/checks` requires an owner grant). Only the owner grants exceptions.
 
 ## The console
 

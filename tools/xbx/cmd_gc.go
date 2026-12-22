@@ -17,43 +17,19 @@ func init() {
 		Short: "clean xbx's own outputs now (screenshots, pulls, builds, log)",
 		Usage: "xbx gc [--dry-run] [--kind KIND]",
 		Help: `
-xbx cleans its own outputs as it writes them (no script, no scheduled task): every command that writes an
-output checks that output's caps, at most once a minute, and deletes the oldest first. This command runs
-every kind now and prints what it freed. The caps are the table tools/xbx/data/gc.tsv (per kind: folder,
-byte cap, age cap, newest-N kept). Kinds: shots (screenshots), telem and crash (pulls), ram (captures),
-log (agent/xbx.log.tsv, rotated, 2 old copies kept), builds (every build tag but the proven ones, the newest
-images on the console and the newest 10 per flavour), syms (the kept symbol copies: 200 MB / 90 days).
-
-Never deleted: anything outside those folders (and outside the project and agent folders), any path with a
-keep/, .git or .claude part (case-insensitive), a folder that holds a keep/ folder, agent/scenes.local.tsv,
-the owner log, seat.lock, config.json, anything in git. Screenshots and builds are always HaloCeHD/screenshots
-and HaloCeHD/builds (gitignored): XBX_SHOTS and XBX_BUILDS are not cleaned. Builds on the console (agent/xbx_console_tags.json:
-dev, good, test, by build tag and by file name) and the proven tags are kept. Before a build that was ever
-deployed is deleted its .nm and .map are copied to agent/syms/TAG/; a never-deployed build goes without a copy.
-The syms rule then caps agent/syms by size (200 MB) and age (90 days); it never deletes the console and
-proven tags, a copy made in the same run, or a deployed tag's symbols while they are the only copy (its build is gone). To keep a file as evidence: xbx keep PATH --note "why".
-
-Console half (#700, D-proc-216): when this ticket holds the seat, gc also sweeps the console's disk (it needs a live link). It
-lists the game root and flags every entry that is neither in the PC mirror (Halo 720p/) nor in the allowlist (boot chain, owned
-folders): the strays are listed, never deleted, and the run exits 1. It moves the old dev writers' files (scene_NAME.bin,
-telemNNNN.bin, recNNNN.inp, burst/, halo_hd.ini.old) into D:\h720dev\{scenes,telem,rec,burst,boot}, deletes orphan .tmp files,
-holds every h720dev folder to its cap, oldest first (a scene named in data/scenes.tsv or agent/scenes.local.tsv is never rotated
-away), and drops the oldest dev files while the disk has under 64 MiB free. Caps: scenes 32, telem 20, rec 20, burst 6 folders,
-boot 4, xbx 64 entries / 256 MiB.
+Enforces tools/xbx/data/gc.tsv caps on PC outputs (shots, telem, crash, ram, log, builds, syms) and sweeps D:\h720dev when the seat is held.
 
 Arguments:
-  --dry-run       list what would go or move, change nothing
-  --kind K        only this PC kind (no console sweep unless --console)
-  --console       sweep the console (refused without the seat); the default when the seat is held
+  --dry-run       list changes only
+  --kind K        PC kind only
+  --console       sweep console disk (requires seat)
   --no-console    PC outputs only
-  --wipe-scratch  console sweep: empty h720dev/xbx too (seat release does)
+  --wipe-scratch  empty h720dev/xbx on console sweep
 
 Example:
   xbx gc --dry-run
-  xbx --json gc --kind shots
-  xbx --ticket 700 gc --console
 
-Exit codes: 0 done (also when nothing was over a cap); 1 a rule table or folder could not be read, a delete failed, or the console's game root holds a stray; 2 refused (unknown kind, or --console without the seat); 3 console down (--console).`,
+Exit codes: 0 ok; 1 failed or root stray; 2 refused; 3 console down.`,
 		Setup: func(fs xfs) xrun {
 			dry := fs.Bool("dry-run", false, "list, delete nothing")
 			kind := fs.String("kind", "", "only this kind")
@@ -85,21 +61,16 @@ Exit codes: 0 done (also when nothing was over a cap); 1 a rule table or folder 
 		Short: "pin a file or folder as evidence: gc never touches it",
 		Usage: `xbx keep PATH --note "why"`,
 		Help: `
-Moves a screenshot, pull or capture (a file or a whole folder) out of the cleaned folders into agent/keep/
-and records when, from where and why in agent/keep/keep.tsv. Use it for evidence a ticket needs.
-PATH must be a file or folder inside an evidence folder: screenshots, telem, crash, ram or builds (never the
-folder itself, never agent/ or the log, syms, a .git path, a git-tracked file, or a path git cannot be asked about); an existing kept file is never overwritten; if keep.tsv cannot be written nothing moves.
-The note is required.
+Moves an evidence file/folder out of cleaned outputs into agent/keep/ and logs it in keep.tsv.
 
 Arguments:
-  PATH      the file or folder to keep
-  --note T  why it is kept (one line)
+  PATH      file or folder inside screenshots, telem, crash, ram, or builds
+  --note T  reason kept (required)
 
 Example:
-  xbx keep HaloCeHD/screenshots/xbx_651_20261208_101500_000_01.png --note "water pass visible"
+  xbx keep HaloCeHD/screenshots/shot.png --note "evidence"
 
-Exit codes: 0 kept (the new path is printed); 1 the move failed; 2 refused (no note, not inside a cleaned
-output folder, tracked by git, already under keep/, no such path).`,
+Exit codes: 0 kept; 1 failed; 2 refused.`,
 		Setup: func(fs xfs) xrun {
 			note := fs.String("note", "", "why it is kept")
 			return func(c *Ctx, pos xss) int {
