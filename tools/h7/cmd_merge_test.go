@@ -429,6 +429,37 @@ func TestParetoRatchetAndHWLowWater(t *testing.T) {
 	v = readValues()
 	errIf(t, v[ratchet.Best+"hw/frame_us/a30_sun"] != 14500 || v[ratchet.Best+"hw/ram_kb/a30_sun"] != 112640, "updated best/hw wrong: %v", v)
 
+	// 6b. RAM bank: verified savings credit hw/ram_kb/bank; no-ram-bank skips credit; perf win spends bank within 118 MB cap.
+	writeHWReceipt(t, `{"ok":true,"mode":"ab","head_sha":"G1","base":{"scenes":[{"scene":"a30_sun","median_ms":14.5,"noise_ms":0.2,"peak_ram_mb":110.0}]},"head":{"peak_ram_mb":108.5,"scenes":[{"scene":"a30_sun","median_ms":14.5,"noise_ms":0.2,"peak_ram_mb":108.5}]}}`)
+	writeValues(&Report{Head: "G1", NoRAMBank: true})
+	v = readValues()
+	errIf(t, v[hwRAMBankKey] != 0 || v[ratchet.Best+"hw/ram_kb/a30_sun"] != 111104, "no-ram-bank should rebase best without banking: %v", v)
+
+	writeHWReceipt(t, `{"ok":true,"mode":"ab","head_sha":"G1","base":{"scenes":[{"scene":"a30_sun","median_ms":14.5,"noise_ms":0.2,"peak_ram_mb":108.5}]},"head":{"peak_ram_mb":106.5,"scenes":[{"scene":"a30_sun","median_ms":14.5,"noise_ms":0.2,"peak_ram_mb":106.5}]}}`)
+	writeValues(&Report{Head: "G1"})
+	v = readValues()
+	errIf(t, v[hwRAMBankKey] != 2048 || v[ratchet.Best+"hw/ram_kb/a30_sun"] != 109056, "RAM savings should credit bank (2048 KB): %v", v)
+
+	// Perf win spending 1.25 MB (1280 KB) from bank passes when bank >= 1280 KB, fails when bank is empty, and never overrides 118 MB cap.
+	ramTrade := hwReceipt{
+		OK: true, Mode: "ab", HeadSHA: "G1",
+		Base: &hwBuild{Scenes: []hwScene{{Scene: "a30_sun", MedianMS: 14.5, NoiseMS: 0.2, PeakRAMMB: 106.5}}},
+		Head: &hwBuild{PeakRAMMB: 107.75, Scenes: []hwScene{{Scene: "a30_sun", MedianMS: 13.0, NoiseMS: 0.2, PeakRAMMB: 107.75}}},
+	}
+	errIf(t, hwParetoWin(&ramTrade, "G1", nil) != "", "RAM growth without bank must fail")
+	errIf(t, hwParetoWin(&ramTrade, "G1", v) != "hw-frame(-1.50ms)", "perf win spending RAM bank should pass, got %q", hwParetoWin(&ramTrade, "G1", v))
+	noPerfGrow := ramTrade
+	noPerfGrow.Head = &hwBuild{PeakRAMMB: 107.75, Scenes: []hwScene{{Scene: "a30_sun", MedianMS: 14.5, NoiseMS: 0.2, PeakRAMMB: 107.75}}}
+	errIf(t, hwParetoWin(&noPerfGrow, "G1", v) != "", "RAM growth without perf win must fail even with bank")
+	writeHWReceipt(t, `{"ok":true,"mode":"ab","head_sha":"G1","base":{"scenes":[{"scene":"a30_sun","median_ms":14.5,"noise_ms":0.2,"peak_ram_mb":106.5}]},"head":{"peak_ram_mb":107.75,"scenes":[{"scene":"a30_sun","median_ms":13.0,"noise_ms":0.2,"peak_ram_mb":107.75}]}}`)
+	writeValues(&Report{Head: "G1"})
+	v = readValues()
+	errIf(t, v[hwRAMBankKey] != 768 || v[ratchet.Best+"hw/ram_kb/a30_sun"] != 110336, "spending RAM bank should debit 1280 KB and rebase best: %v", v)
+
+	// no-ram-bank parses from owner comment.
+	_, appr := parseOwnerComments([]ghComment{{Login: repoOwner, Body: "no-ram-bank", CreatedAt: time.Now()}}, "1153")
+	errIf(t, !strings.Contains(string(appr), "no-ram-bank"), "no-ram-bank should parse from owner comment: %q", string(appr))
+
 	// 7. #1103: GPU time Pareto win & regression, plus tooling A/B receipt domain check.
 	gpuWin := hwReceipt{
 		OK: true, Mode: "ab", HeadSHA: "G1",

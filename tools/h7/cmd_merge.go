@@ -124,7 +124,10 @@ func (m *merger) prReviewed(ctx context.Context, since string) (bool, string) {
 	return prReviewOK(v.Reviews, v.Comments, sinceT), ""
 }
 
-const hwRAMCapMB, hwRAMBandMB, hwMinNoiseMS, hwMaxGPUNoiseMS = 118.0, 0.5, 0.5, 1.0
+const (
+	hwRAMCapMB, hwRAMBandMB, hwMinNoiseMS, hwMaxGPUNoiseMS = 118.0, 0.5, 0.5, 1.0
+	hwRAMBankKey                                           = "hw/ram_kb/bank"
+)
 
 type hwScene struct {
 	Scene      string
@@ -223,7 +226,9 @@ func hwInspect(r *hwReceipt, vals map[string]int64) (capErr, regErr, win string)
 		}
 	}
 	// wins holds the best frame, peak RAM, CPU and GPU deltas past their bars; any regression returns before a win counts.
-	noise, wins := r.NoiseMS, [4]float64{}
+	// Runtime RAM growth past hwRAMBandMB is allowed (within the 118 MB hard cap) when a perf win spends banked RAM.
+	noise, wins, ramGrow, ramWhy := r.NoiseMS, [4]float64{}, 0.0, ""
+	noteRAM := func(d float64, why string) { if d > ramGrow { ramGrow, ramWhy = d, why } }
 	winCheck := func(dMS, dRAM, n float64) {
 		if dMS <= -max(2*n, hwMinNoiseMS) {
 			wins[0] = min(wins[0], dMS)
@@ -243,7 +248,8 @@ func hwInspect(r *hwReceipt, vals map[string]int64) (capErr, regErr, win string)
 			n := max(bs.NoiseMS, hs.NoiseMS)
 			if ok {
 				dMS, dRAM := hs.MedianMS-bs.MedianMS, hs.PeakRAMMB-bs.PeakRAMMB
-				regErr = cmp.Or(regErr, hwReg("scene "+hs.Scene+" ", "frame time", dMS, n, dRAM))
+				regErr = cmp.Or(regErr, hwReg("scene "+hs.Scene+" ", "frame time", dMS, n, 0))
+				noteRAM(dRAM, hwReg("scene "+hs.Scene+" ", "", 0, 0, dRAM))
 				// #993: CPU active time gates too, so a CPU regression cannot hide
 				// behind a GPU-bound scene; only when both sides report cpu_ms.
 				if bs.CPUMS > 0 && hs.CPUMS > 0 {
@@ -270,15 +276,20 @@ func hwInspect(r *hwReceipt, vals map[string]int64) (capErr, regErr, win string)
 				}
 				return 0
 			}
-			if hwReg("", "frame time", bestD("hw/frame_us/", hs.MedianMS, 1000), n, bestD("hw/ram_kb/", hs.PeakRAMMB, 1024)) != "" {
+			if hwReg("", "frame time", bestD("hw/frame_us/", hs.MedianMS, 1000), n, 0) != "" {
 				return "", "low-water regression", ""
 			}
+			noteRAM(bestD("hw/ram_kb/", hs.PeakRAMMB, 1024), "low-water regression")
 		}
 	}
-	if regErr = cmp.Or(regErr, hwReg("", "frame time", r.DeltaMS, noise, r.DeltaRAMMB)); regErr != "" {
+	if regErr = cmp.Or(regErr, hwReg("", "frame time", r.DeltaMS, noise, 0)); regErr != "" {
 		return "", regErr, ""
 	}
+	noteRAM(r.DeltaRAMMB, hwReg("", "", 0, 0, r.DeltaRAMMB))
 	winCheck(r.DeltaMS, r.DeltaRAMMB, noise)
+	if ramGrow > hwRAMBandMB && !(vals[hwRAMBankKey] >= int64(ramGrow*1024+0.5) && (wins[0] < 0 || wins[2] < 0 || wins[3] < 0)) {
+		return "", cmp.Or(ramWhy, hwReg("", "", 0, 0, ramGrow)), ""
+	}
 	for i, f := range []string{"hw-frame(%.2fms)", "hw-ram(%.2fMB)", "hw-cpu(%.2fms)", "hw-gpu(%.2fms)"} {
 		if wins[i] < 0 {
 			return "", "", xsp(f, wins[i])
@@ -500,7 +511,7 @@ func checkHWReceipt(ctx context.Context, repo, ticket, g string, rep *Report) st
 	case !hwMatchesHead(&r, g):
 		return xsp("stale hardware receipt %s (head_sha=%q, want %s); rerun xbx --ticket %s bench --json on this commit", path, r.HeadSHA, g, ticket)
 	}
-	if capErr, reg, _ := hwInspect(&r, nil); capErr != "" {
+	if capErr, reg, _ := hwInspect(&r, readValues()); capErr != "" {
 		return capErr
 	} else if reg != "" && !hwWaived(ctx, repo, ticket, "hw-waive") {
 		return xsp("hardware receipt rejected: %s (add owner 'hw-waive' comment on #%s to waive)", reg, ticket)
@@ -521,6 +532,7 @@ func checkHWReceipt(ctx context.Context, repo, ticket, g string, rep *Report) st
 	if why := covBlocksWhy(&r); why != "" && !hwWaived(ctx, repo, ticket, "hw-waive", "cover-waive") {
 		return why + xsp(" on #%s", ticket)
 	}
+	rep.NoRAMBank = hwWaived(ctx, repo, ticket, "no-ram-bank")
 	return ""
 }
 
@@ -598,12 +610,45 @@ func writeValues(rep *Report) {
 		}
 		if r, _, err := readHWReceipt(rep.Head); err == nil && r.OK && hwMatchesHead(&r, rep.Head) { // "" never matches
 			scenes, _ := hwHeadScenes(&r)
+			baseBy := map[string]hwScene{}
+			if r.Base != nil {
+				for _, bs := range r.Base.Scenes {
+					baseBy[bs.Scene] = bs
+				}
+			}
+			var maxGrow, minSave, matched int64
 			for _, sc := range scenes {
-				for k, x := range map[string]float64{"hw/frame_us/": sc.MedianMS * 1000, "hw/ram_kb/": sc.PeakRAMMB * 1024} {
-					if sc.Scene != "" && x > 0 {
-						setMin(ratchet.Best+k+sc.Scene, int64(x+0.5))
+				if sc.Scene == "" {
+					continue
+				}
+				if sc.MedianMS > 0 {
+					setMin(ratchet.Best+"hw/frame_us/"+sc.Scene, int64(sc.MedianMS*1000+0.5))
+				}
+				if headKB := int64(sc.PeakRAMMB*1024 + 0.5); headKB > 0 {
+					bk := ratchet.Best + "hw/ram_kb/" + sc.Scene
+					if bs, ok := baseBy[sc.Scene]; ok && bs.PeakRAMMB > 0 {
+						ref := int64(bs.PeakRAMMB*1024 + 0.5)
+						if cur := v[bk]; cur > 0 && cur < ref {
+							ref = cur
+						}
+						maxGrow = max(maxGrow, headKB-ref)
+						if matched == 0 || ref-headKB < minSave {
+							minSave = ref - headKB
+						}
+						matched++
+					}
+					setMin(bk, headKB)
+				}
+			}
+			if maxGrow > 512 {
+				v[hwRAMBankKey] = max(0, v[hwRAMBankKey]-maxGrow)
+				for _, sc := range scenes {
+					if sc.Scene != "" && sc.PeakRAMMB > 0 {
+						v[ratchet.Best+"hw/ram_kb/"+sc.Scene] = int64(sc.PeakRAMMB*1024 + 0.5)
 					}
 				}
+			} else if !rep.NoRAMBank && matched > 0 && minSave >= 512 {
+				v[hwRAMBankKey] += minSave
 			}
 		}
 	}

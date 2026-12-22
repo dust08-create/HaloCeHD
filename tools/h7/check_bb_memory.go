@@ -24,13 +24,9 @@ var (
 		"src/fb_pool.c", "src/gpu_arena.c",
 		"src/dev/dv_mem.c", "src/dev/dv_mem.h",
 	)
-	bbMemAllocWords = sxStrs{
-		"MmAllocateContiguousMemory", "MmAllocateContiguousMemoryEx",
-		"ExAllocatePool", "ExAllocatePoolWithTag",
-		"malloc", "calloc", "realloc", "alloca",
-	}
+	bbMemAllocRe  = sxRe(`(?i)\b(?:MmAllocateContiguousMemory(?:Ex)?|ExAllocatePool(?:WithTag)?|malloc|calloc|realloc|alloca|EXALLOC_OCC|MEM_KALLOC|WL_KALLOC|GS_KALLOC|se_kalloc|KIMP_EXALLOCATEPOOL|ptr_MmAllocateContiguous|0x(?:1d6728|1d66d4|1d66a0|1d67dc|1d6704|1d6688|1923a0)[uUlL]*)\b`)
 	bbMemClasses  = setOf("alloc", "bss", "pair")
-	bbMemBssRe    = sxRe(`\bstatic\b[^;=\n]*\b([A-Za-z_][A-Za-z0-9_]*)\s*\[\s*(\d+)[uUlL]*\s*\]`)
+	bbMemBssRe    = sxRe(`\bstatic\b[^;=\n]*\b[A-Za-z_][A-Za-z0-9_]*\s*\[\s*(\d+)[uUlL]*\s*\]`)
 	bbMemDeclRe   = sxRe(`\bmem_contract_t\b[^;]*;`)
 	bbMemProfRe   = sxRe(`\bMEM_(?:PROFILE|PROF)_(FIXED|STEPPED|CONTINUOUS|ARENA)\b`)
 	bbMemLifeRe   = sxRe(`\bMEM_LIFE_(PERM|MAP|FRAME|DEV|TRANSIENT|PERSISTENT)\b`)
@@ -58,11 +54,50 @@ func bbMemMaskC(text string) string {
 	})
 }
 
+func bbMemSkip(rel string) bool {
+	return bbMemModule[rel] || hp(rel, "src/dev/") || hp(rel, "src/playtest/")
+}
+
+func bbMemLineSites(line string, asm, csrc bool) (n int) {
+	if asm {
+		line, _, _ = sxCut(line, ";")
+	} else if csrc {
+		line = bbMemMaskC(line)
+	}
+	n = len(bbMemAllocRe.FindAllStringIndex(line, -1))
+	if csrc {
+		for _, m := range bbMemBssRe.FindAllStringSubmatch(line, -1) {
+			if sz, err := strconv.Atoi(m[1]); err == nil {
+				b := sxContains(line, "char") || sxContains(line, "u8") || sxContains(line, "uint8_t") || sxContains(line, "int8_t")
+				if b && sz >= 4096 || !b && sz >= 1024 {
+					n++
+				}
+			}
+		}
+	}
+	return n
+}
+
+func bbMemDiffFindings(diff string) (out sxFindings) {
+	rel := ""
+	for l := range strings.SplitSeq(normNL(diff), "\n") {
+		if p, ok := strings.CutPrefix(l, "+++ b/"); ok {
+			rel = p
+		} else if rel != "" && !bbMemSkip(rel) && len(l) > 1 && l[0] == '+' && l[1] != '+' {
+			asm, csrc := sxHasSuffix(rel, ".asm") || sxHasSuffix(rel, ".inc"), sxHasSuffix(rel, ".c") || sxHasSuffix(rel, ".h")
+			if (asm || csrc) && bbMemLineSites(l[1:], asm, csrc) > 0 {
+				out = append(out, *hwFail(rel, "bb-memory", "added/modified allocation bypasses memory manager: "+xtr(l[1:]), "route new or changed allocations through src/memory.c and src/mem_contract.h"))
+			}
+		}
+	}
+	return out
+}
+
 func bbMemCountSites(files sxStrMap) (sxIntMap, sxFindings) {
 	sites := sxIntMap{}
 	var findings sxFindings
 	for _, rel := range slices.Sorted(maps.Keys(files)) {
-		if bbMemModule[rel] {
+		if bbMemSkip(rel) {
 			continue
 		}
 		text := files[rel]
@@ -73,24 +108,7 @@ func bbMemCountSites(files sxStrMap) (sxIntMap, sxFindings) {
 		}
 		n := 0
 		for _, line := range strings.Split(text, "\n") {
-			if asm {
-				line, _, _ = sxCut(line, ";")
-			}
-			for _, w := range bbMemAllocWords {
-				n += meterCount(line, xlo(w))
-			}
-			if csrc {
-				for _, m := range bbMemBssRe.FindAllStringSubmatch(line, -1) {
-					sz, err := strconv.Atoi(m[2])
-					if err != nil {
-						continue
-					}
-					byteElem := sxContains(line, "char") || sxContains(line, "u8") || sxContains(line, "uint8_t") || sxContains(line, "int8_t")
-					if (byteElem && sz >= 4096) || (!byteElem && sz >= 1024) {
-						n++
-					}
-				}
-			}
+			n += bbMemLineSites(line, asm, csrc)
 		}
 		if csrc {
 			for _, m := range bbMemDeclRe.FindAllStringIndex(text, -1) {
@@ -199,5 +217,8 @@ func checkBBMemory(ctx xctx, e *Env) (sxFindings, error) {
 	}
 	list, bad := parseBBMemList(listText)
 	sites, declFindings := bbMemCountSites(files)
+	if e.MergeBase != "" {
+		declFindings = append(declFindings, bbMemDiffFindings(gitDiff(ctx, e.Root, e.MergeBase, e.Head, "-U0", "src/"))...)
+	}
 	return judgeBBMemory(sites, list, append(bad, declFindings...)), nil
 }
