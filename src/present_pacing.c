@@ -72,6 +72,11 @@ void pp_createdevice_c(const u32 *pp, u32 *boot_pp)
 {
     struct pp_block { u32 w[16]; };
     *(struct pp_block *)boot_pp = *(const struct pp_block *)pp;
+    /* #1171: Halo's 768 KB push buffer (0xC0000) holds ~1 heavy frame (c40 ~720 KB),
+     * so MakeRequestedSpace blocks on Frame N before Frame N+1 finishes submitting.
+     * 2 MB (0x200000; InitPushBufferState sets kickoff = 1/16 = 128 KB) fits 2+ frames. */
+    if (*(volatile u32 *)0x1923A0u < 0x200000u)
+        *(volatile u32 *)0x1923A0u = 0x200000u;
 }
 
 /* The overlay CPU bracket of present_hook: net draw time (TSC minus the GPU waits inside it, clamped at zero)
