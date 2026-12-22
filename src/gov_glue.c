@@ -1,25 +1,23 @@
 /* gov_glue.c - governor frame glue, A/B slots' state and the PERF OPTS mask
- * (governor module; #included by occ.c after gov.c; was src/asm/42_gov_glue_ab.asm, #55).
+ * (governor module; #included by occ.c after gov.c; migrated from src/asm/42_gov_glue_ab.asm, #55/#1196).
  * No-Contract-Change: lever semantics, gov_plan_t and every value below are the asm's, unchanged.
  *
- * C owns the storage and the logic; the asm file keeps `equ` aliases for the asm readers, the
- * register-preserving entry stubs (gov_tick / stats_tier / popts_update), the ab_slots table and
- * stats_rec_free (the kernel-import free). State still owned by other asm files reaches C through
- * the gg_in_* snapshots the stub takes before the call (g_ovl_fr, g_dyn_H / maxH / minH / test,
- * occ_rec) and the gg_out_gm_sel word it applies after; dyn_set_level stays an asm call the stub
- * makes with the height gov_glue_tick returns (-1 = no change).
+ * C owns all governor glue logic, ab_slots, stats_tier (incl. test-recorder free), popts_update,
+ * and cross-file scalars (g_ovl_fr, g_gm_sel, g_lgt_mr, g_lgt_last_us). src/asm/42_gov_glue_ab.asm
+ * keeps only `equ` aliases for sibling asm readers and the 10-instruction gov_tick XMM trampoline
+ * calling OCC_gov_glue_tick -> dyn_set_level.
  *
- * Integer-only (no SSE / MMX): gov_tick's stub brackets the whole call with occ_xsave / occ_xrest
- * (the bracket the asm put around gov_frame alone), so gov_frame's float work keeps its saved
- * state; the one float here, g_gov_rs, is x87 like the fild / fmul / fstp it replaces.
- * stats_tier and popts_update run unbracketed inside popts_hotkey's pushad frame, as before:
- * pf_ov_sync must stay x87 / MMX / SSE-free. The frame clock is pf_now() (src/pf.h). */
+ * Integer-only (no SSE / MMX): gov_tick brackets gov_glue_tick with occ_xsave / occ_xrest;
+ * gov_glue_stats_tier and gov_glue_popts run unbracketed inside callers' pushad frames and
+ * stay x87 / MMX / SSE-free. The frame clock is pf_now() (src/pf.h). */
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")
 #pragma GCC optimize("Os")
 
 /* other modules' state (definitions later in this TU; the asm aliases name the same cells) */
-extern u8 set_fps, set_pstats;            /* ui_opts.c: FRAME RATE 60, PERF STATS level */
+extern u8 set_fps, set_pstats, set_popts; /* ui_opts.c: FRAME RATE 60, PERF STATS, ADAPTIVE QUALITY */
+extern u32 g_dyn_H, g_dyn_maxH, g_dyn_minH, g_dyn_test; /* dyn_res.c */
+extern u32 xs_cull, xs_upsc;              /* gpu_timing.c: DEV culler / upscale CPU sums */
 extern u32 g_res_cur, g_res_pending;      /* gpu_res.c: mode in force, pending request (-1 = none) */
 extern u32 g_loading_override;            /* gpu_res.c: loading screen forced plain 720P */
 extern u32 gov_clip_budget, g_clip_frame; /* lights.c: clip CPU budget (TSC), clip TSC used this frame */
@@ -35,15 +33,11 @@ void pf_ov_sync(void);                    /* pf_ov.c: menu stats level -> set_ps
 #define GG_POPT_GOV  0x80u                /* POPT_GOV: ADAPTIVE QUALITY */
 #define GG_GM_LITE   7u                   /* GM_LITE (49_gpu_markers.asm): GPU load only */
 
-/* stub snapshots of asm-owned state (written by 42_gov_glue_ab.asm before each call) */
-u32 gg_in_ovl_fr;                         /* g_ovl_fr: stats overlay CPU this frame (TSC) */
-u32 gg_in_dyn_H, gg_in_dyn_maxH, gg_in_dyn_minH, gg_in_dyn_test;
-u32 gg_in_occ_rec;                        /* OCC_occ_rec: the test recorder pool (0 = none) */
-u32 gg_in_lgt_last_us;                    /* g_lgt_last_us (45_occ_glue.asm) */
-u32 gg_out_gm_sel;                        /* -> g_gm_sel (49_gpu_markers.asm) */
-u8 gg_out_lgt_mr;                         /* <-> g_lgt_mr (45_occ_glue.asm) */
-
 /* the governor glue state (was the data tail of 42_gov_glue_ab.asm) */
+u32 g_ovl_fr;                             /* stats overlay CPU this frame (TSC; present_pacing.c writes) */
+u32 g_gm_sel;                             /* GPU marker set index (49_gpu_markers.asm reads) */
+u32 g_lgt_last_us;                        /* light receiver-clip CPU us (gpu_markers.c writes) */
+u8 g_lgt_mr = 1u;                         /* governor multi-rect light scissor (45_occ_glue.asm reads) */
 u32 g_dyn_force;                          /* PC-forced dynamic-resolution height (0 = off) */
 u32 gov_t;                                /* last frame's TSC stamp */
 u32 gov_cpu_tsc;                          /* this frame's CPU busy (TSC) */
@@ -71,6 +65,10 @@ u8 g_popts_dis;                           /* ini perf_disable */
 u8 g_wb_flag;                             /* window begin seen (41_clear.asm) */
 u32 g_clr_n, g_clr_skip;                  /* main-target clears / colour skipped, this frame */
 u32 g_clr_last_n, g_clr_last_s;
+
+/* live A/B slots: BACK+RIGHT (unused since #1093), BACK+LEFT (governor on/off g_gov_en) */
+static const char s_ab_gov[] __attribute__((aligned(2))) = "GOV";
+void *ab_slots[4] __attribute__((aligned(4))) = { 0, 0, &g_gov_en, (void *)s_ab_gov };
 
 /* busy per mille: busy * 1000 / frame, the asm's mul / div pair (no libgcc in the cave;
  * busy <= frame, so the quotient fits and the division cannot overflow) */
@@ -104,7 +102,7 @@ static s32 gg_step(u32 frame_tsc)
     /* CPU-bound? busy = frame - the waits booked since the last frame */
     waits = g_wait_all - gov_wl;
     gov_wl = g_wait_all;
-#ifdef TELEM
+#if defined(TELEM) || defined(PLAYTEST)
     /* the dev frame was already removed from the interval (gov_tick); remove it here too.
      * Release has no dev ledger and gov_dev_fr stays 0, so this is the asm's DEVFLAV block. */
     waits = waits >= gov_dev_fr ? waits - gov_dev_fr : 0u;
@@ -130,34 +128,34 @@ static s32 gg_step(u32 frame_tsc)
     /* GL_RES (bit 5): render height steps while DYNAMIC RESOLUTION runs (mode 6, no
      * switch pending, no dyn_test) */
     steps = 0;
-    if (g_res_cur == GG_DYN_MODE && g_res_pending == 0xFFFFFFFFu && !gg_in_dyn_test) {
-        gov_res_maxH = gg_in_dyn_maxH;
-        if (gg_in_dyn_maxH > gg_in_dyn_minH)
-            steps = (gg_in_dyn_maxH - gg_in_dyn_minH) / 36u;
+    if (g_res_cur == GG_DYN_MODE && g_res_pending == 0xFFFFFFFFu && !g_dyn_test) {
+        gov_res_maxH = g_dyn_maxH;
+        if (g_dyn_maxH > g_dyn_minH)
+            steps = (g_dyn_maxH - g_dyn_minH) / 36u;
         if (steps) allow |= 32u;
     }
     gov_res_steps = steps;
-    gov_res_H = gg_in_dyn_H;              /* the height in use, for the estimate history */
+    gov_res_H = g_dyn_H;                  /* the height in use, for the estimate history */
     if (!g_gov_en) allow = 0;             /* governor A/B off: no lever allowed */
     gov_allow = allow;
     pf_wait = &g_wait_all;                /* net spans subtract the waits booked inside */
-    gov_meter[1] = gg_in_lgt_last_us;     /* light per-draw clip CPU (incl. multi-rect) */
+    gov_meter[1] = g_lgt_last_us;         /* light per-draw clip CPU (incl. multi-rect) */
     gpu_us = g_gpu_fr_us;
     g_gpu_fr_us = 0;
     gw_us = (g_gw_gpu - gov_gw_prev) / pf_tsc_us;
     gov_gw_prev = g_gw_gpu;
     gov_frame(frame_us, busy_tsc / pf_tsc_us, gw_us, gpu_us, cap,
               g_loading_override ? 0u : 1u);   /* active: not loading (menu counts) */
-    gg_out_lgt_mr = gov_lv[1] < 1u ? 1u : 0u;  /* GL_LTRI: 1 multi-rect off, 2 clip off */
+    g_lgt_mr = gov_lv[1] < 1u ? 1u : 0u;  /* GL_LTRI: 1 multi-rect off, 2 clip off */
     g_lgt_live = gov_lv[1] < 2u ? 1u : 0u;
     g_gov_lv = gov_lv[2];                 /* GL_RAD (gov_lv[3] GL_SPEC: reserved, 0) */
     h = 0xFFFFFFFFu;
     if (g_dyn_force) {                    /* PC-forced height (measurements) */
-        if (g_res_cur == GG_DYN_MODE && g_dyn_force != gg_in_dyn_H)
+        if (g_res_cur == GG_DYN_MODE && g_dyn_force != g_dyn_H)
             h = g_dyn_force;
     } else if (gov_allow & 32u) {         /* GL_RES: height = max - 36 n, no D3D reset */
         u32 want = gov_res_maxH - 36u * gov_lv[5];
-        if (want != gg_in_dyn_H) h = want;
+        if (want != g_dyn_H) h = want;
     }
     gg_radius();
     return (s32)h;
@@ -168,14 +166,17 @@ static s32 gg_step(u32 frame_tsc)
 s32 gov_glue_tick(void)
 {
     u32 now = pf_now(), prev = gov_t, frame;
+#if defined(TELEM) || defined(PLAYTEST)
+    gov_dev_fr = dev_frame();
+#endif
     gov_t = now;
     if (!prev) return -1;                 /* first frame: no interval yet */
     frame = now - prev;
-#ifdef TELEM
+#if defined(TELEM) || defined(PLAYTEST)
     frame = frame > gov_dev_fr ? frame - gov_dev_fr : 1u;  /* never divide by zero */
 #else
     {
-        u32 ovl = gg_in_ovl_fr;           /* minus our stats overlay (absent in real play;
+        u32 ovl = g_ovl_fr;               /* minus our stats overlay (absent in real play;
                                            * it made the governors shed early with STATS on) */
         if (ovl > (frame >> 1)) ovl = frame >> 1;          /* at most half the frame */
         frame -= ovl;
@@ -184,39 +185,37 @@ s32 gov_glue_tick(void)
     return gg_step(frame);
 }
 
-/* stats_tier, first half: sync the stats level; returns bit 0 = drop the culler / upscale
- * CPU sums, bit 1 = free the test recorder pool (the stub does both, in that order) */
-u32 gov_glue_stats_pre(void)
-{
-    pf_ov_sync();
-    if (set_pstats) return 0;
-    return gg_in_occ_rec ? 3u : 1u;       /* DEV went off: give the 384 KB pool back */
-}
-
-/* stats_tier, second half: the GPU marker tier (gg_out_gm_sel -> g_gm_sel in the stub) */
-void gov_glue_stats_post(void)
-{
-    g_gmark = 1u;                         /* markers always on: the governor needs the
-                                           * GPU frame span (window begin + Present) */
-    gg_out_gm_sel = GG_GM_LITE;
-    g_gm_cheap = g_gm_cheap_set;
-    if (set_pstats) {                     /* markers with the DEV level: all of them */
-        gg_out_gm_sel = 0;
-        return;
-    }
-    if (g_gm_cheap) return;               /* cheap markers: every frame is a phase sample */
-    if (!(++g_gm_samp & 7u))              /* every 8th frame all markers: a PHASE SAMPLE */
-        gg_out_gm_sel = 0;
-}
-
 /* popts_update: the no-visual-change opts are always on; ADAPTIVE QUALITY adds the ones
- * that trade a little quality. Returns the effective mask (the stub puts it in AL). */
+ * that trade a little quality. */
 u8 gov_glue_popts(void)
 {
     u8 al = g_popts_on ? (u8)(0x5Eu | 0x80u) : (u8)0x5Eu;  /* POPT_ALWAYS | POPT_ADAPT */
     al = (u8)(al & g_popts_mask);
     g_popts_eff = al;
     return al;
+}
+
+/* stats_tier + ADAPTIVE QUALITY sync: sync stats level, free test recorder pool when DEV
+ * turns off, and pick GPU marker set (#1196: g_gm_cheap selects ALL markers = 0 so
+ * gov_gpu_busy() and STARVE/GPU EST work outside DEV overlay). */
+void gov_glue_stats_tier(void)
+{
+    pf_ov_sync();
+    if (!set_pstats) {
+        void *p;
+        xs_cull = 0u;
+        xs_upsc = 0u;
+        occ_rec_on = 0u;
+        p = __atomic_exchange_n(&occ_rec, (struct orec *)0, __ATOMIC_RELAXED);
+        if (p) ((void (__attribute__((stdcall)) *)(void *))(*(volatile u32 *)0x1D677Cu))(p);
+    }
+    g_gmark = 1u;
+    g_gm_cheap = g_gm_cheap_set;
+    g_gm_sel = (set_pstats || g_gm_cheap || !(++g_gm_samp & 7u)) ? 0u : GG_GM_LITE;
+    if (set_popts != g_popts_last) {
+        g_popts_last = g_popts_on = set_popts;
+        gov_glue_popts();
+    }
 }
 
 #pragma GCC pop_options

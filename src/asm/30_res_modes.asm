@@ -437,7 +437,7 @@ g_ovl_t0:    dd 0
 g_ovl_iss:   db 0, 0, 0, 0
 OVL_SLOT0   equ 0x700  ; report slot registry: 40_gpu_timing.asm
 g_ovl_w0:    dd 0
-g_ovl_fr:    dd 0
+g_ovl_fr    equ OCC_g_ovl_fr
 aa_copy_p1:  dd 0
 
 ; CreateDevice call hook (0x7FB7A): capture Halo's present parameters

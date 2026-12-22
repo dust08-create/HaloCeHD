@@ -27,14 +27,8 @@ clr_fix:
 
 popts_hotkey:
     pushad
-    call    stats_tier
-    mov     al, [set_popts]
-    cmp     al, [g_popts_last]
-    je      .ps
-    mov     [g_popts_last], al
-    mov     [g_popts_on], al
-    call    popts_update
-.ps:call    OCC_occ_on_tick
+    call    OCC_gov_glue_stats_tier
+    call    OCC_occ_on_tick
     cmp     dword [g_cap_state], 0
     jne     .x
     xor     ecx, ecx
@@ -57,7 +51,7 @@ popts_hotkey:
 .ov:call    occ_xsave
     call    OCC_pf_ov_cycle
     call    occ_xrest
-    call    stats_tier
+    call    OCC_gov_glue_stats_tier
 .x: popad
     ret
 ; ---------------------------------------------------------------------------
