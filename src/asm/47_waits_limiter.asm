@@ -48,6 +48,12 @@ ld_bot:
     push    eax                                 ; the stock return survives the booking
     push    edx
     WL_END  WL_GW, g_gw_gpu
+%ifdef TELEM
+    lea     eax, [esp + 8]                      ; &ret_addr above saved edx/eax
+    push    eax
+    call    OCC_wl_bot_rec
+    add     esp, 4
+%endif
     pop     edx
     pop     eax
     ret     8

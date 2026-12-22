@@ -69,6 +69,7 @@ PBJ_GR u32 pbj_gpos_at(u32 g)
 {
     const u32 *dev = PBJ_DEV;
     u32 lo, hi, r;
+    if (pbc_on >= 4u && pbj_c) pbj_track(dev);          /* sync wrap state before mapping GET (MakeRequestedSpace wraps dev[0] before pbj_getfix) */
     if (g >= dev[4] && g < dev[5]) r = g;
 #ifdef OCC_HYB
     else if ((r = hs_gmap(g)) != 0) { }
@@ -228,5 +229,6 @@ PBJ_GR void pbj_commit(u32 rva)
     struct pbj_cp *c = &pbj_c[pbj_cur];
     pbj_track(dev);
     *(volatile u32 *)(c->end - 4u) = (rva & 0x0FFFFFFFu) | 1u;
+    __asm__ __volatile__("sfence" ::: "memory");
     c->rva = rva; c->rlin = rva <= dev[0] ? pbj_lap + (rva - dev[4]) : pbj_lapprev + (rva - dev[4]); c->used = 1;
 }

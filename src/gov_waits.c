@@ -36,6 +36,11 @@ static u8 wl_w10_on;                       /* the MakeRequestedSpace no-fence sp
 u32 g_ld_gpu, g_ld_frame, g_ld_n;          /* LOAD stats period sums (asm: g_ld_* equates in 47) */
 u32 g_gw_w3, g_gw_w10;                     /* cumulative TSC in the W3 / W10 spins (never reset) */
 u32 g_lm_us;                               /* GPU us idle in the limiter (49_gpu_markers writes it) */
+#ifdef TELEM
+static u32 wl_gw_dt;
+u32 wl_bot_tbl[16][4] __attribute__((aligned(4)));  /* { d3d_ret, game_ret, calls, tsc_sum } */
+u32 wl_bot_reset;
+#endif
 
 void wl_begin(u32 k)
 {
@@ -63,6 +68,9 @@ u32 wl_end(u32 k, u32 *wait_all, u32 *wait_run, u32 *extra)
 #endif
     book = dt;
     if (k <= WL_W10) {                     /* a CPU wait on the GPU (BlockOnTime / W3 / W10) */
+#ifdef TELEM
+        if (k == WL_GW) wl_gw_dt = dt;
+#endif
         if (k == WL_W3) g_gw_w3 += dt;
         if (k == WL_W10) g_gw_w10 += dt;
         g_ld_gpu += dt;
@@ -82,6 +90,29 @@ u32 wl_end(u32 k, u32 *wait_all, u32 *wait_run, u32 *extra)
     *wait_run += book;
     return 1;
 }
+
+#ifdef TELEM
+void wl_bot_rec(const u32 *sp)
+{
+    u32 ret0 = sp[0], retg = 0, i;
+    if (wl_bot_reset) {
+        for (i = 0; i < 16u; i++) { wl_bot_tbl[i][0] = 0; wl_bot_tbl[i][1] = 0; wl_bot_tbl[i][2] = 0; wl_bot_tbl[i][3] = 0; }
+        wl_bot_reset = 0;
+    }
+    for (i = 3u; i < 28u; i++) {
+        u32 v = sp[i];
+        if (v >= 0x00011000u && v < 0x00180000u && ((const u8 *)v)[-5] == 0xE8u) { retg = v; break; }
+    }
+    for (i = 0; i < 16u; i++) {
+        if (wl_bot_tbl[i][0] == ret0 && wl_bot_tbl[i][1] == retg) {
+            wl_bot_tbl[i][2]++; wl_bot_tbl[i][3] += wl_gw_dt; return;
+        }
+        if (!wl_bot_tbl[i][0]) {
+            wl_bot_tbl[i][0] = ret0; wl_bot_tbl[i][1] = retg; wl_bot_tbl[i][2] = 1u; wl_bot_tbl[i][3] = wl_gw_dt; return;
+        }
+    }
+}
+#endif
 
 /* ld_frame (from gpu_frame after every Present): the LOAD stats frame time. Overlays off:
  * keep the period sums empty. On: accumulate the Present-to-Present TSC, dropping a
