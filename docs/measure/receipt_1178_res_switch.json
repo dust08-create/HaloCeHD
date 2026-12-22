@@ -1,0 +1,73 @@
+{
+  "verdict": "PASS",
+  "build_tag": "b1178v4dev",
+  "tested_commit": "14089d95707284cafccbbffb5ae1f2434f409069",
+  "build_sha256": "ba2fbc89e4824b2600c97606de1b8ad05dd4f3c2862884511f506697227ebd6f",
+  "timestamp_utc": "2026-12-22T06:35:01Z",
+  "ticket": 1178,
+  "pf_tsc_us": 1400,
+  "coverage": {
+    "res_switches_completed": 10,
+    "hy_upscale_frames": 142,
+    "rtt_frames": 142
+  },
+  "assertions": [
+    {
+      "name": "tsc_calibrated_1400mhz",
+      "ok": true,
+      "got": "1400",
+      "want": ">=700 (calibrated pf_tsc_us)"
+    },
+    {
+      "name": "ui_switch_to_1080i",
+      "ok": true,
+      "got": "cur=4 fb=0",
+      "want": "cur=4 fb=0"
+    },
+    {
+      "name": "ui_switch_1080i_to_480pwide",
+      "ok": true,
+      "got": "cur=2 win=854x480",
+      "want": "cur=2 win=854x480"
+    },
+    {
+      "name": "ui_switch_480pwide_to_720p",
+      "ok": true,
+      "got": "cur=3 win=1280x720",
+      "want": "cur=3 win=1280x720"
+    },
+    {
+      "name": "sp_entry_applies_480pwide",
+      "ok": true,
+      "got": "cur=2 win=854x480 ov=FPS 29.9  854x480  GEAA  VSYNC SOFT  OUT 1280x720  FREE 18.1/128MB",
+      "want": "cur=2 win=854x480 hy_count>0"
+    },
+    {
+      "name": "sp_live_480pwide_to_720p",
+      "ok": true,
+      "got": "cur=3 win=1280x720 fb=0",
+      "want": "cur=3 win=1280x720 fb=0"
+    },
+    {
+      "name": "sp_live_720p_to_1080i",
+      "ok": true,
+      "got": "cur=4 win=1920x1080 fb=0",
+      "want": "cur=4 win=1920x1080 fb=0"
+    },
+    {
+      "name": "sp_live_1080i_to_480pwide",
+      "ok": true,
+      "got": "cur=2 win=854x480 fb=0",
+      "want": "cur=2 win=854x480 fb=0"
+    },
+    {
+      "name": "sp_live_480pwide_to_720p_2",
+      "ok": true,
+      "got": "cur=3 win=1280x720 fb=0",
+      "want": "cur=3 win=1280x720 fb=0"
+    }
+  ],
+  "visual_shots": [
+    "docs/measure/shot_1178_480pwide.png"
+  ]
+}
