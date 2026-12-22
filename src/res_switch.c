@@ -21,23 +21,6 @@
 #endif
 #endif
 
-#ifndef RES_SW_WIN_X0Y0
-#define RES_SW_WIN_X0Y0       (*(volatile u32 *)0x1F8C5C)
-#define RES_SW_WIN_Y1         (*(volatile u16 *)0x1F8C60)
-#define RES_SW_WIN_X1         (*(volatile u16 *)0x1F8C62)
-#define RES_SW_TS_Y0          (*(volatile u16 *)0x1F8C64)
-#define RES_SW_TS_X0          (*(volatile u16 *)0x1F8C66)
-#define RES_SW_TS_Y1          (*(volatile u16 *)0x1F8C68)
-#define RES_SW_TS_X1          (*(volatile u16 *)0x1F8C6A)
-#define RES_SW_SCR_ALIAS0     (*(volatile u32 *)0x2E359C)
-#define RES_SW_SCR_ALIAS1     (*(volatile u32 *)0x2E35A0)
-#define RES_SW_BB_SURF        (*(volatile u32 *)0x2E35A4)
-#define RES_SW_DP_SURF        (*(volatile u32 *)0x2E35A8)
-#define RES_SW_QTEX           (*(volatile u32 *)0x2E35AC)
-#define RES_SW_QSURF          (*(volatile u32 *)0x2E35B4)
-#define RES_SW_DP_ALIAS       (*(volatile u32 *)0x2E35F0)
-#define RES_SW_RT7_SURF       (*(volatile u32 *)0x2E35F4)
-#endif
 
 #ifndef RES_SW_PTR
 #define RES_SW_U32P(addr)     ((volatile u32 *)(addr))
@@ -134,13 +117,12 @@ static u32 RES_SW_ATTR res_sw_diff(u32 *const *p, u32 n)
     return 0;
 }
 
+struct res_pp_blk { u32 w[16]; };
+struct res_sf_blk { u32 w[6]; };
 static void RES_SW_ATTR res_sw_load_pp(const struct res_sw_ctx *c)
 {
-    u32 i;
     u32 *pp = c->g_pp;
-    const u32 *boot = c->g_boot_pp;
-    for (i = 0; i < 16; i++)
-        pp[i] = boot[i];
+    *(struct res_pp_blk *)pp = *(const struct res_pp_blk *)c->g_boot_pp;
     pp[0x00 / 4] = *c->g_res_physW;
     pp[0x04 / 4] = *c->g_res_physH;
     pp[0x28 / 4] = *c->g_res_flags;
@@ -148,23 +130,25 @@ static void RES_SW_ATTR res_sw_load_pp(const struct res_sw_ctx *c)
     pp[0x10 / 4] = *c->g_res_ms;
 }
 
-#define RES_GPU_IDLE_TSC_CAP 73300000u /* 100 ms at 733 MHz */
+#define RES_GPU_IDLE_US 250000u /* 250 ms real wall time via calibrated pf_tsc_us */
 
-/* Flush + wait until the GPU fetched everything (Put == Get), bounded to 100 ms.
- * Returns 1 when idle, 0 on timeout (caller aborts switch instead of tearing down flip chains). */
+static u8 res_idle_retries;
+
+/* Flush + wait until PFIFO drained (Put == Get) and PGRAPH is idle (0xFD400700 == 0), bounded to 250 ms.
+ * Returns 1 when idle, 0 on timeout (caller restores current mode state and retries). */
 int RES_SW_ATTR res_gpu_idle_c(const struct res_sw_ctx *c)
 {
     volatile u32 *dev = RES_SW_U32P(c->d3d_dev);
-    u32 t0;
+    u32 t0, cap = pf_tsc_us * RES_GPU_IDLE_US;
     c->kickoff();
     t0 = pf_now();
     for (;;) {
         u32 put = dev[0];
         u32 regs = dev[0x2304 / 4];
         u32 get = RES_SW_U32P(regs)[0x44 / 4];
-        if (((put ^ get) & 0x0FFFFFFFu) == 0)
+        if (((put ^ get) & 0x0FFFFFFFu) == 0 && RES_SW_U32P(0xFD400700u)[0] == 0u)
             return 1;
-        if ((u32)(pf_now() - t0) >= RES_GPU_IDLE_TSC_CAP)
+        if ((u32)(pf_now() - t0) >= cap)
             return 0;
         c->waitstep();
     }
@@ -174,98 +158,76 @@ int RES_SW_ATTR res_gpu_idle_c(const struct res_sw_ctx *c)
  * texture (unless g_halo_noq) and the resolution site table. */
 void RES_SW_ATTR res_halo_apply_c(const struct res_sw_ctx *c)
 {
-    u32 w = *c->g_res_W;
-    u32 h = *c->g_res_H;
-    u32 sz;
-    u32 desc;
-    u32 bb;
-    u32 dp;
-    u32 a;
+    volatile u16 *win = (volatile u16 *)0x1F8C5C;
+    volatile u32 *rh = (volatile u32 *)0x2E359C; /* 0:a0 1:a1 2:bb 3:dp 4:qtex 6:qsurf 21:dpa 22:rt7 */
+    u32 w = *c->g_res_W, h = *c->g_res_H, dev = c->d3d_dev;
+    u32 bb_sz = RES_SW_U32P(dev + 0x2160)[0];
+    u32 sz, desc, dd, bb, dp, a;
 
-    /* --- Halo fixups */
-    RES_SW_WIN_X0Y0 = 0;
-    RES_SW_WIN_Y1 = (u16)h;
-    RES_SW_WIN_X1 = (u16)w;
-    /* title safe: 3/40 .. 37/40 of each axis */
-    RES_SW_TS_X0 = (u16)((w * 3u) / 40u);
-    RES_SW_TS_X1 = (u16)((w * 37u) / 40u);
-    RES_SW_TS_Y0 = (u16)((h * 3u) / 40u);
-    RES_SW_TS_Y1 = (u16)((h * 37u) / 40u);
+    /* --- Halo fixups: window + title safe (3/40 .. 37/40 of each axis) */
+    *(volatile u32 *)win = 0;
+    win[2] = (u16)h;
+    win[3] = (u16)w;
+    win[4] = (u16)((h * 3u) / 40u);
+    win[5] = (u16)((w * 3u) / 40u);
+    win[6] = (u16)((h * 37u) / 40u);
+    win[7] = (u16)((w * 37u) / 40u);
 
     /* alias pitch from the REAL surface (1080: D3D picks pitch 10240, not
      * 1920*4 -> zoom/screen effects sheared at 1080i). With an MSAA resolve
      * target the aliases point at that 1x surface instead. */
-    if (*c->g_resolve_va != 0)
-        sz = RES_SW_U32P(c->g_resolve_surf + 0x10)[0];
-    else
-        sz = RES_SW_U32P(c->d3d_dev + 0x2150 + 0x10)[0];
+    sz = *c->g_resolve_va ? RES_SW_U32P(c->g_resolve_surf + 0x10)[0] : bb_sz;
     if (sz != 0)
         *c->g_res_pitchW = ((sz >> 24) + 1u) << 4; /* pitch/64 -> pixels (32bpp) */
 
     /* framebuffer alias descriptors */
     desc = c->res_site_desc();
-    bb = RES_SW_BB_SURF;
-    dp = RES_SW_DP_SURF;
+    bb = rh[2];
+    dp = rh[3];
 
-    a = RES_SW_SCR_ALIAS0;
-    if (a != 0)
-        RES_SW_U32P(a + 0x10)[0] = desc;
+    if ((a = rh[0]) != 0)
+        RES_SW_U32P(a)[4] = desc;
 
-    a = RES_SW_SCR_ALIAS1;
-    if (a != 0) {
-        u32 ddesc = desc;
-        u32 dsz;
-        RES_SW_U32P(a + 0x10)[0] = desc;
-        RES_SW_U32P(a + 4)[0] = RES_SW_U32P(bb + 4)[0]; /* data = backbuffer data */
+    dd = *c->g_res_depth_desc;
+    if ((a = rh[1]) != 0) {
+        u32 dsz = RES_SW_U32P(dev + 0x21AC)[0];
+        RES_SW_U32P(a)[4] = desc;
+        RES_SW_U32P(a)[1] = RES_SW_U32P(bb)[1]; /* data = backbuffer data */
 
         /* depth-memory descriptors (depth alias, RT7): logical dims with the
          * DEPTH buffer's pitch (2x/4x wide under MSAA; the screen alias may
          * point at the 1x resolve surface instead) */
-        dsz = RES_SW_U32P(c->d3d_dev + 0x219C + 0x10)[0];
         if (dsz == 0)
-            dsz = RES_SW_U32P(c->d3d_dev + 0x2150 + 0x10)[0];
+            dsz = bb_sz;
+        dd = desc;
         if (dsz != 0)
-            ddesc = (ddesc & 0x00FFFFFFu) | (dsz & 0xFF000000u);
-        *c->g_res_depth_desc = ddesc;
+            dd = (dd & 0x00FFFFFFu) | (dsz & 0xFF000000u);
+        *c->g_res_depth_desc = dd;
     }
 
-    a = RES_SW_DP_ALIAS;
-    if (a != 0) {
-        RES_SW_U32P(a + 0x10)[0] = *c->g_res_depth_desc;
+    if ((a = rh[21]) != 0) {
+        RES_SW_U32P(a)[4] = dd;
         if (dp != 0)
-            RES_SW_U32P(a + 4)[0] = RES_SW_U32P(dp + 4)[0]; /* data = depth data */
+            RES_SW_U32P(a)[1] = RES_SW_U32P(dp)[1]; /* data = depth data */
     }
 
     /* render target 7 (scratch target of zoom blur ping-pong): copy backbuffer
      * surface struct, point data at depth buffer, set logical dims + real pitch. */
-    a = RES_SW_RT7_SURF;
-    if (a != 0) {
-        u32 i;
-        volatile u32 *dst = RES_SW_U32P(a);
-        volatile u32 *src = RES_SW_U32P(bb);
-        for (i = 0; i < 6; i++)
-            dst[i] = src[i];
+    if ((a = rh[22]) != 0) {
+        *(struct res_sf_blk *)a = *(const struct res_sf_blk *)bb;
         if (dp != 0)
-            dst[1] = RES_SW_U32P(dp + 4)[0];
-        dst[4] = *c->g_res_depth_desc;
+            RES_SW_U32P(a)[1] = RES_SW_U32P(dp)[1];
+        RES_SW_U32P(a)[4] = dd;
     }
 
     /* quarter-size effect texture: recreate at W/2 x H/2 (unless g_halo_noq) */
-    if (*c->g_halo_noq == 0) {
-        if (c->arena_switch(w, h) == 0) {
-            u32 qsurf = RES_SW_QSURF;
-            u32 qtex = RES_SW_QTEX;
-            if (qsurf != 0)
-                c->release(qsurf);
-            if (qtex != 0)
-                c->release(qtex);
-            RES_SW_QTEX = 0;
-            RES_SW_QSURF = 0;
-            c->create_tex(w >> 1, h >> 1);
-            qtex = RES_SW_QTEX;
-            if (qtex != 0)
-                c->get_surf_level(qtex);
-        }
+    if (*c->g_halo_noq == 0 && c->arena_switch(w, h) == 0) {
+        if ((a = rh[6]) != 0) c->release(a);
+        if ((a = rh[4]) != 0) c->release(a);
+        rh[4] = 0;
+        rh[6] = 0;
+        c->create_tex(w >> 1, h >> 1);
+        if ((a = rh[4]) != 0) c->get_surf_level(a);
     }
 
     /* --- code/data sites (WP-off / CLI bracket stays in 32_res_switch.asm) */
@@ -295,9 +257,16 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
         return;
     }
 
-    /* --- flush + wait for GPU idle (abort cleanly on 100 ms wedge timeout) */
-    if (!res_gpu_idle_c(c))
+    /* --- flush + wait for GPU idle (on timeout, restore current mode and retry next Present) */
+    if (!res_gpu_idle_c(c)) {
+        (void)c->res_compute(*c->g_res_cur);
+        if (++res_idle_retries <= 4u)
+            *c->g_res_pending = mode;
+        else
+            res_idle_retries = 0;
         return;
+    }
+    res_idle_retries = 0;
     c->gown_res_begin();
 
     if (do_reset) {
