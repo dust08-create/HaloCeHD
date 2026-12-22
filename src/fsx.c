@@ -61,6 +61,7 @@ typedef s32 (FX_KS *fx_flush_t)(void *, struct fx_iosb *);
 u32 fx_busy;                               /* a mod file call is in flight (asm f_* wrappers and fx_*) */
 #ifdef TELEM
 u32 fx_disk_slow = 3u;                     /* #258: ini disk_slow=0|1|2 (3 = no key), read once by fx_ini_load; disk_sim.c dk_tick takes it as the boot mode request */
+u32 fx_pb_size, fx_pb_kick;                /* #1171 dev-only pushbuffer size/kickoff sweep override from D:\h720dev\pb.cfg */
 /* key=<digits> at a line start of the (cleaned) ini text; def when absent */
 static u32 fx_ini_key(const u8 *b, const char *key, u32 def)
 {
@@ -602,6 +603,19 @@ u32 fx_ini_load(u8 *buf, u32 cap)
     fx_ini_state = 0; buf[0] = 0;
     KS_FIRST();                                                              /* #891: the switch to our kernel is the first thing kernel_init's ini step does: no ini read, saves import or disk-speed write happens on the host kernel; does not return when it swaps */
     fx_dmap();                                                            /* D: usable before anything reads it */
+#ifdef TELEM
+    {   /* #1171 dev-only: optional 8-byte { pb_bytes, kick_bytes } for boot-time pushbuffer sweep */
+        static const char pb_path[] = "\\??\\D:\\h720dev\\pb.cfg";
+        void *hp; u32 cfg[2] = { 0, 0 };
+        if (fx_open(pb_path, sizeof pb_path - 1u, &hp, 0x80100000u, 1, 0x60, 0x80) >= 0) {
+            if (fx_rd(hp, cfg, 8u) >= 4u) {
+                if (cfg[0] >= 0x80000u && cfg[0] <= 0x400000u && !(cfg[0] & 0xFFFu)) fx_pb_size = cfg[0];
+                if (cfg[1] >= 0x4000u && cfg[1] <= 0x40000u && !(cfg[1] & 0xFFFu)) fx_pb_kick = cfg[1];
+            }
+            fx_close(hp);
+        }
+    }
+#endif
     fx_ini_status = (u32)fx_open(fx_ini_path, sizeof fx_ini_path - 1u, &h, 0x80100000u, 1, 0x60, 0x80);
     if ((s32)fx_ini_status < 0) { SV_BOOT(); return 0; }
     n = fx_ini_text(buf, fx_rd(h, buf, cap - 1u));            /* fx_rd: at most cap - 1 bytes, 0 on an error: buf[n] stays in the buffer */

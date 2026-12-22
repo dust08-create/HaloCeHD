@@ -68,6 +68,9 @@ extern u8  set_vsync, set_fps, set_pstats;/* ui_opts.c (effective values) */
 extern u8  pf_ov_lv;                      /* pf_ov.c: the live stats level (asm st_lv) */
 
 /* CreateDevice hook: capture Halo's present parameters (16 dwords) before the stock call. */
+#ifdef TELEM
+extern u32 fx_pb_size, fx_pb_kick;
+#endif
 void pp_createdevice_c(const u32 *pp, u32 *boot_pp)
 {
     struct pp_block { u32 w[16]; };
@@ -75,6 +78,12 @@ void pp_createdevice_c(const u32 *pp, u32 *boot_pp)
     /* #1171: Halo's 768 KB push buffer (0xC0000) holds ~1 heavy frame (c40 ~720 KB),
      * so MakeRequestedSpace blocks on Frame N before Frame N+1 finishes submitting.
      * 2 MB (0x200000; InitPushBufferState sets kickoff = 1/16 = 128 KB) fits 2+ frames. */
+#ifdef TELEM
+    if (fx_pb_size) {
+        *(volatile u32 *)0x1923A0u = fx_pb_size;
+        return;
+    }
+#endif
     if (*(volatile u32 *)0x1923A0u < 0x200000u)
         *(volatile u32 *)0x1923A0u = 0x200000u;
 }
@@ -165,6 +174,9 @@ void pp_late_up_restore_c(u32 *ir)
 void pp_vsync_apply_c(u32 phys_h, u32 boot_interval, u8 *tl_late)
 {
     u32 mode = set_vsync, force_on = 0, late = 0, tear = 0, interval;
+#ifdef TELEM
+    if (fx_pb_kick) { *(volatile u32 *)0x19239Cu = fx_pb_kick; fx_pb_kick = 0; }
+#endif
     if (mode > 2) mode = 0;               /* 0 on, 1 soft, 2 adaptive */
     if (phys_h >= 1080) {                 /* 1080I immediate flips showed the half-rendered buffer every other frame */
         mode = 0;

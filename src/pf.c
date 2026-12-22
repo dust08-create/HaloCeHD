@@ -206,6 +206,7 @@ static u32 pf_gseq, pf_gs[3], pf_gm[3], pf_gn, pf_gwk, pf_gwg;
 u32 pf_gi_n, pf_gi_wk;                               /* the idle split's window: sample frames; the worst starve marker (GM_*, 255 = the lm stamp); the means / maxima are pf_mean / pf_max of the rows */
 static u32 pf_gb, pf_gp;                             /* the busy sum and the Present-side busy sum (gov_busy_pp: the PP timestamp pair, minus the overlay) of the window's sample frames */
 u32 pf_gpp;                                          /* the window mean of the Present-side busy us per sample frame (the PRESENT column of the GPU line = pf_wph_us[UPSC] + this, see ov_n_l3 for the per-path attribution and why it is not an equality with GPU_BUSY; 0 = no sample) */
+u32 gov_prewin_us;                                   /* multi-window / mirror GPU us before final GM_WB (gpu_markers.c) */
 
 /* the culler's cost in cycles (see pf.h): the sampled leaf scaled by its exact count */
 static u32 pf_scale(u32 c, u32 n, u32 s)              /* c cycles of s timed calls, n calls in all: c x n / s (s <= n <= 8 s: the 64-bit product / s fits u32) */
@@ -466,7 +467,7 @@ PF_CO static void pf_frame(u32 frame_us, u32 cpu_us, u32 gw_us, u32 active)
         pf_us[PQ_FLARE_WAIT] = pf_wdelta(&pf_ps[PQ_FLARE_WAIT], &pf_fl0) / k;
     }
     if (gov_gi_seq != pf_gseq) {                      /* a new busy-model sample (frame-2): its idle split */
-        u32 v[3], sp = gov_gi_span + gov_busy_pp;
+        u32 v[3], sp = gov_gi_span + gov_busy_pp + gov_prewin_us;
         pf_gseq = gov_gi_seq;
         v[PF_GI_STARVE] = gov_gi_starve; v[PF_GI_PACE] = gov_gi_pace; v[PF_GI_FLIP] = frame_us > sp ? frame_us - sp : 0u;
         for (i = 0; i < 3u; i++) pf_us[PQ_GPU_STARVE + i] = v[i];

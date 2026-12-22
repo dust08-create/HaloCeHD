@@ -61,7 +61,9 @@ GM_PH      equ 25                             ; fine phases per frame
 ;   0x000..0x3FF  Halo lens flares (slot = flare index, cap cmp ecx,0x400 @0x5FE97) - NEVER use
 ;   0x400..0x44D  GPU phase markers  GM_SLOT0 + set*GM_N + marker (3 sets x 26)   this file
 ;   0x44E..0x450  LM limiter point     LM_SLOT0 + set       49_gpu_markers.asm
-;   0x451..0x4FF  free
+;   0x454..0x456  WB0 first-window start (multi-window / mirror prewin GPU span)  src/gpu_markers.c
+;   0x458..0x45D  ZPRE depth-prepass begin/end (telem experiment, 3 sets x 2)     src/dev/occ_hyb.c
+;   0x45E..0x4FF  free
 ;   0x500..0x5FF  free               (formerly A4 sky probe SKY_SLOT0, retired by #473)
 ;   0x600..0x62F  GSPAN governor spans   GSPAN_G12_SLOT0 + set*16 + id*2 + end (3 sets x 8 ids x begin/end)  src/gpu_span.c
 ;   0x630..0x63F  free
@@ -289,6 +291,16 @@ gm_sky:
     call    occ_fhook                         ; CPU occluder pass before the sky
     XS_END  g_xs_cull                         ; (CULL column, not CLR)
     call    clr_fix                           ;
+%ifdef TELEM
+    cmp     dword [OCC_zpre_on], 0            ; #1171 experiment: BSP opaque Z-prepass before SKY/OBJ/BSP1 (0 B release)
+    je      .nzp
+    pushad
+    call    occ_xsave
+    call    OCC_zpre_run
+    call    occ_xrest
+    popad
+.nzp:
+%endif
 %ifdef DETCTR                                 ; (#796: the colour-clear probe is a --det-ctr build's)
     pushfd                                   ; the fh point must inherit the complete hook context
     pushad

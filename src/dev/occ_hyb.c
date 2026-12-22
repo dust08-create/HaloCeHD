@@ -630,3 +630,77 @@ void hyb_frame(void)
     hyb_st[H_EST_CPU] = hy_est_cpu; hyb_st[H_EST_HYB] = hy_est_hyb;
     hyb_ring[hyb_ri++ & 63u] = (u8)hp.code;
 }
+
+/* ---- #1171 experiment: BSP opaque Z-prepass (TELEM / dev only, 0 B release/playtest) ----
+ * Runs right after occ_fhook + clr_fix (before SKY / OBJ / BSP1) on non-mirror windows when
+ * zpre_on != 0. Uses Halo's exact hw 0..3 matrix (g_vsm) + shader 0x1E1468 (DPH oPos, v0, c[0..3])
+ * with color writes masked off and 0-texture pixel shader (se_ps_mask) so NV2A populates Z/Z-cull
+ * at 2x Z-only rate; environment_first_pass (0x78660) uses ZFUNC = LESSEQUAL (0x203), so bit-exact
+ * frontmost opaque BSP pixels pass seamlessly while occluded SKY/OBJ/BSP1 pixels early-Z reject. */
+#define ZPRE_SLOT0   0x458u                             /* 3 sets x 2 (begin/end), registry 40_gpu_timing.asm */
+#define ZPRE_ENDVIS  ((void (GC_STD *)(u32))0x181C30)
+#define ZPRE_BEGVIS  ((void (GC_STD *)(void))0x181C00)
+#define ZPRE_GETVIS  ((u32 (GC_STD *)(u32, u32 *, u32 *))0x1810F0)
+u32 zpre_on;                                            /* PC poke: 0 off, 1 opaque BSP Z-prepass */
+u32 zpre_gpu_us, zpre_cpu_us, zpre_tris, zpre_draws;
+static struct se_vbh zpre_vbh[2];
+static u8 zpre_iss[3];
+static u32 zpre_set;
+void zpre_run(void)
+{
+    u32 r, i = 0, tris = 0, draws = 0, t0, s, rs;
+    if (!zpre_on || !occ_valid || !nrng || fc_w.mirror) return;
+    if (!hy_vsh) {
+        u32 h = 0;
+        if (HY_CREATEVS(se_decl_r, (const u32 *)0x1E1468u, &h, 0) || !h) return;
+        hy_vsh = h;
+    }
+    if (!zpre_vbh[0].common) {
+        zpre_vbh[0].common = 0x100u; zpre_vbh[0].lock = 0;
+        zpre_vbh[1].common = 0x100u; zpre_vbh[1].lock = 0;
+    }
+    t0 = pf_now();
+    s = zpre_set;
+    rs = (s + 1u) % 3u;
+    if (zpre_iss[rs]) {
+        u32 cnt = 0, ts0[2] = { 0, 0 }, ts1[2] = { 0, 0 };
+        zpre_iss[rs] = 0;
+        if (ZPRE_GETVIS(ZPRE_SLOT0 + rs * 2u, &cnt, ts0) == 0u &&
+            ZPRE_GETVIS(ZPRE_SLOT0 + rs * 2u + 1u, &cnt, ts1) == 0u) {
+            u32 dns = ts1[0] - ts0[0];
+            if (dns < 200000000u) zpre_gpu_us = gs_ns_us(dns, hy_gcal);
+        }
+    }
+    gown_begin(GOR_HYB);
+    gpu_ctx_save(&hy_ctx);
+    ZPRE_ENDVIS(ZPRE_SLOT0 + s * 2u); ZPRE_BEGVIS();
+    gpu_ps_program(se_ps_mask);
+    GC_SETRS(TF_RS_ZEN, 1); GC_SETRS(TF_RS_ZWRITE, 1); GC_SETRS(TF_RS_ZFUNC, 0x201u);  /* LESS */
+    GC_SETRS(TF_RS_CWRITE, 0); GC_SETRS(TF_RS_ABLEND, 0); GC_SETRS(TF_RS_ATEST, 0); GC_SETRS(TF_RS_FOG, 0);
+    GC_SETRS(TF_RS_SEN, 0); GC_SETRS(TF_RS_OCULL, 0); GC_SETRS(TF_RS_SCULL, 0); GC_SETRS(0x83u, 0);
+    GC_SETRS(TF_RS_CULL, 0x901u);                       /* D3DCULL_CCW (matches 0x78660) */
+    GC_SETRS(77u, 0); GC_SETRS(78u, 0); GC_SETRS(81u, 0);   /* zero polygon offset: bit-exact Z */
+    GC_SETVS(hy_vsh);
+    GC_SETVSCONST(-96, g_vsm, 4);
+    GC_SETINDICES(0, 0);
+    for (r = 0; r < nrng; r++) {
+        u32 nt;
+        const u16 *ix;
+        struct se_vbh *h;
+        if (occ_rng_alpha[r] || !rng[r].vb) continue;
+        nt = rng[r].cidx ? rng[r].cn : rng[r].ntri;
+        if (!nt || nt > 20000u) continue;
+        ix = rng[r].cidx ? rng[r].cidx : rng[r].idx;
+        h = &zpre_vbh[i++ & 1u];
+        h->data = (u32)rng[r].vb & 0x0FFFFFFFu;
+        GC_SETSTREAM(0, (u32)h, rng[r].stride);
+        HY_DRAWIDX(5u, 3u * nt, ix);
+        tris += nt; draws++;
+    }
+    ZPRE_ENDVIS(ZPRE_SLOT0 + s * 2u + 1u); ZPRE_BEGVIS();
+    zpre_iss[s] = 1; zpre_set = rs;
+    gpu_ctx_restore(&hy_ctx);
+    gown_end(GOR_HYB, GO_RS | GO_REPORT | GO_KEEPRT);
+    zpre_tris = tris; zpre_draws = draws;
+    zpre_cpu_us = pf_to_us(pf_now() - t0);
+}

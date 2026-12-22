@@ -201,6 +201,11 @@ static inline u32 gm_xchg_zero(u32 *p)
     return v;
 }
 
+/* Multi-window / mirror pre-window GPU time (#1171): slot 0x454 + set stamps the FIRST GM_WB
+ * of each frame so Window 2+ overwriting GM_WB..GM_HUD no longer drops Window 1 into FLIP. */
+#define GM_WB0_SLOT0 0x454u
+static u8 gm_wb0_iss[3];
+
 /* Calibrated GPU ns -> us. Returns 0xFFFFFFFF on overflow. */
 u32 GM_ATTR gns_us_c(const struct gm_ctx *c, u32 ns)
 {
@@ -332,6 +337,12 @@ void GM_ATTR gpu_mark_c(const struct gm_ctx *c, u32 marker)
     t0 = pf_now();
     *c->g_gm_t0 = t0;
     set = *c->g_gm_set;
+    if (marker == c->gm_wb && gm_wb0_iss[set] == 0u &&
+        (c->gm_sets[*c->g_gm_sel] & (1u << c->gm_wb)) != 0u &&
+        (*(volatile const u8 *)(uintptr_t)(c->d3d_dev + 0xDu) & 8u) == 0u) {
+        gm_wb0_iss[set] = 1u;
+        c->end_begin_vis(GM_WB0_SLOT0 + set);
+    }
     if (marker == c->gm_present &&
         (c->g_gm_mask[set] & (1u << c->gm_scopea)) == 0u) {
         gm_mark_one(c, c->gm_scopea, set);
@@ -404,6 +415,17 @@ void GM_ATTR gpu_frame_c(const struct gm_ctx *c)
         c->gt_tsa[i] = c->gt_ts[0];
         c->gt_tsc[i] = c->g_gm_tsc[base + i];
         c->gt_wts[i] = c->g_gm_wts[base + i];
+    }
+
+    /* Pre-window GPU time (mirror / earlier split-screen windows before final GM_WB) */
+    gov_prewin_us = 0u;
+    if (gm_wb0_iss[set] != 0u) {
+        gm_wb0_iss[set] = 0u;
+        if (c->get_vis_res(GM_WB0_SLOT0 + set, c->gt_cnt, c->gt_ts) == 0u) {
+            u32 pw = gns_us_c(c, c->gt_tsa[0] - c->gt_ts[0]);
+            if (pw > 50u && pw < 200000u)
+                gov_prewin_us = pw;
+        }
     }
 
     /* Overlay GPU time */
@@ -538,7 +560,9 @@ void GM_ATTR gpu_frame_c(const struct gm_ctx *c)
     *c->gov_gm_mask = issued;
     c->gov_gpu_busy();
 
-    us = gns_us_c(c, c->gt_tsa[gm_pres] - c->gt_tsa[0]);
+    if (gov_prewin_us != 0u && *c->gov_gpu_busy_last != 0u)
+        *c->gov_gpu_busy_last += gov_prewin_us;
+    us = gns_us_c(c, c->gt_tsa[gm_pres] - c->gt_tsa[0]) + gov_prewin_us;
     *c->gov_gpu_span_last = us;
     if (*c->set_pstats != 0u)
         *c->pf_s_span += us;
@@ -571,4 +595,5 @@ void GM_ATTR gpu_frame_c(const struct gm_ctx *c)
 clr:
     c->g_gm_mask[set] = 0u;
     c->g_lm_iss[set] = 0u;
+    gm_wb0_iss[set] = 0u;
 }
