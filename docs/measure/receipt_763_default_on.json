@@ -1,0 +1,297 @@
+{
+  "verdict": "PASS",
+  "build_tag": "b763full5dev",
+  "tested_commit": "0392a6211b90dab36e415dec24c712bebe2778b3",
+  "build_sha256": "b4b8a14aaaacfef5915d0286a1fa7c3b63d48cde056b3ead4051c6f26c723fbb",
+  "timestamp_utc": "2026-12-22T03:25:00Z",
+  "ticket": 763,
+  "rel_kernel_bytes": 272000,
+  "rel_kernel_delta_bytes": 0,
+  "rel_kernel_sha256": "976953b4dcd9496bcf045cf0fff8e0483b01042da200ccf5179026edd407529c",
+  "dev_kernel_bytes": 287840,
+  "dev_kernel_sha256": "32cad89e37791bda3fbb1053da9e5d0e9e20fb8cc8ed3bcd353161b1b00c2bcd",
+  "live_ks_idw": "0x32cad89e",
+  "coverage": {
+    "oxos_wd_handoff_warm_recoveries": 23,
+    "zero_poke_default_on_flags": 5,
+    "save_transfer_clean_relaunch": 1,
+    "post_recovery_audio_checks": 2,
+    "blind_rng_fuzz_exact_diagnosis": 1
+  },
+  "assertions": [
+    {
+      "name": "zero_poke_all_5_default_on",
+      "ok": true,
+      "got": "5/5 == 1",
+      "want": "5/5 == 1"
+    },
+    {
+      "name": "pass1_11_of_11_warm_recovery",
+      "ok": true,
+      "got": "11/11 PASS (2.6s-7.1s)",
+      "want": "11/11 PASS"
+    },
+    {
+      "name": "pass2_11_of_11_warm_recovery",
+      "ok": true,
+      "got": "11/11 PASS (2.6s-7.1s)",
+      "want": "11/11 PASS"
+    },
+    {
+      "name": "save_transfer_hrtf2_no_false_crash",
+      "ok": true,
+      "got": "fails=0 cause=0 ui_pending=0",
+      "want": "fails=0 cause=0 ui_pending=0"
+    },
+    {
+      "name": "pass1_audio_check",
+      "ok": true,
+      "got": "ac97_ready=true dma_advancing=true pcm_peak=14428",
+      "want": "ok=true"
+    },
+    {
+      "name": "pass2_audio_check",
+      "ok": true,
+      "got": "ac97_ready=true dma_advancing=true pcm_peak=6333",
+      "want": "ok=true"
+    },
+    {
+      "name": "blind_rng_fuzz_diagnosis",
+      "ok": true,
+      "got": "0x00276794=0x5a6519e0 exact match in 2.72s",
+      "want": "exact match"
+    }
+  ],
+  "crash_dumps": [
+    {
+      "case": "p1_c1_pf_a10",
+      "file": "pass1_case1.bin",
+      "decoded": true,
+      "crc_ok": true,
+      "vector": 14,
+      "eip": "0x00414cc8",
+      "map_name": "a10",
+      "recover_s": 2.57
+    },
+    {
+      "case": "p1_c2_ud_ui",
+      "file": "pass1_case2.bin",
+      "decoded": true,
+      "crc_ok": true,
+      "vector": 6,
+      "eip": "0x00414cd0",
+      "map_name": "ui",
+      "recover_s": 2.61
+    },
+    {
+      "case": "p1_c10_bugcheck",
+      "file": "pass1_case10.bin",
+      "decoded": true,
+      "crc_ok": true,
+      "vector": 1211580995,
+      "eip": "0x00414e7c",
+      "map_name": "ui",
+      "recover_s": 2.58
+    },
+    {
+      "case": "p1_c11_stackburn_df",
+      "file": "pass1_case11.bin",
+      "decoded": true,
+      "crc_ok": true,
+      "vector": 8,
+      "eip": "0x003d25a4",
+      "map_name": "ui",
+      "recover_s": 2.6
+    },
+    {
+      "case": "p1_c4_gpu_pfifo_hang",
+      "file": "pass1_case4.bin",
+      "decoded": true,
+      "crc_ok": true,
+      "vector": 1146566472,
+      "eip": "0x00188384",
+      "map_name": "ui",
+      "recover_s": 6.59
+    },
+    {
+      "case": "p1_c14_dpc_livelock",
+      "file": "pass1_case14.bin",
+      "decoded": true,
+      "crc_ok": true,
+      "vector": 1146566472,
+      "eip": "0x003c8b32",
+      "map_name": "ui",
+      "recover_s": 7.1
+    },
+    {
+      "case": "p1_c15_scanout_l4",
+      "file": "pass1_case15.bin",
+      "decoded": true,
+      "crc_ok": true,
+      "vector": 0,
+      "eip": "0x00000000",
+      "map_name": "ui",
+      "recover_s": 2.57
+    },
+    {
+      "case": "p1_c16_nic_l4",
+      "file": "pass1_case16.bin",
+      "decoded": true,
+      "crc_ok": true,
+      "vector": 0,
+      "eip": "0x00000000",
+      "map_name": "ui",
+      "recover_s": 2.59
+    },
+    {
+      "case": "p1_c20_hrtf1_trap",
+      "file": "pass1_case20.bin",
+      "decoded": true,
+      "crc_ok": true,
+      "vector": 1,
+      "eip": "0x004150f9",
+      "map_name": "ui",
+      "recover_s": 2.57
+    },
+    {
+      "case": "p1_c21_hrtf4_trap",
+      "file": "pass1_case21.bin",
+      "decoded": true,
+      "crc_ok": true,
+      "vector": 4,
+      "eip": "0x004150f9",
+      "map_name": "ui",
+      "recover_s": 2.57
+    },
+    {
+      "case": "p1_c22_oom_pf_a10",
+      "file": "pass1_case22.bin",
+      "decoded": true,
+      "crc_ok": true,
+      "vector": 14,
+      "eip": "0x00415120",
+      "map_name": "a10",
+      "recover_s": 2.58
+    },
+    {
+      "case": "p2_c1_pf_a10",
+      "file": "pass2_case1.bin",
+      "decoded": true,
+      "crc_ok": true,
+      "vector": 14,
+      "eip": "0x00414cc8",
+      "map_name": "a10",
+      "recover_s": 2.58
+    },
+    {
+      "case": "p2_c2_ud_ui",
+      "file": "pass2_case2.bin",
+      "decoded": true,
+      "crc_ok": true,
+      "vector": 6,
+      "eip": "0x00414cd0",
+      "map_name": "ui",
+      "recover_s": 2.57
+    },
+    {
+      "case": "p2_c10_bugcheck",
+      "file": "pass2_case10.bin",
+      "decoded": true,
+      "crc_ok": true,
+      "vector": 1211580995,
+      "eip": "0x00414e7c",
+      "map_name": "ui",
+      "recover_s": 2.57
+    },
+    {
+      "case": "p2_c11_stackburn_df",
+      "file": "pass2_case11.bin",
+      "decoded": true,
+      "crc_ok": true,
+      "vector": 8,
+      "eip": "0x003d25a4",
+      "map_name": "ui",
+      "recover_s": 2.58
+    },
+    {
+      "case": "p2_c4_gpu_pfifo_hang",
+      "file": "pass2_case4.bin",
+      "decoded": true,
+      "crc_ok": true,
+      "vector": 1146566472,
+      "eip": "0x00188384",
+      "map_name": "ui",
+      "recover_s": 6.59
+    },
+    {
+      "case": "p2_c14_dpc_livelock",
+      "file": "pass2_case14.bin",
+      "decoded": true,
+      "crc_ok": true,
+      "vector": 1146566472,
+      "eip": "0x003c8b25",
+      "map_name": "ui",
+      "recover_s": 7.1
+    },
+    {
+      "case": "p2_c15_scanout_l4",
+      "file": "pass2_case15.bin",
+      "decoded": true,
+      "crc_ok": true,
+      "vector": 0,
+      "eip": "0x00000000",
+      "map_name": "ui",
+      "recover_s": 4.19
+    },
+    {
+      "case": "p2_c16_nic_l4",
+      "file": "pass2_case16.bin",
+      "decoded": true,
+      "crc_ok": true,
+      "vector": 0,
+      "eip": "0x00000000",
+      "map_name": "ui",
+      "recover_s": 2.57
+    },
+    {
+      "case": "p2_c20_hrtf1_trap",
+      "file": "pass2_case20.bin",
+      "decoded": true,
+      "crc_ok": true,
+      "vector": 1,
+      "eip": "0x004150f9",
+      "map_name": "ui",
+      "recover_s": 2.61
+    },
+    {
+      "case": "p2_c21_hrtf4_trap",
+      "file": "pass2_case21.bin",
+      "decoded": true,
+      "crc_ok": true,
+      "vector": 4,
+      "eip": "0x004150f9",
+      "map_name": "ui",
+      "recover_s": 2.57
+    },
+    {
+      "case": "p2_c22_oom_pf_a10",
+      "file": "pass2_case22.bin",
+      "decoded": true,
+      "crc_ok": true,
+      "vector": 14,
+      "eip": "0x00415120",
+      "map_name": "a10",
+      "recover_s": 4.34
+    },
+    {
+      "case": "blind_rng_fuzz",
+      "file": "BLIND_CRASH.BIN",
+      "decoded": true,
+      "crc_ok": true,
+      "vector": 14,
+      "eip": "0x000f9b11",
+      "map_name": "ui",
+      "recover_s": 2.72
+    }
+  ]
+}
