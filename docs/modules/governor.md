@@ -12,7 +12,7 @@ Keep or undo changes according to measured benefit (`lr_*`, `gcs_*`).
 `gov_meter`, `gov_ph`, `gov_slack_us`, lever registry `lr_ord` and per-window decisions are governor data.
 D3D wait 0x1882D0, vblank 0x181170 and Halo Sleep 0x12EBB are metered by the wait wrappers (`src/asm/47_waits_limiter.asm`).
 
-Files: `src/gov_contract.h` (#477 Backbone Phase B4a2: standalone governor lever & plan contract types, header-only, not yet wired in), `src/asm/42_gov_glue_ab.asm`, `src/asm/47_waits_limiter.asm`, `src/asm/53_cpu_levers.asm`, `src/gov.c`, `src/playtest/pt_rate.c`.
+Files: `src/gov_contract.h` (#477 Backbone Phase B4a2: standalone governor lever & plan contract types, header-only, not yet wired in), `src/gov_glue.c` (owns governor frame glue, `stats_tier`, `popts_update`, `ab_slots`, and `g_gm_sel`; `src/asm/42_gov_glue_ab.asm` reduced to `equ` aliases + the 10-instruction `gov_tick` XMM trampoline), `src/asm/47_waits_limiter.asm`, `src/asm/53_cpu_levers.asm`, `src/gov.c`, `src/playtest/pt_rate.c`.
 
 Rating builds (#330, D-arch-95 slice A, `src/playtest/pt_rate.c`, owned here as the governor's owner-test harness; owner-test playtest / dev only): `H720_RATE=rad|dec|res|shd|geaa|ip|ptl|tl|ai` (the `--rate LEVER` flag of `h7 build`, never in the manifest; tag `r330<lever>o`, flavour suffix after it) compiles `RATE_LEV` and gives one build per lever. It reuses the shadows owner path: `shb_tick` takes the two A/B pad slots at boot, BACK + D-pad RIGHT = the lever one reduction step down, BACK + LEFT = one up, clamped 0..max; the boot-active label reads `RATE <lever> step n/max`. `rate_apply` runs after every `gov_frame_core` and writes every level the asm reads: the rated lever = the owner's step, all other levers 0 (full quality), so the governor still measures but cannot move anything. RES needs DYNAMIC RESOLUTION (max 0 otherwise, label says so); IP has no governor steps (CL_IP retired; `frame`-owned, rated on/off only, not a governor lever), its two steps are on / off. Release and every other flavour: +0 B (no define). Check: `emu_rate` (real `gov_step` + `shb_tick`). Not documented: the owner's ratings (recorded on #330).
 
@@ -26,7 +26,7 @@ Feature eligibility, memory placement and the user’s culler enable remain with
 ## Entry points and who calls them
 
 Present/pacing assembly calls `gov_step`, which supplies frame and GPU-span inputs to `gov_frame`.
-Assembly consumes lever outputs including `gov_ai_lv`, `gov_tl_lv` and resolution settings (`src/asm/42_gov_glue_ab.asm`, `src/asm/53_cpu_levers.asm`).
+Assembly calls `gov_glue_tick` (via `gov_tick` XMM trampoline), `gov_glue_stats_tier`, and `gov_glue_popts` (`src/gov_glue.c`), and consumes lever outputs including `gov_ai_lv`, `gov_tl_lv` and resolution settings (`src/asm/53_cpu_levers.asm`).
 GEAA publishes path and shed reachability; `pf_frame`/`pf_window` provide the attribution (`src/pf.c`, profiling; each lever reads its one quantity `lr_tab[].q`), `seam_hyb_path`.
 
 ## Budgets

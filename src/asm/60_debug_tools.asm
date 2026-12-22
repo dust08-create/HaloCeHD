@@ -1147,7 +1147,7 @@ ini_extra_load:
     not     al
     and     al, ah
     mov     [g_popts_mask], al
-    call    popts_update
+    call    OCC_gov_glue_popts
 .no4:pop    esi
     ; shot_max=<1..9999> (ini only, ): screenshots kept in D:\screenshots (default 250)
     mov     edi, k_shot_max

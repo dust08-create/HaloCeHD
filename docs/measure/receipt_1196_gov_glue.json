@@ -1,0 +1,60 @@
+{
+  "verdict": "PASS",
+  "build_tag": "fix1196dev",
+  "tested_commit": "10870b61352c9ddf2a8cee8c52763da87343c29d",
+  "build_sha256": "4dadf1908c0a237e0ada66cb29d5ea8e443acf8a77350b9b05fed32c3d58bea9",
+  "timestamp_utc": "2026-12-22T20:49:10Z",
+  "ticket": 1196,
+  "release_delta_bytes": -204,
+  "coverage": {
+    "gov_glue_stats_tier_frames": 4990,
+    "gov_gm_markers_issued": 26,
+    "dev_to_detailed_rec_frees": 1
+  },
+  "assertions": [
+    {
+      "name": "detailed_overlay_selects_all_markers",
+      "ok": true,
+      "got": "set_pstats=0 pf_ov_lv=2 g_gm_sel=0 gov_gm_mask=0x03ffffff",
+      "want": "set_pstats=0 g_gm_sel=0 gov_gm_mask=0x03ffffff"
+    },
+    {
+      "name": "c40_720p_starve_not_inflated",
+      "ok": true,
+      "got": "gov_gi_starve=1519us (1.52ms) vs 182761us pre-fix",
+      "want": "<10000us (real gap, not back-filled frame)"
+    },
+    {
+      "name": "c40_720p_gpu_busy_and_bottleneck_detected",
+      "ok": true,
+      "got": "gov_gpu_busy_last=71677us gov_gi_span=72940us gov_last_bn=2 gov_gpu_lim=1",
+      "want": "gov_gpu_busy_last>10000us gov_last_bn=2 gov_gpu_lim=1"
+    },
+    {
+      "name": "c40_1080i_starve_and_gpu_busy_accurate",
+      "ok": true,
+      "got": "gov_gi_starve=1544us gov_gpu_busy_last=82216us gov_last_gpu=160685us gov_last_bn=2 gov_gpu_lim=1",
+      "want": "gov_gi_starve<10000us gov_last_bn=2 gov_gpu_lim=1"
+    },
+    {
+      "name": "c_gov_glue_stats_tier_frees_occ_rec_on_dev_off",
+      "ok": true,
+      "got": "dev(occ_rec=0xd051e000,on=1) -> detailed(occ_rec=0x0,on=0,mask=0x03ffffff)",
+      "want": "occ_rec=0x0 occ_rec_on=0 gov_gm_mask=0x03ffffff"
+    },
+    {
+      "name": "bench_3_scenes_ram_cap_pass",
+      "ok": true,
+      "got": "peak_ram_mb=112.31 free_ram_mb=13.80 (a10/b30/c40 2x60f)",
+      "want": "<=118.0 MiB"
+    }
+  ],
+  "bench_1080i_summary": {
+    "a10_owner1": { "median_ms": 85.117, "cpu_ms": 18.495, "gpu_ms": 83.586, "peak_ram_mb": 112.16 },
+    "b30_warthog": { "median_ms": 42.193, "cpu_ms": 12.001, "gpu_ms": 29.836, "peak_ram_mb": 112.01 },
+    "c40_battle": { "median_ms": 184.134, "cpu_ms": 15.974, "gpu_ms": 175.813, "peak_ram_mb": 112.31 }
+  },
+  "visual_shots": [
+    "docs/measure/shot_1196_gov_markers.png"
+  ]
+}

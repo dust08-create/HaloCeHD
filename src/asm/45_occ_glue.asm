@@ -1697,8 +1697,7 @@ lsc_ux1:     dd 0
 lsc_uy0:     dd 0
 lsc_uy1:     dd 0
 lsc_tedge:   times 24 db 0
-             align 4
-g_lgt_mr:    db 1                             ; governor multi-rect light scissor, always on (internal switch)
+g_lgt_mr    equ OCC_g_lgt_mr                  ; C-owned (src/gov_glue.c)
              align 4
 LSC_MK      equ 8                             ; boxes kept per light draw
 lsc_mn:      dd 0
@@ -1714,7 +1713,7 @@ k_hemi_max:  dd 1.5900                       ; 91.1 deg
 g_lgt_tc:    dd 0
 g_lgt_last_t: dd -1
 g_lgt_last_k: dd 0
-g_lgt_last_us: dd 0                             ; a triangle rect (not the volume's) is set
+g_lgt_last_us equ OCC_g_lgt_last_us           ; C-owned (src/gov_glue.c)
 ALIGN 4
 lsc_bnd:     dd 0
 lsc_bx0:     dd 0

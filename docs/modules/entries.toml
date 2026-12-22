@@ -17,7 +17,7 @@ memory = ["kern_boot", # asm label call from 10_core_hooks.asm kernel_init (#770
   "dv_pool_alloc","dv_contig_alloc", "dv_contig_free",
   "dv_avail_sample", # called by dev/telem.c and dev/xl/xl.c, both included into occ.c (unity build)
 ]
-governor = ["rate_apply", "rate_key", "rate_label", "rate_move"]
+governor = ["rate_apply", "rate_key", "rate_label", "rate_move", "gov_glue_tick", "gov_glue_stats_tier", "gov_glue_popts"]
 frame = ["fc_players", "fc_window"]
 dev = [
   "put_hex8_a", # asm label of 60_debug_tools.asm, called from playtest/64_playtest.asm
