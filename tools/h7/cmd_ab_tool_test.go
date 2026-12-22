@@ -4,11 +4,24 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"flag"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestParseIntermixedStopsAtDoubleDash(t *testing.T) {
+	fs := flag.NewFlagSet("ab-tool", flag.ContinueOnError)
+	tool := fs.String("tool", "", "")
+	pos, err := parseIntermixed(fs, []string{"--tool", "h7", "--", "gate", "--merge"})
+	if err != nil {
+		t.Fatalf("parseIntermixed failed: %v", err)
+	}
+	if *tool != "h7" || len(pos) != 2 || pos[0] != "gate" || pos[1] != "--merge" {
+		t.Fatalf("got tool=%q pos=%v", *tool, pos)
+	}
+}
 
 func TestToolABStatsAndInterleaving(t *testing.T) {
 	var order []string

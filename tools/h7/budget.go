@@ -41,9 +41,26 @@ var (
 	winMSRe  = rx(`hw-(?:frame|cpu|gpu)\(-(\d+\.\d+)ms\)`)
 )
 
+func compileTerms(terms []string) ([]*regexp.Regexp, error) {
+	res := make([]*regexp.Regexp, 0, len(terms))
+	for _, p := range terms {
+		re, err := regexp.Compile("(?i)" + p)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, re)
+	}
+	return res, nil
+}
+
 // toolVals measures the files of tools/ and the tests/ data (path -> text): code tokens by tool, test tokens, term matches
 // by tool, registered checks, data lines (budget_data.go).
 func toolVals(files map[string]string, terms []string) map[string]int64 {
+	res, _ := compileTerms(terms)
+	return toolValsRe(files, res)
+}
+
+func toolValsRe(files map[string]string, res []*regexp.Regexp) map[string]int64 {
 	v := dataVals(files)
 	for p, s := range files {
 		d := strings.Split(p, "/")
@@ -52,7 +69,10 @@ func toolVals(files map[string]string, terms []string) map[string]int64 {
 			v["tools/test"] += toolTokens(p, s)
 		case isToolCode(p):
 			n := toolTokens(p, s)
-			m, _ := ratchet.Matches(s, terms)
+			var m int64
+			for _, re := range res {
+				m += int64(len(re.FindAllStringIndex(s, -1)))
+			}
 			v["tools/code"] += n
 			if len(d) < 3 {
 				continue // directly under tools/: no tool, so no tool row
@@ -70,13 +90,13 @@ func toolVals(files map[string]string, terms []string) map[string]int64 {
 
 // addedVals is the base of every row that is touched (D-proc-293): one of its files differs between base and head. The
 // ratchet's fee is then min(1 % of base, added) = 1 % of base; an untouched row has nothing added and is not judged.
-func addedVals(hf, bf map[string]string, terms []string) map[string]int64 {
-	base, add := toolVals(bf, terms), map[string]int64{}
+func addedVals(hf, bf map[string]string, base map[string]int64, res []*regexp.Regexp) map[string]int64 {
+	add := map[string]int64{}
 	for _, m := range []map[string]string{hf, bf} {
 		for p, s := range m {
 			h, hok := hf[p]
 			if b, bok := bf[p]; hok != bok || h != b {
-				for k := range toolVals(map[string]string{p: s}, terms) {
+				for k := range toolValsRe(map[string]string{p: s}, res) {
 					add[k] = base[k]
 				}
 			}
@@ -176,15 +196,16 @@ func readSteps() map[string]float64 {
 func budgetVals(ctx context.Context, e *Env, rep *Report, headT, baseT []byte) (head, base, added map[string]int64, err error) {
 	tb, err := e.Read(ctx, termsFile)
 	terms := strings.Fields(string(tb))
-	_, merr := ratchet.Matches("", terms)
+	res, merr := compileTerms(terms)
 	counted := func(p string) bool { return isToolCode(p) || isGoTest(p) || isToolData(p) }
 	hf, err1 := gitFiles(ctx, e.Root, "HEAD", counted, "tools", "tests")
 	bf, err2 := gitFiles(ctx, e.Root, e.MergeBase, counted, "tools", "tests")
 	if err = errors.Join(err, merr, err1, err2); err != nil {
 		return
 	}
-	head, base, added = toolVals(hf, terms), readValues(), addedVals(hf, bf, terms)
-	maps.Copy(base, toolVals(bf, terms))
+	baseTool := toolValsRe(bf, res)
+	head, base, added = toolValsRe(hf, res), readValues(), addedVals(hf, bf, baseTool, res)
+	maps.Copy(base, baseTool)
 	if rows, err := ratchet.ParseTargets(headT); err == nil {
 		head["targets/rows"] = int64(len(rows))
 	}
