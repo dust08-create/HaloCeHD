@@ -595,7 +595,7 @@ static void rl_fault_run_once(void)
         break;
     case 22u:                                   /* #763: OOM attribution + #PF full-context H7PK drill */
         rl_st = 22u;
-        (void)((void *(WS_STDCALL *)(u32, u32, u32, u32, u32))kx_export(166u))(0x20000000u, 0u, 0xFFFFFFFFu, 0x1000u, 4u);
+        (void)dv_contig_alloc(0x20000000u, 0u, 0xFFFFFFFFu, 0x1000u, 4u);
         *(volatile u32 *)4u = 0xDEAD0022u;
         break;
     default:

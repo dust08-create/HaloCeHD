@@ -263,14 +263,10 @@ extern "C" void KiDispatchTrap(KTRAP_FRAME_XK *Frame) {
         [[maybe_unused]] auto stack = (const ULONG *)context.Esp;
         XK_SERIAL("    stack %08lx %08lx %08lx %08lx %08lx %08lx %08lx %08lx\n", stack[0], stack[1], stack[2], stack[3], stack[4], stack[5], stack[6],
                   stack[7]);
-#if H720_PROBE1 && H720_WATCHDOG
-        LastExceptionFrame = *Frame;
-        LastExceptionHasFrame = 1;
-#endif
-        LastExceptionEsp = context.Esp;
+        WD_SAVE_TRAP_FRAME(Frame); LastExceptionEsp = context.Esp;
         KiUnhandled(&record, vector, Frame->ErrorCode);
     }
-    cli(); // cli-bounded: exception epilogue before iret
+    cli();
     if (context.Esp != (ULONG)(&Frame->EFlags + 1))
         KiContinueContext(&context);
     Frame->Edi = context.Edi;

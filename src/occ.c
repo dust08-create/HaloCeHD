@@ -396,13 +396,13 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "dev/burst.c"                      /* frame burst capture behind the burst_cmd poke (dev) */
 #include "dev/hit.c"                        /* #964: one-shot entry probes for changed functions (dev only; xbx arms them in the .xbe) */
 #endif
+#ifdef PLAYTEST
+#include "playtest/playtest.c"                   /* playtest flavour (frame-time ring, state.txt formatter) */
+#endif
 #if defined(TELEM) || defined(PLAYTEST)
 #include "dev/dv_mem.c"                     /* dev / playtest-only memory: the dv_* allocators and the dv_mem counter (memory module) */
 #include "dev/crumb.c"                   /* #987 S3/PR2: breadcrumb ring + crash-record/H7PK seal (0 B release; before pf_ov.c and rl.c) */
 #include "dev/crash_fs_fatx.h"           /* #987 PR 3: FATX atomic write + keep-5 prune ops (0 B release) */
-#endif
-#ifdef PLAYTEST
-#include "playtest/playtest.c"                   /* playtest flavour (frame-time ring, state.txt formatter, default-ON watchdog) */
 #endif
 #pragma GCC push_options
 #pragma GCC optimize("Os")

@@ -571,6 +571,9 @@ extern volatile ULONG LastExceptionVector, LastExceptionCode, LastExceptionEip, 
 #if H720_PROBE1 && H720_WATCHDOG
 extern KTRAP_FRAME_XK LastExceptionFrame;
 extern volatile ULONG LastExceptionHasFrame;
+#define WD_SAVE_TRAP_FRAME(f) do { LastExceptionFrame = *(f); LastExceptionHasFrame = 1; } while (0)
+#else
+#define WD_SAVE_TRAP_FRAME(f) ((void)0)
 #endif
 extern volatile ULONG IrqCounts[16];
 void PrintDebugString(const char *Text, ULONG Length);
