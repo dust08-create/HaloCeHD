@@ -1,12 +1,6 @@
 package main
 
-import (
-	"context"
-	"maps"
-	"slices"
-	"strconv"
-	"strings"
-)
+import "strings"
 
 // meter (#317 S0 = #326, D-arch-86, D-arch-93, D-arch-94; ported from git:archive/gate-pre-h7:gate/crates/archcheck/src/meter.rs): every
 // rdtsc / rdpmc / wrmsr site (also __builtin_ia32_rdtsc, __builtin_ia32_rdpmc, __rdtsc) under src/ outside the
@@ -20,7 +14,7 @@ const meterExceptions = "tools/h7/data/meter_exceptions.tsv"
 
 var (
 	meterModule  = setOf("src/pf.h", "src/pf.c", "src/pf_q.h")
-	meterWords   = []string{"rdtsc", "rdpmc", "wrmsr", "__builtin_ia32_rdtsc", "__builtin_ia32_rdpmc", "__rdtsc"}
+	meterWords   = sxStrs{"rdtsc", "rdpmc", "wrmsr", "__builtin_ia32_rdtsc", "__builtin_ia32_rdpmc", "__rdtsc"}
 	meterClasses = setOf("asm-only", "c", "clock")
 )
 
@@ -29,7 +23,7 @@ func init() {
 		ID:     "meter",
 		Short:  "rdtsc / rdpmc / wrmsr only in the profiling module, else on the shrink-only exception list",
 		Rule:   "D-arch-86, D-arch-93, D-proc-124",
-		Inputs: []string{"src/**/*.c", "src/**/*.h", "src/**/*.asm", "src/**/*.inc", meterExceptions},
+		Inputs: sxStrs{"src/**/*.c", "src/**/*.h", "src/**/*.asm", "src/**/*.inc", meterExceptions},
 		Run:    checkMeter,
 	})
 }
@@ -54,21 +48,16 @@ func meterCount(line, needle string) int {
 }
 
 // meterSites counts the meter sites per file over the given sources (path to text).
-func meterSites(files map[string]string) map[string]int {
-	out := map[string]int{}
+func meterSites(files sxStrMap) sxIntMap {
+	out := sxIntMap{}
 	for rel, text := range files {
 		if meterModule[rel] {
 			continue
 		}
-		asm := strings.HasSuffix(rel, ".asm") || strings.HasSuffix(rel, ".inc")
+		asm := sxHasSuffix(rel, ".asm") || sxHasSuffix(rel, ".inc")
 		n := 0
 		if !asm { // the comments are blanked, the strings kept: C inline asm spells the instruction in one
-			text = sxCMaskRe.ReplaceAllStringFunc(text, func(s string) string {
-				if s[0] == '/' {
-					return sxBlank(s)
-				}
-				return s
-			})
+			text = bbMemMaskC(text)
 		}
 		for _, line := range strings.Split(text, "\n") {
 			if asm { // ; to the end of the line
@@ -86,69 +75,22 @@ func meterSites(files map[string]string) map[string]int {
 }
 
 // parseMeterList reads the exception list; a line that does not parse is returned as a finding.
-func parseMeterList(text string) (map[string]int, []Finding) {
-	list := map[string]int{}
-	var bad []Finding
-	for _, ln := range dataLines(text, strings.TrimSpace, false) {
-		l := ln.text
-		f := strings.Split(l, "\t")
-		n, err := 0, error(nil)
-		if len(f) == 3 {
-			n, err = strconv.Atoi(strings.TrimSpace(f[2]))
-		}
-		if len(f) != 3 || err != nil || n < 0 || !meterClasses[f[1]] {
-			bad = append(bad, Finding{File: meterExceptions, Line: ln.no, Rule: "meter",
-				Msg: "not `path<TAB>asm-only|c|clock<TAB>sites`: " + l, Fix: "write the line as path, TAB, class (asm-only, c or clock), TAB, the site count"})
-			continue
-		}
-		list[f[0]] = n
-	}
-	return list, bad
+func parseMeterList(text string) (sxIntMap, sxFindings) {
+	return parseBBList(text, meterExceptions, "meter", "asm-only|c|clock", "write the line as path, TAB, class (asm-only, c or clock), TAB, the site count", meterClasses)
 }
 
-func judgeMeter(sites, list map[string]int, bad []Finding) []Finding {
-	out := append([]Finding(nil), bad...)
-	for _, p := range slices.Sorted(maps.Keys(sites)) {
-		n := sites[p]
-		maxSites, ok := list[p]
-		switch {
-		case !ok:
-			out = append(out, Finding{File: p, Rule: "meter", Msg: xsp("NEW: %d rdtsc/rdpmc/wrmsr site(s), not on the exception list", n),
-				Fix: "read the clock through the profiling module (src/pf.h: pf_now, pf_clk); the list in " + meterExceptions + " only shrinks, it does not take new files"})
-		case n > maxSites:
-			out = append(out, Finding{File: p, Rule: "meter", Msg: xsp("GREW: %d site(s), the list says %d", n, maxSites),
-				Fix: "remove the new rdtsc/rdpmc/wrmsr site and use the profiling module (src/pf.h)"})
-		}
-	}
-	for _, p := range slices.Sorted(maps.Keys(list)) {
-		if _, ok := sites[p]; !ok {
-			out = append(out, Finding{File: meterExceptions, Rule: "meter", Msg: xsp("STALE %s: listed with %d site(s), none left", p, list[p]),
-				Fix: "delete that line from " + meterExceptions})
-		}
-	}
-	return out
+func judgeMeter(sites, list sxIntMap, bad sxFindings) sxFindings {
+	return judgeBBSites(sites, list, bad, "meter", meterExceptions,
+		"NEW: %d rdtsc/rdpmc/wrmsr site(s), not on the exception list",
+		"read the clock through the profiling module (src/pf.h: pf_now, pf_clk); the list in "+meterExceptions+" only shrinks, it does not take new files",
+		"GREW: %d site(s), the list says %d",
+		"remove the new rdtsc/rdpmc/wrmsr site and use the profiling module (src/pf.h)")
 }
 
-func checkMeter(ctx context.Context, e *Env) ([]Finding, error) {
-	t, err := treeOf(ctx, e)
+func checkMeter(ctx xctx, e *Env) (sxFindings, error) {
+	files, listText, _, err := bbLoadSrc(ctx, e, meterExceptions, "", ".c", ".h", ".asm", ".inc")
 	if err != nil {
 		return nil, err
-	}
-	paths := t.Under("src", ".c", ".h", ".asm", ".inc")
-	if err := t.Prefetch(ctx, paths); err != nil {
-		return nil, err
-	}
-	files := map[string]string{}
-	for _, p := range paths {
-		if files[p], err = t.Text(ctx, p); err != nil {
-			return nil, err
-		}
-	}
-	listText := ""
-	if t.set[meterExceptions] {
-		if listText, err = t.Text(ctx, meterExceptions); err != nil {
-			return nil, err
-		}
 	}
 	list, bad := parseMeterList(listText)
 	return judgeMeter(meterSites(files), list, bad), nil

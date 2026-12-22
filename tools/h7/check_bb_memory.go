@@ -16,7 +16,10 @@ import (
 // 3. Feature files calling mem_acquire()/mem_req() must pair mem_release() unless persistent or on
 //    the shrink-only exception list (`pair`).
 
-const memExceptions = "tools/h7/data/mem_exceptions.tsv"
+const (
+	memExceptions = "tools/h7/data/mem_exceptions.tsv"
+	memContracts  = "tools/h7/data/mem_contracts.tsv"
+)
 
 var (
 	bbMemModule = setOf(
@@ -26,13 +29,18 @@ var (
 	)
 	bbMemAllocRe  = sxRe(`(?i)\b(?:MmAllocateContiguousMemory(?:Ex)?|ExAllocatePool(?:WithTag)?|malloc|calloc|realloc|alloca|EXALLOC_OCC|MEM_KALLOC|WL_KALLOC|GS_KALLOC|se_kalloc|KIMP_EXALLOCATEPOOL|ptr_MmAllocateContiguous|0x(?:1d6728|1d66d4|1d66a0|1d67dc|1d6704|1d6688|1923a0)[uUlL]*)\b`)
 	bbMemClasses  = setOf("alloc", "bss", "pair")
+	bbMemProfiles = setOf("FIXED", "STEPPED", "CONTINUOUS", "ARENA")
 	bbMemBssRe    = sxRe(`\bstatic\b[^;=\n]*\b[A-Za-z_][A-Za-z0-9_]*\s*\[\s*(\d+)[uUlL]*\s*\]`)
 	bbMemDeclRe   = sxRe(`\bmem_contract_t\b[^;]*;`)
+	bbMemReqRe    = sxRe(`\b(?:mem_contract_t|mem_req_t)\b|\bmem_(?:acquire|req)\s*\(`)
 	bbMemProfRe   = sxRe(`\bMEM_(?:PROFILE|PROF)_(FIXED|STEPPED|CONTINUOUS|ARENA)\b`)
 	bbMemLifeRe   = sxRe(`\bMEM_LIFE_(PERM|MAP|FRAME|DEV|TRANSIENT|PERSISTENT)\b`)
 	bbMemAcqRe    = sxRe(`\bmem_(?:acquire|req)\s*\(`)
 	bbMemRelRe    = sxRe(`\bmem_release\s*\(`)
 	bbMemPermRe   = sxRe(`\bMEM_LIFE_(PERM|PERSISTENT)\b`)
+	bbMemHunkRe   = sxRe(`^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@`)
+	bbMemDigitRe  = sxRe(`\d`)
+	bbMemBadEvRe  = sxRe(`(?i)^(?:|tbd|todo|none|n/a|na|guess|estimate|pending|\?+)$`)
 )
 
 func init() {
@@ -40,7 +48,7 @@ func init() {
 		ID:     "bb-memory",
 		Short:  "backbone memory walls, 4-profile mem_contract_t declarations, and acquire/release pairing",
 		Rule:   "#1153, backbone.md §3.2, §6.3",
-		Inputs: sxStrs{"src/**/*.c", "src/**/*.h", "src/**/*.asm", "src/**/*.inc", memExceptions},
+		Inputs: sxStrs{"src/**/*.c", "src/**/*.h", "src/**/*.asm", "src/**/*.inc", memExceptions, memContracts},
 		Run:    checkBBMemory,
 	})
 }
@@ -52,6 +60,30 @@ func bbMemMaskC(text string) string {
 		}
 		return s
 	})
+}
+
+func bbLoadSrc(ctx xctx, e *Env, f1, f2 string, exts ...string) (sxStrMap, string, string, error) {
+	t, err := treeOf(ctx, e)
+	if err != nil {
+		return nil, "", "", err
+	}
+	paths := t.Under("src", exts...)
+	if err = t.Prefetch(ctx, paths); err != nil {
+		return nil, "", "", err
+	}
+	files := sxStrMap{}
+	for _, p := range paths {
+		if files[p], err = t.Text(ctx, p); err != nil {
+			return nil, "", "", err
+		}
+	}
+	opt := func(p string) (s string) {
+		if err == nil && p != "" && t.set[p] {
+			s, err = t.Text(ctx, p)
+		}
+		return s
+	}
+	return files, opt(f1), opt(f2), err
 }
 
 func bbMemSkip(rel string) bool {
@@ -78,23 +110,112 @@ func bbMemLineSites(line string, asm, csrc bool) (n int) {
 	return n
 }
 
-func bbMemDiffFindings(diff string) (out sxFindings) {
+func bbMemDiffFindings(diff string, files sxStrMap) (out sxFindings) {
 	rel := ""
+	var lines []string
+	var asm, csrc bool
+	ln := 0
 	for l := range strings.SplitSeq(normNL(diff), "\n") {
 		if p, ok := strings.CutPrefix(l, "+++ b/"); ok {
-			rel = p
-		} else if rel != "" && !bbMemSkip(rel) && len(l) > 1 && l[0] == '+' && l[1] != '+' {
-			asm, csrc := sxHasSuffix(rel, ".asm") || sxHasSuffix(rel, ".inc"), sxHasSuffix(rel, ".c") || sxHasSuffix(rel, ".h")
-			if (asm || csrc) && bbMemLineSites(l[1:], asm, csrc) > 0 {
-				out = append(out, *hwFail(rel, "bb-memory", "added/modified allocation bypasses memory manager: "+xtr(l[1:]), "route new or changed allocations through src/memory.c and src/mem_contract.h"))
+			rel, asm, csrc = p, sxHasSuffix(p, ".asm") || sxHasSuffix(p, ".inc"), sxHasSuffix(p, ".c") || sxHasSuffix(p, ".h")
+			lines = nil
+			if src, ok := files[rel]; ok {
+				if csrc {
+					src = bbMemMaskC(src)
+				}
+				lines = strings.Split(normNL(src), "\n")
+			}
+		} else if m := bbMemHunkRe.FindStringSubmatch(l); m != nil {
+			ln, _ = strconv.Atoi(m[1])
+		} else if rel != "" && !bbMemSkip(rel) && (asm || csrc) && len(l) > 0 && l[0] == '+' && !hp(l, "+++") {
+			txt := l[1:]
+			if ln >= 1 && ln <= len(lines) {
+				txt = lines[ln-1]
+			}
+			if bbMemLineSites(txt, asm, csrc) > 0 {
+				f := *hwFail(rel, "bb-memory", "added/modified allocation bypasses memory manager: "+xtr(l[1:]), "route through src/memory.c and src/mem_contract.h")
+				f.Line = ln
+				out = append(out, f)
+			}
+			if ln > 0 {
+				ln++
 			}
 		}
 	}
 	return out
 }
 
-func bbMemCountSites(files sxStrMap) (sxIntMap, sxFindings) {
+type bbMemContract struct {
+	client, file, profile, evidence, approval string
+	minKB, targetKB, maxKB                    int
+}
+
+func parseBBMemContracts(text string) (map[string]bbMemContract, sxFindings) {
+	out := map[string]bbMemContract{}
+	var bad sxFindings
+	for _, ln := range dataLines(text, xtr, false) {
+		f := strings.Split(ln.text, "\t")
+		msg, fix := "", ""
+		if len(f) != 8 {
+			msg, fix = "not 8-col TSV: "+ln.text, "need client,file,profile,min_kb,target_kb,max_kb,hw_evidence,owner_approval"
+		} else {
+			mn, e1 := strconv.Atoi(xtr(f[3]))
+			tg, e2 := strconv.Atoi(xtr(f[4]))
+			mx, e3 := strconv.Atoi(xtr(f[5]))
+			c := bbMemContract{xtr(f[0]), xtr(f[1]), xtr(f[2]), xtr(f[6]), xtr(f[7]), mn, tg, mx}
+			switch {
+			case c.client == "" || c.file == "" || !bbMemProfiles[c.profile] || e1 != nil || e2 != nil || e3 != nil || mn < 0 || mn > tg || tg > mx || mx <= 0:
+				msg, fix = "invalid contract bounds/profile: "+ln.text, "set valid profile and 0<=min_kb<=target_kb<=max_kb (max_kb>0)"
+			case c.profile == "FIXED" && (mn != tg || tg != mx):
+				msg, fix = "FIXED needs min==target==max: "+c.client, "set min==target==max or use an elastic profile"
+			case c.profile != "FIXED" && mn == mx:
+				msg, fix = "elastic "+c.profile+" needs min<max: "+c.client, "measure elastic range (min<max) or use FIXED"
+			case bbMemBadEvRe.MatchString(c.evidence) || !bbMemDigitRe.MatchString(c.evidence) || bbMemBadEvRe.MatchString(c.approval):
+				msg, fix = "missing HW evidence or approval ref: "+c.client, "record measured HW/profiler numbers and owner approval"
+			default:
+				out[c.client] = c
+				continue
+			}
+		}
+		fnd := *hwFail(memContracts, "bb-memory", msg, fix)
+		fnd.Line = ln.no
+		bad = append(bad, fnd)
+	}
+	return out, bad
+}
+
+func judgeBBMemContracts(contractFiles sxSet, base, head map[string]bbMemContract, approvals string) (out sxFindings) {
+	byFile := sxSet{}
+	for _, c := range head {
+		byFile[c.file] = true
+	}
+	for _, rel := range slices.Sorted(maps.Keys(contractFiles)) {
+		if !byFile[rel] {
+			out = append(out, *hwFail(rel, "bb-memory", "UNREGISTERED MEMORY CONTRACT: "+rel+" not in "+memContracts, "measure HW peak/profiler cost, design FIXED vs elastic range in "+memContracts+", and get owner 'mem-contract-ok <client>'"))
+		}
+	}
+	if base != nil {
+		approved := sxSet{}
+		for l := range strings.SplitSeq(normNL(approvals), "\n") {
+			if f := strings.Fields(strings.ToLower(l)); len(f) == 2 && f[0] == "mem-contract-ok" {
+				approved[f[1]] = true
+			}
+		}
+		for _, k := range slices.Sorted(maps.Keys(head)) {
+			h := head[k]
+			if b, ok := base[k]; !ok || b != h {
+				if !approved[strings.ToLower(k)] && !approved["all"] {
+					out = append(out, *hwFail(memContracts, "bb-memory", xsp("OWNER APPROVAL REQUIRED: %s (%s %s %d..%d..%d KB)", k, h.file, h.profile, h.minKB, h.targetKB, h.maxKB), "review HW peak, profiler cost & elastic range with owner; owner posts 'mem-contract-ok "+k+"'"))
+				}
+			}
+		}
+	}
+	return out
+}
+
+func bbMemCountSites(files sxStrMap) (sxIntMap, sxSet, sxFindings) {
 	sites := sxIntMap{}
+	contractFiles := sxSet{}
 	var findings sxFindings
 	for _, rel := range slices.Sorted(maps.Keys(files)) {
 		if bbMemSkip(rel) {
@@ -111,18 +232,18 @@ func bbMemCountSites(files sxStrMap) (sxIntMap, sxFindings) {
 			n += bbMemLineSites(line, asm, csrc)
 		}
 		if csrc {
+			if bbMemReqRe.MatchString(text) {
+				contractFiles[rel] = true
+			}
 			for _, m := range bbMemDeclRe.FindAllStringIndex(text, -1) {
 				decl := text[m[0]:m[1]]
 				if hp(xtr(decl), "mem_contract_t") && (sxContains(decl, "(") && !sxContains(decl, "=")) {
 					continue
 				}
 				if !bbMemProfRe.MatchString(decl) || !bbMemLifeRe.MatchString(decl) {
-					lineNo := 1 + strings.Count(text[:m[0]], "\n")
-					findings = append(findings, Finding{
-						File: rel, Line: lineNo, Rule: "bb-memory",
-						Msg: "mem_contract_t declaration missing profile (FIXED|STEPPED|CONTINUOUS|ARENA) or MEM_LIFE_* lifetime",
-						Fix: "specify both MEM_PROFILE_{FIXED|STEPPED|CONTINUOUS|ARENA} and MEM_LIFE_* on every mem_contract_t",
-					})
+					fnd := *hwFail(rel, "bb-memory", "mem_contract_t missing profile or MEM_LIFE_*", "specify MEM_PROFILE_{FIXED|STEPPED|CONTINUOUS|ARENA} and MEM_LIFE_*")
+					fnd.Line = 1 + strings.Count(text[:m[0]], "\n")
+					findings = append(findings, fnd)
 				}
 			}
 			acq := len(bbMemAcqRe.FindAllStringIndex(text, -1))
@@ -135,7 +256,7 @@ func bbMemCountSites(files sxStrMap) (sxIntMap, sxFindings) {
 			sites[rel] = n
 		}
 	}
-	return sites, findings
+	return sites, contractFiles, findings
 }
 
 func parseBBList(text, file, rule, spec, fix string, cls sxSet) (sxIntMap, sxFindings) {
@@ -162,63 +283,48 @@ func parseBBMemList(text string) (sxIntMap, sxFindings) {
 	return parseBBList(text, memExceptions, "bb-memory", "alloc|bss|pair", "write path, TAB, class (alloc, bss or pair), TAB, integer site count", bbMemClasses)
 }
 
-func judgeBBMemory(sites, list sxIntMap, extra sxFindings) sxFindings {
+func judgeBBSites(sites, list sxIntMap, extra sxFindings, rule, listFile, newFmt, newFix, grewFmt, grewFix string) sxFindings {
 	out := append(sxFindings(nil), extra...)
 	for _, p := range slices.Sorted(maps.Keys(sites)) {
 		n := sites[p]
-		maxSites, ok := list[p]
-		switch {
-		case !ok:
-			out = append(out, Finding{
-				File: p, Rule: "bb-memory",
-				Msg: xsp("NEW: %d memory bypass/unpaired/oversized-BSS site(s), not on exception list", n),
-				Fix: "route allocations through src/mem_contract.h with requester-owned mem_release(); " + memExceptions + " only shrinks",
-			})
-		case n > maxSites:
-			out = append(out, Finding{
-				File: p, Rule: "bb-memory",
-				Msg: xsp("GREW: %d site(s), exception list says %d", n, maxSites),
-				Fix: "remove new raw allocator, oversized static BSS, or unpaired acquire call",
-			})
+		if maxSites, ok := list[p]; !ok {
+			out = append(out, *hwFail(p, rule, xsp(newFmt, n), newFix))
+		} else if n > maxSites {
+			out = append(out, *hwFail(p, rule, xsp(grewFmt, n, maxSites), grewFix))
 		}
 	}
 	for _, p := range slices.Sorted(maps.Keys(list)) {
 		if _, ok := sites[p]; !ok {
-			out = append(out, Finding{
-				File: memExceptions, Rule: "bb-memory",
-				Msg: xsp("STALE %s: listed with %d site(s), none left", p, list[p]),
-				Fix: "delete that line from " + memExceptions,
-			})
+			out = append(out, *hwFail(listFile, rule, xsp("STALE %s: listed with %d site(s), none left", p, list[p]), "delete that line from "+listFile))
 		}
 	}
 	return out
 }
 
+func judgeBBMemory(sites, list sxIntMap, extra sxFindings) sxFindings {
+	return judgeBBSites(sites, list, extra, "bb-memory", memExceptions,
+		"NEW: %d memory bypass/unpaired/oversized-BSS site(s), not on exception list",
+		"route allocations through src/mem_contract.h with requester-owned mem_release(); "+memExceptions+" only shrinks",
+		"GREW: %d site(s), exception list says %d",
+		"remove new raw allocator, oversized static BSS, or unpaired acquire call")
+}
+
 func checkBBMemory(ctx xctx, e *Env) (sxFindings, error) {
-	t, err := treeOf(ctx, e)
+	files, listText, ctText, err := bbLoadSrc(ctx, e, memExceptions, memContracts, ".c", ".h", ".asm", ".inc")
 	if err != nil {
 		return nil, err
 	}
-	paths := t.Under("src", ".c", ".h", ".asm", ".inc")
-	if err := t.Prefetch(ctx, paths); err != nil {
-		return nil, err
-	}
-	files := map[string]string{}
-	for _, p := range paths {
-		if files[p], err = t.Text(ctx, p); err != nil {
-			return nil, err
-		}
-	}
-	listText := ""
-	if t.set[memExceptions] {
-		if listText, err = t.Text(ctx, memExceptions); err != nil {
-			return nil, err
-		}
-	}
 	list, bad := parseBBMemList(listText)
-	sites, declFindings := bbMemCountSites(files)
+	headCt, ctBad := parseBBMemContracts(ctText)
+	sites, ctFiles, declFindings := bbMemCountSites(files)
+	var baseCt map[string]bbMemContract // nil outside merge-base diff
+	var approvals string
 	if e.MergeBase != "" {
-		declFindings = append(declFindings, bbMemDiffFindings(gitDiff(ctx, e.Root, e.MergeBase, e.Head, "-U0", "src/"))...)
+		declFindings = append(declFindings, bbMemDiffFindings(gitDiff(ctx, e.Root, e.MergeBase, e.Head, "-U0", "src/"), files)...)
+		bRaw, ap := func() ([]byte, []byte) { b, _ := e.Git(ctx, "show", e.MergeBase+":"+memContracts); _, a := ownerTexts(ctx, e, runTicket(ctx, e)); return b, a }()
+		baseCt, _ = parseBBMemContracts(string(bRaw))
+		approvals = string(ap)
 	}
-	return judgeBBMemory(sites, list, append(bad, declFindings...)), nil
+	extra := append(append(bad, ctBad...), append(declFindings, judgeBBMemContracts(ctFiles, baseCt, headCt, approvals)...)...)
+	return judgeBBMemory(sites, list, extra), nil
 }
