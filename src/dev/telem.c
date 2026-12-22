@@ -751,6 +751,8 @@ static u32 rl_shell_banner_seen_p;
 extern volatile u32 rl_fault;
 void rl_service(void);
 void rl_ep_wd_tick(u32 frame);
+void rl_wd_hb_kick(u8 stage);
+void rl_wd_rb_mark_healthy(void);
 void telem_net_tick(void)
 { DEV_SCOPE();
     telem_presents++;
@@ -760,6 +762,7 @@ void telem_net_tick(void)
     if (rl_shell_mode) {
         /* #763 Slice 3 L5 minimal dev recovery shell: skip risky game/mod hooks; once XNet is up, park here keeping xl + telem + rl_service alive. */
         static const long long sh_dly = -100000LL; /* 10 ms relative */
+        rl_wd_hb_kick(2u); /* #763: keep H7HB alive while parked in L5 recovery shell (prevents 30 s hang loop) */
         if (rl_req || rl_pkt_flush_pending) rl_service();
         xl_tick();
         if (!tl_rx && HALO_NET_UP) tl_rx = EXALLOC(TL_RXN);
@@ -777,6 +780,7 @@ void telem_net_tick(void)
         }
         while (rl_shell_mode >= 2u) {
             rl_shell_ticks++;
+            rl_wd_hb_kick(2u);
             if (rl_req || rl_pkt_flush_pending) rl_service();
             xl_tick();
             if (!tl_rx && HALO_NET_UP) tl_rx = EXALLOC(TL_RXN);
@@ -789,7 +793,7 @@ void telem_net_tick(void)
         telem_where = 0;
         return;
     }
-    if (telem_presents >= RL_HEALTHY_FRAMES && !kern_rb_settled) kern_rb_mark_healthy();
+    if (telem_presents >= RL_HEALTHY_FRAMES && !kern_rb_settled) { kern_rb_mark_healthy(); rl_wd_rb_mark_healthy(); }
     tl_at(TW_TICK);
     prof_service();
     if (cbsp_req) { u32 n = cbsp_req; cbsp_req = 0; cbsp_selftest(n > 4096u ? 4096u : n); }

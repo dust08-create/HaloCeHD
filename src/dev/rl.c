@@ -78,6 +78,11 @@ void rl_wd_hb_kick(u8 stage)
     if (!hb || hb->magic != WD_HB_MAGIC || hb->version != WD_HB_VERSION) return;
     WdHbBeat(hb, rl_cur_thread(), (wd_u32)stage);
 }
+void rl_wd_rb_mark_healthy(void)
+{
+    if (g_oxos && kx_has(448u))
+        wd_rb_mark_healthy((wd_rb_t *)kx_export(448u));
+}
 
 struct rl_reg { u32 grp, addr; };
 static const struct rl_reg rl_regs[] = {
@@ -756,14 +761,14 @@ static u32 rl_prepare(void)
     *(u32 *)(pg + 0x400) = RL_MAGIC; *(u32 *)(pg + 0x404) = l4 ? 0u : rl_drill; *(u32 *)(pg + 0x408) = rl_mask & 0x1Fu; *(u32 *)(pg + 0x40C) = rl_count_in + 1u;
     rl_drill = 0;
     *(u8 **)kx_export(164) = pg;
-    rl_pkt_seal_and_handoff(pg, cause & 0xFFFFu, (cause >> 16) & 0xFFFFu);
+    if (l4) rl_pkt_seal_and_handoff(pg, cause & 0xFFFFu, (cause >> 16) & 0xFFFFu);
     if (rl_mask & RL_G_NV2A) rl_vid_snap(rl_vid_pre);
     if (g_h7_epwd_mb.ep_state != EPWD_ST_FIRED) {
         ep_wd_disarm_mb(&g_h7_epwd_mb);
         ep_wd_stat_sync(&g_h7_epwd_mb);
     }
     if (l4) { rl_st = 8; rl_l4_recover(cause & 0xFFFFu, (cause >> 16) & 0xFFFFu); }                          /* never returns */
-    if (rl_shell_mode) kern_rb_write(rl_rb_cell(), 0u, 0u, 1u);
+    if (rl_shell_mode) { kern_rb_write(rl_rb_cell(), 0u, 0u, 1u); rl_wd_rb_mark_healthy(); }
     h7_crumb_push(rl_now_ms(), (u16)RL_CRUMB_KEXEC, (u16)rl_shell_mode, rl_count_in + 1u, rl_mask & 0x1Fu);
     rl_st = 4;
     return 1;

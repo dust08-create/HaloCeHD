@@ -18,6 +18,7 @@ u32 pt_ft_n;                              /* frames recorded (index = n & (PT_FT
 
 static inline u16 pt_u16(u32 us) { us /= 10u; return (u16)(us > 0xFFFFu ? 0xFFFFu : us); }
 void pt_wd_try_auto_arm(void);
+void pt_wd_mark_healthy(void);
 void pt_frame(u32 frame_us, u32 cpu_us, u32 gpu_us)
 {
     DEV_SCOPE();
@@ -26,7 +27,7 @@ void pt_frame(u32 frame_us, u32 cpu_us, u32 gpu_us)
     pt_ft_n++;
     pt_wd_try_auto_arm();
 #if defined(PLAYTEST) && !defined(TELEM)
-    if (pt_ft_n >= RL_HEALTHY_FRAMES && !kern_rb_settled) kern_rb_mark_healthy();
+    if (pt_ft_n >= RL_HEALTHY_FRAMES && !kern_rb_settled) { kern_rb_mark_healthy(); pt_wd_mark_healthy(); }
 #endif
 }
 
@@ -207,5 +208,10 @@ void pt_wd_try_auto_arm(void)
     /* Latch done only once BOTH rb and hb are armed (avoids partial-arm latch;
      * on legacy kernels lacking hb export, rb stays armed without latching). */
     pt_wd_armed_done |= pt_wd_arm(rb, hb);
+}
+void pt_wd_mark_healthy(void)
+{
+    if (g_oxos && kx_has(WD_RB_ORDINAL))
+        wd_rb_mark_healthy((wd_rb_t *)kx_export(WD_RB_ORDINAL));
 }
 #pragma GCC pop_options
