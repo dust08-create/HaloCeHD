@@ -597,6 +597,12 @@ func TestLockBudgetBankAndPerfCredit(t *testing.T) {
 	stMissing, _ := Judge(Input{Head: f, Base: f, HeadVal: m{"tools/code": 99800, "oxos/kernel/bytes": 1000},
 		BaseVal: m{"tools/code": 100000, "oxos/kernel/bytes": 1000}, Added: m{"tools/code": 100000}, ParentIssue: "1103", IssueSettle: true})
 	chk(t, stMissing.Verdict == "FAIL" && get(t, stMissing, "tools/code").Bank == 0, stMissing.Line(), get(t, stMissing, "tools/code"))
+	// Untouched sibling lock+budget row (e.g., tools/h7/checks) must not fail settle when it has no issue ledger entry.
+	f2 := mk(row("tools/code", "lock", "-", "-", "budget", "on"), row("tools/h7/checks", "lock", "-", "-", "budget", "on"))
+	stUntouched, _ := Judge(Input{Head: f2, Base: f2, HeadVal: m{"tools/code": 99600, "tools/h7/checks": 27},
+		BaseVal: m{"tools/code": 100000, "tools/h7/checks": 27, IssuePrefix + "1103/tools/code": 300},
+		Added:   m{"tools/code": 100000}, ParentIssue: "1103", IssueSettle: true})
+	chk(t, stUntouched.Verdict == "PASS" && get(t, stUntouched, "tools/h7/checks").Verdict == "PASS", stUntouched.Line())
 	bugSlice, _ := Judge(Input{Head: f, Base: f, HeadVal: m{"tools/code": 100100, "oxos/kernel/bytes": 1000},
 		BaseVal: m{"tools/code": 100000, "oxos/kernel/bytes": 1000}, Added: m{"tools/code": 100000}, BugIssue: true, ParentIssue: "1103", IssueSlice: true})
 	chk(t, bugSlice.Verdict == "FAIL", bugSlice.Line())
