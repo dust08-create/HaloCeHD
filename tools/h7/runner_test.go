@@ -226,3 +226,24 @@ func TestExpiry(t *testing.T) {
 		t.Errorf("a named check still runs: %+v", r[0])
 	}
 }
+
+// A check pulled in only via Needs for a dependent that expired is skipped; another active dependent keeps it running (#1103).
+func TestExpirySkipsOrphanNeeds(t *testing.T) {
+	t.Setenv("H7_STATE", t.TempDir())
+	for i := range 50 {
+		appendState("gate.tsv", fmt.Sprintf("2026-12-01T00:00:%02dZ\th\ttrue\tdep1\t%s\t1\t1\n", i, VPass))
+	}
+	var buildRan atomic.Int32
+	build := &Check{ID: "build", Inputs: []string{"src/**"}, Run: func(context.Context, *Env) ([]Finding, error) { buildRan.Add(1); return nil, nil }}
+	dep1 := &Check{ID: "dep1", Inputs: []string{"tools/**"}, Needs: "build", Run: func(context.Context, *Env) ([]Finding, error) { return nil, nil }}
+	dep2 := &Check{ID: "dep2", Inputs: []string{"tools/**"}, Needs: "build", Run: func(context.Context, *Env) ([]Finding, error) { return nil, nil }}
+	ch := []Change{{Status: 'M', Path: "tools/h7/a.go"}}
+	rows := runChecks(context.Background(), &Env{Clock: newFakeClock()}, Select([]*Check{build, dep1}, ch, nil, false))
+	if rows[0].Verdict != VSkipped || rows[1].Verdict != VSkipped || buildRan.Load() != 0 {
+		t.Fatalf("orphan build must be skipped when sole dependent expired: ran=%d rows=%+v", buildRan.Load(), rows)
+	}
+	rows = runChecks(context.Background(), &Env{Clock: newFakeClock()}, Select([]*Check{build, dep1, dep2}, ch, nil, false))
+	if rows[0].Verdict != VPass || rows[1].Verdict != VSkipped || rows[2].Verdict != VPass || buildRan.Load() != 1 {
+		t.Fatalf("active dependent must keep build running: ran=%d rows=%+v", buildRan.Load(), rows)
+	}
+}

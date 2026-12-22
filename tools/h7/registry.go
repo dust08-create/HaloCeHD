@@ -81,16 +81,20 @@ func sortedNames() []string {
 	return slices.Sorted(maps.Keys(registry))
 }
 
-// parseIntermixed parses flags that may come before, between or after positional arguments.
+// parseIntermixed parses flags that may come before, between or after positional arguments;
+// arguments after `--` are passed through verbatim without further flag parsing.
 func parseIntermixed(fs *flag.FlagSet, args []string) ([]string, error) {
-	var pos []string
+	var pos, tail []string
+	if i := slices.Index(args, "--"); i >= 0 {
+		args, tail = args[:i], args[i+1:]
+	}
 	for {
 		if err := fs.Parse(args); err != nil {
 			return nil, err
 		}
 		args = fs.Args()
 		if len(args) == 0 {
-			return pos, nil
+			return append(pos, tail...), nil
 		}
 		pos = append(pos, args[0])
 		args = args[1:]

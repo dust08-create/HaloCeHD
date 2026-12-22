@@ -42,6 +42,11 @@ func runChecks(ctx context.Context, e *Env, ds []Decision) []CheckResult {
 			needed[d.Check.Needs] = true
 		}
 	}
+	for i, d := range ds { // drop a Needs check pulled in only for dependents that expired (#1103)
+		if d.Run && !needed[d.Check.ID] && strings.HasPrefix(d.Because, "needed by ") {
+			ds[i].Run, ds[i].Because = false, "skipped: "+strings.TrimPrefix(d.Because, "needed by ")+" expired"
+		}
+	}
 	for first := range 2 {
 		done := make(chan struct{}, len(ds))
 		n := 0
