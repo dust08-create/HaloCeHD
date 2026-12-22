@@ -62,6 +62,39 @@ u32 wd_hb_prev_ring[8];                          /* oldest-first interrupted EIP
 u32 wd_hb_prev_valid;                            /* 1 if rl_boot took a latched H7HB record */
 u32 wd_hb_armed;                                 /* 1 if ordinal 449 resolved and WD_HB_MODE_RECOVER armed */
 volatile u32 wd_hb_drill_ms;                     /* PC poke (>12000): IRQ-enabled hang drill in rl_service */
+#ifdef H7_DBG_ANY
+u32 g_h7_t2_init_st;                             /* 0=uninit, 1=ready, 2=alloc_fail, 3=arena_fail */
+#ifdef H7_DBG_NV2A
+struct h7_nv2a_snap g_h7_nv2a_live_snap __attribute__((aligned(4)));
+#endif
+static const char *rl_build_tag(void);
+static void rl_dbg_t2_init(void)
+{
+    void *buf;
+    u32 mask = 0u;
+    if (g_h7_t2_init_st) return;
+#ifdef H7_DBG_FLIGHT
+    mask |= H7_DBG_PROBE_FLIGHT;
+#endif
+#ifdef H7_DBG_NV2A
+    mask |= H7_DBG_PROBE_NV2A;
+#endif
+    buf = dv_pool_alloc(2u << 20);
+    if (!buf) { g_h7_t2_init_st = 2u; return; }
+    if (h7_dbg_arena_init(buf, 2u << 20, mask, rl_build_tag()) != 0) {
+        g_h7_t2_init_st = 3u;
+        return;
+    }
+#ifdef H7_DBG_FLIGHT
+    (void)H7_FLIGHT_INIT(1u << 20);
+#endif
+#ifdef H7_DBG_NV2A
+    (void)H7_NV2A_INIT(512u << 10);
+#endif
+    h7_dbg_arena_seal();
+    g_h7_t2_init_st = 1u;
+}
+#endif
 static volatile wd_hb_t *rl_wd_hb_ptr(void)
 {
     return kx_has(WD_HB_ORDINAL) ? (volatile wd_hb_t *)kx_export(WD_HB_ORDINAL) : 0;
@@ -372,6 +405,29 @@ void rl_ep_wd_tick(u32 frame)
     static u32 ew_dsp_tried;
     u32 ew_now, ew_ac3, ew_to = 0u, ew_rst = 0u;
     ew_now = rl_now_ms();
+#ifdef H7_DBG_ANY
+    if (!g_h7_t2_init_st) rl_dbg_t2_init();
+#endif
+    H7_FLIGHT_LOG(H7_FLIGHT_CAT_FRAME, 1u, frame, ew_now, pf_now());
+#if defined(H7_DBG_FLIGHT) || defined(H7_DBG_NV2A)
+    {
+        u32 t2_put = *(volatile u32 *)EP_WD_PFIFO_DMA_PUT;
+        u32 t2_get = *(volatile u32 *)EP_WD_PFIFO_DMA_GET;
+        H7_FLIGHT_LOG(H7_FLIGHT_CAT_D3D, 2u, t2_put, t2_get, pf_now());
+#ifdef H7_DBG_NV2A
+        {
+            u32 pg_st = *(volatile u32 *)0xFD400700u;
+            u32 pg_in = *(volatile u32 *)0xFD400100u;
+            (void)H7_NV2A_LOG_KICK(ew_now, t2_put, t2_get, frame, pg_st, pg_in);
+            (void)H7_NV2A_CAPTURE_SNAP(
+                &g_h7_nv2a_live_snap, ew_now,
+                *(volatile u32 *)0xFD000100u, *(volatile u32 *)0xFD002100u,
+                t2_put, t2_get, pg_st, pg_in,
+                *(volatile u32 *)0xFD100200u, *(volatile u32 *)0xFD600800u, frame);
+        }
+#endif
+    }
+#endif
     /* #763: GPU PFIFO stall check runs unconditionally BEFORE petting H7HB (never gated behind parked DSP). */
     if (ep_wd_gpu_gate_en) {
         u32 gpu_put = *(volatile u32 *)EP_WD_PFIFO_DMA_PUT;

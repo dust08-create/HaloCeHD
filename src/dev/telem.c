@@ -745,6 +745,9 @@ void burst_frame(void);                   /* burst.c : frame burst, after every 
 void ss_poll(void);                       /* shotfs.c : the `ss_prune_keep` mailbox (poke it with xbx), after every Present */
 void seam_frame(void);                    /* seam.c : SEAM's telem part: span readback, probe / sweep polling */
 void dv_avail_sample(void);
+#ifdef H7_DBG_FLIGHT
+extern u32 dv_avail_now;
+#endif
 extern u32 rl_req, rl_shell_mode, rl_shell_ticks, rl_pkt_flush_pending; /* src/dev/rl.c (#764, #763 L5, #987 PR 3) */
 extern u32 g_h7_shell_banner_ready; /* src/pf_ov.c: set only after L5 shell banner text is written */
 static u32 rl_shell_banner_seen_p;
@@ -802,6 +805,7 @@ void telem_net_tick(void)
     if (ds_req) ds_probe();                       /* #254: one read-only probe on the game thread */
     dk_tick();                                    /* #258: a pending disk_slow mode request (ini, poke dk_req, PC command 19) */
     rl_ep_wd_tick(telem_presents);                /* #763 PR #1082 R2: unconditional per-Present poll-before-pet tick */
+    H7_FLIGHT_LOG(H7_FLIGHT_CAT_FRAME, 7u, telem_presents, dv_avail_now, pf_now());
     if (rl_req || rl_fault || (rl_pkt_flush_pending && telem_presents >= 60u)) rl_service(); /* #764/#763/#987: delay FATX flush until boot settles */
     xl_tick();                                    /* #626: the xl link (src/dev/xl): install the ip_input hook once, the ARP announce */
     if (psub_cmd) psub_service();               /* #268: arm / disarm the half-step patches (game thread, between ticks) */
@@ -827,6 +831,7 @@ void telem_net_tick(void)
     tl_at(TW_SEAM); seam_frame();                 /* before burst_frame (SEAM skips while the burst owns gspan_frame) */
     tl_at(TW_BURST); burst_frame();               /* after the PC's pokes of this Present (tl_poll) */
     ss_poll();                                    /* one compare while idle */
+    H7_FLIGHT_LOG(H7_FLIGHT_CAT_FRAME, 8u, telem_presents, telem_rx, pf_now());
     telem_where = 0;                              /* back in Halo's code */
 }
 /* per frame, from gov_frame (same arguments) */

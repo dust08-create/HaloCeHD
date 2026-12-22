@@ -56,7 +56,10 @@ u32 *push_begin(u32 n)
 int push_end(void)
 {
     int ok = pe_open && !pe_bad && pe_p == pe_lim && PUSH_PUT == pe_start;
-    if (ok) { push_dwords += (u32)(pe_p - pe_start); PUSH_PUT = pe_p; push_groups++; }
+    if (ok) {
+        push_dwords += (u32)(pe_p - pe_start); PUSH_PUT = pe_p; push_groups++;
+        H7_FLIGHT_LOG(H7_FLIGHT_CAT_D3D, 6u, push_groups, (u32)(uintptr_t)pe_p, pf_now());
+    }
     else push_err++;
     pe_open = 0; pe_bad = 0; pe_p = pe_lim = pe_start = 0;
     return ok;

@@ -8,8 +8,8 @@
 # The `pages` row (what #808 pagecost reads) is left out on purpose until S4: nothing loads the kernel in S1, so it costs no RAM yet; S4 adds the row with the swap.
 size	272000
 sha256	976953b4dcd9496bcf045cf0fff8e0483b01042da200ccf5179026edd407529c
-dev_size	287840
-dev_sha256	32cad89e37791bda3fbb1053da9e5d0e9e20fb8cc8ed3bcd353161b1b00c2bcd
+dev_size	287904
+dev_sha256	ddf70ad93ee465c49e9fac84afd864345b1ce58a3d584402babaf492796c130c
 source	This repository's oxos/ tree (#763 S1+S2 L0/L1/IRQ0 heartbeat (export 449 oxos_wd_hb) + compile-out unused format_countdown_screen/vector_renderer/file_manager_screen/webpage under H720_PROBE1=1, on top of #797 toast queue drop, #990 H720_NO_SPLASH=1, #978 dc4febe1, #922/#893 and halo-834-nokeys bc3d09f): the no-keys kernel (#834: boot key block ignored, no EEPROM decrypt, no drive unlock, no per-title HMACs), on the probe-17d base (record version 5, export 447 oxos_kernel_id, export 448 oxos_wd_rb, #817); the loader passes 0 as the key argument (#836)
 tree	the oxos/ folder of this repository at the commit that pins it (-src oxos; previously `git archive bc3d09f` of the fork) (any folder: the same bytes came out of two different source paths and build folders)
 build	go run ./tools/oxosbuild kernel -src TREE -out DIR -probe1 1 -level2 1 -version 0.6.9 -stamp "Dec 13 2026 12:00:00"   (oxosbuild of #836 or later: -stamp fixes __DATE__ and __TIME__, which the kernel bakes in; without it every build differs in about 20 bytes; the file is DIR/oxoskrnl.flat.exe, the map DIR/oxoskrnl.map)

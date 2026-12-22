@@ -212,6 +212,7 @@ void pp_shb_chosen_c(u32 chosen)          /* SHB_DEV: a batch mode was chosen wi
 #endif
 void pp_resolve_latch_c(void)             /* stats: resolves / hybrid this frame */
 {
+    H7_FLIGHT_LOG(H7_FLIGHT_CAT_FRAME, 3u, g_resolve_frame_n, g_res_cur, pf_now());
     g_resolve_last_n = g_resolve_frame_n;
     g_resolve_frame_n = 0;
 }

@@ -36,12 +36,42 @@ static u8 wl_w10_on;                       /* the MakeRequestedSpace no-fence sp
 u32 g_ld_gpu, g_ld_frame, g_ld_n;          /* LOAD stats period sums (asm: g_ld_* equates in 47) */
 u32 g_gw_w3, g_gw_w10;                     /* cumulative TSC in the W3 / W10 spins (never reset) */
 u32 g_lm_us;                               /* GPU us idle in the limiter (49_gpu_markers writes it) */
+#ifdef H7_DBG_FLIGHT
+void h7_crumb_push(u32 ms, u16 stage, u16 flags, u32 arg0, u32 arg1);
+u32 g_h7_bot_seq;
+u32 g_h7_bot_last[8];                      /* ret_eip, a1(fence), a2(flags), dev_put, dev_last_fence, notif_val, pfifo_put, pfifo_get */
+#endif
 
 void wl_begin(u32 k)
 {
     wl_t0[k] = wl_now();
 #if defined(TELEM) || defined(PLAYTEST)
     wl_dev0[k] = dev_total;
+#endif
+#ifdef H7_DBG_FLIGHT
+    if (k == WL_GW) {
+        u32 sp = (u32)(uintptr_t)&k;
+        const volatile u32 *stk = (const volatile u32 *)sp;
+        u32 ret_eip = stk[1], a1 = stk[2], a2 = stk[3];
+        const volatile u32 *dev = *(const volatile u32 *const volatile *)0x192390u;
+        u32 dev_put = 0u, dev_last = 0u, notif_val = 0u;
+        u32 pf_put = *(const volatile u32 *)0xFD003240u;
+        u32 pf_get = *(const volatile u32 *)0xFD003244u;
+        if (dev) {
+            const volatile u32 *np = (const volatile u32 *)dev[0x3F0u / 4u];
+            dev_put = dev[0];
+            dev_last = dev[0x1Cu / 4u];
+            if (np) notif_val = *np;
+        }
+        g_h7_bot_seq++;
+        g_h7_bot_last[0] = ret_eip; g_h7_bot_last[1] = a1; g_h7_bot_last[2] = a2;
+        g_h7_bot_last[3] = dev_put; g_h7_bot_last[4] = dev_last; g_h7_bot_last[5] = notif_val;
+        g_h7_bot_last[6] = pf_put;  g_h7_bot_last[7] = pf_get;
+        H7_FLIGHT_LOG(H7_FLIGHT_CAT_WAIT, 0x10u, ret_eip, a1, wl_t0[k]);
+        H7_FLIGHT_LOG(H7_FLIGHT_CAT_WAIT, 0x11u, dev_last, notif_val, dev_put);
+        h7_crumb_push(g_h7_bot_seq, 0xB0u, (u16)a2, ret_eip, a1);
+        h7_crumb_push(dev_put, 0xB1u, (u16)(pf_put == pf_get), dev_last, notif_val);
+    }
 #endif
     if (k == WL_W10) wl_w10_on = 1;
     if (k == WL_LIM) wl_s0 = pf_cyc[PQ_PACE_WAIT];
@@ -63,6 +93,12 @@ u32 wl_end(u32 k, u32 *wait_all, u32 *wait_run, u32 *extra)
 #endif
     book = dt;
     if (k <= WL_W10) {                     /* a CPU wait on the GPU (BlockOnTime / W3 / W10) */
+#ifdef H7_DBG_FLIGHT
+        if (k == WL_GW) {
+            H7_FLIGHT_LOG(H7_FLIGHT_CAT_WAIT, 0x12u, g_h7_bot_last[0], dt, wl_now());
+            h7_crumb_push(g_h7_bot_seq, 0xB2u, 0u, g_h7_bot_last[0], dt);
+        }
+#endif
         if (k == WL_W3) g_gw_w3 += dt;
         if (k == WL_W10) g_gw_w10 += dt;
         g_ld_gpu += dt;
