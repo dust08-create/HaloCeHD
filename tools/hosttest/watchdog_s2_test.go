@@ -196,10 +196,10 @@ int main(void)
 	WdHbBootInit(&hb);
 	expect("no magic reinit", hb.magic == WD_HB_MAGIC && hb.fails == 0 && hb.flags == 0, 1);
 
-	/* LOAD -> GAME transition with stale > WD_HB_GAME_MS (15 s) must not falsely latch WD_CAUSE_HANG:
+	/* LOAD -> GAME transition with stale > WD_HB_GAME_MS must not falsely latch WD_CAUSE_HANG:
 	 * WdHbBeat bumps beat before lowering stage, so an IRQ0 between the two stores resets beat_tick under LOAD. */
 	WdHbBeat(&hb, 0x80126000u, WD_HB_STAGE_LOAD);
-	expect("trans load arm", run(15000, 0xA0000), 0);
+	expect("trans load arm", run(WD_HB_GAME_MS + 1000u, 0xA0000), 0);
 	hb.beat = hb.beat + 1u;
 	expect("trans mid-beat irq0", run(1, 0xA1000), 0);
 	hb.stage = (wd_u8)WD_HB_STAGE_GAME;
@@ -271,7 +271,7 @@ func TestWatchdogS2(t *testing.T) {
 		t.Fatalf("driver output:\n%s", got)
 	}
 	for _, line := range []string{"size 64 64\n", "offsets 0 4 5 6 7 8 9 10 12 16 20 24 28 32 60\n", "game latch 1\n", "paused calls 3\n",
-		"load hang ms 30000\n", "rb untouched end 1\n"} {
+		"load hang ms 12000\n", "rb untouched end 1\n"} {
 		if !strings.Contains(got, line) {
 			t.Errorf("driver output lacks %q:\n%s", line, got)
 		}

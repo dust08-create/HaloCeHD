@@ -437,6 +437,20 @@ XBAPI void NTAPI HalReturnToFirmware(ULONG Routine) {
             // Wait for the reset to take the console down.
         }
     }
+#if H720_PROBE1 && H720_WATCHDOG
+    // Intentional quick reboot (Save Transfer RESTART TO APPLY, xbx relaunch, or L4 rl_kexec):
+    // disarm H7HB so shutdown notifications cannot trip the hang timer; when no L4 packet is pending
+    // (H720H7Rb[3] bit 1 == 0), clear fault state so the next boot never shows a false crash banner.
+    diagnostics::H720WdHb.flags = (wd_u8)(diagnostics::H720WdHb.flags & ~WD_HB_F_ARMED);
+    if (!diagnostics::WdIsInHandoff() && (diagnostics::H720H7Rb[0] != WD_RB_MAGIC || !(diagnostics::H720H7Rb[3] & 2u))) {
+        wd_rb_mark_healthy(&diagnostics::H720WdRb);
+        diagnostics::H720H7Rb[0] = 0u;
+        __asm__ volatile("" ::: "memory");
+        diagnostics::H720H7Rb[1] = 0u; diagnostics::H720H7Rb[2] = 0u; diagnostics::H720H7Rb[3] = 1u;
+        __asm__ volatile("" ::: "memory");
+        diagnostics::H720H7Rb[0] = WD_RB_MAGIC;
+    }
+#endif
     // The kernel extensions' exit event, their threads' end and Unload (spec/oxos_internal/34 §4.3).
     diagnostics::BootMarksResume();
     diagnostics::BootStep(diagnostics::STEP_SHUT_BEGIN);

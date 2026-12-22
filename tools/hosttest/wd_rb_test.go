@@ -166,6 +166,7 @@ int main(void)
     wd_rb_mark_healthy(&rb);
     expect_u32("healthy valid", (wd_u32)wd_rb_valid(&rb), 1u);
     expect_u32("healthy fails", rb.fails, 0u);
+    expect_u32("healthy cause", rb.cause, WD_CAUSE_NONE);
     expect_u32("healthy mode",  rb.mode,  WD_MODE_NORMAL);
     expect_u32("healthy flag",  (rb.flags & WD_FLAG_HEALTHY) != 0u, 1u);
 

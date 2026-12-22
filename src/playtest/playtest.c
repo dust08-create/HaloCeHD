@@ -154,6 +154,10 @@ void wd_beat(u32 loading)
 {
     volatile wd_hb_t *h = wd_blk;
     u32 t;
+#ifdef TELEM
+    (void)loading; (void)h; (void)t;
+    return; /* #763: dev owns H7HB petting via rl_ep_wd_tick() with GPU-stall gating + GAME stage (avoids Bink 12s override) */
+#else
     if (!h) {
         if (wd_st) return;
         wd_st = 1;
@@ -162,9 +166,13 @@ void wd_beat(u32 loading)
         if (!h || h->magic != WD_HB_MAGIC || h->version != WD_HB_VERSION) return;
         wd_blk = h; wd_st = 2;
     }
+    /* Bink movies present at 30 Hz and do not need the longer loading-screen limit. */
+    if (loading && *(volatile const u8 *)0x2E3190 && *(volatile const u32 *)0x2E3198)
+        loading = 0u;
     if (h->flags & WD_HB_F_LATCHED) wd_taken += WdHbTakePrevious(h, &wd_prev);
     __asm__ volatile("movl %%fs:0x28, %0" : "=r"(t));
     WdHbBeat(h, t, loading ? WD_HB_STAGE_LOAD : WD_HB_STAGE_GAME);
+#endif
 }
 
 /* ---- #763: default-ON watchdog arming, live context registration, and playtest H7PK flush ---- */

@@ -158,7 +158,7 @@ static volatile u32 *rl_rb_cell(void)
 {
     volatile u32 *r = kern_rb_find(rl_stk_sec, &rl_stk_st);
     if (rl_stk_st >= 2u) {
-        rl_stk_adr = kern_rb_addr_check(rl_stk_sec[0], rl_stk_sec[1], rl_stk_sec[2], rl_stk_sec[3]);
+        rl_stk_adr = (rl_stk_st == 4u && r) ? (u32)r : kern_rb_addr_check(rl_stk_sec[0], rl_stk_sec[1], rl_stk_sec[2], rl_stk_sec[3]);
         rl_stk_room = rl_stk_adr ? rl_stk_sec[0] + rl_stk_sec[2] - rl_stk_adr : 0;
     }
     return r;
@@ -224,6 +224,7 @@ static void rl_pkt_seal_and_handoff(u8 *pg, u32 cause, u32 stage)
     const char *map_p = "ui";
     u8 *pb = (u8 *)&g_h7_crash_packet;
     volatile u32 *r = rl_rb_cell();
+    u32 live_fails = (r && r[0] == RL_RBMAGIC) ? r[1] : 0u;
     for (i = 0u; i < (u32)sizeof g_h7_crash_packet; i++) pb[i] = 0u;
     g_h7_crash_packet.rec.trigger = cause;
     g_h7_crash_packet.rec.boot_id = rl_stk_in[1];
@@ -242,7 +243,7 @@ static void rl_pkt_seal_and_handoff(u8 *pg, u32 cause, u32 stage)
     h7_crash_fill_ext_repro(&g_h7_crash_packet.ext, map_p, stage, rl_mask_in, glv, gov_allow, gov_res_steps);
     h7_crash_packet_seal(&g_h7_crash_packet);
     { void *dst = rl_pkt_carrier(pg); if (dst) h7_crash_pkt_handoff_write(dst, &g_h7_crash_packet); }
-    if (r) h7_crash_rb_set_pending(r, rl_stk_in[1], (cause & 0xFFFFu) | ((stage & 0xFFFFu) << 16));
+    if (r) h7_crash_rb_set_pending(r, live_fails, (cause & 0xFFFFu) | ((stage & 0xFFFFu) << 16));
 }
 void rl_boot(void)
 {
@@ -761,7 +762,6 @@ static u32 rl_prepare(void)
     *(u32 *)(pg + 0x400) = RL_MAGIC; *(u32 *)(pg + 0x404) = l4 ? 0u : rl_drill; *(u32 *)(pg + 0x408) = rl_mask & 0x1Fu; *(u32 *)(pg + 0x40C) = rl_count_in + 1u;
     rl_drill = 0;
     *(u8 **)kx_export(164) = pg;
-    if (l4) rl_pkt_seal_and_handoff(pg, cause & 0xFFFFu, (cause >> 16) & 0xFFFFu);
     if (rl_mask & RL_G_NV2A) rl_vid_snap(rl_vid_pre);
     if (g_h7_epwd_mb.ep_state != EPWD_ST_FIRED) {
         ep_wd_disarm_mb(&g_h7_epwd_mb);

@@ -196,6 +196,7 @@ static inline void wd_rb_mark_healthy(wd_rb_t *rb)
 {
     if (!wd_rb_valid(rb)) return;
     rb->fails = 0u;
+    rb->cause = (wd_u8)WD_CAUSE_NONE;
     rb->mode = (wd_u8)WD_MODE_NORMAL;
     rb->flags |= WD_FLAG_HEALTHY;
     wd_rb_seal(rb);
@@ -273,9 +274,9 @@ static inline void wd_rb_store_ep_fault(wd_rb_t *rb, wd_u32 fault_flag, wd_u32 f
 
 #define WD_HB_MODE_RECOVER 0x01u /* Mode bit (PC poke): after the record, hand the hang to recovery (Slice 1's L1 handoff, else bug check WD_HB_BUGCHECK); 0 = record only (default) */
 
-#define WD_HB_GAME_MS 10000u /* limits in clock ticks (1 ms); both still to be measured on hardware */
-#define WD_HB_LOAD_MS 30000u
-#define WD_HB_DPC_GRACE_MS 1000u /* a queued recovery DPC that has not run after this long: the clock interrupt runs the recovery */
+#define WD_HB_GAME_MS 4000u  /* #763: snappy 4 s gameplay/menu/Bink/GPU hang limit (fast enough testers never hit power) */
+#define WD_HB_LOAD_MS 12000u /* #763: 12 s loading-screen hang limit (down from 30 s) */
+#define WD_HB_DPC_GRACE_MS 500u /* a queued recovery DPC that has not run after 0.5 s: the clock interrupt runs the recovery */
 #define WD_HB_BUGCHECK 0x44573748u /* "H7WD": the bug check code, and H7RB's code for a hang handed to L1 */
 
 typedef struct wd_hb {
