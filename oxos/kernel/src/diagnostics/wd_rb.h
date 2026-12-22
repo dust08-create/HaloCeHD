@@ -26,11 +26,15 @@ typedef unsigned int   wd_u32;
 #define WD_RB_MAX_FAILS  3u
 
 /* Fault cause codes */
-#define WD_CAUSE_NONE     0u
-#define WD_CAUSE_EXC      1u          /* unhandled CPU exception (bugcheck 0x1E) */
-#define WD_CAUSE_BUGCHECK 2u          /* KeBugCheck / KeBugCheckEx */
-#define WD_CAUSE_HANG     3u          /* watchdog hang / timeout (Slice 2) */
-#define WD_CAUSE_DF       4u          /* double fault (#DF) / unexpected exception */
+#define WD_CAUSE_NONE        0u
+#define WD_CAUSE_EXC         1u          /* unhandled CPU exception (bugcheck 0x1E) */
+#define WD_CAUSE_BUGCHECK    2u          /* KeBugCheck / KeBugCheckEx */
+#define WD_CAUSE_HANG        3u          /* watchdog hang / timeout (Slice 2) */
+#define WD_CAUSE_DF          4u          /* double fault (#DF) / unexpected exception */
+#define WD_CAUSE_FW_RET      5u          /* HalReturnToFirmware(Routine != 2) trapped (#763) */
+#define WD_CAUSE_SMC         6u          /* unexpected SMC reset event trapped (#763) */
+#define WD_CAUSE_GPU_QUIESCE 7u          /* PGRAPH still wedged in KiQuickRebootQuiesce (#763) */
+#define WD_CAUSE_REENTRANT   8u          /* re-entrant fault inside WdHandoff (#763) */
 
 /* Boot stage breadcrumbs */
 #define WD_STAGE_EARLY     0u
@@ -77,6 +81,31 @@ typedef struct wd_rb {
 
 typedef char wd_rb_size_check_[(sizeof(wd_rb_t) == WD_RB_SIZE) ? 1 : -1];
 typedef char wd_rb_u32_check_[(sizeof(wd_u32) == 4u) ? 1 : -1];
+
+/* #763 full crash-record live game context descriptor, registered at boot by dev/playtest
+ * Halo into unused tail H720H7Pk + WD_GAME_CTX_OFF (0x700..0x747 of 2048 B export 451).
+ * OXOS WdHandoff reads every address through MmIsAddressValid() at fault time. */
+#define WD_GAME_CTX_OFF   0x700u
+#define WD_GAME_CTX_MAGIC 0x58473748u /* 'H7GX' little-endian */
+#define WD_GAME_CTX_VER   1u
+typedef struct wd_game_ctx {
+    wd_u32 magic;         /* 0x00 WD_GAME_CTX_MAGIC (written last) */
+    wd_u32 version;       /* 0x04 WD_GAME_CTX_VER */
+    wd_u32 crumbs_va;     /* 0x08 &g_h7_crumbs[0] (16 * 16 B) */
+    wd_u32 crumb_head_va; /* 0x0C &g_h7_crumb_head (u32) */
+    wd_u32 dv_mem_va;     /* 0x10 &dv_mem (u32, or 0 in playtest) */
+    wd_u32 frame_va;      /* 0x14 &occ_frame_no / &pt_ft_n (u32) */
+    wd_u32 gov_lv_va;     /* 0x18 &gov_lv[0] (u8[8]) */
+    wd_u32 gov_allow_va;  /* 0x1C &gov_allow (u32) */
+    wd_u32 gov_res_va;    /* 0x20 &gov_res_steps (u32) */
+    wd_u32 pt_ft_va;      /* 0x24 &pt_ft[0][0] (1024 * 3 * u16, or 0) */
+    wd_u32 pt_ft_n_va;    /* 0x28 &pt_ft_n (u32, or 0) */
+    wd_u32 map_va;        /* 0x2C 0x2DE9E4 (Halo map name, 32 B) */
+    wd_u32 bsp_va;        /* 0x30 0x1F845C (s16 bsp_idx) */
+    wd_u32 cam_va;        /* 0x34 0x271550 (float[3] pos, +0x20 float[3] fwd) */
+    char   build_tag[16]; /* 0x38 NUL-padded build tag */
+} wd_game_ctx_t;
+typedef char wd_game_ctx_size_check_[(sizeof(wd_game_ctx_t) == 72u) ? 1 : -1];
 
 /* #763 Recovery PR 2: EP co-host P: RAM MMIO apertures (read-only harvest before APU quiesce). */
 #define WD_EP_MMIO_EPRST      0xFE85FFFCu /* NV_PAPU_EPRST (active-low: 3 = EP+DSP running) */

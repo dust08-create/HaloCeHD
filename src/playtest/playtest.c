@@ -166,11 +166,12 @@ void wd_beat(u32 loading)
     WdHbBeat(h, t, loading ? WD_HB_STAGE_LOAD : WD_HB_STAGE_GAME);
 }
 
-/* ---- #763 Recovery PR 3: opt-in boot/poke arming helper (default off) ---- */
+/* ---- #763: default-ON watchdog arming, live context registration, and playtest H7PK flush ---- */
 #ifndef WD_RB_ORDINAL
 #define WD_RB_ORDINAL 448u /* oxos_wd_rb data export */
 #endif
-u32 pt_wd_auto_arm;    /* 0 = default off; set 1 (boot knob or PC poke) to arm H7RB + H7HB */
+#define PT_OXOS_H7PK_ORD 451u /* oxos_h7pk data export */
+u32 pt_wd_auto_arm = 1u; /* #763: default ON in dev/playtest (0 B release) */
 u32 pt_wd_armed_done;  /* 1 once pt_wd_try_auto_arm() has armed live kernel blocks */
 /* Returns bitmask: bit 0 (1u) = rb armed, bit 1 (2u) = hb armed. */
 u32 pt_wd_arm(wd_rb_t *rb, volatile wd_hb_t *hb)
@@ -188,10 +189,55 @@ u32 pt_wd_arm(wd_rb_t *rb, volatile wd_hb_t *hb)
     }
     return armed;
 }
+#if defined(PLAYTEST) && !defined(TELEM)
+static u32 pt_wd_ctx_done;
+static void pt_wd_flush_and_register(void)
+{
+    u8 *pk;
+    wd_game_ctx_t *ctx;
+    static const char pt_tag[] = "PLAYTEST";
+    u32 i;
+    if (pt_wd_ctx_done || !g_oxos || !kx_has(PT_OXOS_H7PK_ORD))
+        return;
+    pt_wd_ctx_done = 1u;
+    pk = (u8 *)kx_export(PT_OXOS_H7PK_ORD);
+    if (!pk)
+        return;
+    if (h7_crash_pkt_handoff_take(pk, &g_h7_crash_packet)) {
+        volatile u32 *r = kern_rb_cell();
+        if (r)
+            h7_crash_rb_set_pending(r, g_h7_crash_packet.rec.telem[H7_TELEM_SEQ],
+                                    g_h7_crash_packet.rec.trigger);
+        (void)h7_crash_boot_flush(r, &g_h7_crash_packet, &g_h7_crash_fatx_ops, &g_h7_crash_ui);
+    }
+    ctx = (wd_game_ctx_t *)(pk + WD_GAME_CTX_OFF);
+    ctx->magic = 0u;
+    __asm__ volatile("" ::: "memory");
+    ctx->version = WD_GAME_CTX_VER;
+    ctx->crumbs_va = (wd_u32)(u32)&g_h7_crumbs[0];
+    ctx->crumb_head_va = (wd_u32)(u32)&g_h7_crumb_head;
+    ctx->dv_mem_va = 0u;
+    ctx->frame_va = (wd_u32)(u32)&pt_ft_n;
+    ctx->gov_lv_va = (wd_u32)(u32)&gov_lv[0];
+    ctx->gov_allow_va = (wd_u32)(u32)&gov_allow;
+    ctx->gov_res_va = (wd_u32)(u32)&gov_res_steps;
+    ctx->pt_ft_va = (wd_u32)(u32)&pt_ft[0][0];
+    ctx->pt_ft_n_va = (wd_u32)(u32)&pt_ft_n;
+    ctx->map_va = 0x2DE9E4u;
+    ctx->bsp_va = 0x1F845Cu;
+    ctx->cam_va = 0x271550u;
+    for (i = 0u; i < 16u; i++) ctx->build_tag[i] = i < sizeof(pt_tag) ? pt_tag[i] : 0;
+    __asm__ volatile("" ::: "memory");
+    ctx->magic = WD_GAME_CTX_MAGIC;
+}
+#endif
 void pt_wd_try_auto_arm(void)
 {
     wd_rb_t *rb = 0;
     volatile wd_hb_t *hb = wd_blk;
+#if defined(PLAYTEST) && !defined(TELEM)
+    pt_wd_flush_and_register();
+#endif
     if (!pt_wd_auto_arm || (pt_wd_armed_done & 3u) == 3u || !g_oxos)
         return;
     if (kx_has(WD_RB_ORDINAL))

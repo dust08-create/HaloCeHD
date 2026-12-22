@@ -32,8 +32,12 @@ XBAPI PVOID NTAPI MmAllocateContiguousMemoryEx(ULONG NumberOfBytes, ULONG Lowest
     if (!alignPages)
         alignPages = 1;
     ULONG pages = BytesToPages(NumberOfBytes), first;
-    if (!AllocateContiguousPages(pages, lowPfn, highPfn, alignPages, pteBits, &first))
+    if (!AllocateContiguousPages(pages, lowPfn, highPfn, alignPages, pteBits, &first)) {
+#if H720_PROBE1 && H720_WATCHDOG
+        diagnostics::WdNoteOom((ULONG)__builtin_return_address(0), NumberOfBytes);
+#endif
         return nullptr;
+    }
     if (Protect & (PAGE_NOCACHE | PAGE_WRITECOMBINE))
         FlushCaches();
     return (PVOID)(MM_SYSTEM_PHYSICAL_MAP | (first << PAGE_SHIFT));

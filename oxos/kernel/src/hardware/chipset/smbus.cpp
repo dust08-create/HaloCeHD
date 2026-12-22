@@ -19,7 +19,11 @@ constexpr UCHAR SMC_FAN_MODE = 0x05; // only the probe kernel's start writes it 
 
 static volatile ULONG CurrentTrayState = 0xFFFFFFFF, TrayStateChanges; // updated by SMC events
 static volatile UCHAR ShutdownPending;                                 // a shutdown or reset is under way
+#if H720_PROBE1 && H720_WATCHDOG
+[[maybe_unused]] static ULONG SmcScratch;                              // the scratch register as last written
+#else
 static ULONG SmcScratch;                                               // the scratch register as last written
+#endif
 volatile LONG ConsoleStopping;                                         // an extension's launch or reset is under way: the first one wins
 // Boot flags (the reference's 0x8003B138, kept across quick reboots), derived from the SMC at cold boot (spec/stock/12 §4): 0x08 SMC "reset on eject" off (0x19
 // = 1), 0x10/0x20/0x80 from the scratch register, 0x40 tray ejected at boot.
@@ -327,8 +331,13 @@ extern "C" void KiQuickRebootQuiesce() {
             hang.GpuPmcAfter = nv(0x200);
             if (hang.GpuPmcAfter & 0x1000) {
                 hang.GpuStAfter = nv(0x400700);
-                if (hang.GpuStAfter != 0)
+                if (hang.GpuStAfter != 0) {
+#if H720_PROBE1 && H720_WATCHDOG
+                    diagnostics::WdNoteColdReset('G', hang.GpuStAfter, hang.GpuIntr[1]);
+#else
                     HalReturnToFirmware(4); // PGRAPH still wedged after PMC_ENABLE reset: escalate to cold reset
+#endif
+                }
             }
         } else {
             hang.GpuPmcAfter = nv(0x200);
@@ -394,6 +403,17 @@ XBAPI void NTAPI HalReturnToFirmware(ULONG Routine) {
     H720FwLast[1] = (ULONG)__builtin_return_address(0);
     XK_SERIAL("firmware: HalReturnToFirmware(%lu) from %p\n", Routine, __builtin_return_address(0));
 #if XK_DEBUG_SERIAL
+#endif
+#if H720_PROBE1 && H720_WATCHDOG
+    if (Routine != 2) {
+        ULONG caller = (ULONG)__builtin_return_address(0);
+        diagnostics::WdNoteColdReset('F', Routine, caller);
+        if (diagnostics::WdIsArmed() && !diagnostics::WdIsInHandoff()) {
+            ULONG esp;
+            __asm__ volatile("mov %%esp, %0" : "=r"(esp));
+            diagnostics::WdHandoff(WD_CAUSE_FW_RET, Routine, caller, esp, 0, 0);
+        }
+    }
 #endif
     if (Routine != 2) {
         if (Routine == 1) // not a fatal error (4): the scheduler and the file system are not trusted then
@@ -541,6 +561,9 @@ XBAPI void NTAPI HalInitiateShutdown() {
 void HandleSmcEvents(ULONG reason) {
     bool manufacturing = titles::ConsoleGameRegion & 0x80000000;
     if (reason & 0x01) { // power button
+#if H720_PROBE1 && H720_WATCHDOG
+        diagnostics::WdNoteColdReset('P', reason, 0);
+#endif
         WriteSmc(SMC_OS_RESPONSE, 2);
         SmcShutdown(SMC_OS_RESPONSE, 1);
     }
@@ -549,8 +572,15 @@ void HandleSmcEvents(ULONG reason) {
     if ((reason & 0x08) && !manufacturing) { // AV pack inserted: a different kind needs a reset
         ULONG v;
         if (NT_SUCCESS(HalReadSMBusValue(SMC_ADDRESS, SMC_AV_PACK, FALSE, &v)) && (v & 7) != 7) {
-            if ((v & 7) != BootAvPack)
+            if ((v & 7) != BootAvPack) {
+#if H720_PROBE1 && H720_WATCHDOG
+                diagnostics::WdNoteColdReset('S', reason, BootAvPack | ((v & 7) << 8));
+                if (diagnostics::WdIsArmed() && !diagnostics::WdIsInHandoff())
+                    diagnostics::WdHandoff(WD_CAUSE_SMC, reason, (ULONG)__builtin_return_address(0), 0, BootAvPack, v & 7);
+#else
                 SmcShutdown(SMC_RESET, 1);
+#endif
+            }
             video::SmcSetOutputs(true);
         }
     }
@@ -560,8 +590,14 @@ void HandleSmcEvents(ULONG reason) {
         WriteSmc(SMC_OS_RESPONSE, 4);
         if (!(BootFlags & 8)) {
             if (SmcEventsArmed) { // a title is running: reboot, and open the tray during the next boot
+#if H720_PROBE1 && H720_WATCHDOG
+                diagnostics::WdNoteColdReset('S', reason, SmcEventCount);
+                if (diagnostics::WdIsArmed() && !diagnostics::WdIsInHandoff())
+                    diagnostics::WdHandoff(WD_CAUSE_SMC, reason, (ULONG)__builtin_return_address(0), 0, BootAvPack, SmcEventCount);
+#else
                 HalWriteSMCScratchRegister(SmcScratch | 1);
                 SmcShutdown(SMC_RESET, 1);
+#endif
             }
             BootFlags |= 0x48;
             EjectBeforeLaunch = TRUE;
@@ -574,8 +610,15 @@ void HandleSmcEvents(ULONG reason) {
         TrayStateChanges = TrayStateChanges + 1;
         titles::TitleDiscAuthenticated = 0;
         titles::DiscTitleId = 0;
-        if (!(BootFlags & 8) && SmcEventsArmed)
+        if (!(BootFlags & 8) && SmcEventsArmed) {
+#if H720_PROBE1 && H720_WATCHDOG
+            diagnostics::WdNoteColdReset('S', reason, SmcEventCount);
+            if (diagnostics::WdIsArmed() && !diagnostics::WdIsInHandoff())
+                diagnostics::WdHandoff(WD_CAUSE_SMC, reason, (ULONG)__builtin_return_address(0), 0, BootAvPack, SmcEventCount);
+#else
             SmcShutdown(SMC_OS_RESPONSE, 8);
+#endif
+        }
         WriteSmc(SMC_OS_RESPONSE, 4);
         if (!(BootFlags & 8)) {
             BootFlags |= 8;

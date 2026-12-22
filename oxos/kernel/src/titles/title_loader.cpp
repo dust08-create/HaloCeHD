@@ -535,11 +535,27 @@ struct LAUNCH_DATA_PAGE {
 };
 static_assert(sizeof(LAUNCH_DATA_PAGE) == 0x1000);
 
+#if H720_PROBE1 && H720_WATCHDOG
+static NTSTATUS LoadFromFolder(PCSZ Path, ULONG FolderLength, bool Redirectable);
+#endif
+
 // noinline: the caller's return address says which launch path chose the dashboard (#790: written to the statistics block, resolved with the map).
 __attribute__((noinline)) static void LaunchDashboard() {
     hardware::ide::H720Stats.DashCaller = (ULONG)__builtin_return_address(0);
     hardware::ide::H720Stats.HandedOver = (KernelFromDiskFlags & KERNEL_FROM_DISK_HANDED_OVER) != 0;
     hardware::ide::H720Stats.DashCount += hardware::ide::H720Stats.DashCount < 255;
+#if H720_PROBE1 && H720_WATCHDOG
+    { // Dev/playtest recovery: try <game_folder>\default.xbe once before ever falling back to dashboard (#763).
+        static bool wdDashFallbackTried;
+        CHAR fb[160];
+        ULONG fbl = 0;
+        if (!wdDashFallbackTried && diagnostics::WdFallbackPath(fb, sizeof(fb), &fbl)) {
+            wdDashFallbackTried = true;
+            if (NT_SUCCESS(LoadFromFolder(fb, fbl, true)))
+                return;
+        }
+    }
+#endif
     if (extensions::SafeMode && NT_SUCCESS(LoadImage(BOOT_MANAGER, TRUE)))
         return;
     if ((kernel_modules::Modules && kernel_modules::Modules->LoadListedDashboard(false)) || NT_SUCCESS(LoadImage(STOCK_DASHBOARD, TRUE)))
@@ -723,6 +739,11 @@ static void LaunchTitle(ULONG Reason) {
         }
         status = LoadFromFolder(wdPath, folder, true);
         if (NT_SUCCESS(status)) {
+            TitleLaunched = 3;
+            return;
+        }
+        // Scratch XBE (e.g. h720dev\xbx\bench_head.xbe) missing/deleted: fall back to <game_folder>\default.xbe (#763).
+        if (diagnostics::WdFallbackPath(wdPath, sizeof(wdPath), &folder) && NT_SUCCESS(LoadFromFolder(wdPath, folder, true))) {
             TitleLaunched = 3;
             return;
         }
@@ -1249,6 +1270,9 @@ static void NTAPI TitleThread(PVOID, PVOID) {
 #if XK_DEBUG_SERIAL
     memory::CountUnmovablePagesForTitle(AvGetSavedDataAddress());
     core::TitleMainThread = KeGetCurrentThread(); // the hang detector counts it among the title threads (core/interrupts.cpp)
+#endif
+#if H720_PROBE1 && H720_WATCHDOG
+    diagnostics::WdArmForTitle(); // default-ON before title entry: closes early-boot blind window (#763)
 #endif
     debugger::TitleLoaded(XeImageFileName.Buffer); // breakpoints gdb set in the title before it was here go in now
     CallTitleEntry(); // exactly `call [0x00010128]`, which trainer loaders hook (spec/oxos_internal/23)

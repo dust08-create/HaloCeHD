@@ -150,10 +150,22 @@ extern wd_rb_t H720WdRb;
 extern ULONG H720H7Rb[4];     // XK_PERSIST (boot_marks.cpp), export 450 oxos_h7rb (16 B H7RB carrier)
 extern UCHAR H720H7Pk[2048];  // XK_PERSIST (boot_marks.cpp), export 451 oxos_h7pk (2048 B H7PK carrier)
 #if H720_PROBE1
+struct WdFaultRegs {
+    ULONG Eax, Ebx, Ecx, Edx, Esi, Edi, Ebp, Esp, Eip, EFlags;
+    USHORT Cs, Ss, Ds, Es, Fs, Gs;
+    ULONG Vector, ErrCode;
+};
 extern char H720WdRelaunchPath[160];
+extern volatile ULONG WdOomCaller, WdOomBytes, WdOomCount;
+void WdNoteOom(ULONG Caller, ULONG Bytes);
 void WdNoteTitleLoaded(ULONG FolderLength);
+void WdArmForTitle();
 void WdSetStage(ULONG Stage);
 bool WdIsArmed();
+bool WdIsInHandoff();
+void WdNoteColdReset(UCHAR Kind, ULONG Code, ULONG Eip);
+bool WdFallbackPath(char *Out, ULONG Cap, ULONG *FolderLen);
+[[noreturn]] void WdHandoffRegs(ULONG Cause, ULONG Code, const WdFaultRegs *Regs, ULONG Cr2, ULONG Extra);
 [[noreturn]] void WdHandoff(ULONG Cause, ULONG Code, ULONG Eip, ULONG Esp, ULONG Cr2, ULONG Extra);
 #endif
 #endif

@@ -83,6 +83,9 @@ void InitSmcColdBoot(bool HandedOver);
 void StartSmcEvents();
 BOOLEAN ArmSmcEvents(BOOLEAN Dashboard);
 void HandleSmcEvents(ULONG reason);
+#if H720_PROBE1 && H720_WATCHDOG
+extern volatile ULONG SmcLastReason, SmcEventCount;
+#endif
 extern volatile ULONG BootFlags;
 void SetBootLed(UCHAR Pattern); // the front LED's boot status (spec/oxos_internal/03 §6)
 } // namespace xk::hardware::chipset
