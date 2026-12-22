@@ -62,8 +62,7 @@ GM_PH      equ 25                             ; fine phases per frame
 ;   0x400..0x44D  GPU phase markers  GM_SLOT0 + set*GM_N + marker (3 sets x 26)   this file
 ;   0x44E..0x450  LM limiter point     LM_SLOT0 + set       49_gpu_markers.asm
 ;   0x454..0x456  WB0 first-window start (multi-window / mirror prewin GPU span)  src/gpu_markers.c
-;   0x458..0x45D  ZPRE depth-prepass begin/end (telem experiment, 3 sets x 2)     src/dev/occ_hyb.c
-;   0x45E..0x4FF  free
+;   0x458..0x4FF  free
 ;   0x500..0x5FF  free               (formerly A4 sky probe SKY_SLOT0, retired by #473)
 ;   0x600..0x62F  GSPAN governor spans   GSPAN_G12_SLOT0 + set*16 + id*2 + end (3 sets x 8 ids x begin/end)  src/gpu_span.c
 ;   0x630..0x63F  free
@@ -291,16 +290,6 @@ gm_sky:
     call    occ_fhook                         ; CPU occluder pass before the sky
     XS_END  g_xs_cull                         ; (CULL column, not CLR)
     call    clr_fix                           ;
-%ifdef TELEM
-    cmp     dword [OCC_zpre_on], 0            ; #1171 experiment: BSP opaque Z-prepass before SKY/OBJ/BSP1 (0 B release)
-    je      .nzp
-    pushad
-    call    occ_xsave
-    call    OCC_zpre_run
-    call    occ_xrest
-    popad
-.nzp:
-%endif
 %ifdef DETCTR                                 ; (#796: the colour-clear probe is a --det-ctr build's)
     pushfd                                   ; the fh point must inherit the complete hook context
     pushad
@@ -320,14 +309,82 @@ GM_THUNK gm_prep,  GM_PREP,  0x0D80C0
 gm_obj:
 %ifdef TELEM
     T0D_PT  OCC_t0d_pt_obj                    ; collection point (render_objects entry)
+    cmp     dword [OCC_wld1_first], 0         ; zero-pass experiment: FP weapon -> WLD1 -> world OBJ (0 B release)
+    je      .obj_stock
+    mov     byte [g_wld1_act], 1
+    pushfd
+    pushad
+    mov     eax, GM_OBJ
+    call    gpu_mark
+    popad
+    popfd
+    push    ebx
+    push    esi
+    push    edi
+    mov     byte [0x1f99cf], 1
+    mov     byte [0x2e352a], 0
+    call    obj_sortw                         ; collect + front-to-back sort world objects into 0x2D1FDC
+    call    0x0D8C40                          ; Stage 1: FP weapon & arms (sets stencil mode 1 -> 2)
+    cmp     byte [g_occ_early], 0             ; mirror / culler-off: ensure BSP1 surfaces collected before WLD1
+    jne     .w1_col_ok
+    call    0x0542F0
+    mov     byte [g_occ_early], 1             ; skip duplicate bsp_collect call at 0x5D4F1
+.w1_col_ok:
+    call    0x054740                          ; WLD1 (environment_first_pass) before world OBJ
+    pop     edi
+    pop     esi
+    pop     ebx
+    ret
+.obj_stock:
+    mov     byte [g_wld1_act], 0
 %endif
     push    dword 0x05B760
     push    dword GM_OBJ
     jmp     gm_common
 gm_bsp1:
+%ifdef TELEM
+    cmp     byte [g_wld1_act], 0
+    je      .bsp1_stock
+    mov     byte [g_wld1_act], 0
+    pushfd
+    pushad
+    mov     eax, GM_BSP1
+    call    gpu_mark
+    popad
+    popfd
+    sub     esp, 0x48
+    push    ebx
+    push    esi
+    push    edi
+    mov     byte [0x1f99cf], 1
+    mov     byte [0x2e352a], 0
+    mov     byte [esp + 0x14], 0              ; [edi + 8] = 0 (not shadow pass)
+    xor     esi, esi
+    cmp     word [0x2d1fd8], si
+    jle     .w1_obj_done
+.w1_obj_lp:
+    movsx   eax, si
+    mov     ecx, dword [eax*4 + 0x2d1fdc]
+    lea     edi, [esp + 0x0c]
+    mov     dword [esp + 0x0c], ecx
+    call    0x05B4A0                          ; Stage 2: world objects (scenery, units, vehicles, items)
+    inc     esi
+    cmp     si, word [0x2d1fd8]
+    jl      .w1_obj_lp
+.w1_obj_done:
+    pop     edi
+    pop     esi
+    pop     ebx
+    add     esp, 0x48
+    ret
+.bsp1_stock:
+%endif
     push    dword 0x054740
     push    dword GM_BSP1
     jmp     gm_common
+%ifdef TELEM
+g_wld1_act: db 0
+%endif
 gm_bsp1e:
     call    vis_poll                          ;
     XS_BEGIN
