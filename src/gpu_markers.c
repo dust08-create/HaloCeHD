@@ -204,7 +204,9 @@ static inline u32 gm_xchg_zero(u32 *p)
 /* Multi-window / mirror pre-window GPU time (#1171): slot 0x454 + set stamps the FIRST GM_WB
  * of each frame so Window 2+ overwriting GM_WB..GM_HUD no longer drops Window 1 into FLIP. */
 #define GM_WB0_SLOT0 0x454u
+#define GM_PTIMER    (*(volatile const u32 *)0xFD009400u)
 static u8 gm_wb0_iss[3];
+static u32 gm_wb_pt[3];
 
 /* Calibrated GPU ns -> us. Returns 0xFFFFFFFF on overflow. */
 u32 GM_ATTR gns_us_c(const struct gm_ctx *c, u32 ns)
@@ -314,6 +316,8 @@ static void GM_ATTR gm_mark_one(const struct gm_ctx *c, u32 marker, u32 set)
     idx = set * c->gm_n + marker;
     c->g_gm_tsc[idx] = pf_now();
     c->g_gm_wts[idx] = *c->g_wait_run;
+    if (marker == c->gm_wb)
+        gm_wb_pt[set] = GM_PTIMER;
     slot = idx + c->gm_slot0;
     /* gpu_own.c rule R1: never issue a report inside a D3D draw (dev+0xC & 0x800). */
     if ((*(volatile const u8 *)(uintptr_t)(c->d3d_dev + 0xDu) & 8u) != 0u) {
@@ -558,6 +562,10 @@ void GM_ATTR gpu_frame_c(const struct gm_ctx *c)
         c->gov_gm_c[i] = (c->gt_tsc[i] - c->gt_tsc[0]) / tpu;
     }
     *c->gov_gm_mask = issued;
+    {
+        u32 lag_ns = c->gt_tsa[0] - gm_wb_pt[set];
+        gov_gm_lag_us = (lag_ns < 250000000u) ? gns_us_c(c, lag_ns) : 0u;
+    }
     c->gov_gpu_busy();
 
     if (gov_prewin_us != 0u && *c->gov_gpu_busy_last != 0u)

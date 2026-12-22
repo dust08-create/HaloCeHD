@@ -605,7 +605,7 @@ u32 fx_ini_load(u8 *buf, u32 cap)
     fx_dmap();                                                            /* D: usable before anything reads it */
 #ifdef TELEM
     {   /* #1171 dev-only: optional 8-byte { pb_bytes, kick_bytes } for boot-time pushbuffer sweep */
-        static const char pb_path[] = "\\??\\D:\\h720dev\\pb.cfg";
+        static const char pb_path[] = "\\??\\D:\\h720dev\\xbx\\pb.cfg";
         void *hp; u32 cfg[2] = { 0, 0 };
         if (fx_open(pb_path, sizeof pb_path - 1u, &hp, 0x80100000u, 1, 0x60, 0x80) >= 0) {
             if (fx_rd(hp, cfg, 8u) >= 4u) {
