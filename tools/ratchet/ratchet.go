@@ -354,30 +354,33 @@ func Judge(in Input) (Report, error) {
 		} else if r.Rule == "lock" && r.Grow == "budget" && st == "on" {
 			x.Paid = in.Paid[k]
 			bal, step := in.BaseVal[k+"/bank"], max(1, (anchor+99)/100)
+			room := max(0, 2*step-bal)
 			sliceMode := !in.BugIssue && in.IssueSlice && in.ParentIssue != "" && !in.IssueSettle
 			settleMode := !in.BugIssue && in.IssueSettle && in.ParentIssue != ""
 			effH := h
 			if sliceMode {
 				x.IssueDelta = h - b
 			} else if settleMode {
-				if cum, ok := in.BaseVal[IssuePrefix+in.ParentIssue+"/"+k]; !ok {
-					missingCum = true
-				} else {
+				if cum, ok := in.BaseVal[IssuePrefix+in.ParentIssue+"/"+k]; ok {
 					effH = anchor + cum + (h - b)
 					h, x.Head = effH, effH
+				} else if a > 0 || h != b {
+					missingCum = true
 				}
 			}
-			cred := min(max(0, in.PerfCredit[k])*step, max(0, 2*step-bal))
-			if !sliceMode && !missingCum && hok && (a > 0 || settleMode) && x.Grant == 0 && x.Paid == "" && anchor > effH {
-				x.Bank = min(anchor-effH, max(0, 2*step-bal))
-			}
-			if need := effH - anchor - x.Grant - band; !sliceMode && !missingCum && hok && need > 0 {
-				due -= min(need, cred)
-				if need <= bal+cred {
-					x.Bank = cred - need
+			cred := min(max(0, in.PerfCredit[k])*step, room)
+			if !sliceMode && !missingCum && hok {
+				if (a > 0 || settleMode) && x.Grant == 0 && x.Paid == "" && anchor > effH {
+					x.Bank = min(anchor-effH, room)
 				}
-			} else if !sliceMode && !missingCum && hok && cred > 0 {
-				x.Bank = max(x.Bank, cred)
+				if need := effH - anchor - x.Grant - band; need > 0 {
+					due -= min(need, cred)
+					if need <= bal+cred {
+						x.Bank = cred - need
+					}
+				} else if cred > 0 {
+					x.Bank = max(x.Bank, cred)
+				}
 			}
 		}
 		x.Allowed = anchor - due + x.Grant + band
