@@ -61,20 +61,14 @@ func bbPfGovScan(files sxStrMap) (sxIntMap, sxFindings) {
 			}
 		}
 		if !bbPfModule[rel] {
-			seenPQ := sxSet{}
 			for _, pm := range bbPfWriteRe.FindAllStringSubmatch(m, -1) {
 				pq := pm[1]
-				if seenPQ[pq] {
-					continue
-				}
-				seenPQ[pq] = true
 				if pqWriters[pq] == nil {
 					pqWriters[pq] = sxSet{}
 				}
 				pqWriters[pq][rel] = true
 			}
-			n := len(bbPfCycRe.FindAllStringIndex(m, -1))
-			n += len(bbPfShadowRe.FindAllStringIndex(m, -1))
+			n := len(bbPfCycRe.FindAllStringIndex(m, -1)) + len(bbPfShadowRe.FindAllStringIndex(m, -1))
 			if !bbGovModule[rel] {
 				n += len(bbGovDirectRe.FindAllStringIndex(m, -1))
 			}
@@ -87,11 +81,7 @@ func bbPfGovScan(files sxStrMap) (sxIntMap, sxFindings) {
 	for _, pq := range slices.Sorted(maps.Keys(pqWriters)) {
 		if len(pqWriters[pq]) > 1 {
 			ws := slices.Sorted(maps.Keys(pqWriters[pq]))
-			findings = append(findings, Finding{
-				File: ws[0], Rule: "bb-pf-gov",
-				Msg: xsp("MULTI-WRITER %s written in %d files: %s", pq, len(ws), sxJoin(ws, ", ")),
-				Fix: "keep a single owning writer file per PQ_* meter ID",
-			})
+			findings = append(findings, *hwFail(ws[0], "bb-pf-gov", xsp("MULTI-WRITER %s written in %d files: %s", pq, len(ws), sxJoin(ws, ", ")), "keep a single owning writer file per PQ_* meter ID"))
 		}
 	}
 
@@ -99,7 +89,7 @@ func bbPfGovScan(files sxStrMap) (sxIntMap, sxFindings) {
 		if tab := bbLrTabRe.FindStringSubmatch(govText); len(tab) == 2 {
 			meterOwner := sxStrMap{}
 			addGov := func(msg, fix string) {
-				findings = append(findings, Finding{File: "src/gov.c", Rule: "bb-pf-gov", Msg: msg, Fix: fix})
+				findings = append(findings, *hwFail("src/gov.c", "bb-pf-gov", msg, fix))
 			}
 			for _, rm := range bbLrRowRe.FindAllStringSubmatch(tab[1], -1) {
 				row := rm[1]
@@ -140,57 +130,17 @@ func parseBBGovList(text string) (sxIntMap, sxFindings) {
 }
 
 func judgeBBPfGov(sites, list sxIntMap, extra sxFindings) sxFindings {
-	out := append(sxFindings(nil), extra...)
-	for _, p := range slices.Sorted(maps.Keys(sites)) {
-		n := sites[p]
-		maxSites, ok := list[p]
-		switch {
-		case !ok:
-			out = append(out, Finding{
-				File: p, Rule: "bb-pf-gov",
-				Msg: xsp("NEW: %d pf_cyc/shadow/self-throttle site(s), not on exception list", n),
-				Fix: "read timing via profiling API and quality via gov_level(); " + govExceptions + " only shrinks",
-			})
-		case n > maxSites:
-			out = append(out, Finding{
-				File: p, Rule: "bb-pf-gov",
-				Msg: xsp("GREW: %d site(s), exception list says %d", n, maxSites),
-				Fix: "remove new direct pf_cyc[]/pf_mean/gov_last/fps/free-mem reads",
-			})
-		}
-	}
-	for _, p := range slices.Sorted(maps.Keys(list)) {
-		if _, ok := sites[p]; !ok {
-			out = append(out, Finding{
-				File: govExceptions, Rule: "bb-pf-gov",
-				Msg: xsp("STALE %s: listed with %d site(s), none left", p, list[p]),
-				Fix: "delete that line from " + govExceptions,
-			})
-		}
-	}
-	return out
+	return judgeBBSites(sites, list, extra, "bb-pf-gov", govExceptions,
+		"NEW: %d pf_cyc/shadow/self-throttle site(s), not on exception list",
+		"read timing via profiling API and quality via gov_level(); "+govExceptions+" only shrinks",
+		"GREW: %d site(s), exception list says %d",
+		"remove new direct pf_cyc[]/pf_mean/gov_last/fps/free-mem reads")
 }
 
 func checkBBPfGov(ctx xctx, e *Env) (sxFindings, error) {
-	t, err := treeOf(ctx, e)
+	files, listText, _, err := bbLoadSrc(ctx, e, govExceptions, "", ".c", ".h")
 	if err != nil {
 		return nil, err
-	}
-	paths := t.Under("src", ".c", ".h")
-	if err := t.Prefetch(ctx, paths); err != nil {
-		return nil, err
-	}
-	files := sxStrMap{}
-	for _, p := range paths {
-		if files[p], err = t.Text(ctx, p); err != nil {
-			return nil, err
-		}
-	}
-	listText := ""
-	if t.set[govExceptions] {
-		if listText, err = t.Text(ctx, govExceptions); err != nil {
-			return nil, err
-		}
 	}
 	list, bad := parseBBGovList(listText)
 	sites, ruleFindings := bbPfGovScan(files)

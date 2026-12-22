@@ -1,9 +1,8 @@
 package main
 
 import (
-	"context"
+	"cmp"
 	"maps"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -30,14 +29,12 @@ type bbPassDecl struct {
 var (
 	bbSchedModule  = setOf("src/sched.c", "src/sched_contract.h")
 	bbSchedClasses = setOf("reg", "dag", "group", "alias", "orphan")
-	bbSchedHdrRe   = regexp.MustCompile(`\bsched_pass_t\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*\{`)
-	bbSchedPassDef = regexp.MustCompile(`\bsched_pass_t\s+[A-Za-z_][A-Za-z0-9_]*\b`)
-	bbSchedDepsRe  = regexp.MustCompile(`\.\s*deps\s*=\s*\{([^}]*)\}`)
-	bbSchedRegCall = regexp.MustCompile(`\bsched_pass_register\s*\(\s*&?\s*([A-Za-z_][A-Za-z0-9_]*)`)
-	bbSchedBarRe   = regexp.MustCompile(`\b(barrier|SCHED_BARRIER|mem_barrier|sched_barrier)\b`)
-	bbSchedFieldRe = func(k string) *regexp.Regexp {
-		return regexp.MustCompile(`\.\s*` + k + `\s*=\s*([^,}\s]+)`)
-	}
+	bbSchedHdrRe   = sxRe(`\bsched_pass_t\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*\{`)
+	bbSchedPassDef = sxRe(`\bsched_pass_t\s+[A-Za-z_][A-Za-z0-9_]*\b`)
+	bbSchedDepsRe  = sxRe(`\.\s*deps\s*=\s*\{([^}]*)\}`)
+	bbSchedRegCall = sxRe(`\bsched_pass_register\s*\(\s*&?\s*([A-Za-z_][A-Za-z0-9_]*)`)
+	bbSchedBarRe   = sxRe(`\b(barrier|SCHED_BARRIER|mem_barrier|sched_barrier)\b`)
+	bbSchedFieldRe = sxRe(`\.\s*(atomic_group|can_defer|alias_region)\s*=\s*([^,}\s]+)`)
 )
 
 func init() {
@@ -45,60 +42,43 @@ func init() {
 		ID:     "bb-sched",
 		Short:  "scheduler DAG acyclicity, central sched_pass_t registry, atomic_group can_defer, alias barriers, and orphan passes",
 		Rule:   "#1153, backbone.md, scheduler.md",
-		Inputs: []string{"src/**/*.c", "src/**/*.h", bbSchedExceptions},
+		Inputs: sxStrs{"src/**/*.c", "src/**/*.h", bbSchedExceptions},
 		Run:    checkBBSched,
-	})
-}
-
-func bbSchedMask(text string) string {
-	return sxCMaskRe.ReplaceAllStringFunc(text, func(s string) string {
-		if s[0] == '/' {
-			return sxBlank(s)
-		}
-		return s
 	})
 }
 
 func bbSchedParseDecls(rel, masked string) []bbPassDecl {
 	var out []bbPassDecl
 	for _, m := range bbSchedHdrRe.FindAllStringSubmatchIndex(masked, -1) {
-		start := m[1] - 1 // points at opening '{'
-		depth, end := 0, -1
-		for i := start; i < len(masked); i++ {
-			switch masked[i] {
-			case '{':
+		start, depth, end := m[1]-1, 0, -1
+		for i := start; i < len(masked) && end < 0; i++ {
+			if masked[i] == '{' {
 				depth++
-			case '}':
+			} else if masked[i] == '}' {
 				depth--
 				if depth == 0 {
 					end = i
 				}
-			}
-			if end >= 0 {
-				break
 			}
 		}
 		if end < 0 {
 			continue
 		}
 		body := masked[start+1 : end]
-		d := bbPassDecl{
-			name:    masked[m[2]:m[3]],
-			file:    rel,
-			barrier: bbSchedBarRe.MatchString(body),
-		}
-		if f := bbSchedFieldRe("atomic_group").FindStringSubmatch(body); f != nil {
-			d.group = f[1]
-		}
-		if f := bbSchedFieldRe("can_defer").FindStringSubmatch(body); f != nil {
-			d.canDefer = f[1]
-		}
-		if f := bbSchedFieldRe("alias_region").FindStringSubmatch(body); f != nil {
-			d.alias = f[1]
+		d := bbPassDecl{name: masked[m[2]:m[3]], file: rel, barrier: bbSchedBarRe.MatchString(body)}
+		for _, f := range bbSchedFieldRe.FindAllStringSubmatch(body, -1) {
+			switch f[1] {
+			case "atomic_group":
+				d.group = f[2]
+			case "can_defer":
+				d.canDefer = f[2]
+			case "alias_region":
+				d.alias = f[2]
+			}
 		}
 		if dm := bbSchedDepsRe.FindStringSubmatch(body); dm != nil {
 			for _, tok := range strings.Split(dm[1], ",") {
-				if tok = strings.TrimSpace(tok); tok != "" && tok != "0" && tok != "NULL" {
+				if tok = xtr(tok); tok != "" && tok != "0" && tok != "NULL" {
 					d.deps = append(d.deps, tok)
 				}
 			}
@@ -108,8 +88,8 @@ func bbSchedParseDecls(rel, masked string) []bbPassDecl {
 	return out
 }
 
-func bbSchedCycles(adj map[string][]string) int {
-	state, count := map[string]int{}, 0
+func bbSchedCycles(adj map[string]sxStrs) int {
+	state, count := sxIntMap{}, 0
 	var dfs func(string)
 	dfs = func(u string) {
 		state[u] = 1
@@ -130,8 +110,8 @@ func bbSchedCycles(adj map[string][]string) int {
 	return count
 }
 
-func bbSchedReach(adj map[string][]string, src, dst string) bool {
-	seen, stack := map[string]bool{}, []string{src}
+func bbSchedReach(adj map[string]sxStrs, src, dst string) bool {
+	seen, stack := sxSet{}, sxStrs{src}
 	for len(stack) > 0 {
 		u := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
@@ -148,12 +128,12 @@ func bbSchedReach(adj map[string][]string, src, dst string) bool {
 	return false
 }
 
-func bbSchedSites(files map[string]string) map[bbSchedKey]int {
+func bbSchedSites(files sxStrMap) map[bbSchedKey]int {
 	counts := map[bbSchedKey]int{}
 	var decls []bbPassDecl
-	registered := map[string]bool{}
+	registered := sxSet{}
 	for _, rel := range slices.Sorted(maps.Keys(files)) {
-		masked := bbSchedMask(files[rel])
+		masked := bbMemMaskC(files[rel])
 		if !bbSchedModule[rel] {
 			if n := len(bbSchedPassDef.FindAllStringIndex(masked, -1)); n > 0 {
 				counts[bbSchedKey{rel, "reg"}] += n
@@ -164,7 +144,7 @@ func bbSchedSites(files map[string]string) map[bbSchedKey]int {
 			registered[m[1]] = true
 		}
 	}
-	adj := map[string][]string{}
+	adj := map[string]sxStrs{}
 	groups := map[string][]bbPassDecl{}
 	aliases := map[string][]bbPassDecl{}
 	for _, d := range decls {
@@ -205,19 +185,19 @@ func bbSchedSites(files map[string]string) map[bbSchedKey]int {
 	return counts
 }
 
-func parseBBSchedList(text string) (map[bbSchedKey]int, []Finding) {
+func parseBBSchedList(text string) (map[bbSchedKey]int, sxFindings) {
 	list := map[bbSchedKey]int{}
-	var bad []Finding
-	for _, ln := range dataLines(text, strings.TrimSpace, false) {
+	var bad sxFindings
+	for _, ln := range dataLines(text, xtr, false) {
 		f := strings.Split(ln.text, "\t")
 		n, err := 0, error(nil)
 		if len(f) == 3 {
-			n, err = strconv.Atoi(strings.TrimSpace(f[2]))
+			n, err = strconv.Atoi(xtr(f[2]))
 		}
 		if len(f) != 3 || err != nil || n < 0 || !bbSchedClasses[f[1]] {
-			bad = append(bad, Finding{File: bbSchedExceptions, Line: ln.no, Rule: "bb-sched",
-				Msg: "not `path<TAB>reg|dag|group|alias|orphan<TAB>sites`: " + ln.text,
-				Fix: "write path, TAB, class (reg, dag, group, alias or orphan), TAB, count"})
+			fnd := *hwFail(bbSchedExceptions, "bb-sched", "not `path<TAB>reg|dag|group|alias|orphan<TAB>sites`: "+ln.text, "write path, TAB, class, TAB, count")
+			fnd.Line = ln.no
+			bad = append(bad, fnd)
 			continue
 		}
 		list[bbSchedKey{f[0], f[1]}] = n
@@ -225,59 +205,29 @@ func parseBBSchedList(text string) (map[bbSchedKey]int, []Finding) {
 	return list, bad
 }
 
-func bbSchedCmp(a, b bbSchedKey) int {
-	if a.path != b.path {
-		return strings.Compare(a.path, b.path)
-	}
-	return strings.Compare(a.class, b.class)
-}
+func bbSchedCmp(a, b bbSchedKey) int { return cmp.Or(strings.Compare(a.path, b.path), strings.Compare(a.class, b.class)) }
 
-func judgeBBSched(sites, list map[bbSchedKey]int, bad []Finding) []Finding {
-	out := append([]Finding(nil), bad...)
+func judgeBBSched(sites, list map[bbSchedKey]int, bad sxFindings) sxFindings {
+	out := append(sxFindings(nil), bad...)
 	for _, k := range slices.SortedFunc(maps.Keys(sites), bbSchedCmp) {
-		n := sites[k]
-		maxSites, ok := list[k]
-		switch {
-		case !ok:
-			out = append(out, Finding{File: k.path, Rule: "bb-sched",
-				Msg: xsp("NEW: %d %s violation(s), not on %s", n, k.class, bbSchedExceptions),
-				Fix: "register passes in src/sched.c, keep the DAG acyclic, align atomic_group can_defer, and add alias barriers"})
-		case n > maxSites:
-			out = append(out, Finding{File: k.path, Rule: "bb-sched",
-				Msg: xsp("GREW: %d %s violation(s), list says %d", n, k.class, maxSites),
-				Fix: "remove the new scheduler violation; " + bbSchedExceptions + " only shrinks"})
+		if maxSites, ok := list[k]; !ok {
+			out = append(out, *hwFail(k.path, "bb-sched", xsp("NEW: %d %s violation(s), not on %s", sites[k], k.class, bbSchedExceptions), "register passes in src/sched.c, keep DAG acyclic, align atomic_group can_defer, add alias barriers"))
+		} else if sites[k] > maxSites {
+			out = append(out, *hwFail(k.path, "bb-sched", xsp("GREW: %d %s violation(s), list says %d", sites[k], k.class, maxSites), "remove new scheduler violation; "+bbSchedExceptions+" only shrinks"))
 		}
 	}
 	for _, k := range slices.SortedFunc(maps.Keys(list), bbSchedCmp) {
 		if _, ok := sites[k]; !ok {
-			out = append(out, Finding{File: bbSchedExceptions, Rule: "bb-sched",
-				Msg: xsp("STALE %s %s: listed with %d site(s), none left", k.path, k.class, list[k]),
-				Fix: "delete that line from " + bbSchedExceptions})
+			out = append(out, *hwFail(bbSchedExceptions, "bb-sched", xsp("STALE %s %s: listed with %d site(s), none left", k.path, k.class, list[k]), "delete that line from "+bbSchedExceptions))
 		}
 	}
 	return out
 }
 
-func checkBBSched(ctx context.Context, e *Env) ([]Finding, error) {
-	t, err := treeOf(ctx, e)
+func checkBBSched(ctx xctx, e *Env) (sxFindings, error) {
+	files, listText, _, err := bbLoadSrc(ctx, e, bbSchedExceptions, "", ".c", ".h")
 	if err != nil {
 		return nil, err
-	}
-	paths := t.Under("src", ".c", ".h")
-	if err := t.Prefetch(ctx, paths); err != nil {
-		return nil, err
-	}
-	files := map[string]string{}
-	for _, p := range paths {
-		if files[p], err = t.Text(ctx, p); err != nil {
-			return nil, err
-		}
-	}
-	listText := ""
-	if t.set[bbSchedExceptions] {
-		if listText, err = t.Text(ctx, bbSchedExceptions); err != nil {
-			return nil, err
-		}
 	}
 	list, bad := parseBBSchedList(listText)
 	return judgeBBSched(bbSchedSites(files), list, bad), nil

@@ -11,7 +11,7 @@ func TestBBMemoryScanner(t *testing.T) {
 		"src/bad_decl.c":  "mem_contract_t c = { .min_bytes = 64 };\n",
 		"src/bad_pair.c":  "void f(void) { mem_acquire(&c); }\n",
 	}
-	sites, declFindings := bbMemCountSites(files)
+	sites, ctFiles, declFindings := bbMemCountSites(files)
 	if sites["src/memory.c"] != 0 || sites["src/good_feat.c"] != 0 {
 		t.Fatalf("unexpected sites in clean/exempt files: %v", sites)
 	}
@@ -21,6 +21,9 @@ func TestBBMemoryScanner(t *testing.T) {
 	if len(declFindings) != 1 || declFindings[0].File != "src/bad_decl.c" {
 		t.Fatalf("expected 1 missing profile/lifetime finding, got %v", declFindings)
 	}
+	if !ctFiles["src/good_feat.c"] || !ctFiles["src/bad_pair.c"] || ctFiles["src/memory.c"] {
+		t.Fatalf("unexpected contractFiles: %v", ctFiles)
+	}
 	list, bad := parseBBMemList("src/bad_alloc.c\talloc\t1\nsrc/stale.c\tbss\t1\n")
 	out := judgeBBMemory(sites, list, append(bad, declFindings...))
 	if len(out) != 4 {
@@ -29,8 +32,12 @@ func TestBBMemoryScanner(t *testing.T) {
 	// Legacy wrapper, raw import slot, and direct pushbuffer size write must be caught in diff guard too.
 	diff := "" +
 		"+++ b/src/feat.c\n" +
+		"@@ -1,0 +1,2 @@\n" +
 		"+void *p = EXALLOC_OCC(64);\n" +
 		"+*(volatile u32 *)0x1923A0u = 0x200000u;\n" +
+		"+++ b/src/comment_only.c\n" +
+		"@@ -1,0 +2,1 @@\n" +
+		"+ * EXALLOC_OCC(64) mentioned in multiline block comment\n" +
 		"+++ b/src/memory.c\n" +
 		"+void *p = EXALLOC_OCC(64);\n" +
 		"+++ b/src/dev/dbg.c\n" +
@@ -38,8 +45,28 @@ func TestBBMemoryScanner(t *testing.T) {
 		"+++ b/src/asm/foo.asm\n" +
 		"+    call [0x1D66A0]\n" +
 		"+    ; call [0x1D66A0]\n"
-	df := bbMemDiffFindings(diff)
+	df := bbMemDiffFindings(diff, sxStrMap{
+		"src/comment_only.c": "/*\n * EXALLOC_OCC(64) mentioned in multiline block comment\n */\n",
+	})
 	if len(df) != 3 {
 		t.Fatalf("expected 3 diff findings (2 in feat.c, 1 in foo.asm), got %d: %v", len(df), df)
+	}
+	// Contract registry: validates bounds, HW evidence, unregistered callers, and owner approval on changes.
+	ctRaw := "" +
+		"good_feat\tsrc/good_feat.c\tSTEPPED\t256\t512\t1024\thw_b30_peak=412KB;pf_cost=380us\tD-mem-1\n" +
+		"bad_fixed\tsrc/a.c\tFIXED\t64\t128\t256\thw_peak=64KB\tD-mem-2\n" +
+		"bad_elastic\tsrc/b.c\tSTEPPED\t128\t128\t128\thw_peak=128KB\tD-mem-3\n" +
+		"bad_ev\tsrc/c.c\tFIXED\t64\t64\t64\tTBD\tD-mem-4\n"
+	headCt, ctBad := parseBBMemContracts(ctRaw)
+	if len(headCt) != 1 || len(ctBad) != 3 {
+		t.Fatalf("expected 1 valid contract and 3 parse findings, got %d / %d: %v", len(headCt), len(ctBad), ctBad)
+	}
+	need := judgeBBMemContracts(sxSet{"src/good_feat.c": true, "src/unreg.c": true}, map[string]bbMemContract{}, headCt, "")
+	if len(need) != 2 {
+		t.Fatalf("expected 2 findings (unreg file + missing owner approval), got %d: %v", len(need), need)
+	}
+	approved := judgeBBMemContracts(sxSet{"src/good_feat.c": true}, map[string]bbMemContract{}, headCt, "mem-contract-ok good_feat\n")
+	if len(approved) != 0 {
+		t.Fatalf("expected 0 findings with owner mem-contract-ok approval, got %v", approved)
 	}
 }
