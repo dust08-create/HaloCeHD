@@ -74,6 +74,7 @@ type Report struct {
 	Merged         string          `json:"merged,omitempty"` // sha of the merge commit the checks judged
 	Head           string          `json:"head,omitempty"`
 	ReleaseChanged bool            `json:"release_changed,omitempty"` // release XBE bytes differ from main
+	NoRAMBank      bool            `json:"no_ram_bank,omitempty"`     // owner reverse waiver: lower best RAM without banking
 	ChangedFuncs   *[]string       `json:"changed_funcs,omitempty"`   // changed C funcs in dev .cave text (#964)
 	Checks         []CheckResult   `json:"checks,omitempty"`
 }

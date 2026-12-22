@@ -38,7 +38,7 @@ var (
 	closesRe = rx(`(?i)\bcloses\s+#(\d+)`)
 	parentRe = rx(`(?im)^(?:parent|part of):\s*#(\d+)`)
 	bugRe    = rx(`(?im)^kind:\s*bug\b`)
-	winMSRe  = rx(`hw-(?:frame|cpu|gpu)\(-(\d+\.\d+)ms\)`)
+	winMSRe  = rx(`hw-(?:(?:frame|cpu|gpu)\(-(\d+\.\d+)ms|ram\(-(\d+\.\d+)MB)\)`)
 )
 
 func compileTerms(terms []string) ([]*regexp.Regexp, error) {
@@ -357,7 +357,7 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 				}
 			}
 			if wm := winMSRe.FindStringSubmatch(why); wm != nil {
-				if ms, _ := strconv.ParseFloat(wm[1], 64); ms >= 0.50 {
+				if v, _ := strconv.ParseFloat(cmp.Or(wm[1], wm[2]), 64); v >= 0.50 {
 					in.PerfCredit = map[string]int64{"xbe/release/bytes": 1, "oxos/kernel/bytes": 1}
 				}
 			}

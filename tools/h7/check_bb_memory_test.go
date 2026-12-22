@@ -26,4 +26,20 @@ func TestBBMemoryScanner(t *testing.T) {
 	if len(out) != 4 {
 		t.Fatalf("expected 4 findings (bad_bss, bad_pair, bad_decl, stale), got %d: %v", len(out), out)
 	}
+	// Legacy wrapper, raw import slot, and direct pushbuffer size write must be caught in diff guard too.
+	diff := "" +
+		"+++ b/src/feat.c\n" +
+		"+void *p = EXALLOC_OCC(64);\n" +
+		"+*(volatile u32 *)0x1923A0u = 0x200000u;\n" +
+		"+++ b/src/memory.c\n" +
+		"+void *p = EXALLOC_OCC(64);\n" +
+		"+++ b/src/dev/dbg.c\n" +
+		"+void *p = EXALLOC_OCC(64);\n" +
+		"+++ b/src/asm/foo.asm\n" +
+		"+    call [0x1D66A0]\n" +
+		"+    ; call [0x1D66A0]\n"
+	df := bbMemDiffFindings(diff)
+	if len(df) != 3 {
+		t.Fatalf("expected 3 diff findings (2 in feat.c, 1 in foo.asm), got %d: %v", len(df), df)
+	}
 }
