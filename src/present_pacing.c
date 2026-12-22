@@ -77,15 +77,16 @@ void pp_createdevice_c(const u32 *pp, u32 *boot_pp)
     *(struct pp_block *)boot_pp = *(const struct pp_block *)pp;
     /* #1171: Halo's 768 KB push buffer (0xC0000) holds ~1 heavy frame (c40 ~720 KB),
      * so MakeRequestedSpace blocks on Frame N before Frame N+1 finishes submitting.
-     * 2 MB (0x200000; InitPushBufferState sets kickoff = 1/16 = 128 KB) fits 2+ frames. */
+     * 1792 KB (0x1C0000) with 64 KB kickoff (applied after InitPushBufferState) clears
+     * MRS stalls across dual-window c40 while saving 256 KB vs 2 MB. */
 #ifdef TELEM
     if (fx_pb_size) {
         *(volatile u32 *)0x1923A0u = fx_pb_size;
         return;
     }
 #endif
-    if (*(volatile u32 *)0x1923A0u < 0x200000u)
-        *(volatile u32 *)0x1923A0u = 0x200000u;
+    if (*(volatile u32 *)0x1923A0u < 0x1C0000u)
+        *(volatile u32 *)0x1923A0u = 0x1C0000u;
 }
 
 /* The overlay CPU bracket of present_hook: net draw time (TSC minus the GPU waits inside it, clamped at zero)
@@ -176,6 +177,9 @@ void pp_vsync_apply_c(u32 phys_h, u32 boot_interval, u8 *tl_late)
     u32 mode = set_vsync, force_on = 0, late = 0, tear = 0, interval;
 #ifdef TELEM
     if (fx_pb_kick) { *(volatile u32 *)0x19239Cu = fx_pb_kick; fx_pb_kick = 0; }
+    else if (!fx_pb_size && *(volatile u32 *)0x19239Cu != 0x10000u) *(volatile u32 *)0x19239Cu = 0x10000u;
+#else
+    if (*(volatile u32 *)0x19239Cu != 0x10000u) *(volatile u32 *)0x19239Cu = 0x10000u;
 #endif
     if (mode > 2) mode = 0;               /* 0 on, 1 soft, 2 adaptive */
     if (phys_h >= 1080) {                 /* 1080I immediate flips showed the half-rendered buffer every other frame */

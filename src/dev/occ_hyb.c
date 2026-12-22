@@ -631,5 +631,5 @@ void hyb_frame(void)
     hyb_ring[hyb_ri++ & 63u] = (u8)hp.code;
 }
 
-/* ---- #1171 dev-only experiment: zero-pass WLD1-before-world-OBJ reorder (0 B release/playtest) ---- */
-u32 wld1_first;                                         /* PC poke: 0 stock, 1 FP weapon -> WLD1 -> world OBJ */
+/* ---- #1171 dev-only A/B toggle for pre-GM_WB occ_fhook relocation (0 B release/playtest) ---- */
+u32 occ_prewb_off;                                      /* PC poke: 0 pre-GM_WB active, 1 legacy post-GM_WB */

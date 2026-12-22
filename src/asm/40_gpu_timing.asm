@@ -278,6 +278,35 @@ gm_wb:
     pop     ecx
     pop     eax
     popfd
+    ; #1171: run CPU occlusion culler (occ_fhook) BEFORE GM_WB / 0x0800E0 so NV2A never starves
+    ; between window_begin's Z-clear and render_sky (overlaps with prior frame/window in flight).
+%ifdef TELEM
+    cmp     dword [OCC_occ_prewb_off], 0
+    jne     .wb_nocull
+%endif
+    cmp     dword [0x2E3198], 0               ; Bink video playing: render_window skips gm_sky
+    jne     .wb_nocull
+    pushfd
+    pushad
+    cld
+    mov     esi, [esp + 40]                   ; entry [esp + 4] = window params (0x96 dwords)
+    test    esi, esi
+    jz      .wb_cdone
+    cmp     word [esi + 2], -1                ; non-3D window: let 0x0800E0 handle reset
+    je      .wb_cdone
+    mov     edi, 0x2FC6C0                     ; mirror 0x0800E0's copy so fc_window / occ_frame see this window
+    mov     ecx, 0x96
+    rep     movsd
+    call    0x07AA10                          ; reset dynamic VB/IB counters early for 0x0542F0 inside occ_fhook
+    mov     byte [g_dynbuf_early], 1          ; 0x08012C dynbuf_reset_hook skips duplicate reset
+    mov     byte [g_occ_prewb], 1
+    XS_BEGIN
+    call    occ_fhook                         ; CPU occluder pass + early BSP1 cull (pure CPU; kicks prior GPU work)
+    XS_END  g_xs_cull
+.wb_cdone:
+    popad
+    popfd
+.wb_nocull:
     push    dword 0x0800E0
     push    dword GM_WB
     jmp     gm_common
@@ -286,9 +315,23 @@ gm_sky:
 %ifdef TELEM
     T0D_PT  OCC_t0d_pt_a                      ; candidate (a), right after window begin
 %endif
+    cmp     byte [g_occ_prewb], 0             ; fallback if pre-GM_WB was skipped (or dev A/B occ_prewb_off=1)
+    jne     .sky_culled
     XS_BEGIN
     call    occ_fhook                         ; CPU occluder pass before the sky
     XS_END  g_xs_cull                         ; (CULL column, not CLR)
+.sky_culled:
+    mov     byte [g_occ_prewb], 0
+    cmp     byte [OCC_g_seam_on], 0           ; SEAM needs g_vsm_win (uploaded by 0x0800E0 -> vsm_hook)
+    je      .sky_noseam
+    pushfd
+    pushad
+    call    occ_xsave
+    call    OCC_seam_frame_begin
+    call    occ_xrest
+    popad
+    popfd
+.sky_noseam:
     call    clr_fix                           ;
 %ifdef DETCTR                                 ; (#796: the colour-clear probe is a --det-ctr build's)
     pushfd                                   ; the fh point must inherit the complete hook context
@@ -309,82 +352,14 @@ GM_THUNK gm_prep,  GM_PREP,  0x0D80C0
 gm_obj:
 %ifdef TELEM
     T0D_PT  OCC_t0d_pt_obj                    ; collection point (render_objects entry)
-    cmp     dword [OCC_wld1_first], 0         ; zero-pass experiment: FP weapon -> WLD1 -> world OBJ (0 B release)
-    je      .obj_stock
-    mov     byte [g_wld1_act], 1
-    pushfd
-    pushad
-    mov     eax, GM_OBJ
-    call    gpu_mark
-    popad
-    popfd
-    push    ebx
-    push    esi
-    push    edi
-    mov     byte [0x1f99cf], 1
-    mov     byte [0x2e352a], 0
-    call    obj_sortw                         ; collect + front-to-back sort world objects into 0x2D1FDC
-    call    0x0D8C40                          ; Stage 1: FP weapon & arms (sets stencil mode 1 -> 2)
-    cmp     byte [g_occ_early], 0             ; mirror / culler-off: ensure BSP1 surfaces collected before WLD1
-    jne     .w1_col_ok
-    call    0x0542F0
-    mov     byte [g_occ_early], 1             ; skip duplicate bsp_collect call at 0x5D4F1
-.w1_col_ok:
-    call    0x054740                          ; WLD1 (environment_first_pass) before world OBJ
-    pop     edi
-    pop     esi
-    pop     ebx
-    ret
-.obj_stock:
-    mov     byte [g_wld1_act], 0
 %endif
     push    dword 0x05B760
     push    dword GM_OBJ
     jmp     gm_common
 gm_bsp1:
-%ifdef TELEM
-    cmp     byte [g_wld1_act], 0
-    je      .bsp1_stock
-    mov     byte [g_wld1_act], 0
-    pushfd
-    pushad
-    mov     eax, GM_BSP1
-    call    gpu_mark
-    popad
-    popfd
-    sub     esp, 0x48
-    push    ebx
-    push    esi
-    push    edi
-    mov     byte [0x1f99cf], 1
-    mov     byte [0x2e352a], 0
-    mov     byte [esp + 0x14], 0              ; [edi + 8] = 0 (not shadow pass)
-    xor     esi, esi
-    cmp     word [0x2d1fd8], si
-    jle     .w1_obj_done
-.w1_obj_lp:
-    movsx   eax, si
-    mov     ecx, dword [eax*4 + 0x2d1fdc]
-    lea     edi, [esp + 0x0c]
-    mov     dword [esp + 0x0c], ecx
-    call    0x05B4A0                          ; Stage 2: world objects (scenery, units, vehicles, items)
-    inc     esi
-    cmp     si, word [0x2d1fd8]
-    jl      .w1_obj_lp
-.w1_obj_done:
-    pop     edi
-    pop     esi
-    pop     ebx
-    add     esp, 0x48
-    ret
-.bsp1_stock:
-%endif
     push    dword 0x054740
     push    dword GM_BSP1
     jmp     gm_common
-%ifdef TELEM
-g_wld1_act: db 0
-%endif
 gm_bsp1e:
     call    vis_poll                          ;
     XS_BEGIN
