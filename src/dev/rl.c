@@ -18,11 +18,12 @@
 #pragma GCC target("no-sse,no-mmx")
 #pragma GCC optimize("Os,no-tree-vectorize")
 #include "ep_wd_gpu.h"
-u32 ep_wd_gpu_gate_en;                          /* 0 = default off; 1 = skip EP pet on NV2A PFIFO stall (#763 Case 5 drill) */
-u32 rl_scanout_wd_en, rl_scanout_corrupt_rem;   /* 0 = default off; 1 = per-Present NV2A PCRTC/PGRAPH scanout watchdog (#763 Row #12) */
-u32 rl_nic_wd_en, rl_nic_no_restore;            /* 0 = default off; 1 = per-Present NVNet TX/RX stall watchdog (#763 Row #9) */
+u32 ep_wd_gpu_gate_en = 1u;                     /* #763: default ON — stop petting H7HB on NV2A PFIFO stall */
+u32 rl_scanout_wd_en = 1u, rl_scanout_corrupt_rem; /* #763: default ON — per-Present NV2A PCRTC/PGRAPH scanout watchdog */
+u32 rl_nic_wd_en = 1u, rl_nic_no_restore;       /* #763: default ON — per-Present NVNet TX/RX stall watchdog (active after net up) */
 static struct ep_wd_scanout_state g_rl_scanout_wd;
 static struct ep_wd_nic_state g_rl_nic_wd;
+static u32 rl_nic_seen_up;
 #define RL_MAGIC 0x4C523748u                    /* 'H7RL' */
 #define RL_G_APU  1u
 #define RL_G_NIC  2u
@@ -76,6 +77,11 @@ void rl_wd_hb_kick(u8 stage)
     volatile wd_hb_t *hb = rl_wd_hb_ptr();
     if (!hb || hb->magic != WD_HB_MAGIC || hb->version != WD_HB_VERSION) return;
     WdHbBeat(hb, rl_cur_thread(), (wd_u32)stage);
+}
+void rl_wd_rb_mark_healthy(void)
+{
+    if (g_oxos && kx_has(448u))
+        wd_rb_mark_healthy((wd_rb_t *)kx_export(448u));
 }
 
 struct rl_reg { u32 grp, addr; };
@@ -152,7 +158,7 @@ static volatile u32 *rl_rb_cell(void)
 {
     volatile u32 *r = kern_rb_find(rl_stk_sec, &rl_stk_st);
     if (rl_stk_st >= 2u) {
-        rl_stk_adr = kern_rb_addr_check(rl_stk_sec[0], rl_stk_sec[1], rl_stk_sec[2], rl_stk_sec[3]);
+        rl_stk_adr = (rl_stk_st == 4u && r) ? (u32)r : kern_rb_addr_check(rl_stk_sec[0], rl_stk_sec[1], rl_stk_sec[2], rl_stk_sec[3]);
         rl_stk_room = rl_stk_adr ? rl_stk_sec[0] + rl_stk_sec[2] - rl_stk_adr : 0;
     }
     return r;
@@ -169,22 +175,75 @@ static void *rl_pkt_carrier(u8 *pg)
         return kx_export(RL_OXOS_H7PK_ORD);
     return pg ? (pg + 0x500) : 0;
 }
+static const char *rl_build_tag(void)
+{
+    return (tl_src.tag && tl_src.tag[0]) ? tl_src.tag : RL_BUILD_TAG;
+}
+static void rl_register_game_ctx(void)
+{
+    u8 *pk;
+    wd_game_ctx_t *ctx;
+    const char *tag = rl_build_tag();
+    u32 i;
+    if (!kx_has(RL_OXOS_H7PK_ORD))
+        return;
+    pk = (u8 *)kx_export(RL_OXOS_H7PK_ORD);
+    if (!pk)
+        return;
+    ctx = (wd_game_ctx_t *)(pk + WD_GAME_CTX_OFF);
+    ctx->magic = 0u;
+    __asm__ volatile("" ::: "memory");
+    ctx->version = WD_GAME_CTX_VER;
+    ctx->crumbs_va = (wd_u32)(u32)&g_h7_crumbs[0];
+    ctx->crumb_head_va = (wd_u32)(u32)&g_h7_crumb_head;
+    ctx->dv_mem_va = (wd_u32)(u32)&dv_mem;
+    ctx->frame_va = (wd_u32)(u32)&telem_presents;
+    ctx->gov_lv_va = (wd_u32)(u32)&gov_lv[0];
+    ctx->gov_allow_va = (wd_u32)(u32)&gov_allow;
+    ctx->gov_res_va = (wd_u32)(u32)&gov_res_steps;
+#ifdef PLAYTEST
+    ctx->pt_ft_va = (wd_u32)(u32)&pt_ft[0][0];
+    ctx->pt_ft_n_va = (wd_u32)(u32)&pt_ft_n;
+#else
+    ctx->pt_ft_va = 0u;
+    ctx->pt_ft_n_va = 0u;
+#endif
+    ctx->map_va = 0x2DE9E4u;
+    ctx->bsp_va = 0x1F845Cu;
+    ctx->cam_va = 0x271550u;
+    for (i = 0u; i < 16u; i++) ctx->build_tag[i] = 0;
+    for (i = 0u; i < 15u && tag[i]; i++) ctx->build_tag[i] = tag[i];
+    __asm__ volatile("" ::: "memory");
+    ctx->magic = WD_GAME_CTX_MAGIC;
+}
 static void rl_pkt_seal_and_handoff(u8 *pg, u32 cause, u32 stage)
 {
     u32 i;
+    u32 glv[6];
+    char map_buf[32];
+    const char *map_p = "ui";
     u8 *pb = (u8 *)&g_h7_crash_packet;
     volatile u32 *r = rl_rb_cell();
+    u32 live_fails = (r && r[0] == RL_RBMAGIC) ? r[1] : 0u;
     for (i = 0u; i < (u32)sizeof g_h7_crash_packet; i++) pb[i] = 0u;
     g_h7_crash_packet.rec.trigger = cause;
     g_h7_crash_packet.rec.boot_id = rl_stk_in[1];
     g_h7_crash_packet.rec.uptime_ms = rl_now_ms();
     g_h7_crash_packet.rec.telem[H7_TELEM_WHERE] = stage;
     g_h7_crash_packet.rec.telem[H7_TELEM_SEQ] = rl_tries;
-    h7_crash_fill_live_telem(&g_h7_crash_packet.rec, rl_now_ms(), RL_BUILD_TAG, dv_mem, 0u, 0u);
-    h7_crash_fill_ext_repro(&g_h7_crash_packet.ext, "ui", stage, rl_mask_in, 0, 0u, 0u);
+    {
+        const char *m = (const char *)0x2DE9E4u;
+        u32 k = 0u;
+        for (; k < 31u && m[k] >= ' ' && m[k] < 127; k++) map_buf[k] = m[k];
+        map_buf[k] = 0;
+        if (k) map_p = map_buf;
+    }
+    for (i = 0u; i < 6u; i++) glv[i] = (u32)gov_lv[i];
+    h7_crash_fill_live_telem(&g_h7_crash_packet.rec, rl_now_ms(), rl_build_tag(), dv_mem, 0u, 0u);
+    h7_crash_fill_ext_repro(&g_h7_crash_packet.ext, map_p, stage, rl_mask_in, glv, gov_allow, gov_res_steps);
     h7_crash_packet_seal(&g_h7_crash_packet);
     { void *dst = rl_pkt_carrier(pg); if (dst) h7_crash_pkt_handoff_write(dst, &g_h7_crash_packet); }
-    if (r) h7_crash_rb_set_pending(r, rl_stk_in[1], (cause & 0xFFFFu) | ((stage & 0xFFFFu) << 16));
+    if (r) h7_crash_rb_set_pending(r, live_fails, (cause & 0xFFFFu) | ((stage & 0xFFFFu) << 16));
 }
 void rl_boot(void)
 {
@@ -201,6 +260,7 @@ void rl_boot(void)
     }
     { void *src = rl_pkt_carrier(pg);
       if (src && h7_crash_pkt_handoff_take(src, &g_h7_crash_packet)) {
+        g_h7_crash_record = g_h7_crash_packet.rec;
         rl_pkt_flush_pending = 1u;
         rl_pkt_report_id = g_h7_crash_packet.ext.report_id;
       } else if (kx_has(448u)) {
@@ -213,7 +273,7 @@ void rl_boot(void)
             u32 syn_id = g_h7_crash_packet.ext.report_id;
             if (!pp || pp->reserved != syn_id) {
                 if (pp) pp->reserved = syn_id;
-                h7_crash_fill_live_telem(&g_h7_crash_packet.rec, rl_now_ms(), RL_BUILD_TAG, dv_mem, 0u, 0u);
+                h7_crash_fill_live_telem(&g_h7_crash_packet.rec, rl_now_ms(), rl_build_tag(), dv_mem, 0u, 0u);
                 h7_crash_fill_ext_repro(&g_h7_crash_packet.ext, "ui", (u32)wdrb->stage, wdrb->flags, 0, 0u, 0u);
                 h7_crash_packet_seal(&g_h7_crash_packet);
                 { volatile u32 *r = rl_rb_cell();
@@ -223,11 +283,16 @@ void rl_boot(void)
                 rl_pkt_report_id = g_h7_crash_packet.ext.report_id;
             }
         }
-        /* #763 / #1053: unconditionally auto-arm oxos_wd_rb (448) after prior-boot H7PK synthesis.
+      }
+      if (kx_has(448u)) {
+        /* #763 / #1053: auto-arm oxos_wd_rb (448) if not already armed by OXOS TitleThread.
          * Dev omits WD_FLAG_PLAYTEST so fails >= 3 stays warm-recovery-only (no cold reset). */
-        wd_rb_boot_enter((wd_rb_t *)kx_export(448u), WD_FLAG_ARMED);
+        wd_rb_t *wdrb_arm = (wd_rb_t *)kx_export(448u);
+        if (wdrb_arm && (!wd_rb_valid(wdrb_arm) || !(wdrb_arm->flags & WD_FLAG_ARMED)))
+            wd_rb_boot_enter(wdrb_arm, WD_FLAG_ARMED);
       }
     }
+    rl_register_game_ctx();
     rl_mask_in = mask;
     h7_crumb_push(rl_now_ms(), (u16)RL_CRUMB_BOOT, (u16)rl_stk_st, rl_stk_in[1], rl_boot_ldp);
     {   volatile wd_hb_t *hb = rl_wd_hb_ptr();
@@ -306,6 +371,14 @@ void rl_ep_wd_tick(u32 frame)
 {
     static u32 ew_dsp_tried;
     u32 ew_now, ew_ac3, ew_to = 0u, ew_rst = 0u;
+    ew_now = rl_now_ms();
+    /* #763: GPU PFIFO stall check runs unconditionally BEFORE petting H7HB (never gated behind parked DSP). */
+    if (ep_wd_gpu_gate_en) {
+        u32 gpu_put = *(volatile u32 *)EP_WD_PFIFO_DMA_PUT;
+        u32 gpu_get = *(volatile u32 *)EP_WD_PFIFO_DMA_GET;
+        if (!ep_wd_gpu_progress_ok(gpu_put, gpu_get, ew_now, EP_WD_GPU_STALL_MS_DEFAULT))
+            return;
+    }
     rl_wd_hb_kick((u8)WD_HB_STAGE_GAME);
     if (rl_scanout_wd_en && !rl_req) {
         if (rl_scanout_corrupt_rem) {
@@ -329,6 +402,9 @@ void rl_ep_wd_tick(u32 frame)
     if (rl_nic_wd_en && !rl_req) {
         u32 tx_c = *(volatile u32 *)EP_WD_NVNET_TX_CTL;
         u32 rx_c = *(volatile u32 *)EP_WD_NVNET_RX_CTL;
+        if ((tx_c & 1u) && (rx_c & 1u))
+            rl_nic_seen_up = 1u;
+        if ((HALO_NET_UP && rl_nic_seen_up) || rl_nic_no_restore) {
         u32 act = ep_wd_nic_step_s(&g_rl_nic_wd, tx_c, rx_c, rl_nic_no_restore, EP_WD_NIC_BAD_LIMIT);
         if (act == 1u) {
             *(volatile u32 *)EP_WD_NVNET_TX_CTL = tx_c | 1u;
@@ -342,21 +418,15 @@ void rl_ep_wd_tick(u32 frame)
             rl_req = 5u;
             return;
         }
+        }
     }
     if (!ep_wd_en) { ew_dsp_tried = 0u; return; }
     if (!ep_wd_dsp_live_en) ew_dsp_tried = 0u;
-    ew_now = rl_now_ms();
     ew_ac3 = (ep_wd_ac3_active || ep_wd_probe_ac3_active()) ? 1u : 0u;
     if (ep_wd_dsp_live_en && !ew_dsp_tried && !g_h7_epwd_stat.dsp_live_ok &&
         g_h7_epwd_mb.ep_state != EPWD_ST_FIRED && !ew_ac3) {
         ew_dsp_tried = 1u;
         (void)ep_wd_dsp_upload_and_start(&g_h7_epwd_mb, &g_h7_epwd_dsp_prog, ep_wd_ac3_active, ew_now, 16u);
-    }
-    if (ep_wd_gpu_gate_en) {
-        u32 gpu_put = *(volatile u32 *)EP_WD_PFIFO_DMA_PUT;
-        u32 gpu_get = *(volatile u32 *)EP_WD_PFIFO_DMA_GET;
-        if (!ep_wd_gpu_progress_ok(gpu_put, gpu_get, ew_now, EP_WD_GPU_STALL_MS_DEFAULT))
-            return;
     }
     if (ep_wd_service_tick(&g_h7_epwd_mb, frame, RL_CRUMB_FRAME, ew_ac3, ew_now, &ew_to, &ew_rst) && ew_rst) {
         h7_crumb_push(ew_now, (u16)RL_CRUMB_EPWD, (u16)EPWD_ST_FIRED, g_h7_epwd_mb.fired_seq, g_h7_epwd_mb.fired_frame);
@@ -521,6 +591,19 @@ static void rl_fault_run_once(void)
             __asm__ volatile("pause" ::: "memory");
         break;
     }
+    case 20u:                                   /* #763: HalReturnToFirmware(1) cold-reset trap -> OXOS WdHandoff warm recovery */
+        rl_st = 20u;
+        ((void (WS_STDCALL *)(u32))kx_export(49u))(1u);
+        break;
+    case 21u:                                   /* #763: HalReturnToFirmware(4) fatal-reset trap -> OXOS WdHandoff warm recovery */
+        rl_st = 21u;
+        ((void (WS_STDCALL *)(u32))kx_export(49u))(4u);
+        break;
+    case 22u:                                   /* #763: OOM attribution + #PF full-context H7PK drill */
+        rl_st = 22u;
+        (void)dv_contig_alloc(0x20000000u, 0u, 0xFFFFFFFFu, 0x1000u, 4u);
+        *(volatile u32 *)4u = 0xDEAD0022u;
+        break;
     default:
         rl_st = 2u;
         rl_err = 12u;
@@ -679,14 +762,13 @@ static u32 rl_prepare(void)
     *(u32 *)(pg + 0x400) = RL_MAGIC; *(u32 *)(pg + 0x404) = l4 ? 0u : rl_drill; *(u32 *)(pg + 0x408) = rl_mask & 0x1Fu; *(u32 *)(pg + 0x40C) = rl_count_in + 1u;
     rl_drill = 0;
     *(u8 **)kx_export(164) = pg;
-    rl_pkt_seal_and_handoff(pg, cause & 0xFFFFu, (cause >> 16) & 0xFFFFu);
     if (rl_mask & RL_G_NV2A) rl_vid_snap(rl_vid_pre);
     if (g_h7_epwd_mb.ep_state != EPWD_ST_FIRED) {
         ep_wd_disarm_mb(&g_h7_epwd_mb);
         ep_wd_stat_sync(&g_h7_epwd_mb);
     }
     if (l4) { rl_st = 8; rl_l4_recover(cause & 0xFFFFu, (cause >> 16) & 0xFFFFu); }                          /* never returns */
-    if (rl_shell_mode) kern_rb_write(rl_rb_cell(), 0u, 0u, 1u);
+    if (rl_shell_mode) { kern_rb_write(rl_rb_cell(), 0u, 0u, 1u); rl_wd_rb_mark_healthy(); }
     h7_crumb_push(rl_now_ms(), (u16)RL_CRUMB_KEXEC, (u16)rl_shell_mode, rl_count_in + 1u, rl_mask & 0x1Fu);
     rl_st = 4;
     return 1;

@@ -159,15 +159,15 @@ int main(void) {
           struct h7_crash_packet pkt;
           struct h7_crash_ui_state ui;
           struct h7_crash_fs_ops fs = { mock_mkdir, mock_write, mock_prune };
-          char fn[13], want[13];
-          static const char hx[] = "0123456789ABCDEF";
+          char fn[13];
           eq("rb_not_pend_zero", (u32)h7_crash_rb_is_pending((const u32 *)rb), 0u);
           eq("choose_warm_0", (u32)h7_crash_rb_choose_reboot(H7_PKT_RB_MAGIC, 0u, 0), H7_RECOVER_WARM);
           eq("choose_warm_1", (u32)h7_crash_rb_choose_reboot(H7_PKT_RB_MAGIC, 1u, 0), H7_RECOVER_WARM);
-          eq("choose_none_2", (u32)h7_crash_rb_choose_reboot(H7_PKT_RB_MAGIC, 2u, 0), H7_RECOVER_NONE);
+          eq("choose_warm_2", (u32)h7_crash_rb_choose_reboot(H7_PKT_RB_MAGIC, 2u, 0), H7_RECOVER_WARM);
+          eq("choose_none_3", (u32)h7_crash_rb_choose_reboot(H7_PKT_RB_MAGIC, 3u, 0), H7_RECOVER_NONE);
           eq("choose_cold_optin", (u32)h7_crash_rb_choose_reboot(H7_PKT_RB_MAGIC, 0u, 1), H7_RECOVER_COLD);
           h7_crash_fname83(fn, 0x0A1B2C3Du);
-          eqs("fname83", fn, "0A1B2C3D.bin");
+          eqs("fname83", fn, "CRASH.BIN");
 
           memset(&pkt, 0, sizeof pkt);
           memset(&ui, 0, sizeof ui);
@@ -183,7 +183,7 @@ int main(void) {
           eq("rb_still_pend", (u32)h7_crash_rb_is_pending((const u32 *)rb), 1u);
           eq("ui_not_flushed", ui.flushed, 0u);
 
-          /* Successful write flushes, prunes keep-8, clears pending, populates UI state */
+          /* Successful write flushes fixed CRASH.BIN, clears pending, populates UI state */
           mock_fail_write = 0;
           eq("flush_ok", (u32)h7_crash_boot_flush(rb, &pkt, &fs, &ui), 1u);
           eq("rb_cleared", (u32)h7_crash_rb_is_pending((const u32 *)rb), 0u);
@@ -192,12 +192,9 @@ int main(void) {
           eq("ui_flushed", ui.flushed, 1u);
           eq("ui_report_id", ui.report_id, pkt.ext.report_id);
           eq("mock_write_len", mock_write_len, H7_PKT_SIZE);
-          eq("mock_prune_calls", (u32)mock_prune_calls, 1u);
-          eq("mock_prune_arg", (u32)mock_prune_arg, 8u);
-          for (i = 0; i < 8u; i++) want[i] = hx[(pkt.ext.report_id >> (28u - i * 4u)) & 0xFu];
-          want[8] = '.'; want[9] = 'b'; want[10] = 'i'; want[11] = 'n'; want[12] = 0;
-          eqs("ui_fname", ui.fname, want);
-          eqs("mock_fname", mock_write_name, want);
+          eq("mock_prune_calls", (u32)mock_prune_calls, 0u);
+          eqs("ui_fname", ui.fname, "CRASH.BIN");
+          eqs("mock_fname", mock_write_name, "CRASH.BIN");
         }
 	if (fails) return 1;
 	puts("ok");
@@ -215,7 +212,8 @@ func runCrashDriver(t *testing.T, define string) {
 		}
 		return string(b)
 	}
-	src := strings.Replace(crashDriver, "@HEADER@", read("src/dev/crash_rec.h"), 1)
+	hdr := strings.Replace(read("src/dev/crash_rec.h"), `#include "../../oxos/kernel/src/diagnostics/wd_rb.h"`, read("oxos/kernel/src/diagnostics/wd_rb.h"), 1)
+	src := strings.Replace(crashDriver, "@HEADER@", hdr, 1)
 	crumb := strings.Replace(read("src/dev/crumb.c"), `#include "crash_rec.h"`, "", 1)
 	src = strings.Replace(src, "@CRUMB@", crumb, 1)
 	dir := t.TempDir()

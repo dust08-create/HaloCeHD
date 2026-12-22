@@ -18,6 +18,7 @@ u32 pt_ft_n;                              /* frames recorded (index = n & (PT_FT
 
 static inline u16 pt_u16(u32 us) { us /= 10u; return (u16)(us > 0xFFFFu ? 0xFFFFu : us); }
 void pt_wd_try_auto_arm(void);
+void pt_wd_mark_healthy(void);
 void pt_frame(u32 frame_us, u32 cpu_us, u32 gpu_us)
 {
     DEV_SCOPE();
@@ -26,7 +27,7 @@ void pt_frame(u32 frame_us, u32 cpu_us, u32 gpu_us)
     pt_ft_n++;
     pt_wd_try_auto_arm();
 #if defined(PLAYTEST) && !defined(TELEM)
-    if (pt_ft_n >= RL_HEALTHY_FRAMES && !kern_rb_settled) kern_rb_mark_healthy();
+    if (pt_ft_n >= RL_HEALTHY_FRAMES && !kern_rb_settled) { kern_rb_mark_healthy(); pt_wd_mark_healthy(); }
 #endif
 }
 
@@ -153,6 +154,10 @@ void wd_beat(u32 loading)
 {
     volatile wd_hb_t *h = wd_blk;
     u32 t;
+#ifdef TELEM
+    (void)loading; (void)h; (void)t;
+    return; /* #763: dev owns H7HB petting via rl_ep_wd_tick() with GPU-stall gating + GAME stage (avoids Bink 12s override) */
+#else
     if (!h) {
         if (wd_st) return;
         wd_st = 1;
@@ -161,16 +166,20 @@ void wd_beat(u32 loading)
         if (!h || h->magic != WD_HB_MAGIC || h->version != WD_HB_VERSION) return;
         wd_blk = h; wd_st = 2;
     }
+    /* Bink movies present at 30 Hz and do not need the longer loading-screen limit. */
+    if (loading && *(volatile const u8 *)0x2E3190 && *(volatile const u32 *)0x2E3198)
+        loading = 0u;
     if (h->flags & WD_HB_F_LATCHED) wd_taken += WdHbTakePrevious(h, &wd_prev);
     __asm__ volatile("movl %%fs:0x28, %0" : "=r"(t));
     WdHbBeat(h, t, loading ? WD_HB_STAGE_LOAD : WD_HB_STAGE_GAME);
+#endif
 }
 
-/* ---- #763 Recovery PR 3: opt-in boot/poke arming helper (default off) ---- */
+/* ---- #763: default-ON watchdog arming, live context registration, and playtest H7PK flush ---- */
 #ifndef WD_RB_ORDINAL
 #define WD_RB_ORDINAL 448u /* oxos_wd_rb data export */
 #endif
-u32 pt_wd_auto_arm;    /* 0 = default off; set 1 (boot knob or PC poke) to arm H7RB + H7HB */
+u32 pt_wd_auto_arm = 1u; /* #763: default ON in dev/playtest (0 B release) */
 u32 pt_wd_armed_done;  /* 1 once pt_wd_try_auto_arm() has armed live kernel blocks */
 /* Returns bitmask: bit 0 (1u) = rb armed, bit 1 (2u) = hb armed. */
 u32 pt_wd_arm(wd_rb_t *rb, volatile wd_hb_t *hb)
@@ -188,10 +197,16 @@ u32 pt_wd_arm(wd_rb_t *rb, volatile wd_hb_t *hb)
     }
     return armed;
 }
+#if defined(PLAYTEST) && !defined(TELEM)
+static void pt_wd_flush_and_register(void);
+#endif
 void pt_wd_try_auto_arm(void)
 {
     wd_rb_t *rb = 0;
     volatile wd_hb_t *hb = wd_blk;
+#if defined(PLAYTEST) && !defined(TELEM)
+    pt_wd_flush_and_register();
+#endif
     if (!pt_wd_auto_arm || (pt_wd_armed_done & 3u) == 3u || !g_oxos)
         return;
     if (kx_has(WD_RB_ORDINAL))
@@ -201,5 +216,10 @@ void pt_wd_try_auto_arm(void)
     /* Latch done only once BOTH rb and hb are armed (avoids partial-arm latch;
      * on legacy kernels lacking hb export, rb stays armed without latching). */
     pt_wd_armed_done |= pt_wd_arm(rb, hb);
+}
+void pt_wd_mark_healthy(void)
+{
+    if (g_oxos && kx_has(WD_RB_ORDINAL))
+        wd_rb_mark_healthy((wd_rb_t *)kx_export(WD_RB_ORDINAL));
 }
 #pragma GCC pop_options

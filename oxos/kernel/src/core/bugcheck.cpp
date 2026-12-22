@@ -56,10 +56,22 @@ XBAPI void NTAPI KeBugCheckEx(ULONG BugCheckCode, ULONG_PTR P1, ULONG_PTR P2, UL
     if (diagnostics::WdIsArmed()) {
         ULONG esp;
         __asm__ volatile("mov %%esp, %0" : "=r"(esp));
-        if (BugCheckCode == 0x1E)
+        if (BugCheckCode == 0x1E && LastExceptionHasFrame) {
+            diagnostics::WdFaultRegs r = {};
+            const auto &f = LastExceptionFrame;
+            r.Eax = f.Eax; r.Ebx = f.Ebx; r.Ecx = f.Ecx; r.Edx = f.Edx;
+            r.Esi = f.Esi; r.Edi = f.Edi; r.Ebp = f.Ebp;
+            r.Esp = LastExceptionEsp ? LastExceptionEsp : esp;
+            r.Eip = f.Eip; r.EFlags = f.EFlags;
+            r.Cs = (USHORT)f.SegCs; r.Ss = 0x10; r.Ds = 0x10; r.Es = 0x10; r.Fs = 0x20;
+            r.Vector = f.Vector; r.ErrCode = f.ErrorCode;
+            LastExceptionHasFrame = 0;
+            diagnostics::WdHandoffRegs(WD_CAUSE_EXC, P1, &r, P4, P3);
+        } else if (BugCheckCode == 0x1E) {
             diagnostics::WdHandoff(WD_CAUSE_EXC, P1, P2, LastExceptionEsp ? LastExceptionEsp : esp, P4, P3);
-        else
+        } else {
             diagnostics::WdHandoff(WD_CAUSE_BUGCHECK, BugCheckCode, (ULONG)__builtin_return_address(0), esp, P1, P2);
+        }
     }
 #endif
 #ifndef XK_HOST_TEST

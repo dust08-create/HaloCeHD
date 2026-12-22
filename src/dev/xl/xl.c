@@ -321,9 +321,7 @@ XLF static void xl_handle(const u8 *ip, const u8 *udp, u32 n)
     case 4: rl = xl_op_poke(q + XL_HDR, n - XL_HDR, r); break;
     case 5: rl = xl_op_cpoke(q + XL_HDR, n - XL_HDR, r); break;
     case 6:
-        if (n - XL_HDR < 4u || *(const u32 *)(q + XL_HDR) != 0x544F4F42u) { *(u32 *)r = XL_E_BAD; rl = 4; }   /* 'BOOT' */
-        else if (n - XL_HDR >= 8u && *(const u32 *)(q + XL_HDR + 4)) { *(u32 *)r = XL_E_BAD; rl = 4; }   /* only mode 0: a 0xCF9 reset from the DPC locked the console (hardware 12-08) */
-        else { *(u32 *)r = 0; rl = 4; telem_reboot_req = 1; }                        /* the game thread's reboot request: the mod's cold-boot path (SMC reset) */
+        *(u32 *)r = XL_E_BAD; rl = 4;                                                /* #763: dev cold-reboot op removed */
         break;
     case 7: rl = xw_op_job(q + XL_HDR, n - XL_HDR, r); break;
     case 8: rl = xw_op_poll(q + XL_HDR, n - XL_HDR, r); break;

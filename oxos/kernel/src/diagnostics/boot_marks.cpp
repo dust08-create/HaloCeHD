@@ -94,6 +94,9 @@ void BootMarkWatchdog(ULONG Eip, UCHAR Irql, [[maybe_unused]] bool Idle) {
                 for (int i = 0; i < 4; i++)
                     hardware::chipset::WriteCmos((UCHAR)(0x78 + i), (UCHAR)(Eip >> (8 * i)));
                 hardware::chipset::WriteCmos(0x7C, HangPackIrql(Irql, Idle));
+#if H720_WATCHDOG
+                hardware::chipset::WriteCmos(0x60, now >> 12 > 255 ? 255 : (UCHAR)(now >> 12)); // Cerbios-safe HungRun mirror (#763)
+#endif
 #endif
                 hardware::chipset::WriteCmos(0x72, now >> 12 > 255 ? 255 : (UCHAR)(now >> 12));
             }
@@ -156,6 +159,9 @@ void BootMarksDone() {
 #endif
     hardware::chipset::WriteCmos(0x71, (UCHAR)H720Hang.BootSeq);
     hardware::chipset::WriteCmos(0x72, 0);
+#if H720_PROBE1 && H720_WATCHDOG
+    hardware::chipset::WriteCmos(0x60, 0);
+#endif
     hardware::chipset::WriteCmos(0x70, 'T');
     TitleRunning = TRUE;
 }
@@ -277,6 +283,10 @@ void TakePreviousBootMarks() {
         b.HungSeq = hardware::chipset::ReadCmos(0x71);
         b.HungRun = hardware::chipset::ReadCmos(0x72);
 #if H720_PROBE1
+#if H720_WATCHDOG
+        if (!b.HungRun)
+            b.HungRun = hardware::chipset::ReadCmos(0x60); // recover HungRun if host BIOS zeroed 0x72 (#763)
+#endif
         if (b.HungRun) { // the first tick (4 s) writes the samples before it writes 0x72
             UCHAR packed[7];
             for (int i = 0; i < 7; i++)
@@ -294,6 +304,23 @@ void TakePreviousBootMarks() {
         TakeHangRecord(last);
     else
         b.CleanSince++;
+#if H720_PROBE1 && H720_WATCHDOG
+    { // Capture Cerbios-safe cold-reset / trap reason from CMOS 0x61..0x67 (#763).
+        UCHAR cr = hardware::chipset::ReadCmos(0x61);
+        if (cr == 'E' || cr == 'F' || cr == 'S' || cr == 'G' || cr == 'R' || cr == 'P') {
+            H720_HANG_RECORD r = {};
+            r.Seq = b.BootSeq;
+            r.Kind = cr;
+            r.W[0] = hardware::chipset::ReadCmos(0x62) | ((ULONG)hardware::chipset::ReadCmos(0x67) << 8);
+            r.W[1] = Cmos32(0x63);
+            ULONG slot = b.Taken ? (b.Newest ^ 1) : 0;
+            b.Rec[slot] = r;
+            b.Newest = slot;
+            b.Taken++;
+            hardware::chipset::WriteCmos(0x61, 0);
+        }
+    }
+#endif
 #if XK_DEBUG_SERIAL
     // The previous boot's start-up record, before this boot's first mark overwrites it.
     if (hardware::chipset::ReadCmos(0x70) == 'P') {

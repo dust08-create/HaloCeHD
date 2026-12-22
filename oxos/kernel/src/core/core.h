@@ -568,6 +568,13 @@ namespace xk::core {
 // Diagnostics: the last fatal exception (core/startup.cpp), interrupt counts (core/interrupts.cpp), a title's debug output (core/debug.cpp). The debug log
 // itself, the start-up marks and the last-words records are in diagnostics/diagnostics.h.
 extern volatile ULONG LastExceptionVector, LastExceptionCode, LastExceptionEip, LastExceptionEsp;
+#if H720_PROBE1 && H720_WATCHDOG
+extern KTRAP_FRAME_XK LastExceptionFrame;
+extern volatile ULONG LastExceptionHasFrame;
+#define WD_SAVE_TRAP_FRAME(f) do { LastExceptionFrame = *(f); LastExceptionHasFrame = 1; } while (0)
+#else
+#define WD_SAVE_TRAP_FRAME(f) ((void)0)
+#endif
 extern volatile ULONG IrqCounts[16];
 void PrintDebugString(const char *Text, ULONG Length);
 } // namespace xk::core

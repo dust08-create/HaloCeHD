@@ -82,21 +82,6 @@ void kern_boot(void)
 #ifdef DETCTR
     ks_stats = kx_has(446u) ? (u32)kx_export(446u) : 0u;        /* (kx_has bounds-checks the table: a stock or Cerbios table ends before 446) */
 #endif
-#if defined(PLAYTEST) && !defined(TELEM)
-    {
-        volatile u32 *r = kern_rb_cell();
-        if (r && rl_l5_decide(r[0], r[1], 0u, 1u) == RL_L5_COLD_RST) {
-            /* #987 finding #5: reset fails=0 to prevent cold-reset loops, but preserve
-             * H7RB magic/cause_stage/PKT_PEND so next boot flushes H7PK and shows banner. */
-            if (r[3] & 2u) {
-                kern_rb_write(r, 0u, r[2], 0u);
-            } else {
-                r[0] = 0u;
-            }
-            smc_reset_polled();
-        }
-    }
-#endif
     ud_boot();                                          /* #786: after the ini is loaded and the kernel is known; before Halo's init and its level cache work */
 }
 
@@ -107,7 +92,7 @@ static void __attribute__((noreturn)) kern_stop(const char *l1, const char *l2, 
 {
     if (g_oxos) ((void (__attribute__((cdecl)) *)(const char *, const char *))kx_export(KERN_ORD_BUGSTATUS))(l1, l2);
     ((void (__attribute__((stdcall)) *)(u32, u32, u32, u32, u32))kx_export(KERN_ORD_BUGCHECKEX))(code, p1, p2, p3, p4);
-    for (;;) __asm__ volatile("cli; hlt");
+    for (;;) __asm__ volatile("cli; hlt"); /* cli-bounded: terminal halt */
 }
 
 /* Reset the box from any context (was the asm smc_reset_polled of 10_core_hooks.asm; #802: EXIT GAME on the main menu uses it in every flavour, the dev
@@ -122,7 +107,11 @@ void __attribute__((noreturn)) smc_reset_polled(void)
 {
     u32 n;
     u8 s;
-    __asm__ volatile("cli");
+    __asm__ volatile("cli"); /* cli-bounded: bounded SMC poll + 0xCF9 + hlt */
+#if defined(TELEM) || defined(PLAYTEST)
+    kio_out8(0x70, 0x61);                               /* #763: mark intentional LEAVE GAME cold exit ('E') in Cerbios-safe CMOS */
+    kio_out8(0x71, 'E');
+#endif
     n = 0x20000;
     do {                                                /* a transfer of the kernel's still running: wait for the host to go idle */
         u16 w;
@@ -260,7 +249,7 @@ static void __attribute__((unused)) rl_quiesce_hw(void)
     /* #763: OXOS _KiQuickReboot already calls _KiQuickRebootQuiesce; double-quiescing
      * (including AC97 0xFEC0010B..0x12C and un-drained APU 0xFE801100) locks 3/3 on OXOS. */
     if (g_oxos) return;
-    __asm__ volatile("cli" ::: "memory"); /* cli window closes in rl_kexec (noreturn callers only) */
+    __asm__ volatile("cli" ::: "memory"); /* cli-bounded: noreturn handoff into rl_kexec */
     /* NV2A (0xFD000000): store-only PFIFO/PGRAPH/PVIDEO/PMC quiesce matching OXOS ShowBugCheck() */
     *(volatile u32 *)0xFD000140u = 0u;     /* PMC_INTR_EN_0: GPU IRQs off */
     *(volatile u32 *)0xFD002500u = 0u;     /* PFIFO: channel switches off */

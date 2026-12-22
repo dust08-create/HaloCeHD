@@ -50,8 +50,12 @@ alignas(8) SegmentDescriptor KiGdt[GDT_ENTRIES];
 alignas(8) GateDescriptor KiIdt[IDT_ENTRIES];
 KTSS KiTss, KiDoubleFaultTss, KiNmiTss;
 
-// Double-fault and NMI stacks: their handlers only record the fault in CMOS.
+// Double-fault and NMI stacks: 4 KB under H720_WATCHDOG so full H7PK seal + SettleDisk never overflows into triple fault (#763).
+#if H720_PROBE1 && H720_WATCHDOG
+constexpr ULONG FAULT_STACK_SIZE = 0x1000;
+#else
 constexpr ULONG FAULT_STACK_SIZE = 0x400;
+#endif
 alignas(16) UCHAR KiDoubleFaultStack[FAULT_STACK_SIZE];
 alignas(16) UCHAR KiNmiStack[FAULT_STACK_SIZE];
 
@@ -105,10 +109,16 @@ extern "C" void KiFaultTaskReport(ULONG Kind) {
     for (int i = 1; i < 4; i++)
         post((UCHAR)(KiTss.Esp >> (8 * i)));
 #if H720_PROBE1 && H720_WATCHDOG && !defined(XK_HOST_TEST)
-    if (Kind == 8 && diagnostics::WdIsArmed())
-        diagnostics::WdHandoff(WD_CAUSE_DF, 8, KiTss.Eip, KiTss.Esp, read_cr2(), 0);
-    if (Kind == 2 && diagnostics::WdIsArmed())
-        diagnostics::WdHandoff(WD_CAUSE_EXC, 2, KiTss.Eip, KiTss.Esp, read_cr2(), 0);
+    if ((Kind == 8 || Kind == 2) && diagnostics::WdIsArmed()) {
+        diagnostics::WdFaultRegs r = {};
+        r.Eax = KiTss.Eax; r.Ebx = KiTss.Ebx; r.Ecx = KiTss.Ecx; r.Edx = KiTss.Edx;
+        r.Esi = KiTss.Esi; r.Edi = KiTss.Edi; r.Ebp = KiTss.Ebp; r.Esp = KiTss.Esp;
+        r.Eip = KiTss.Eip; r.EFlags = KiTss.EFlags;
+        r.Cs = (USHORT)KiTss.Cs; r.Ss = (USHORT)KiTss.Ss; r.Ds = (USHORT)KiTss.Ds;
+        r.Es = (USHORT)KiTss.Es; r.Fs = (USHORT)KiTss.Fs; r.Gs = (USHORT)KiTss.Gs;
+        r.Vector = Kind;
+        diagnostics::WdHandoffRegs(Kind == 8 ? WD_CAUSE_DF : WD_CAUSE_EXC, Kind, &r, read_cr2(), 0);
+    }
 #endif
 }
 

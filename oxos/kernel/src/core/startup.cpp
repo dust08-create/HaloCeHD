@@ -233,5 +233,9 @@ extern "C" void UnexpectedException(ULONG vector, ULONG errorCode, ULONG eip) {
         halt();
     }
 }
+#if H720_PROBE1 && H720_WATCHDOG
+KTRAP_FRAME_XK LastExceptionFrame;
+volatile ULONG LastExceptionHasFrame;
+#endif
 
 } // namespace xk::core

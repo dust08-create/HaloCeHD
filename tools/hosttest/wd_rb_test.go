@@ -59,6 +59,12 @@ int main(void)
     expect_u32("off boot_id",     (wd_u32)offsetof(wd_rb_t, boot_id),     0x28u);
     expect_u32("off fault_extra", (wd_u32)offsetof(wd_rb_t, fault_extra), 0x2Cu);
     expect_u32("off eip_ring",    (wd_u32)offsetof(wd_rb_t, eip_ring),    0x30u);
+    expect_u32("sizeof(wd_game_ctx_t)", (wd_u32)sizeof(wd_game_ctx_t),    72u);
+    expect_u32("wd_game_ctx_off",       WD_GAME_CTX_OFF,                  0x700u);
+    expect_u32("cause_fw_ret",          WD_CAUSE_FW_RET,                  5u);
+    expect_u32("cause_smc",             WD_CAUSE_SMC,                     6u);
+    expect_u32("cause_gpu_quiesce",     WD_CAUSE_GPU_QUIESCE,             7u);
+    expect_u32("cause_reentrant",       WD_CAUSE_REENTRANT,               8u);
 
     /* 2. Null & uninitialized rejection */
     expect_u32("null invalid", (wd_u32)wd_rb_valid(NULL), 0u);
@@ -160,6 +166,7 @@ int main(void)
     wd_rb_mark_healthy(&rb);
     expect_u32("healthy valid", (wd_u32)wd_rb_valid(&rb), 1u);
     expect_u32("healthy fails", rb.fails, 0u);
+    expect_u32("healthy cause", rb.cause, WD_CAUSE_NONE);
     expect_u32("healthy mode",  rb.mode,  WD_MODE_NORMAL);
     expect_u32("healthy flag",  (rb.flags & WD_FLAG_HEALTHY) != 0u, 1u);
 

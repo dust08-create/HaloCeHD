@@ -10,6 +10,9 @@
 // - Everything except the lookaside lists runs at DISPATCH_LEVEL, page allocation included.
 #include <memory/memory.h>
 #include <core/core.h>
+#if H720_PROBE1 && H720_WATCHDOG
+#include <diagnostics/diagnostics.h>
+#endif
 #include <runtime/runtime.h>
 
 namespace xk::memory {
@@ -99,6 +102,10 @@ XBAPI PVOID NTAPI ExAllocatePoolWithTag(SIZE_T NumberOfBytes, ULONG Tag) {
         PVOID p = AllocatePoolPages(NumberOfBytes);
         if (p)
             PoolLargePages = PoolLargePages + ((NumberOfBytes + PAGE_SIZE - 1) >> PAGE_SHIFT);
+#if H720_PROBE1 && H720_WATCHDOG
+        else
+            diagnostics::WdNoteOom((ULONG)__builtin_return_address(0), NumberOfBytes);
+#endif
         KfLowerIrql(old);
         return p;
     }
@@ -126,6 +133,9 @@ XBAPI PVOID NTAPI ExAllocatePoolWithTag(SIZE_T NumberOfBytes, ULONG Tag) {
         if (++head == &PoolListHeads[POOL_UNITS_PER_PAGE]) {
             auto page = (POOL_HEADER *)AllocatePoolPages(PAGE_SIZE);
             if (!page) {
+#if H720_PROBE1 && H720_WATCHDOG
+                diagnostics::WdNoteOom((ULONG)__builtin_return_address(0), NumberOfBytes);
+#endif
                 KfLowerIrql(old);
                 return nullptr;
             }
