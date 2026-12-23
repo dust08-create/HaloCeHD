@@ -1,0 +1,118 @@
+{
+  "verdict": "PASS",
+  "build_tag": "cull1206s5b2dev",
+  "tested_commit": "b2b15d3a0c74ad64f189655462069aebe80815b3",
+  "build_sha256": "6f188a0f3fcd7bc6c2e0af3e8cca2f45e38e0b752696cc83dfc83df06cf361bc",
+  "timestamp_utc": "2026-12-23T21:37:45Z",
+  "ticket": 1206,
+  "thermal": {
+    "cpu_c": 64,
+    "hdd_c": 44,
+    "fan_pct": 56
+  },
+  "visual_shots": [
+    "docs/measure/shot_1206_s5b_c40_battle.png"
+  ],
+  "scenes": {
+    "b30_warthog": {
+      "map": "b30",
+      "d_frames": 49,
+      "d_elig": 48,
+      "d_pt_head": 48,
+      "d_pt_slot": 0,
+      "d_s_arm": 12,
+      "d_ready": 48,
+      "d_late": 0,
+      "d_used": 48,
+      "d_slot_hits": 0,
+      "d_slot_misses": 6,
+      "gspan_cull_gpu_us": 54,
+      "gspan_cull_last_us": 54,
+      "gown_scans": 1740,
+      "gown_frames": 51,
+      "gok_nest": 0,
+      "gok_indraw": 0,
+      "gok_inbegin": 0,
+      "gok_begin": 0,
+      "gok_jump": 0,
+      "gok_report": 0,
+      "gok_clear": 0,
+      "gok_surf": 0,
+      "gok_pbjrace": 0,
+      "gok_rt": 0,
+      "gok_replay": 0,
+      "sched_pass_count": 5,
+      "sched_safe_ticks": 948,
+      "mem_frame_leaks": 0,
+      "occ_restore_drop": 0,
+      "pbj_segbad": 0,
+      "pgraph_intr": 0
+    },
+    "c40_battle": {
+      "map": "c40",
+      "d_frames": 47,
+      "d_elig": 46,
+      "d_pt_head": 1,
+      "d_pt_slot": 45,
+      "d_s_arm": 92,
+      "d_ready": 0,
+      "d_late": 46,
+      "d_used": 0,
+      "d_slot_hits": 45,
+      "d_slot_misses": 0,
+      "gspan_cull_gpu_us": 137,
+      "gspan_cull_last_us": 137,
+      "gown_scans": 1745,
+      "gown_frames": 51,
+      "gok_nest": 0,
+      "gok_indraw": 0,
+      "gok_inbegin": 0,
+      "gok_begin": 0,
+      "gok_jump": 0,
+      "gok_report": 0,
+      "gok_clear": 0,
+      "gok_surf": 0,
+      "gok_pbjrace": 0,
+      "gok_rt": 0,
+      "gok_replay": 0,
+      "sched_pass_count": 5,
+      "sched_safe_ticks": 1687,
+      "mem_frame_leaks": 0,
+      "occ_restore_drop": 0,
+      "pbj_segbad": 0,
+      "pgraph_intr": 0
+    }
+  },
+  "coverage": {
+    "b30_hyb_used": 48,
+    "c40_wc_body_slots_patched": 45,
+    "gown_scans_total": 3485,
+    "cull_gpu_span_us_c40": 137
+  },
+  "assertions": [
+    {
+      "name": "zero_reboots_across_ui_b30_c40",
+      "ok": true,
+      "got": "boot_id=2605005459->2605005459",
+      "want": "unchanged boot_id"
+    },
+    {
+      "name": "occ_hyb_wc_body_zclear_and_slot_live",
+      "ok": true,
+      "got": "b30(used=48 gpu_us=54) c40(slot=45 gpu_us=137)",
+      "want": "b30 used>0 + c40 slot>0 + PQ_CULL_GPU>0 on both"
+    },
+    {
+      "name": "gown_chk_full_scan_zero_clear_and_nv2a_violations",
+      "ok": true,
+      "got": "scans=1740/1745 b30_viols={} c40_viols={}",
+      "want": "scans>0 and 0 GOK violations"
+    },
+    {
+      "name": "scheduler_and_memory_invariants_clean",
+      "ok": true,
+      "got": "passes=5 leaks=0 drop=0 segbad=0 PGRAPH=0/0",
+      "want": "all invariants clean"
+    }
+  ]
+}

@@ -363,11 +363,15 @@ out:
 /* (a) the body for armed slot sid: state-free (header). Returns the end VA, 0 = does not fit */
 static u32 hy_body(u32 e, u32 sid, u32 gb, u32 ge)
 {
-    u32 *p = (u32 *)hyb_bva, *lim = (u32 *)(hyb_bva + HY_BODY) - 12, r, i, st = 0;
+    u32 *p = (u32 *)hyb_bva, *lim = (u32 *)(hyb_bva + HY_BODY) - 20, r, i, st = 0;
     *p++ = 0x00041EA4u; *p++ = 0;                       /* constant load pointer hw 0 (= SetVertexShaderConstant(-96)) */
     *p++ = 0x00400B80u;
     for (i = 0; i < 16u; i++) { union { float f; u32 u; } x; x.f = hy_rows[i]; *p++ = x.u; }
-    if (gb && ge) { *p++ = 0x000417D0u; *p++ = (gb & 0x2FFFFFFu) | 0x1000000u; }   /* PQ_CULL_GPU begin */
+    if (gb && ge) { *p++ = 0x000417D0u; *p++ = (gb & 0x2FFFFFFu) | 0x1000000u; }   /* PQ_CULL_GPU begin (clear + draws) */
+    /* #1206 Slice 5b: Z-only clear (LIN_D16 1.0f = 0x0000FFFF) inside WC body so unused armed slots cost 0 GPU clear work.
+     * Matches stock D3DDevice_Clear (0x1830A0, fmt 0x30 -> 0x18319C, packets 0x1833D0/0x1833D6); outside BEGIN/END, max < W/H. */
+    *p++ = 0x00081D98u; *p++ = ((HY_W - 1u) << 16); *p++ = ((HY_H - 1u) << 16);    /* CLEAR_RECT_HORIZONTAL/VERTICAL: [0..255]x[0..143] */
+    *p++ = 0x000C1D8Cu; *p++ = 0x0000FFFFu; *p++ = 0u; *p++ = 0x00000001u;         /* SET_ZSTENCIL_CLEAR_VALUE, COLOR(unused), CLEAR_SURFACE(Z) */
     for (r = 0; r < hy_n; r++) {
         const u16 *ix = hy_ix(r);
         u32 n = 3u * hy_nt(r), j = 0;
@@ -482,7 +486,7 @@ static void hyb_slot_arm_id(u32 sid)
     if (!want) return;
     gown_begin(GOR_HYB);
     gpu_ctx_save(&hy_ctx);
-    if (!hy_state(k, front, hy_slot_e == 0u ? 1u : 0u)) goto out;   /* clear hy_z[k] only on first slot armed this frame */
+    if (!hy_state(k, front, 0u)) goto out;              /* #1206 Slice 5b: Z-clear runs inside hy_body(), never on unused armed slots */
     hy_vbh[0].data = (u32)rng[r].vb & 0x0FFFFFFFu;     /* (any valid VB: the body sets every range's own) */
     GC_SETSTREAM(0, (u32)&hy_vbh[0], rng[r].stride);
     HY_DRAWIDX(5u, 3u, hy_dummy);                       /* D3D pushes our vertex-array setup + every deferred state now */

@@ -64,4 +64,5 @@ scheduler = ["sched_reset", "sched_slot_register", "sched_plan_build", "sched_pl
   "sched_frame_begin", # called from gov.c:gov_frame at each governor window close
   "sched_safe_point", # called from present_pacing.c:pp_frame_end_c (D-arch-162 safe-point stall drain + OOM skip)
   "sched_slot_is_enabled", "sched_occ_slot_record", "sched_occ_slot_late", # called from dev/occ_hyb.c for N+1 occlusion slot arming + zero-wait fallback
+  "sched_mem_bump", # #1206 Slice 5b: temporary deadline priority boost restored at next sched_safe_point()
 ]
