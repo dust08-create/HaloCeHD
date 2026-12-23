@@ -291,6 +291,7 @@ float front = 1.0f;                       /* +1: area > 0 is front facing */
 extern u32 occ_bf_skip, occ_tiny_skip;
 u32 occ_frame_no;
 static void t0d_frame(void);
+static void occ_disk_tick(void);
 void cv0_frame(void);
 #ifdef TELEM
 /* #1171/#477 culler buffer HWM probes (0 B release):
@@ -314,6 +315,7 @@ void occ_publish(void)
 #ifdef OCC_HYB
     { hyb_frame(); }             /* hybrid V1 end of frame (nothing while hyb_on = 0) */
 #endif
+    occ_disk_tick();             /* #1206 Slice 6b: inside occ_xsave/occ_xrest; <map>.occ async Z: LRU + fc_pred prefetch */
     {   /* the winding most level triangles in view have is the front face (the
          * GPU culls the other); switch only on a clear 2:1 majority over >= 200 triangles */
         extern u32 occ_wpos, occ_wneg;
@@ -472,6 +474,7 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "gpu_quad.c"                   /* screen quad via Begin / SetVertexData / End (every flavour; used by burst.c in dev/telem) */
 #include "gpu_rs.c"                     /* render-state / pixel-shader encodings shared by seam.c and burst.c (every flavour) */
 #include "fsx.c"                        /* the shared file layer, the Z: cache home and the ini (every flavour) */
+#include "occ_disk.c"                   /* #1206 Slice 6b: culler <map>.occ async Z: LRU backing + fc_pred prefetch */
 #include "diskmode.c"                   /* DISK SPEED: the drive's transfer mode, tested and kept in the ini (every flavour; #786; called from kern_boot and the ui module) */
 #include "sv.c"                         /* the saves folder in the game folder (#778; only a flavour with SAVES_FOLDER; it is called from fx_ini_load) */
 #include "ui_opts.c"                    /* the ui module: the MOD OPTIONS registry and settings (was 20_menu.asm data, #411) */
