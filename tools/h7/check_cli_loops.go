@@ -1,48 +1,50 @@
 package main
 
 import (
-	"context"
-	"fmt"
-	"path/filepath"
-	"regexp"
-	"strings"
+	P "path/filepath"
+	S "strings"
 )
 
 var (
-	reCLI        = regexp.MustCompile(`\bcli\b`)
-	reCLIEnd     = regexp.MustCompile(`\b(sti|popfd|popfl|iretd|iret|hlt)\b`)
-	reAsmLbl     = regexp.MustCompile(`^\s*([A-Za-z_.][A-Za-z0-9_.$]*)\s*:`)
-	reAsmBr      = regexp.MustCompile(`\b(j[a-z]{1,3}|loop[a-z]{0,2})\s+([A-Za-z_.][A-Za-z0-9_.$]*)`)
-	reAsmCounter = regexp.MustCompile(`\b(mov\s+e?cx\s*,\s*(?:0x[0-9a-fA-F]+|\d+))\b`)
-	reCLoop      = regexp.MustCompile(`\b(for|while)\s*\(`)
-	reCInf       = regexp.MustCompile(`\bwhile\s*\(\s*(?:1|true)\s*\)|\bfor\s*\(\s*;\s*;\s*\)`)
-	reCMaskHex   = regexp.MustCompile(`[&|]\s*0x[0-9a-fA-F]+\b`)
-	reCBound     = regexp.MustCompile(`(--|-\s*1|<|<=|sizeof)`)
+	reCLI        = sxRe(`\bcli\b`)
+	reCLIEnd     = sxRe(`\b(sti|popfd|popfl|iretd|iret|hlt)\b`)
+	reAsmLbl     = sxRe(`^\s*([A-Za-z_.][A-Za-z0-9_.$]*)\s*:`)
+	reAsmBr      = sxRe(`\b(j[a-z]{1,3}|loop[a-z]{0,2})\s+([A-Za-z_.][A-Za-z0-9_.$]*)`)
+	reAsmCall    = sxRe(`\bcall\b`)
+	reAsmCounter = sxRe(`\b(mov\s+e?cx\s*,\s*(?:0x[0-9a-fA-F]+|\d+))\b`)
+	reCLoop      = sxRe(`\b(for|while)\s*\(`)
+	reCInf       = sxRe(`\bwhile\s*\(\s*(?:1|true)\s*\)|\bfor\s*\(\s*;\s*;\s*\)`)
+	reCMaskHex   = sxRe(`[&|]\s*0x[0-9a-fA-F]+\b`)
+	reCBound     = sxRe(`(--|-\s*1|<|<=|sizeof)`)
+	reLiveMMIO   = sxRe(`(?i)0x(?:FD400[0-9a-f]{3}|FD0032[0-9a-f]{2}|FEF00[0-9a-f]{3})[ul]*\b`)
 )
 
-// cliLoopAllow lists pre-existing known-safe cli sites (shrink-only).
+// cliLoopAllow lists pre-existing known-safe cli and cli-call sites (shrink-only).
 var cliLoopAllow = map[string]bool{
-	"src/kern.c:110":                                  true, // terminal cli; hlt
-	"src/kern.c:263":                                  true, // noreturn handoff into rl_kexec
-	"src/dev/swap_hw.c:182":                           true, // hw_irq_off helper
-	"src/ui_inject.c:343":                             true, // ui_wp_off; hook popfd restores IF
-	"oxos/kernel/src/arch/quick_reboot.S:7":           true, // noreturn quick-reboot entry
-	"oxos/kernel/src/core/bugcheck.cpp:26":            true, // noreturn KeBugCheckEx
-	"oxos/kernel/src/core/exceptions.cpp:269":         true, // exception epilogue before iret
-	"oxos/kernel/src/core/interrupts.cpp:46":          true, // exit contract: interrupts disabled on entry and exit
-	"oxos/kernel/src/core/interrupts.cpp:298":         true, // exit contract: interrupts disabled on entry and exit
-	"oxos/kernel/src/core/startup.cpp:232":            true, // terminal cli; halt loop
-	"oxos/kernel/src/titles/kernel_from_disk.cpp:329": true, // noreturn handoff into disk-kernel trampoline
-	"oxos/kernel/src/titles/title_tracer.cpp:32":      true, // bounded 128-slot scan closed by popfl
+	"src/kern.c:110": true, "src/kern.c:263": true, "src/dev/swap_hw.c:182": true, "src/ui_inject.c:343": true,
+	"src/asm/30_res_modes.asm:372": true, "src/asm/30_res_modes.asm:374": true,
+	"src/asm/31_present_pacing.asm:244": true, "src/asm/31_present_pacing.asm:246": true,
+	"src/asm/32_res_switch.asm:131": true,
+	"oxos/kernel/src/arch/entry.S:34": true, "oxos/kernel/src/arch/kernel_from_disk.S:80": true,
+	"oxos/kernel/src/arch/quick_reboot.S:7": true, "oxos/kernel/src/core/bugcheck.cpp:26": true,
+	"oxos/kernel/src/core/exceptions.cpp:269": true, "oxos/kernel/src/core/interrupts.cpp:46": true,
+	"oxos/kernel/src/core/interrupts.cpp:298": true, "oxos/kernel/src/core/startup.cpp:232": true,
+	"oxos/kernel/src/titles/kernel_from_disk.cpp:329": true, "oxos/kernel/src/titles/title_tracer.cpp:32": true,
+}
+
+// mmioAllow lists src/ files permitted to reference live PGRAPH/PFIFO/NVNet MMIO (shrink-only; else annotate mmio-safe:).
+var mmioAllow = map[string]bool{
+	"src/dev/ep_wd_gpu.h": true, "src/dev/rl.c": true, "src/dev/swap_hw.c": true,
+	"src/kern.c": true, "src/res_switch.c": true,
 }
 
 func init() {
 	registerCheck(&Check{
 		ID:    "cli-loops",
-		Short: "no unbounded loops or unclosed windows inside cli",
+		Short: "no unbounded loops, calls, unclosed cli windows, or unallowlisted live NV2A/NIC MMIO",
 		Rule:  "#763",
 		Core:  true,
-		Inputs: []string{
+		Inputs: sxStrs{
 			"src/**/*.c", "src/**/*.cpp", "src/**/*.h", "src/**/*.asm", "src/**/*.S",
 			"oxos/kernel/src/**/*.c", "oxos/kernel/src/**/*.cpp", "oxos/kernel/src/**/*.h", "oxos/kernel/src/**/*.asm", "oxos/kernel/src/**/*.S",
 		},
@@ -50,7 +52,7 @@ func init() {
 	})
 }
 
-func checkCLILoops(ctx context.Context, e *Env) ([]Finding, error) {
+func checkCLILoops(ctx xctx, e *Env) (sxFindings, error) {
 	paths, err := gatePaths(ctx, e)
 	if err != nil {
 		return nil, err
@@ -59,76 +61,54 @@ func checkCLILoops(ctx context.Context, e *Env) ([]Finding, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out []Finding
+	var out sxFindings
 	for i, p := range paths {
-		ext := strings.ToLower(filepath.Ext(p))
-		switch ext {
-		case ".c", ".cpp", ".h", ".asm", ".s":
-		default:
+		np, ext := P.ToSlash(p), xlo(P.Ext(p))
+		if len(bodies[i]) == 0 || (!hp(np, "src/") && !hp(np, "oxos/kernel/src/")) ||
+			(ext != ".c" && ext != ".cpp" && ext != ".h" && ext != ".asm" && ext != ".s") {
 			continue
 		}
-		if !strings.HasPrefix(filepath.ToSlash(p), "src/") && !strings.HasPrefix(filepath.ToSlash(p), "oxos/kernel/src/") {
-			continue
-		}
-		b := bodies[i]
-		if len(b) == 0 {
-			continue
-		}
-		for _, msg := range scanCLILoops(p, string(b)) {
+		for _, msg := range scanCLILoops(p, string(bodies[i])) {
 			out = append(out, Finding{
-				File: p,
-				Rule: "#763",
-				Msg:  msg,
-				Fix:  "bound the loop with a finite limit (or add // cli-bounded: / ; cli-bounded: with justification) and close cli with sti/popfd/popfl/iretd/iret/hlt",
+				File: p, Rule: "#763", Msg: msg,
+				Fix: "bound loops/calls under cli (or annotate cli-bounded:), close cli with sti/popfd/popfl/iretd/iret/hlt, and avoid unallowlisted live NV2A/NIC MMIO (or annotate mmio-safe:)",
 			})
 		}
 	}
 	return out, nil
 }
 
-// scanCLILoops checks asm/S and C/C++ source text for suspicious unbounded loops
-// or unclosed cli windows (between cli and sti/popfd/popfl/iretd/iret/hlt).
-// Returns one-line findings.
-func scanCLILoops(path, text string) []string {
-	normPath := filepath.ToSlash(path)
-	ext := strings.ToLower(filepath.Ext(path))
+// scanCLILoops checks asm/S and C/C++ source text for unbounded loops, asm calls,
+// unclosed cli windows, and unallowlisted live NV2A/NIC MMIO in src/.
+func scanCLILoops(path, text string) sxStrs {
+	np, ext := P.ToSlash(path), xlo(P.Ext(path))
 	isAsm := ext == ".asm" || ext == ".s"
-	var out []string
-	inCLI, cliLine, cliAllowed := false, 0, false
-	inBlockComment := false
-	hasAsmCounter := false
-	labels := map[string]bool{}
-	for i, raw := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
-		lineNo := i + 1
-		key := fmt.Sprintf("%s:%d", normPath, lineNo)
-		lineBounded := strings.Contains(raw, "cli-bounded:")
+	checkMMIO := hp(np, "src/") && !mmioAllow[np]
+	var out sxStrs
+	inCLI, cliLine, cliAllowed, inBlk, hasCtr := false, 0, false, false, false
+	var labels map[string]bool
+	for i, raw := range S.Split(normNL(text), "\n") {
+		ln := i + 1
+		key, bounded := xsp("%s:%d", np, ln), S.Contains(raw, "cli-bounded:")
 		l := raw
 		if isAsm {
-			if k := strings.IndexAny(l, ";"); k >= 0 {
-				l = l[:k]
-			}
-			if k := strings.Index(l, "//"); k >= 0 {
-				l = l[:k]
-			}
+			l, _, _ = S.Cut(l, ";")
+			l, _, _ = S.Cut(l, "//")
 		} else {
-			l, inBlockComment = stripCComments(l, inBlockComment)
+			l, inBlk = stripCComments(l, inBlk)
 		}
-		if strings.TrimSpace(l) == "" {
+		if xtr(l) == "" {
 			continue
+		}
+		if checkMMIO && !S.Contains(raw, "mmio-safe:") && reLiveMMIO.MatchString(l) {
+			out = append(out, xsp("%s:%d: unallowlisted live NV2A/NIC MMIO access (use RAM notifier or annotate mmio-safe:)", path, ln))
 		}
 		if reCLI.MatchString(l) {
 			if cliLoopAllow[key] {
 				inCLI = false
 				continue
 			}
-			inCLI = true
-			cliLine = lineNo
-			cliAllowed = lineBounded
-			hasAsmCounter = false
-			labels = map[string]bool{}
-			if reCLIEnd.MatchString(l) {
-				inCLI = false
-			}
+			inCLI, cliLine, cliAllowed, hasCtr, labels = !reCLIEnd.MatchString(l), ln, bounded, false, map[string]bool{}
 			continue
 		}
 		if !inCLI {
@@ -138,7 +118,7 @@ func scanCLILoops(path, text string) []string {
 			inCLI = false
 			continue
 		}
-		if cliLoopAllow[key] || lineBounded {
+		if cliLoopAllow[key] || bounded {
 			continue
 		}
 		if isAsm {
@@ -146,90 +126,71 @@ func scanCLILoops(path, text string) []string {
 				labels[m[1]] = true
 			}
 			if reAsmCounter.MatchString(l) {
-				hasAsmCounter = true
+				hasCtr = true
 			}
-			if m := reAsmBr.FindStringSubmatch(l); m != nil && labels[m[2]] {
-				isLoopOp := strings.HasPrefix(m[1], "loop")
-				if !(isLoopOp && hasAsmCounter) {
-					out = append(out, ef("%s:%d: backward branch %s %s inside cli window (cli at line %d)", path, lineNo, m[1], m[2], cliLine).Error())
-				}
+			if reAsmCall.MatchString(l) {
+				out = append(out, xsp("%s:%d: call inside cli window (cli at line %d)", path, ln, cliLine))
+			}
+			if m := reAsmBr.FindStringSubmatch(l); m != nil && labels[m[2]] && !(hp(m[1], "loop") && hasCtr) {
+				out = append(out, xsp("%s:%d: backward branch %s %s inside cli window (cli at line %d)", path, ln, m[1], m[2], cliLine))
 			}
 		} else {
-			cleaned := reCMaskHex.ReplaceAllString(l, "")
-			if reCInf.MatchString(cleaned) {
-				out = append(out, ef("%s:%d: unbounded loop inside cli window (cli at line %d)", path, lineNo, cliLine).Error())
-			} else if reCLoop.MatchString(cleaned) && !reCBound.MatchString(cleaned) {
-				out = append(out, ef("%s:%d: potentially unbounded loop inside cli window (cli at line %d)", path, lineNo, cliLine).Error())
+			c := reCMaskHex.ReplaceAllString(l, "")
+			if reCInf.MatchString(c) {
+				out = append(out, xsp("%s:%d: unbounded loop inside cli window (cli at line %d)", path, ln, cliLine))
+			} else if reCLoop.MatchString(c) && !reCBound.MatchString(c) {
+				out = append(out, xsp("%s:%d: potentially unbounded loop inside cli window (cli at line %d)", path, ln, cliLine))
 			}
 		}
 	}
 	if inCLI && !cliAllowed {
-		out = append(out, ef("%s:%d: unclosed cli window (no matching sti/popfd/popfl/iretd/iret/hlt)", path, cliLine).Error())
+		out = append(out, xsp("%s:%d: unclosed cli window (no matching sti/popfd/popfl/iretd/iret/hlt)", path, cliLine))
 	}
 	return out
 }
 
-// stripCComments removes // line comments and /* ... */ block comments from a single
-// C/C++/header line, carrying block-comment state across lines. It tracks string and
-// char literals (with backslash escapes) so comment delimiters inside literals are
-// ignored, and replaces each block comment with a single space so adjacent tokens
-// never concatenate.
+// stripCComments strips // and /* ... */ comments while respecting quoted literals.
 func stripCComments(line string, inBlock bool) (string, bool) {
-	var b strings.Builder
+	var b S.Builder
 	b.Grow(len(line))
-	inStr, inChar, esc := false, false, false
-	for i := 0; i < len(line); {
-		c := line[i]
+	var q byte
+	for i, esc := 0, false; i < len(line); i++ {
+		c, nx := line[i], byte(0)
+		if i+1 < len(line) {
+			nx = line[i+1]
+		}
 		if inBlock {
-			if c == '*' && i+1 < len(line) && line[i+1] == '/' {
+			if c == '*' && nx == '/' {
 				inBlock = false
 				b.WriteByte(' ')
-				i += 2
-			} else {
 				i++
 			}
 			continue
 		}
-		if inStr {
+		if q != 0 {
 			b.WriteByte(c)
 			if esc {
 				esc = false
 			} else if c == '\\' {
 				esc = true
-			} else if c == '"' {
-				inStr = false
+			} else if c == q {
+				q = 0
 			}
-			i++
 			continue
 		}
-		if inChar {
-			b.WriteByte(c)
-			if esc {
-				esc = false
-			} else if c == '\\' {
-				esc = true
-			} else if c == '\'' {
-				inChar = false
-			}
-			i++
-			continue
-		}
-		if c == '/' && i+1 < len(line) && line[i+1] == '/' {
+		if c == '/' && nx == '/' {
 			break
 		}
-		if c == '/' && i+1 < len(line) && line[i+1] == '*' {
+		if c == '/' && nx == '*' {
 			inBlock = true
 			b.WriteByte(' ')
-			i += 2
+			i++
 			continue
 		}
-		if c == '"' {
-			inStr = true
-		} else if c == '\'' {
-			inChar = true
+		if c == '"' || c == '\'' {
+			q = c
 		}
 		b.WriteByte(c)
-		i++
 	}
 	return b.String(), inBlock
 }

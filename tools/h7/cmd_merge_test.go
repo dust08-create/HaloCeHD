@@ -250,7 +250,7 @@ func TestMergeHWReceiptGate(t *testing.T) {
 	t.Run("frame time regression", func(t *testing.T) {
 		m, calls, out := fakeMerge(t, okReviewJSON)
 		writeReleaseStamp(t, m, true)
-		writeHWReceipt(t, `{"ok":true,"head_sha":"G1","mode":"ab","base":{"scenes":[{"scene":"a30_sun","median_ms":16.0,"noise_ms":0.2,"peak_ram_mb":110.0}]},"head":{"peak_ram_mb":110.1,"scenes":[{"scene":"a30_sun","median_ms":16.8,"noise_ms":0.2,"peak_ram_mb":110.1}]}}`)
+		writeHWReceipt(t, `{"ok":true,"head_sha":"G1","mode":"ab","base":{"scenes":[{"scene":"a30_sun","median_ms":16.0,"noise_ms":0.2,"peak_ram_mb":110.0}]},"head":{"peak_ram_mb":110.01,"scenes":[{"scene":"a30_sun","median_ms":16.8,"noise_ms":0.2,"peak_ram_mb":110.01}]}}`)
 		if code := m.do(context.Background()); code != ExitRefused || strings.Contains(strings.Join(*calls, "\n"), "pr merge") || !strings.Contains(out.String(), "frame time regressed") {
 			t.Fatalf("code %d out %q", code, out)
 		}
@@ -260,7 +260,7 @@ func TestMergeHWReceiptGate(t *testing.T) {
 	t.Run("passing receipt", func(t *testing.T) {
 		m, _, out := fakeMerge(t, okReviewJSON)
 		writeReleaseStamp(t, m, true)
-		writeHWReceipt(t, `{"ok":true,"head_sha":"G1","mode":"ab","base":{"scenes":[{"scene":"a30_sun","median_ms":16.0,"noise_ms":0.2,"peak_ram_mb":110.0}]},"head":{"peak_ram_mb":110.2,"scenes":[{"scene":"a30_sun","median_ms":16.3,"noise_ms":0.2,"peak_ram_mb":110.2}]}}`)
+		writeHWReceipt(t, `{"ok":true,"head_sha":"G1","mode":"ab","base":{"scenes":[{"scene":"a30_sun","median_ms":16.0,"noise_ms":0.2,"peak_ram_mb":110.0}]},"head":{"peak_ram_mb":110.01,"scenes":[{"scene":"a30_sun","median_ms":16.3,"noise_ms":0.2,"peak_ram_mb":110.01}]}}`)
 		if code := m.do(context.Background()); code != ExitPass {
 			t.Fatalf("code %d: %s", code, out)
 		}
@@ -271,7 +271,7 @@ func TestMergeHWReceiptGate(t *testing.T) {
 	t.Run("cpu time regression", func(t *testing.T) {
 		m, calls, out := fakeMerge(t, okReviewJSON)
 		writeReleaseStamp(t, m, true)
-		writeHWReceipt(t, `{"ok":true,"head_sha":"G1","mode":"ab","base":{"cpu_ms":8.0,"scenes":[{"scene":"a30_sun","median_ms":16.0,"cpu_ms":8.0,"cpu_p95_ms":8.4,"cpu_noise_ms":0.2,"noise_ms":0.2,"peak_ram_mb":110.0}]},"head":{"peak_ram_mb":110.1,"cpu_ms":9.2,"scenes":[{"scene":"a30_sun","median_ms":16.0,"cpu_ms":9.2,"cpu_p95_ms":9.6,"cpu_noise_ms":0.2,"noise_ms":0.2,"peak_ram_mb":110.1}]},"delta_cpu_ms":1.2}`)
+		writeHWReceipt(t, `{"ok":true,"head_sha":"G1","mode":"ab","base":{"cpu_ms":8.0,"scenes":[{"scene":"a30_sun","median_ms":16.0,"cpu_ms":8.0,"cpu_p95_ms":8.4,"cpu_noise_ms":0.2,"noise_ms":0.2,"peak_ram_mb":110.0}]},"head":{"peak_ram_mb":110.01,"cpu_ms":9.2,"scenes":[{"scene":"a30_sun","median_ms":16.0,"cpu_ms":9.2,"cpu_p95_ms":9.6,"cpu_noise_ms":0.2,"noise_ms":0.2,"peak_ram_mb":110.01}]},"delta_cpu_ms":1.2}`)
 		if code := m.do(context.Background()); code != ExitRefused || strings.Contains(strings.Join(*calls, "\n"), "pr merge") || !strings.Contains(out.String(), "cpu time regressed") {
 			t.Fatalf("code %d out %q", code, out)
 		}
@@ -281,7 +281,7 @@ func TestMergeHWReceiptGate(t *testing.T) {
 	t.Run("cpu within band", func(t *testing.T) {
 		m, _, out := fakeMerge(t, okReviewJSON)
 		writeReleaseStamp(t, m, true)
-		writeHWReceipt(t, `{"ok":true,"head_sha":"G1","mode":"ab","base":{"scenes":[{"scene":"a30_sun","median_ms":16.0,"cpu_ms":8.0,"cpu_noise_ms":0.2,"noise_ms":0.2,"peak_ram_mb":110.0}]},"head":{"peak_ram_mb":110.1,"scenes":[{"scene":"a30_sun","median_ms":16.0,"cpu_ms":8.4,"cpu_noise_ms":0.2,"noise_ms":0.2,"peak_ram_mb":110.1}]}}`)
+		writeHWReceipt(t, `{"ok":true,"head_sha":"G1","mode":"ab","base":{"scenes":[{"scene":"a30_sun","median_ms":16.0,"cpu_ms":8.0,"cpu_noise_ms":0.2,"noise_ms":0.2,"peak_ram_mb":110.0}]},"head":{"peak_ram_mb":110.01,"scenes":[{"scene":"a30_sun","median_ms":16.0,"cpu_ms":8.4,"cpu_noise_ms":0.2,"noise_ms":0.2,"peak_ram_mb":110.01}]}}`)
 		if code := m.do(context.Background()); code != ExitPass {
 			t.Fatalf("code %d: %s", code, out)
 		}
@@ -291,7 +291,7 @@ func TestMergeHWReceiptGate(t *testing.T) {
 	t.Run("cpu not reported by base", func(t *testing.T) {
 		m, _, out := fakeMerge(t, okReviewJSON)
 		writeReleaseStamp(t, m, true)
-		writeHWReceipt(t, `{"ok":true,"head_sha":"G1","mode":"ab","base":{"scenes":[{"scene":"a30_sun","median_ms":16.0,"noise_ms":0.2,"peak_ram_mb":110.0}]},"head":{"peak_ram_mb":110.1,"scenes":[{"scene":"a30_sun","median_ms":16.0,"cpu_ms":12.0,"cpu_noise_ms":0.2,"noise_ms":0.2,"peak_ram_mb":110.1}]}}`)
+		writeHWReceipt(t, `{"ok":true,"head_sha":"G1","mode":"ab","base":{"scenes":[{"scene":"a30_sun","median_ms":16.0,"noise_ms":0.2,"peak_ram_mb":110.0}]},"head":{"peak_ram_mb":110.01,"scenes":[{"scene":"a30_sun","median_ms":16.0,"cpu_ms":12.0,"cpu_noise_ms":0.2,"noise_ms":0.2,"peak_ram_mb":110.01}]}}`)
 		if code := m.do(context.Background()); code != ExitPass {
 			t.Fatalf("code %d: %s", code, out)
 		}
@@ -340,7 +340,7 @@ func TestParetoRatchetAndHWLowWater(t *testing.T) {
 	frameWin := hwReceipt{
 		OK: true, Mode: "ab", HeadSHA: "G1",
 		Base: &hwBuild{Scenes: []hwScene{{Scene: "a30_sun", MedianMS: 16.0, NoiseMS: 0.2, PeakRAMMB: 110.0}}},
-		Head: &hwBuild{PeakRAMMB: 110.1, Scenes: []hwScene{{Scene: "a30_sun", MedianMS: 14.8, NoiseMS: 0.2, PeakRAMMB: 110.1}}},
+		Head: &hwBuild{PeakRAMMB: 110.0 + 8.0/1024, Scenes: []hwScene{{Scene: "a30_sun", MedianMS: 14.8, NoiseMS: 0.2, PeakRAMMB: 110.0 + 8.0/1024}}},
 	}
 	why := hwParetoWin(&frameWin, "G1", nil)
 	errIf(t, !strings.HasPrefix(why, "hw-frame("), "expected frame win, got %q", why)
@@ -456,6 +456,18 @@ func TestParetoRatchetAndHWLowWater(t *testing.T) {
 	v = readValues()
 	errIf(t, v[hwRAMBankKey] != 768 || v[ratchet.Best+"hw/ram_kb/a30_sun"] != 110336, "spending RAM bank should debit 1280 KB and rebase best: %v", v)
 
+	// Page-accurate 16 KB RAM band: +32 KB regression fails without bank; -32 KB saving credits bank.
+	smallReg := hwReceipt{
+		OK: true, Mode: "ab", HeadSHA: "G1",
+		Base: &hwBuild{Scenes: []hwScene{{Scene: "a30_sun", MedianMS: 14.5, NoiseMS: 0.2, PeakRAMMB: 107.75}}},
+		Head: &hwBuild{PeakRAMMB: 107.75 + 32.0/1024, Scenes: []hwScene{{Scene: "a30_sun", MedianMS: 13.0, NoiseMS: 0.2, PeakRAMMB: 107.75 + 32.0/1024}}},
+	}
+	errIf(t, hwParetoWin(&smallReg, "G1", nil) != "", "+32 KB RAM regression without bank must fail 16 KB band")
+	writeHWReceipt(t, `{"ok":true,"mode":"ab","head_sha":"G1","base":{"scenes":[{"scene":"a30_sun","median_ms":14.5,"noise_ms":0.2,"peak_ram_mb":107.75}]},"head":{"peak_ram_mb":107.71875,"scenes":[{"scene":"a30_sun","median_ms":14.5,"noise_ms":0.2,"peak_ram_mb":107.71875}]}}`)
+	writeValues(&Report{Head: "G1"})
+	v = readValues()
+	errIf(t, v[hwRAMBankKey] != 800 || v[ratchet.Best+"hw/ram_kb/a30_sun"] != 110304, "32 KB saving should credit bank (768+32=800 KB): %v", v)
+
 	// no-ram-bank parses from owner comment.
 	_, appr := parseOwnerComments([]ghComment{{Login: repoOwner, Body: "no-ram-bank", CreatedAt: time.Now()}}, "1153")
 	errIf(t, !strings.Contains(string(appr), "no-ram-bank"), "no-ram-bank should parse from owner comment: %q", string(appr))
@@ -550,7 +562,7 @@ func TestMergeHWCoverageGate(t *testing.T) {
 	ghOwnerComments = func(context.Context, string, string) ([]ghComment, error) { return nil, nil }
 	t.Cleanup(func() { ghOwnerComments, changedCFuncs = origGH, origCF })
 
-	const basePass = `{"ok":true,"head_sha":"G1","mode":"ab","base":{"scenes":[{"scene":"a30_sun","median_ms":16.0,"noise_ms":0.2,"peak_ram_mb":110.0}]},"head":{"peak_ram_mb":110.1,"scenes":[{"scene":"a30_sun","median_ms":16.0,"noise_ms":0.2,"peak_ram_mb":110.1}]}`
+	const basePass = `{"ok":true,"head_sha":"G1","mode":"ab","base":{"scenes":[{"scene":"a30_sun","median_ms":16.0,"noise_ms":0.2,"peak_ram_mb":110.0}]},"head":{"peak_ram_mb":110.01,"scenes":[{"scene":"a30_sun","median_ms":16.0,"noise_ms":0.2,"peak_ram_mb":110.01}]}`
 
 	// 1. All changed C funcs present in hit_funcs -> PASS.
 	t.Run("all hit", func(t *testing.T) {
@@ -700,7 +712,7 @@ func TestMergeKernelTSVReceiptGate(t *testing.T) {
 	t.Run("passing receipt", func(t *testing.T) {
 		m, _, out := fakeMerge(t, okReviewJSON)
 		writeReleaseStamp(t, m, false)
-		writeHWReceipt(t, `{"ok":true,"head_sha":"G1","mode":"ab","base":{"scenes":[{"scene":"a30_sun","median_ms":16.0,"noise_ms":0.2,"peak_ram_mb":110.0}]},"head":{"peak_ram_mb":110.1,"scenes":[{"scene":"a30_sun","median_ms":16.1,"noise_ms":0.2,"peak_ram_mb":110.1}]}}`)
+		writeHWReceipt(t, `{"ok":true,"head_sha":"G1","mode":"ab","base":{"scenes":[{"scene":"a30_sun","median_ms":16.0,"noise_ms":0.2,"peak_ram_mb":110.0}]},"head":{"peak_ram_mb":110.01,"scenes":[{"scene":"a30_sun","median_ms":16.1,"noise_ms":0.2,"peak_ram_mb":110.01}]}}`)
 		if code := m.do(context.Background()); code != ExitPass {
 			t.Fatalf("code %d: %s", code, out)
 		}

@@ -83,6 +83,27 @@ func TestScanCLILoops(t *testing.T) {
 	if got := scanCLILoops("join.c", badTokenJoin); len(got) == 0 {
 		t.Fatalf("expected cli/**/x() followed by while(1){} to be flagged")
 	}
+	if got := scanCLILoops("src/asm/new.asm", "cli\ncall foo\npopfd\n"); len(got) != 1 {
+		t.Fatalf("expected asm call inside cli to be flagged, got %v", got)
+	}
+	if got := scanCLILoops("src/asm/new.asm", "cli\ncall foo ; cli-bounded: short CR0 patch\npopfd\n"); len(got) != 0 {
+		t.Fatalf("expected cli-bounded asm call clean, got %v", got)
+	}
+	if got := scanCLILoops("src/gov_waits.c", "u32 x = *(volatile u32 *)0xFD400700u;\n"); len(got) != 1 {
+		t.Fatalf("expected unallowlisted live PGRAPH MMIO in src/ to be flagged, got %v", got)
+	}
+	if got := scanCLILoops("src/gov_waits.c", "u32 x = *(volatile u32 *)0xFD003240u; /* mmio-safe: Tier-2 */\n"); len(got) != 0 {
+		t.Fatalf("expected mmio-safe annotated live MMIO clean, got %v", got)
+	}
+	if got := scanCLILoops("src/res_switch.c", "u32 x = *(volatile u32 *)0xFD400700u;\n"); len(got) != 0 {
+		t.Fatalf("expected allowlisted src/res_switch.c MMIO clean, got %v", got)
+	}
+	if got := scanCLILoops("oxos/kernel/src/foo.cpp", "u32 x = *(volatile u32 *)0xFD400700u;\n"); len(got) != 0 {
+		t.Fatalf("expected oxos/kernel/src MMIO not flagged by src/ rule, got %v", got)
+	}
+	if got, inBlk := stripCComments(`"\"/*" cli`, false); inBlk || !strings.Contains(got, "cli") {
+		t.Fatalf("escaped quote inside string broke comment stripping: %q inBlk=%v", got, inBlk)
+	}
 }
 
 func TestAllCheckFilesRegistered(t *testing.T) {

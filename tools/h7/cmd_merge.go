@@ -125,7 +125,8 @@ func (m *merger) prReviewed(ctx context.Context, since string) (bool, string) {
 }
 
 const (
-	hwRAMCapMB, hwRAMBandMB, hwMinNoiseMS, hwMaxGPUNoiseMS = 118.0, 0.5, 0.5, 1.0
+	hwRAMBandKB                                            = 16
+	hwRAMCapMB, hwRAMBandMB, hwMinNoiseMS, hwMaxGPUNoiseMS = 118.0, float64(hwRAMBandKB) / 1024, 0.5, 1.0
 	hwRAMBankKey                                           = "hw/ram_kb/bank"
 )
 
@@ -189,7 +190,7 @@ func hwReg(label, what string, dMS, noise, dRAM float64) string {
 		return xsp("%s%s regressed %+.2f ms (band %.2f ms)", label, what, dMS, band)
 	}
 	if dRAM > hwRAMBandMB {
-		return xsp("%speak RAM regressed %+.2f MB (band %.1f MB)", label, dRAM, hwRAMBandMB)
+		return xsp("%speak RAM regressed %+.0f KB (band %d KB)", label, dRAM*1024, hwRAMBandKB)
 	}
 	return ""
 }
@@ -640,14 +641,14 @@ func writeValues(rep *Report) {
 					setMin(bk, headKB)
 				}
 			}
-			if maxGrow > 512 {
+			if maxGrow > hwRAMBandKB {
 				v[hwRAMBankKey] = max(0, v[hwRAMBankKey]-maxGrow)
 				for _, sc := range scenes {
 					if sc.Scene != "" && sc.PeakRAMMB > 0 {
 						v[ratchet.Best+"hw/ram_kb/"+sc.Scene] = int64(sc.PeakRAMMB*1024 + 0.5)
 					}
 				}
-			} else if !rep.NoRAMBank && matched > 0 && minSave >= 512 {
+			} else if !rep.NoRAMBank && matched > 0 && minSave >= hwRAMBandKB {
 				v[hwRAMBankKey] += minSave
 			}
 		}
