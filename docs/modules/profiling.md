@@ -111,3 +111,18 @@ Test code moved behind `--det-ctr` (#796, D-proc-242, owner 12-12: "we need to n
 
 - **Two-bucket RAM rule (`#1151`):** `118 MB` release + `10 MB` dev/playtest-only, with **zero uncounted memory** (including `oxos/kernel/pages`).
 - **Backbone drill injector & peekable mirrors (`#ifdef TELEM`, `0 B` release):** `pf_inj_shd_us`, `pf_inj_mem_press`, `pf_inj_gpu_us`, `pf_inj_cpu_us` (`task-338`) feed `gov_frame()` / `gov_plan_sync()`, while `gov_plan_pub`, `sched_state_pub`, `sched_safe_skips`, and `shb_el_pub` (`task-353`) expose live transition state for `xbx` verification without inflating release builds.
+
+## Planned Release Cache-Miss & Culler Sub-Section Meters (`#1206` Slice 4)
+
+To feed the generalized `governor` → `memory` `us/KB` priority system (`D-arch-134`, `governor.md`) without adding per-frame hot-loop overhead, Slice 4 registers 6 lightweight **`REL` single-writer** quantities in `src/pf_q.h` (bracketed only on rare miss/rebuild paths or once per window, `~0` cycles on steady-state hits):
+
+| Quantity (`REL`) | Parent | Writer | Purpose / Elastic Client Driven |
+|---|---|---|---|
+| `PQ_CULL_SCEN_MISS` | `CULL` | `occ_scenery.c` | Scenery rebuild time on wipe/miss (`occ_sctri` LRU priority/size) |
+| `PQ_CULL_RBC_MISS` | `CULL` | `occ_level.c` | Range/chunk AABB rebuild time on `rbmiss`/`tv_reset` (`occ_rbc`/`AUX_N`) |
+| `PQ_CULL_PC_MISS` | `CULL` | `occ_objects.c` | Tag-VB scan time on `occ_pcache` miss (`occ_pcache`) |
+| `PQ_CULL_DEC_MISS` | `CULL` | `occ_scenery.c` | Uncached decal-VB scan time on `dch_t` miss (`dch_t`) |
+| `PQ_CULL_PBJ_FALLBACK` | `REST` | `occ_pbj.c` | Stock index-copy fallback cost/count on `pbc_full`/`pbj_busy` (`occ_pbj` `LOW_DMA`) |
+| `PQ_CULL_DEPTH` | `CULL` | `occ_draw.c` / `occ_scenery.c` | CPU `occ_zb` BSP+scenery raster cost (compared against `occ_hyb` GPU cost for `LR_OPATH`) |
+
+Slice 4 also removes the 4 direct `pf_cyc[PQ_CULL_TRI]` reads in `src/occ_level.c` (`gov_exceptions.tsv` `4 -> 0`) and wires `pf_lifetime_sample_t` (for `MEM_LIFE_FRAME` peaks) and `pf_pass_stall_t` (for `occ_hyb` late fences).

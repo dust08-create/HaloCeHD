@@ -68,6 +68,12 @@ Control uses CPU busy time after waits and a completed GPU span, not an assumed 
 Architectural contract: scheduling places work and switches execution paths first; governor reduces only work that placement cannot fit. Share costs and the pass/lever registry. Existing `gov.c` still contains path-selection policy and is a legacy combined controller, so this documentation does not invent a scheduler source module.
 Every lever reports a predicted saving, then keeps the reduction only when measurement supports it. Soft target bands are owner review; the existing-path regression ratchet is the implementation gate. New prototypes need measurements before a target is set.
 
+### Generalized Elastic Cache Priority & Dual-Path Selection (`#1206` Slice 2 & 4, `#1153`)
+- **Generic elastic-client scoring (zero feature-specific memory logic):** Every `MEM_PROFILE_CONTINUOUS` / resizable cache registers a descriptor (`handle`, `owner_id`, `domain = CPU_CACHE | GPU_RT | DMA_STREAM | IO_LRU`, `base_priority` `0..254`, `{min, max, step}`, and one single-writer `PQ_*` miss/rebuild cost meter `pf_cost_q`).
+- **Profiler-driven `us/KB` priority boost:** Each governor window reads `cost_us = pf_mean[pf_cost_q]`, weights it `1.0x` when `domain` matches the active bottleneck (CPU-bound → `CPU_CACHE`/`IO_LRU`; GPU-bound → `GPU_RT`/`DMA_STREAM`) and discounts it (`0.25x`) off-bottleneck, then computes `effective_priority = clamp(base_priority + k * (weighted_cost_us / max(step_kb, 1)), 0, 254)` (`255` reserved for unstealable `FIXED`).
+- **Negotiation & anti-thrash:** Governor emits `mem_set_priority(handle, effective_priority)` and requests `mem_resize(handle, granted + step_bytes)` when `weighted_cost_us` exceeds threshold outside a 2–4 window dwell; `memory` performs safe-point stealing or returns `MEM_DENIED` (`backbone.md` §3.2, §4.2). The same interface serves culler caches, GEAA `.smm` LRU, shadow atlas, `#218` pre-skin VB, and future texture streaming.
+- **Culler path & chunk levers:** `LR_OPATH` switches between pre-`GM_WB` CPU `occ_zb` (GPU-bound) and `occ_hyb` `SCHED_SLOT_N_PLUS_1_OCC` GPU depth (CPU-bound) using `PQ_CULL_DEPTH` vs. `occ_hyb` GPU cost *before* quality shedding (`D-arch-1`); `occ_cht` (`8/16/32`) trades `AUX_N` footprint vs. per-triangle tests.
+
 ## Open questions
 
 The separate scheduler and shared comprehensive registry are not implemented as their intended modules.
