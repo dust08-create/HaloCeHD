@@ -63,7 +63,11 @@ static u32 tv_used;
 u32 occ_tc_on = 1;                        /* (tests: 0 = every triangle every frame) */
 u32 occ_ch_on = 1;                        /* (tests: 0 = no chunk boxes) */
 u32 occ_osk_on = 1;                       /* (tests: 0 = rasterize hidden-last-frame occluder tris too) */
-static void tv_reset(void) { u32 i; for (i = 0; i < (1u << RB_BITS); i++) rbc[i].tv = 0; tv_used = 0; }
+static void tv_reset(void) {
+    u32 i;
+    for (i = 0; i < (1u << RB_BITS); i++) rbc[i].tv = 0;
+    tv_used = 0;
+}
 #define RK_MODE 3u                        /* (#779: the dev A/B pokes occ_rk_mode / occ_rk_chk / occ_cls_off, the counters rk_look / rk_hit / rk_false / rk_fallback and the 16-bit whole-list debug digest are deleted: nothing read them, and with occ_rk_chk = 1 every range hit hashed all of the range's indices) */
 #define RK_SID 0x80000000u
 /* A snapshot of the indices is kept only for ranges without a consecutive BSP identity (every entry is RK_MODE:
@@ -84,7 +88,12 @@ static u8 *range_aux(struct rbox *e, const struct range *g, u32 n, float **chb)
         u32 i, c, now = occ_frame_no;
         const u16 *ix = g->idx;
         float *bb;
-        if (tv_used + sz > AUX_N) tv_reset();                /* full (map with many ranges): start over */
+        if (tv_used + sz > AUX_N) {
+#ifdef TELEM
+            occ_hwm[12]++;
+#endif
+            tv_reset();                                      /* full (map with many ranges): start over */
+        }
         t = occ_tvis + tv_used;
         if (cp) for (i = 0; i < 3u * n; i++) ((u16 *)t)[i] = ix[i];
         ((u32 *)(t + cp))[0] = g->stride; ((u32 *)(t + cp))[1] = g->vcount;
@@ -337,6 +346,9 @@ drop:                                                     /* (h 2: already degen
                 hid++;
                 continue;
             }
+#ifdef TELEM
+            if (h) occ_hwm[10]++;
+#endif
             if (room && hid) { cp[0] = ix[0]; cp[1] = ix[1]; cp[2] = ix[2]; cp += 3; }   /* (copied only once one dropped) */
             vis++;
         }
@@ -356,9 +368,15 @@ range_done:
             if (m < (1u << HBITS)) { rng[r].cidx = occ_cbuf + c0; rng[r].cn = vis; cpos = c0 + 3u * vis; }
             else cpos = c0;
         } else {
+#ifdef TELEM
+            if (hid && !room) occ_hwm[11]++;
+#endif
             cpos = c0;
         }
     }
+#ifdef TELEM
+    if (cpos > occ_hwm[1]) occ_hwm[1] = cpos;
+#endif
     occ_early = nrng ? 1 : 0;                  /* (none walked: the post-BSP1 cull) */
     d = PF_CLOSE(CULL, t0);
     occ_st.c_env += d;

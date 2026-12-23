@@ -1,0 +1,203 @@
+{
+  "verdict": "PASS",
+  "build_tag": "prewb1171v2dev",
+  "tested_commit": "ec12f76922716b416687dda18a5e2b8e2ead4540",
+  "build_sha256": "4856297dfdf25f37fef5fa0b8db96ed98b1227f354385b1e3af1017a5f2a7bcc",
+  "release_delta_bytes": 800,
+  "timestamp_utc": "2026-12-23T07:27:25Z",
+  "ticket": 1171,
+  "coverage": {
+    "scenes_verified": 3,
+    "pbj_replays_observed": 25464,
+    "live_playtest_b30_samples": 265
+  },
+  "measurements": {
+    "b30_warthog": {
+      "prewb_on": {
+        "median": {
+          "gpu_busy_us": 21728,
+          "gpu_span_us": 26139,
+          "in_starve_us": 1271,
+          "pace_us": 3432,
+          "inter_us": 6805,
+          "flip_us": 19,
+          "prewin_us": 0,
+          "lag_us": 774,
+          "pp_us": 339,
+          "cpu_us": 15831
+        },
+        "max": {
+          "flip_us": 21,
+          "inter_us": 7099,
+          "prewin_us": 0
+        },
+        "pbc_hits_delta": 8841,
+        "presents": 70681,
+        "cpu_c": 63,
+        "fan_pct": 50,
+        "ov_lines": [
+          "FPS 29.9  1280x720  GEAA  VSYNC SOFT  OUT 1280x720  FREE 16.2/128MB  CPU 63C MB 63C HDD 43C FAN 50%",
+          "CPU 15.8 = TICK 2.6 (AI 0.5 OBJ 2.0) FX 0.4 GEAA 5.0 CULL 1.4 IP 0.0 GOV 0.0 REND 6.0 | WAIT GPU 0.0 IDLE 17.0",
+          "GPU EST 21.8 = PRE 1.0 OBJ 7.2 WLD1 3.1 LIT 6.9 WLDN 2.2 FX 0.2 GLOW 1.9 HUD 4.0 PRESENT 0.4 | STARVE 7.9 PACE 3.7 FLIP 0.0"
+        ]
+      },
+      "prewb_off": {
+        "median": {
+          "gpu_busy_us": 22221,
+          "gpu_span_us": 28720,
+          "in_starve_us": 2735,
+          "pace_us": 4273,
+          "inter_us": 4244,
+          "flip_us": 19,
+          "prewin_us": 0,
+          "lag_us": 127,
+          "pp_us": 402,
+          "cpu_us": 15223
+        },
+        "max": {
+          "flip_us": 22,
+          "inter_us": 4344,
+          "prewin_us": 0
+        },
+        "pbc_hits_delta": 8354,
+        "presents": 70860,
+        "cpu_c": 63,
+        "fan_pct": 48,
+        "ov_lines": [
+          "FPS 29.9  1280x720  GEAA  VSYNC SOFT  OUT 1280x720  FREE 16.2/128MB  CPU 63C MB 63C HDD 43C FAN 48%",
+          "CPU 15.2 = TICK 2.5 (AI 0.5 OBJ 1.9) FX 0.4 GEAA 4.8 CULL 1.4 IP 0.0 GOV 0.0 REND 5.8 | WAIT GPU 0.0 IDLE 17.6",
+          "GPU EST 21.8 = PRE 2.9 OBJ 7.1 WLD1 3.1 LIT 6.7 WLDN 2.2 FX 0.2 GLOW 1.8 HUD 4.6 PRESENT 0.4 | STARVE 7.2 PACE 4.4 FLIP 0.0"
+        ]
+      }
+    },
+    "dropship_shadow": {
+      "prewb_on": {
+        "median": {
+          "gpu_busy_us": 31253,
+          "gpu_span_us": 32106,
+          "in_starve_us": 0,
+          "pace_us": 0,
+          "inter_us": 0,
+          "flip_us": 24,
+          "prewin_us": 0,
+          "lag_us": 4528,
+          "pp_us": 273,
+          "cpu_us": 24368
+        },
+        "max": {
+          "flip_us": 29,
+          "inter_us": 5370,
+          "prewin_us": 0
+        },
+        "pbc_hits_delta": 14261,
+        "presents": 71048,
+        "cpu_c": 63,
+        "fan_pct": 48,
+        "ov_lines": [
+          "FPS 29.9  1280x720  GEAA  VSYNC SOFT  OUT 1280x720  FREE 16.1/128MB  CPU 63C MB 63C HDD 43C FAN 48%",
+          "CPU 24.5 = TICK 5.7 (AI 1.9 OBJ 3.7) FX 0.5 GEAA 5.7 CULL 3.0 IP 0.0 GOV 0.0 REND 9.4 | WAIT GPU 0.7 IDLE 7.5",
+          "GPU EST 31.7 = PRE 1.3 OBJ 9.1 WLD1 2.7 LIT 9.1 WLDN 2.7 FX 5.2 GLOW 1.9 HUD 0.3 PRESENT 0.3 | STARVE 1.3 PACE 0.0 FLIP 0.0"
+        ]
+      },
+      "prewb_off": {
+        "median": {
+          "gpu_busy_us": 28485,
+          "gpu_span_us": 32834,
+          "in_starve_us": 2886,
+          "pace_us": 0,
+          "inter_us": 0,
+          "flip_us": 25,
+          "prewin_us": 0,
+          "lag_us": 4230,
+          "pp_us": 283,
+          "cpu_us": 28660
+        },
+        "max": {
+          "flip_us": 25,
+          "inter_us": 0,
+          "prewin_us": 0
+        },
+        "pbc_hits_delta": 14157,
+        "presents": 71225,
+        "cpu_c": 63,
+        "fan_pct": 48,
+        "ov_lines": [
+          "FPS 29.9  1280x720  GEAA  VSYNC SOFT  OUT 1280x720  FREE 16.1/128MB  CPU 63C MB 63C HDD 43C FAN 48%",
+          "CPU 27.2 = TICK 5.9 (AI 1.8 OBJ 3.8) FX 1.1 GEAA 5.5 CULL 3.0 IP 0.7 GOV 0.0 REND 10.6 | WAIT GPU 0.0 IDLE 5.4",
+          "GPU EST 29.1 = PRE 3.7 OBJ 9.1 WLD1 2.8 LIT 9.1 WLDN 2.7 FX 3.5 GLOW 1.9 HUD 0.3 PRESENT 0.3 | STARVE 4.3 PACE 0.0 FLIP 0.0"
+        ]
+      }
+    },
+    "c40_battle": {
+      "prewb_on": {
+        "median": {
+          "gpu_busy_us": 80005,
+          "gpu_span_us": 79757,
+          "in_starve_us": 0,
+          "pace_us": 0,
+          "inter_us": 0,
+          "flip_us": 18,
+          "prewin_us": 0,
+          "lag_us": 77186,
+          "pp_us": 255,
+          "cpu_us": 19507
+        },
+        "max": {
+          "flip_us": 20,
+          "inter_us": 0,
+          "prewin_us": 0
+        },
+        "pbc_hits_delta": 2362,
+        "presents": 71306,
+        "cpu_c": 63,
+        "fan_pct": 48,
+        "ov_lines": [
+          "FPS 11.4  1280x720  GEAA  VSYNC SOFT  OUT 1280x720  FREE 17.7/128MB  CPU 63C MB 63C HDD 43C FAN 48%",
+          "CPU 19.1 = TICK 4.5 (AI 0.9 OBJ 3.2) FX 1.4 GEAA 3.8 CULL 2.2 IP 0.6 GOV 0.0 REND 5.8 | WAIT GPU 65.4 IDLE 0.0",
+          "GPU EST 78.0 = PRE 0.2 OBJ 2.4 WLD1 4.0 LIT 8.2 WLDN 30.2 FX 29.3 GLOW 2.3 HUD 1.1 PRESENT 0.3 | STARVE 0.0 PACE 0.0 FLIP 0.0"
+        ]
+      }
+    }
+  },
+  "assertions": [
+    {
+      "name": "prewb_cuts_in_window_starve_on_b30_and_dropship",
+      "ok": true,
+      "got": "b30=2735->1271us, dropship=2886->0us",
+      "want": "preWB=ON in_starve_us strictly lower than preWB=OFF on both b30_warthog and dropship_shadow"
+    },
+    {
+      "name": "single_window_prewin_us_is_zero",
+      "ok": true,
+      "got": "b30=0us dropship=0us c40=0us",
+      "want": "0us on all single-window scenes"
+    },
+    {
+      "name": "real_flip_wait_separated_from_interframe_idle",
+      "ok": true,
+      "got": "flip_us: b30=19us dropship=24us c40=18us",
+      "want": "<1000us (real D3D_PRESENT fl0->pp wait, not catch-all frame_us - span)"
+    },
+    {
+      "name": "c40_gpu_bound_zero_starve_with_ptimer_lag_anchor",
+      "ok": true,
+      "got": "in_starve=0us lag=77186us gpu_busy=80005us",
+      "want": "in_starve=0us and lag>10000us"
+    },
+    {
+      "name": "occ_pbj_active_with_zero_pgraph_or_pfifo_errors",
+      "ok": true,
+      "got": "PGRAPH_INTR=0 PFIFO_INTR=0 pbj_hits_delta=8841+14261+2362 (plus 853489 hits over 4.4min b30 playtest, 0 crashes)",
+      "want": "PGRAPH_INTR==0, PFIFO_INTR==0, and occ_pbj actively replaying"
+    },
+    {
+      "name": "720p_visual_shot_captured",
+      "ok": true,
+      "got": "docs/measure/shot_1171_prewb_flip.png bytes=366433",
+      "want": "non-empty PNG captured on 720p c40_battle"
+    }
+  ],
+  "visual_shots": [
+    "docs/measure/shot_1171_prewb_flip.png"
+  ]
+}

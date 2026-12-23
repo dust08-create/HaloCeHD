@@ -292,6 +292,13 @@ extern u32 occ_bf_skip, occ_tiny_skip;
 u32 occ_frame_no;
 static void t0d_frame(void);
 void cv0_frame(void);
+#ifdef TELEM
+/* #1171/#477 culler buffer HWM probes (0 B release):
+ * [0] log_n [1] cbuf_u16 [2] sc_tris [3] sc_verts [4] sc_obj_nv [5] rbc_aux_B [6] rbc_slots
+ * [7] pcache_slots [8] pbj_B [9] nrng [10] log_full [11] cbuf_full [12] tv_resets [13] sc_resets */
+u32 occ_hwm[14], occ_hwm_reset;
+static void occ_hwm_tick(void);
+#endif
 void occ_publish(void)
 {
     extern u32 occ_pdbg_n;
@@ -302,6 +309,7 @@ void occ_publish(void)
 #endif
     { t0d_frame(); }             /* T0d end of frame (nothing while t0d_on = 0) */
     { cv0_frame(); }             /* culler v2 V0 end of frame (nothing while cv0_on = 0) */
+    { occ_hwm_tick(); }
 #endif
 #ifdef OCC_HYB
     { hyb_frame(); }             /* hybrid V1 end of frame (nothing while hyb_on = 0) */

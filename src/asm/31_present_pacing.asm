@@ -85,6 +85,7 @@ present_hook:
 %ifdef OCC_HYB
     call    hyb_p0                        ; D-STALL - our target bound, D3D defers FLIP_STALL behind N+1's depth pass
 %endif
+    call    fl0_gmark                     ; #1171: GPU timestamp right before D3D_PRESENT (real FLIP wait start)
     call    D3D_PRESENT                   ; stdcall, consumes caller's args
     mov     byte [g_aa1x_pres], 0
     call    pp_gmark                      ; governor GPU time of Present's copy / flip (+ our overlay)
