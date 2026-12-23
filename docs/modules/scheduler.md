@@ -43,7 +43,13 @@ Release map-linked C symbol bytes: `0 B` in Phase B5a (header-only contract type
 
 Phase B5a establishes the standalone contract surface in `src/sched_contract.h` with zero runtime cost (`0 B` release/playtest/dev), host-tested by `tools/hosttest/sched_contract_test.go`. Bounding `SCHED_MAX_NODES` to `16` keeps predecessor dependency masks in `uint16_t` so `sched_plan_has_cycle()` performs deterministic, non-recursive, heap-free Kahn topological validation in `O(N^2)`. Typing `SCHED_MAX_SLOTS` (`4`) N+1 slots lets future offloaded occlusion/readback passes plug in without altering `frame` or `memory`.
 
+### Culler DAG, Dual-Path `N+1` Slot & Async `Z:` Prefetch (`#1206` Slices 5–6)
+- **Central culler pass registration (`bb-sched`):** Register `CULL_PREWB` (`SCHED_DOM_CPU`), `CULL_HYB_SLOT` (`SCHED_DOM_GPU`, `SCHED_SLOT_N_PLUS_1_OCC`), `CULL_IO` (`SCHED_DOM_IO`), and `CULL_RESTORE` centrally in `src/sched.c` with explicit `dep_mask`, `atomic_group` (`can_defer` agreement), and `alias_region` barriers so `MEM_LIFE_FRAME` scratch (`occ_log`, `occ_cbuf`, `SC_SCR`) aliases safely with `seam_post` and `#218` transform scratch.
+- **Zero-stall GPU `N+1` fallback:** When `LR_OPATH` selects `occ_hyb`, `scheduler` arms the depth `SLOT` in frame `N` and checks completion non-blocking via `sched_stall_choose` in `N+1`; any late fence falls back cleanly to pre-`GM_WB` CPU `occ_zb` with zero spin-wait.
+- **Multi-frame `SCHED_DOM_IO` prefetch (`N+1`/`N+2`, `#241`):** Consumes `frame::fc_pred` short/medium horizons to issue non-blocking `Z:` LRU reads (`occ_sctri`, static BSP/chunk AABBs, `occ_pcache`, GEAA `.smm`, and future texture streaming) across the `16–66 ms` `N+1`/`N+2` pipeline window, completely hiding `0.5–2.5 ms` Xbox HDD reads (recomputing cleanly on any miss per `D-arch-65`).
+
 ## Open questions
 
 - Phase B5b: stand up `src/sched.c` / `src/sched.h`, wire `sched_safe_point()` from `frame`, and register `"scheduler"` entry points in `docs/modules/entries.toml`.
 - First N+1 offloaded pass candidate (occlusion/readback) for Phase C3 hardware verification.
+- Full 5-axis interaction stress benchmark (`#1206` Slice 7) exercising bottleneck swaps, `memory` priority stealing, late `occ_hyb` / `Z:` fallbacks, `fc_pred` cuts/reloads, and boundary oscillation.

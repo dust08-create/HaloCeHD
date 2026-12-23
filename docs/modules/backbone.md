@@ -81,10 +81,12 @@ L4  features (culler, gpu, shadows, geaa, fx, ui)  &  dev / playtest
   - `mem_init()` — boot pool setup (`fb_pool_init` + arena init).
   - `mem_arena_switch(mode)` — GPU-idle video-mode reallocation only (never on dynamic-res step).
   - `mem_req(const mem_req_t *r)` → `mem_result_t` (`MEM_GRANTED` / `MEM_DENIED`, `mem_handle_t {id, gen, base, granted}`).
+  - `mem_set_priority(mem_handle_t h, u8 prio)` — updates an elastic client's effective priority (`0..254`; `255` reserved for unstealable `FIXED`, `#1206`).
   - `mem_req_resize(mem_handle_t h, u32 new_target)` → `mem_result_t` (`MEM_GRANTED_PENDING` / `MEM_DENIED` with retry backoff hint).
   - `mem_release(mem_handle_t h)` — marks pending release; never frees until report slot retires.
   - `mem_safe_tick(u32 completed_gen)` — polls visibility report slots and commits queued frees/moves/swaps.
   - `mm_window()`, `mm_q_live()`, `mm_batch_get()`, `mm_put()`, `mm_frame()` — MEM v0 retained until migrated onto `mem_req`.
+  - **Priority & safe-point stealing (`#1206`, `#1153`):** Static default floors (`FIXED=255` > active `MEM_LIFE_FRAME` `ARENA` > hot gameplay caches > speculative prefetch) combine with dynamic `governor` priority boosts. When a higher-priority `mem_req_resize` grow cannot fit in free spans, `memory` schedules shrinks on the lowest-priority elastic clients above `min_bytes` (retiring GPU/DMA spans via `mem_safe_tick` fence slots, never stalling inline) with a 2–4 governor-window anti-thrash dwell.
   - Dev-only (`TELEM` / `PLAYTEST`, 0 B release): `dv_pool_alloc`, `dv_contig_alloc`, `dv_contig_free`, `dv_avail_sample`.
 - **Lifetime aliasing rule:** `memory` exposes **lifetime-scoped arena tags** and enforces non-overlapping phase masks (`ar_place`). It **never** queries `scheduler` directly; `scheduler` assigns pass lifetimes/slots at the frame safe point.
 - **Read-only view:** `mem_stats_t` (total/used/peak/avail/refused, active OOM pressure flag) and `mem_handle_t`. **Live-loop seam (`task-353`):** `gov_plan_sync()` consumes real `mem_stats_t` + live arena-batch `mem_pressure` (replacing hardcoded `0`), overridden under `#ifdef TELEM` only by `pf_inj_mem_press` (`1` force pressure, `2` force clear).
@@ -97,6 +99,7 @@ L4  features (culler, gpu, shadows, geaa, fx, ui)  &  dev / playtest
   - Control: `pf_cal_boot()`, `pf_cal_tick()`, `pf_pmc_boot()`, `pf_pmc_acquire()` / `pf_pmc_release()`.
   - Overlay formatter: `pf_ov_sync()`, `pf_ov_cycle()`, `pf_ov_build(const pf_ov_state_t *snap)` (snapshot eliminates direct reads of `governor` and `culler` globals).
   - **Shared consumer expansion (intra-frame telemetry):** `profiling` expands as the single measurement producer for all backbone consumers — including **intra-frame measurements** of transient buffer lifetimes and high-water marks (for `memory` elastic sizing & aliasing), per-pass stall/wait durations and dependency timing (for `scheduler` reordering/pipelining), and CPU/GPU headroom (for `governor`).
+  - **Release cache-miss / rebuild sub-meters (`#1206`):** Elastic caches expose lightweight `REL` single-writer `PQ_*` meters on rare miss/rebuild paths (`~0` cycles on steady-state hits) so `governor` computes marginal `us/KB` priority boosts generically across culler, GEAA, and future clients.
 - **Read-only view:** `pf_get_us(id)`, `pf_get_mean(id)`, `pf_get_jit(id)`, `pf_get_phase_us(ph)`, `pf_get_mem_stats()`.
 
 ### §3.4 L1 — `recovery` (Dev & Playtest Only — `0 B` Release)
@@ -111,6 +114,7 @@ L4  features (culler, gpu, shadows, geaa, fx, ui)  &  dev / playtest
 - **API contract:**
   - `gov_reset()` — called at main menu ↔ map boundary (`D-arch-156`).
   - `gov_frame(const pf_view_t *pf, const mem_stats_t *mem)` — evaluates bottleneck, handles memory pressure signals, proposes lever changes and elastic memory resize requests.
+  - **Generic elastic cache priority scoring (`#1206`, `#1153`):** Evaluates registered elastic clients uniformly from their single-writer `PQ_*` miss/rebuild meter (`us` saved per KB, weighted `1.0x` on active bottleneck domain and discounted off-bottleneck) to emit `mem_set_priority()` and bounded `mem_resize()` requests without feature-specific memory logic.
   - `gov_plan_get()` → `const gov_plan_t *` (lever levels `lv[]`, resolution target, pending `mem_req_t[]`).
 - **Read-only view:** `gov_plan_t` (consumed by `scheduler`, `frame`, and L4 feature owners; ASM reads offsets from one struct instead of scattered globals).
 
@@ -122,7 +126,8 @@ L4  features (culler, gpu, shadows, geaa, fx, ui)  &  dev / playtest
   2. Order ready CPU work to reduce GPU starve immediately.
   3. **Stall & wait ownership rule:** Any function or pass that introduces a CPU/GPU stall, fence wait, or readback wait surfaced in benchmarks/profiling **must** be moved into or coordinated through `scheduler` so it can be reordered or pipelined across other work rather than stalling inline.
   4. Expose typed **slot hooks** (`SCHED_SLOT_N_PLUS_1_*`) for planned GPU N+1 features and audit existing passes to eliminate stalls/bubbles by overlapping independent work without changing `frame` or `memory`.
-  5. **Dependent ordering & alias-lifetime contract:** Track explicit producer→consumer dependencies (`dep_mask`) and aliased memory lifetimes (e.g., quarter-res arena reuse requires a completed barrier / non-overlapping slot assignment before reuse). When a pass cannot obtain even `min_bytes`, defer or skip it as an **atomic coupled unit** (e.g., shadow casters + receivers together so receivers never sample a stale or cleared atlas slot).
+  5. **Async `SCHED_DOM_IO` prefetch pipelining (`#1206`, `#241`):** Coordinate non-blocking `Z:` LRU reads inside the `N+1`/`N+2` frame window (`16–66 ms`) driven by `frame::fc_pred` so `0.5–2.5 ms` Xbox HDD reads complete before consumers need them (recomputing on miss per `D-arch-65`).
+  6. **Dependent ordering & alias-lifetime contract:** Track explicit producer→consumer dependencies (`dep_mask`) and aliased memory lifetimes (e.g., quarter-res arena reuse requires a completed barrier / non-overlapping slot assignment before reuse). When a pass cannot obtain even `min_bytes`, defer or skip it as an **atomic coupled unit** (e.g., shadow casters + receivers together so receivers never sample a stale or cleared atlas slot).
 - **API contract:**
   - `sched_frame_begin(u32 frame_seq, const fc_win_t *win)` — binds lifetime tags/slots for the window.
   - `sched_safe_point()` — executes the serial `D-arch-162` chain (`§4.1`). **Live-loop seam (`task-353`):** `gov_frame()` calls `sched_frame_begin(gov_plan_current(), mem_pressure)` once per active frame and `shd_batch.c` calls `sched_safe_point(1u, 0u)` before optional shadow work so `oom_skip_opt` / `SCHED_STALL_SKIP` are reachable live (with `0 B`-release `#ifdef TELEM` peekable mirrors `gov_plan_pub`, `sched_state_pub`, `sched_safe_skips`, `shb_el_pub`).
@@ -136,7 +141,8 @@ L4  features (culler, gpu, shadows, geaa, fx, ui)  &  dev / playtest
   - `fc_window()`, `fc_players()` — populates immutable `fc_w` once per window.
   - `ip_tick_wrap`, `ip_render_wrap`, `nmx_pre`/`post`, `obi_pre`/`post` — simulation-safe interpolation and skip wrappers.
   - `present_hook` / `vsync_apply` — ON / SOFT / ADAPTIVE pacing (no uncapped mode, `D-arch-77`); invokes `scheduler::sched_safe_point()`.
-- **Read-only view:** `const fc_win_t *` (`fc_w` with `seq` staleness guard).
+  - **Shared camera prediction (`fc_pred`, `#1206` Slice 6):** Computes multi-horizon cut-guarded camera extrapolation (`N+1`/`N+2` `16–66 ms` + medium `0.25–0.5 s` frustum, generalized from `src/seam_pf.c`) once per window for GEAA, culler, `scheduler` `SCHED_DOM_IO` prefetch, and future texture streaming.
+- **Read-only view:** `const fc_win_t *` (`fc_w` with `seq` staleness guard) and planned `const fc_pred_t *` (`fc_pred`).
 
 ---
 
@@ -225,3 +231,4 @@ Per PM convention (preventing missing-spec gaps like `#987` §1.1):
 | v0.2.3 | 2026-12-18 | `#477` / `task-164` | Phase B1b: `rl_boot()` call site moved from `pf_pmc_boot` (`src/pf.c`) to dev-only `telem_boot` (`src/dev/62_telem.asm`, `call OCC_rl_boot` before `call OCC_pf_pmc_boot`); Phase B1 completely landed, 0 B release / 0 B playtest. |
 | v0.2.4 | 2026-12-18 | `#477` / `task-166..168` | Contract headers landed across all 4 core backbone modules (0 B release/playtest/dev, hosttest-verified): `src/pf_contract.h` (B2a, PR `#1043`), `src/mem_contract.h` (B3a, PR `#1040`), `src/gov_contract.h` (B4a, PR `#1044`), and top-level `scheduler` `src/sched_contract.h` + `docs/modules/scheduler.md` (B5a). |
 | v0.2.5 | 2026-12-20 | `#6` / `task-355` | Folded approved `MSG_gemini_20261220-0202.md` design updates: `D-arch-14` full replacement (no stock shadow fallback on `MEM_OOM_REFUSE` / `oom_skip_opt`), atomic caster+receiver deferral/skip, aliased memory lifetime barrier/reuse rule, GPU N+1 slot coverage & stall/bubble audit, `task-353` live-loop seams (`mem_stats_t` `mem_pressure`, `sched_frame_begin` / `sched_safe_point`, elastic `shd_batch.c`), and `#1151` two-bucket RAM rule (`118 MB` release + `10 MB` dev/playtest-only, zero uncounted memory incl. `oxos/kernel/pages`). |
+| v0.2.6 | 2026-12-23 | `#1206` / `#1153` | Crystallized full-backbone culler migration plan (Slices 0–7): hybrid static-floor + profiler-driven `us/KB` `governor`→`memory` priority stealing (`mem_set_priority` + safe-point reclaim), `REL` single-writer cache miss/rebuild sub-meters, `SCHED_DOM_IO` `N+1`/`N+2` async `Z:` prefetch, shared `frame::fc_pred` multi-horizon camera predictor (GEAA, culler, future texture streaming), and 5-axis full-matrix hardware benchmark. |
