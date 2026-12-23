@@ -24,7 +24,7 @@ const (
 
 var (
 	reGrantLine   = regexp.MustCompile(`(?m)^[ \t]*(?:Grant|Trade) #(\d+): ([^\s*]+) \+(\d+)[ \t]*$`)
-	reApproveLine = regexp.MustCompile(`(?mi)^[ \t]*(valve \S+ [0-9a-f]{8}|backoff \S+|tradeoff \S+(?: \+\d+)?|hw-waive(?:\s+\S+)?|no-ram-bank|mem-contract-ok \S+)[ \t]*$`)
+	reApproveLine = regexp.MustCompile(`(?mi)^[ \t]*(valve \S+ [0-9a-f]{8}|backoff \S+|tradeoff \S+(?: \+\d+)?|hw-waive(?:\s+\S+)?|tool-waive(?:\s+\S+)?|no-ram-bank|mem-contract-ok \S+)[ \t]*$`)
 )
 
 type ghComment struct {

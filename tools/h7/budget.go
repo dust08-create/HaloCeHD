@@ -35,7 +35,7 @@ const (
 
 var (
 	rx       = regexp.MustCompile
-	closesRe = rx(`(?i)\bcloses\s+#(\d+)`)
+	closesRe = rx(`(?i)\b(?:closes|fixes)\s+#(\d+)`)
 	parentRe = rx(`(?im)^(?:parent|part of):\s*#(\d+)`)
 	bugRe    = rx(`(?im)^kind:\s*bug\b`)
 	winMSRe  = rx(`hw-(?:(?:frame|cpu|gpu)\(-(\d+\.\d+)ms|ram\(-(\d+\.\d+)MB)\)`)
@@ -325,16 +325,29 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 		hv, bv, added, err = budgetVals(ctx, e, rep, headT, baseT)
 	}
 	in := ratchet.Input{Head: headT, Base: baseT, HeadVal: hv, BaseVal: bv, Added: added, Steps: readSteps(), Ticket: ticket, BugIssue: os.Getenv("H7_BUG") == "1"}
+	hasIssue, missingLedger := false, ""
 	if out, gerr := e.Git(ctx, "log", "--format=%B", e.MergeBase+"..HEAD"); gerr == nil {
 		m := string(out)
 		in.BugIssue = in.BugIssue || bugRe.MatchString(m)
-		if pm := parentRe.FindStringSubmatch(m); pm != nil {
+		closes, pm := closesRe.FindAllStringSubmatch(m, -1), parentRe.FindStringSubmatch(m)
+		hasIssue = len(closes) > 0 || pm != nil
+		if pm != nil {
 			in.ParentIssue, in.IssueSlice = pm[1], true
-			for _, cm := range closesRe.FindAllStringSubmatch(m, -1) {
+			for _, cm := range closes {
 				if cm[1] == pm[1] {
 					in.IssueSettle, in.IssueSlice = true, false
 				}
 			}
+		} else {
+			for _, cm := range closes {
+				if hasIssueLedger(bv, cm[1]) || hasPriorSlices(ctx, e, cm[1]) {
+					in.ParentIssue, in.IssueSettle = cm[1], true
+					break
+				}
+			}
+		}
+		if in.IssueSettle && in.ParentIssue != "" && hasPriorSlices(ctx, e, in.ParentIssue) && !hasIssueLedger(bv, in.ParentIssue) {
+			missingLedger = "missing " + ratchet.IssuePrefix + in.ParentIssue + "/* ledger in H7_STATE/values.tsv for prior Parent: #" + in.ParentIssue + " slices on main"
 		}
 	}
 	if st := e.stage.Load(); st == nil { // no build ran: src/ is unchanged, its rows have nothing new to judge
@@ -423,11 +436,37 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 	}
 	if errors.Is(err, errNoBase) {
 		row.Verdict, row.ToolError = VTool, msg
-	} else if msg != "" {
-		row.Verdict, row.Findings = VFail, []Finding{{File: targetsFile, Rule: "budget", Msg: msg, Fix: "bring the measured rows back inside targets.tsv (see the line above)"}}
+	} else {
+		if msg != "" {
+			row.Findings = append(row.Findings, Finding{File: targetsFile, Rule: "budget", Msg: msg, Fix: "bring the measured rows back inside targets.tsv (see the line above)"})
+		}
+		if missingLedger != "" {
+			row.Findings = append(row.Findings, Finding{File: targetsFile, Rule: "budget/ledger", Msg: missingLedger, Fix: "backfill issue/<parent>/* in H7_STATE/values.tsv before settling"})
+		}
+		if (e.Merged || rep.Merge) && !hasIssue {
+			row.Findings = append(row.Findings, Finding{Rule: "budget/issue", Msg: "merge-mode PR commits lack an owning issue (Closes #N, Fixes #N, Parent: #N, or Part of: #N)", Fix: "add Closes #N, Fixes #N, or Parent: #N to a commit message on this branch"})
+		}
+		if len(row.Findings) > 0 {
+			row.Verdict = VFail
+		}
 	}
 	row.WallS = e.Clock.Now().Sub(start).Seconds()
 	rep.Checks = append(rep.Checks, row)
+}
+
+func hasIssueLedger(v map[string]int64, parent string) bool {
+	pfx := ratchet.IssuePrefix + parent + "/"
+	for k := range v {
+		if strings.HasPrefix(k, pfx) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasPriorSlices(ctx context.Context, e *Env, parent string) bool {
+	out, err := e.Git(ctx, "log", "-n", "1", "--format=%H", "-E", "-i", "--grep=^(parent|part of):[[:space:]]*#"+parent+"([^0-9]|$)", e.MergeBase)
+	return err == nil && trimS(out) != ""
 }
 
 var placeRe = regexp.MustCompile(`(?:^|\s|task/)(\d+)(?:-|\s|$)`)

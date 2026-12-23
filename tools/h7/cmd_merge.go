@@ -177,9 +177,11 @@ func hwWaived(ctx context.Context, repo, ticket string, prefixes ...string) bool
 			}
 		}
 	}
-	for l := range S.SplitSeq(normNL(string(grants)), "\n") {
-		if f := S.Split(S.TrimSpace(l), "\t"); len(f) >= 3 && f[1] == ticket && (S.HasPrefix(f[2], "hw/") || S.HasPrefix(f[2], "xbe/bench")) {
-			return true
+	if slices.Contains(prefixes, "hw-waive") {
+		for l := range S.SplitSeq(normNL(string(grants)), "\n") {
+			if f := S.Split(S.TrimSpace(l), "\t"); len(f) >= 3 && f[1] == ticket && (S.HasPrefix(f[2], "hw/") || S.HasPrefix(f[2], "xbe/bench")) {
+				return true
+			}
 		}
 	}
 	return false
@@ -353,16 +355,19 @@ func toolArgvHash(w string, args ...string) string {
 	return xsp("%x", s[:8])
 }
 
+func toolReceiptOK(r *toolReceipt, tool, base, head, wantWork, wantArgv string) bool {
+	return r != nil && r.OK && r.ExitMatch && r.Samples >= 3 && S.EqualFold(r.Mode, "ab") &&
+		tool != "" && r.Tool == tool &&
+		wantWork != "" && r.Workload == wantWork && wantArgv != "" && r.ArgvHash == wantArgv &&
+		base != "" && r.BaseSHA != "" && (r.BaseSHA == base || r.BaseSHA == short(base)) &&
+		head != "" && r.HeadSHA != "" && (r.HeadSHA == head || r.HeadSHA == short(head)) &&
+		r.BaseCPUMS > 0 && r.HeadCPUMS > 0 && r.BaseRSSKB > 0 && r.HeadRSSKB > 0
+}
+
 // toolParetoWin returns a non-empty reason when r proves a tooling A/B win (CPU or peak RSS)
 // with pinned tool, base/head SHAs, expected workload & argv_hash, exit-code parity, and strict Pareto (no regression). Isolated per tool executable (#1103).
 func toolParetoWin(r *toolReceipt, tool, base, head, wantWork, wantArgv string) string {
-	if r == nil || !r.OK || !r.ExitMatch || r.Samples < 3 || !S.EqualFold(r.Mode, "ab") ||
-		tool == "" || r.Tool != tool ||
-		wantWork == "" || r.Workload != wantWork || wantArgv == "" || r.ArgvHash != wantArgv ||
-		base == "" || r.BaseSHA == "" || (r.BaseSHA != base && r.BaseSHA != short(base)) ||
-		head == "" || r.HeadSHA == "" || (r.HeadSHA != head && r.HeadSHA != short(head)) ||
-		r.BaseCPUMS <= 0 || r.HeadCPUMS <= 0 || r.BaseRSSKB <= 0 || r.HeadRSSKB <= 0 ||
-		r.DeltaCPUMS > 0 || r.DeltaRSSKB > 0 {
+	if !toolReceiptOK(r, tool, base, head, wantWork, wantArgv) || r.DeltaCPUMS > 0 || r.DeltaRSSKB > 0 {
 		return ""
 	}
 	cb, rb := max(2*r.NoiseCPUMS, 5.0), max(2*r.NoiseRSSKB, 512.0)
@@ -424,6 +429,18 @@ var (
 	}
 	kernelTSVChanged = func(ctx context.Context, repo, base, head string) bool {
 		return S.TrimSpace(gitDiff(ctx, repo, base, head, "--name-only", "src/recipe/kernel.tsv")) != ""
+	}
+	changedTools = func(ctx context.Context, repo, base, head string) []string {
+		var out []string
+		for l := range S.SplitSeq(normNL(gitDiff(ctx, repo, base, head, "--name-only", "tools/")), "\n") {
+			if p := S.TrimSpace(l); isToolCode(p) && S.HasSuffix(p, ".go") {
+				if d := S.Split(p, "/"); len(d) >= 3 && len(toolWorkloads[d[1]]) > 0 {
+					out = append(out, d[1])
+				}
+			}
+		}
+		slices.Sort(out)
+		return slices.Compact(out)
 	}
 	runOxosBuild = func(ctx context.Context, repo string) (string, error) {
 		tmp, err := os.MkdirTemp("", "h7-oxos-*")
@@ -534,6 +551,35 @@ func checkHWReceipt(ctx context.Context, repo, ticket, g string, rep *Report) st
 		return why + xsp(" on #%s", ticket)
 	}
 	rep.NoRAMBank = hwWaived(ctx, repo, ticket, "no-ram-bank")
+	return ""
+}
+
+func checkToolReceipts(ctx context.Context, repo, ticket, g string, rep *Report) string {
+	for _, tool := range changedTools(ctx, repo, rep.MergeBase, g) {
+		wl, why := toolWorkloads[tool], ""
+		r, path, err := readToolReceipt(tool, g)
+		switch {
+		case err != nil:
+			why = xsp("tool %s changed: missing/unreadable ab-tool receipt (%v); run h7 ab-tool --tool %s --workload %s ... -> %s", tool, err, tool, wl[0], path)
+		case rep.MergeBase == "" || g == "" || (r.BaseSHA != rep.MergeBase && r.BaseSHA != short(rep.MergeBase)) || (r.HeadSHA != g && r.HeadSHA != short(g)):
+			why = xsp("stale tool receipt %s (base_sha=%q want %s, head_sha=%q want %s); rerun h7 ab-tool --tool %s", path, r.BaseSHA, short(rep.MergeBase), r.HeadSHA, short(g), tool)
+		case !toolReceiptOK(&r, tool, rep.MergeBase, g, wl[0], toolArgvHash(wl[0], wl[1:]...)):
+			why = xsp("invalid tool receipt %s (ok=%t exit_match=%t samples=%d tool=%q workload=%q); rerun h7 ab-tool --tool %s", path, r.OK, r.ExitMatch, r.Samples, r.Tool, r.Workload, tool)
+		default:
+			dCPU, dRSS := max(r.DeltaCPUMS, r.HeadCPUMS-r.BaseCPUMS), max(r.DeltaRSSKB, r.HeadRSSKB-r.BaseRSSKB)
+			if cb := max(2*r.NoiseCPUMS, 5.0, 0.04*r.BaseCPUMS); dCPU > cb {
+				why = xsp("tool %s CPU regressed %+.1fms (band %.1fms)", tool, dCPU, cb)
+			} else if rb := max(2*r.NoiseRSSKB, 512.0, 0.04*r.BaseRSSKB); dRSS > rb {
+				why = xsp("tool %s RSS regressed %+.0fKB (band %.0fKB)", tool, dRSS, rb)
+			}
+		}
+		if why != "" {
+			if hwWaived(ctx, repo, ticket, "tool-waive") {
+				return ""
+			}
+			return why + xsp(" (or owner 'tool-waive' on #%s)", ticket)
+		}
+	}
 	return ""
 }
 
@@ -718,6 +764,9 @@ func (m *merger) do(ctx context.Context) int {
 	if why := checkHWReceipt(ctx, repo, T, G, &rep); why != "" {
 		return refuse("%s", why)
 	}
+	if why := checkToolReceipts(ctx, repo, T, G, &rep); why != "" {
+		return refuse("%s", why)
+	}
 	if st, _ := gh("pr", "view", B, "--json", "state", "-q", ".state"); st != "OPEN" {
 		url, err := gh("pr", "create", "--head", B, "--base", "main", "--title", issueField(T, "title"), "--body", "Closes #"+T)
 		if err != nil {
@@ -756,13 +805,24 @@ func (m *merger) do(ctx context.Context) int {
 	}
 	say("#%s merged; main %s", T, head)
 	if p := regexp.MustCompile(`Parent: #(\d+)`).FindStringSubmatch(issueField(T, "body")); p != nil && issueField(p[1], "state") == "OPEN" {
-		left, _ := gh("issue", "list", "--state", "open", "--search", `"Parent: #`+p[1]+`" in:body`, "--limit", "100", "--json", "number", "-q", `[.[].number|tostring]|join(" ")`)
-		todo := S.Count(issueField(p[1], "body"), "- [ ]")
-		if left == "" && todo == 0 {
-			gh("issue", "close", p[1], "-c", "Closed by h7 merge: its last child #"+T+" merged (D-proc-247).")
-			say("parent #%s CLOSED (no open child left)", p[1])
+		var debt []string
+		for k, n := range readValues() {
+			if S.HasPrefix(k, ratchet.IssuePrefix+p[1]+"/") {
+				debt = append(debt, xsp("%s=%+d", k, n))
+			}
+		}
+		slices.Sort(debt)
+		if len(debt) > 0 {
+			say("parent #%s NOT auto-closed: unsettled ledger %s; close via a settling PR with Closes #%s so IssueSettle runs", p[1], S.Join(debt, ", "), p[1])
 		} else {
-			say("parent #%s stays open; open children: %s; unchecked slices in its body: %d", p[1], left, todo)
+			left, _ := gh("issue", "list", "--state", "open", "--search", `"Parent: #`+p[1]+`" in:body`, "--limit", "100", "--json", "number", "-q", `[.[].number|tostring]|join(" ")`)
+			todo := S.Count(issueField(p[1], "body"), "- [ ]")
+			if left == "" && todo == 0 {
+				gh("issue", "close", p[1], "-c", "Closed by h7 merge: its last child #"+T+" merged (D-proc-247).")
+				say("parent #%s CLOSED (no open child left)", p[1])
+			} else {
+				say("parent #%s stays open; open children: %s; unchecked slices in its body: %d", p[1], left, todo)
+			}
 		}
 	}
 	return ExitPass

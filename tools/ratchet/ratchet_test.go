@@ -554,10 +554,29 @@ func TestIssueLedgerAndPerfBank(t *testing.T) {
 	nb, _ := Judge(Input{Head: f, Base: f, BaseVal: m{bytes: 100000, IssuePrefix + "477/" + bytes: 200},
 		Unchanged: []string{"xbe/"}, ParentIssue: "477", IssueSettle: true})
 	chk(t, nb.Verdict == "FAIL", nb.Line())
+	nbZero, _ := Judge(Input{Head: f, Base: f, BaseVal: m{bytes: 100000, IssuePrefix + "477/" + bytes: 0},
+		Unchanged: []string{"xbe/"}, ParentIssue: "477", IssueSettle: true})
+	chk(t, nbZero.Verdict == "FAIL", nbZero.Line())
 	bs, _ := Judge(Input{Head: f, Base: f, HeadVal: m{bytes: 100000, "xbe/dev/region": 10485760},
 		BaseVal: m{bytes: 100000, "xbe/dev/region": 10485760, IssuePrefix + "477/" + bytes: 200},
 		Added:   m{bytes: 100000}, BugIssue: true, ParentIssue: "477", IssueSettle: true})
 	chk(t, bs.Verdict == "FAIL", bs.Line())
+
+	// 7. Fail-closed step settle: missing issue/<Parent>/<key> fails even on a closing shrink or PerfCredit,
+	// while an untouched sibling step+budget row without a ledger entry passes without charging a step fee.
+	fStep2 := mk(row(bytes, "step", "1", "-", "budget", "on"), row("tools/code/xbx", "step", "1", "-", "budget", "on"))
+	stMiss, _ := Judge(Input{Head: fStep2, Base: fStep2,
+		HeadVal: m{bytes: 98000, "tools/code/xbx": 5000},
+		BaseVal: m{bytes: 100000, "tools/code/xbx": 5000},
+		Added:   m{bytes: 100000}, PerfCredit: m{bytes: 1}, ParentIssue: "477", IssueSettle: true})
+	chk(t, stMiss.Verdict == "FAIL" && get(t, stMiss, bytes).MissingCum && get(t, stMiss, bytes).Bank == 0 &&
+		strings.Contains(stMiss.Line(), "missing=issue/477/"+bytes) && get(t, stMiss, "tools/code/xbx").Verdict == "PASS",
+		stMiss.Line(), get(t, stMiss, bytes), get(t, stMiss, "tools/code/xbx"))
+	stSib, _ := Judge(Input{Head: fStep2, Base: fStep2,
+		HeadVal: m{bytes: 99000, "tools/code/xbx": 5000},
+		BaseVal: m{bytes: 100000, "tools/code/xbx": 5000, IssuePrefix + "477/" + bytes: -1500},
+		Added:   m{bytes: 100000}, ParentIssue: "477", IssueSettle: true})
+	chk(t, stSib.Verdict == "PASS" && get(t, stSib, "tools/code/xbx").Verdict == "PASS", stSib.Line(), get(t, stSib, "tools/code/xbx"))
 }
 
 func TestLockBudgetBankAndPerfCredit(t *testing.T) {

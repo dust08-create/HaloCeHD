@@ -208,12 +208,7 @@ func measureToolAB(_ context.Context, e *Env, m *vals) error {
 			continue
 		}
 		r, _, err := readToolReceipt(tool, e.Head)
-		if err != nil || !r.OK || !r.ExitMatch || !strings.EqualFold(r.Mode, "ab") ||
-			r.Tool != tool || r.Samples < 3 || r.Workload != wl[0] ||
-			r.ArgvHash != toolArgvHash(wl[0], wl[1:]...) ||
-			r.BaseCPUMS <= 0 || r.HeadCPUMS <= 0 || r.BaseRSSKB <= 0 || r.HeadRSSKB <= 0 ||
-			(r.BaseSHA != e.MergeBase && r.BaseSHA != short(e.MergeBase)) ||
-			(r.HeadSHA != e.Head && r.HeadSHA != short(e.Head)) {
+		if err != nil || !toolReceiptOK(&r, tool, e.MergeBase, e.Head, wl[0], toolArgvHash(wl[0], wl[1:]...)) {
 			continue
 		}
 		m.base["tools/cpu/"+tool] = int64(math.Round(r.BaseCPUMS))
