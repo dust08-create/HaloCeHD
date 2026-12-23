@@ -3,4 +3,3 @@
 # Shrink-only ratchet: new files and growing counts fail h7 bb-pf-gov.
 # src/dev/* is exempt (10 MB dev reserve; read-only telemetry/probes).
 src/gov_waits.c	pf	4
-src/occ_level.c	pf	4

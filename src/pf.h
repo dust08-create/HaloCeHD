@@ -29,6 +29,7 @@
 #endif
 
 #include "pf_q.h"
+#include "pf_contract.h"
 
 /* ---- the clock ------------------------------------------------------------------------------------------------------------------------------ */
 /* pf_now: the low 32 bits of the TSC. Plain clocks (pacing, limiter, timeouts, capture stamps) use this too (D-arch-93 q5). rdtsc32 stays as the old name. */
@@ -66,6 +67,13 @@ extern u16 pf_jit[];
  * rate reads as 1: a value is too big, never a trap; the variable is valid from boot: asm g_tsc_per_us is an alias of it). */
 static inline u32 pf_to_us(u32 cyc) { return pf_tsc_us ? cyc / pf_tsc_us : 0u; }
 static inline u32 pf_k(void) { return pf_tsc_us ? pf_tsc_us : 1u; }
+void pf_wait_add(u8 kind, u32 cycles);
+u32  pf_wait_drain_us(u8 kind);
+u32  pf_life_record(const pf_lifetime_sample_t *s);
+u32  pf_stall_record(const pf_pass_stall_t *s);
+#ifdef DETCTR
+u32  pf_cyc_get(u32 q);
+#endif
 
 /* A sampled LEAF counts every call (pf_cnt[q]) and times call 0, 8, 16 ... : the timed calls are (pf_cnt + 7) / 8, so no second store is needed. The reader scales: the cycles of the
  * timed calls scaled to all the calls (pf_cyc * pf_cnt / timed: one 64-bit mull / divl, the quotient fits u32; pf.c). pf_cull_cyc() = the culler's CPU of this frame so far, in cycles = the one

@@ -22,7 +22,7 @@ memory = ["kern_boot", # asm label call from 10_core_hooks.asm kernel_init (#770
   "mem_set_priority", "mem_get_priority", "mem_is_disk_backed", "mem_pending_shrink", "mem_ack_shrink", "mem_safe_tick",
   "mem_report_alloc", "mem_report_free", "mem_report_used_count",
 ]
-governor = ["rate_apply", "rate_key", "rate_label", "rate_move", "gov_glue_tick", "gov_glue_stats_tier", "gov_glue_popts"]
+governor = ["rate_apply", "rate_key", "rate_label", "rate_move", "gov_glue_tick", "gov_glue_stats_tier", "gov_glue_popts", "gov_cache_register"]
 frame = ["fc_players", "fc_window"]
 dev = [
   "put_hex8_a", # asm label of 60_debug_tools.asm, called from playtest/64_playtest.asm
@@ -49,7 +49,8 @@ ui = ["ui_boot", "ui_inject", "ui_opts_save", "ui_gdi2", "ui_map_pick"]
 tooling = []
 gate = []
 recovery = ["rl_boot", "rl_service"]
-profiling = ["pf_cal_boot", "pf_cal_tick", "pf_now", "pf_clk", "pf_cull_cyc", "pf_rec_cyc", "rt_tsc", "dev_frame", "gpu_wait_clock", "pf_k", "pf_to_us", "pf_frame", "pf_window", "pf_clear", "pf_ov_build", "pf_ov_sync", "pf_ov_cycle", "pf_pmc_boot", "pf_tl_pmc",
+profiling = ["pf_cal_boot", "pf_cal_tick", "pf_now", "pf_clk", "pf_cull_cyc", "pf_rec_cyc", "pf_cyc_get", "pf_wait_add", "pf_wait_drain_us", "pf_life_record", "pf_stall_record",
+  "rt_tsc", "dev_frame", "gpu_wait_clock", "pf_k", "pf_to_us", "pf_frame", "pf_window", "pf_clear", "pf_ov_build", "pf_ov_sync", "pf_ov_cycle", "pf_pmc_boot", "pf_tl_pmc",
   "dev_begin", # DEV_SCOPE / DEV_SCOPE_IF macros (pf.h): a static inline, reached only through the macro
   "dev_end", # DEV_SCOPE macros: the cleanup attribute of the scope calls it
   "fa_s_tick", # PF_THUNK(fa_s_tick, ...) in pf.c, called from 31_present_pacing.asm

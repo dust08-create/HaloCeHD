@@ -336,6 +336,9 @@ void occ_publish(void)
  * Include order is part of the compiler input and cave layout. */
 #pragma GCC push_options
 #pragma GCC optimize("Os")              /* per-object / per-range / per-frame / setup modules: size over speed */
+/* #1206 Slice 4: generic elastic cache priority registration (implemented in src/gov.c) */
+enum { GOV_DOM_CPU_CACHE = 0, GOV_DOM_GPU_RT = 1, GOV_DOM_DMA_STREAM = 2, GOV_DOM_IO_LRU = 3 };
+void gov_cache_register(mem_handle_t *h, u32 owner_id, u8 domain, u8 base_prio, u32 min_b, u32 max_b, u32 step_b, u8 pf_cost_q);
 #include "occ_raster.c"
 #include "occ_draw.c"
 #include "occ_cull.c"
@@ -351,9 +354,11 @@ extern u32 g_vis_late, g_vis_late_l;
 void *__attribute__((stdcall)) dv_pool_alloc(u32 n);
 #endif
 static mem_handle_t occ_h_zb, occ_h_log, occ_h_cbuf;
+static u32 occ_frame_t0;
 u32 g_oc_sum[4], g_oc_n, g_occ_mm_l;      /* culler stats-second TSC sums & mismatch latch (61_stats.asm reads via equ) */
 u32 occ_mem_prep(void)
 {
+    if (!occ_frame_t0) occ_frame_t0 = pf_now();
     if (!occ_zb) {
         mem_contract_t c = {
             .req = { 0xC100u, 64u, (u32)(OW * OH * 2), (u32)(OW * OH * 2), (u32)(OW * OH * 2), 0u, (u8)MEM_LIFE_PERM, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_REFUSE, 0 },
@@ -390,14 +395,37 @@ u32 occ_mem_prep(void)
 #endif
     return 1u;
 }
+#pragma GCC push_options
+#pragma GCC target("no-sse,no-mmx")
+static void occ_life_emit(const mem_handle_t *h, u32 owner_id, u32 live_b, u32 dur_us)
+{
+    pf_lifetime_sample_t s;
+    if (!h || !h->id || !h->granted_bytes) return;
+    s.buffer_id = h->id;
+    s.owner_id = owner_id;
+    s.live_bytes = live_b <= h->granted_bytes ? live_b : h->granted_bytes;
+    s.high_water_bytes = h->granted_bytes;
+    s.first_use_us = 0u;
+    s.last_use_us = dur_us;
+    s.phase_mask = 0x3u;
+    s.flags = 0u;
+    s.reserved = 0u;
+    pf_life_record(&s);
+}
 void occ_arena_end_frame(void)
 {
+    u32 dur_us = occ_frame_t0 ? pf_to_us(pf_now() - occ_frame_t0) : 0u;
     if (occ_log_n) occ_restore();
+    occ_life_emit(&occ_h_log, 0xC101u, occ_log_peak * (u32)sizeof(struct ulog), dur_us);
+    occ_life_emit(&occ_h_cbuf, 0xC102u, occ_cbuf_peak * 2u, dur_us);
+    occ_life_emit(&sc_h_scr, 0xC103u, sc_scr_peak, dur_us);
+    occ_frame_t0 = 0u; occ_log_peak = 0u; occ_cbuf_peak = 0u; sc_scr_peak = 0u;
     occ_log = 0; occ_log_cap = 0; occ_cbuf = 0; occ_cbuf_max = 0;
     memset(&occ_h_log, 0, sizeof occ_h_log);
     memset(&occ_h_cbuf, 0, sizeof occ_h_cbuf);
     occ_scenery_arena_end();
 }
+#pragma GCC pop_options
 void occ_pub_tail_c(void)
 {
     g_vis_late_l = g_vis_late; g_vis_late = 0;

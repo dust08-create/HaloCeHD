@@ -22,6 +22,7 @@ static u8 occ_rng_alpha[MAXR];            /* the range's shader is alpha tested 
 struct ulog { u16 *p; u16 a, b, c, pad; };
 struct ulog *occ_log;                 /* set by asm (pool), occ_log_cap entries */
 u32 occ_log_cap, occ_log_n;
+static u32 occ_log_peak;              /* #1206 Slice 4: per-frame peak entries for pf_lifetime_sample_t */
 
 static const u8 *range_hidbytes(const struct range *g);
 void occ_bsp_range(u16 *idx, u32 ntri, const u8 *vb, u32 stride, u32 alpha)
@@ -79,6 +80,7 @@ void occ_restore(void)
 {
     CV_SCOPE(CV_RESTORE);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
     u32 i;
+    if (occ_log_n > occ_log_peak) occ_log_peak = occ_log_n;
 #ifdef TELEM
     if (occ_log_n > occ_hwm[0]) occ_hwm[0] = occ_log_n;
     if (nrng > occ_hwm[9]) occ_hwm[9] = nrng;

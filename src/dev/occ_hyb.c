@@ -291,10 +291,12 @@ static u32 hy_elig(u32 count)
 /* path at E: 1 = hybrid (or verify), 0 = CPU. Measured: the CPU BSP raster (CPU-path frames) vs the hybrid cost (submit + fill
  * + readback + the raster again when late), EMAs in us; probes the other path every 32 eligible frames; a late rate >= 8 of the
  * last 32 hybrid frames locks hybrid out for 300 frames */
+extern u32 gov_occ_path, gov_opath_en;
 static u32 hy_select(void)
 {
     u32 p;
     if (hyb_on == 1u || hyb_on == 3u) return 1;
+    if (hyb_on == 2u && gov_opath_en) return gov_occ_path == 1u ? 1u : 0u;
     if (hy_lock) { hy_lock--; return 0; }
     if (!hy_est_cpu) p = 0;
     else if (!hy_est_hyb) p = 1;
@@ -391,7 +393,7 @@ void hyb_e(u32 count, u32 gcal)
 {
     CV_SCOPE(CV_HYB); /* existing culler cost scopes include GPU submit/readback */
     u32 t0 = PF_R0(CULL_HYB), k = occ_frame_no & 1u, path = 0, e = 0, pt = 0;
-    gov_occ_path = OCC_PATH_CPU;
+    if (hyb_on != 2u || !gov_opath_en) gov_occ_path = OCC_PATH_CPU;
     if (gcal) hy_gcal = gcal;
     hp.on = 0; hp.code = 0; hp.done = 0; hp.late = 0; hp.e_head = 0; hp.e_slot = 0; hp.lat_done = 0;
     hy_e_fno = occ_frame_no;                            /* (hyb_frame folds only frames whose E ran) */
@@ -547,7 +549,12 @@ u32 hyb_collect(void)
     if (!hp.on || hp.done || hp.fno != occ_frame_no || !occ_valid || !hy_primary) return 0;
     hp.done = 1;
     if (!hy_cam_match(&hy_ecam)) { hyb_st[H_CAMMIS]++; return 0; }
-    if (!(e = hy_which())) { hp.late = 1; hyb_st[H_LATE]++; hy_code(HC_LATE); return 0; }   /* never wait: the CPU raster now */
+    if (!(e = hy_which())) {
+        pf_pass_stall_t st = { 0xC101u, 0xC100u, 0u, 0u, 1u, (u8)PF_WAIT_GPU_FENCE, (u8)PF_STALL_GPU, 0u };
+        hp.late = 1; hyb_st[H_LATE]++; hy_code(HC_LATE);
+        pf_stall_record(&st);
+        return 0;                                       /* never wait: the CPU raster now */
+    }
     hyb_st[H_READY]++; hy_code(HC_READY);
     hy_lat(e);
 #ifdef DETCTR

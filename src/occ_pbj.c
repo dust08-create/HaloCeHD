@@ -35,7 +35,7 @@ struct pbj_cp { u32 va, end, rva, rlin, used; };   /* pool range [va, end), last
 static struct pbc_e *pbc_t;
 static struct pbj_cp *pbj_c;
 static mem_handle_t pbj_h_pool, pbj_h_meta;
-static u8 pbj_alloc_failed, pbj_shrink_pend;
+static u8 pbj_alloc_failed, pbj_shrink_pend, pbj_stall_logged;
 u32 pbc_on = 4u, pbc_pool, pbc_pool_sz, pbc_used, pbc_mapgen, pbc_gen_seen;
 /* Static tag cache: XPhysicalAlloc(0x1600000, phys 0x3A6000) at 0x32E5C;
  * the base is stored at [0x2E2D18]. Size is constant; no global holds the end.
@@ -151,6 +151,8 @@ PBJ_GR static int pbj_init(void)
             }
             pbc_pool = pbj_h_pool.base_addr;
             pbc_pool_sz = pbj_h_pool.granted_bytes;
+            gov_cache_register(&pbj_h_pool, 0xC108u, GOV_DOM_DMA_STREAM, 130u,
+                               512u << 10, 1536u << 10, 128u << 10, (u8)PQ_CULL_PBJ_MISS);
         }
         if (!pbc_t || !pbj_c) {
             u32 sz_t = PBC_N * (u32)sizeof(struct pbc_e), sz_c = PBJ_C * (u32)sizeof(struct pbj_cp);
@@ -167,6 +169,9 @@ PBJ_GR static int pbj_init(void)
             pbc_gen_seen = pbc_mapgen + 1u;
         }
     }
+    if (pbj_h_pool.id && pbj_h_pool.granted_bytes > pbc_pool_sz) {
+        pbc_pool_sz = pbj_h_pool.granted_bytes;            /* LOW_DMA in-place tail growth: immediate, zero race */
+    }
     if (pbj_h_pool.id && !pbj_shrink_pend && mem_pending_shrink(&pbj_h_pool)) {
         pbj_shrink_pend = 1u;
         if (!pbj_flush_req) pbj_gen_flush();
@@ -176,9 +181,16 @@ PBJ_GR static int pbj_init(void)
         pbc_used = 0; pbj_nc = 0; pbj_t5n = 0; pbc_gen_seen = pbc_mapgen;
     }
     if (pbj_flush_req) {
-        if ((s32)(pbj_glin(PBJ_DEV) - pbj_flush_lin) < 0) return 0;  /* the GPU may still run a copy: draw stock */
+        if ((s32)(pbj_glin(PBJ_DEV) - pbj_flush_lin) < 0) {          /* the GPU may still run a copy: draw stock */
+            if (!pbj_stall_logged) {
+                pf_pass_stall_t st = { 0xC108u, 0xC107u, 0u, 0u, 1u, (u8)PF_WAIT_GPU_FENCE, (u8)PF_STALL_GPU, 0u };
+                pf_stall_record(&st);
+                pbj_stall_logged = 1u;
+            }
+            return 0;
+        }
         for (i = 0; i < PBC_N; i++) pbc_t[i].p = 0;
-        pbc_used = 0; pbj_nc = 0; pbj_t5n = 0; pbj_flush_req = 0; pbj_flushes++;
+        pbc_used = 0; pbj_nc = 0; pbj_t5n = 0; pbj_flush_req = 0; pbj_stall_logged = 0; pbj_flushes++;
         if (pbj_shrink_pend) {
             if (mem_ack_shrink(&pbj_h_pool, (u16)MEM_REPORT_NONE) == (u32)MEM_ST_DEGRADED)
                 pbc_pool_sz = pbj_h_pool.granted_bytes;
@@ -249,6 +261,7 @@ PBJ_GR u32 pbj_pick(u32 count, const u16 *idx)
     e->dw = pairs + pk + ((count & 1u) ? 2u : 0u) + 1u;
     ci = pbj_new(e->dw);
     if (ci == 0xFFFFu) return 0;
+    { u32 mt0 = PF_T0(CULL_PBJ_MISS);
     w = (u32 *)pbj_c[ci].va; src = (const u32 *)idx;
     while (pairs) {
         u32 n = pairs > 0x1FFu ? 0x1FFu : pairs;
@@ -258,9 +271,11 @@ PBJ_GR u32 pbj_pick(u32 count, const u16 *idx)
     }
     if (count & 1u) { *w++ = 0x41808u; *w++ = idx[count - 1u]; }
     *w = 0x00020000u;                                 /* end JUMP: patched by every use (pbj_commit) */
+    PF_T1(CULL_PBJ_MISS, mt0);
     if (w + 1 != (u32 *)pbj_c[ci].end || !pbj_seg_ok((const u32 *)pbj_c[ci].va, w + 1)) {   /* (b): refuse anything else */
         pbj_segbad++; pbj_nc--; pbc_used -= e->dw * 4u;                 /* (the last copy allocated: its pool space back) */
         return 0;
+    }
     }
     e->first = *(const u32 *)idx; e->last = idx[count - 1u];
     e->c[e->nc++] = (u16)ci; pbc_miss++;
