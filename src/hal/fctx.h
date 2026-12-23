@@ -21,9 +21,33 @@ struct fc_win {
 };
 extern struct fc_win fc_w;
 
+/* Shared multi-horizon camera & player-movement predictor (#1206 Slice 6a).
+ * Updated once per primary non-mirror screen window by fc_window() in src/fctx.c;
+ * features read fc_pred and never duplicate camera history or extrapolation math. */
+typedef struct fc_pred_s {
+    uint32_t seq;                /* matches fc_w.seq when updated for the current primary window (staleness guard) */
+    uint32_t frame;              /* fc_w.frame (g_frame_count) of the latest sample */
+    uint8_t  valid;              /* 1 = continuous motion observed; 0 = cut/teleport/map switch/split-screen */
+    uint8_t  cut;                /* 1 = latest step triggered cut/teleport suppression */
+    uint16_t reserved;           /* always 0 */
+    float pos[3];                /* current primary camera position (fc_w.pv.pos) */
+    float vel_pos[3];            /* per-frame camera/player translation delta (pos - prev_pos; 0 on cut) */
+    float fwd[3];                /* current primary camera forward vector (fc_w.pv.fwd) */
+    float vel_fwd[3];            /* per-frame forward turn delta (fwd - prev_fwd; 0 on cut) */
+    float pos_n1[3];             /* short horizon (N+1, +1 frame) predicted camera position */
+    float pos_n2[3];             /* short horizon (N+2, +2 frames) predicted camera position */
+    float pos_med[3];            /* medium horizon (0.25 s, kf_med <= 12) predicted camera position */
+    float fwd_med[3];            /* normalized medium-horizon predicted forward vector */
+    float kf_med;                /* 0.25 s frame multiplier (250000 / frame_us, clamped [0, 12]; 0 on cut) */
+    float world_R_prev[4][4];    /* previous frame's world->clip rows for fc_pred_extrap_rows() */
+    float world_R_med[4][4];     /* extrapolated medium-horizon world->clip rows */
+} fc_pred_t;
+extern fc_pred_t fc_pred;
+
 #ifdef TELEM
 extern uint32_t fc_wnd;      /* windows begun (gm_wb -> mm_window) */
 extern uint32_t fc_fills, fc_stale;   /* fills done; consumer reads whose fc_w was not filled for the current window (must stay 0) */
+extern uint32_t fc_pred_updates, fc_pred_cuts;   /* primary fc_pred updates; cut/teleport suppressions */
 #define FC_USE() do { if (fc_w.seq != fc_wnd) fc_stale++; } while (0)
 #else
 #define FC_USE() ((void)0)

@@ -23,7 +23,7 @@ memory = ["kern_boot", # asm label call from 10_core_hooks.asm kernel_init (#770
   "mem_report_alloc", "mem_report_free", "mem_report_used_count",
 ]
 governor = ["rate_apply", "rate_key", "rate_label", "rate_move", "gov_glue_tick", "gov_glue_stats_tier", "gov_glue_popts", "gov_cache_register"]
-frame = ["fc_players", "fc_window"]
+frame = ["fc_players", "fc_window", "fc_pred_extrap_rows"]
 dev = [
   "put_hex8_a", # asm label of 60_debug_tools.asm, called from playtest/64_playtest.asm
   "t0d_ev", # T0D_EV macro (t0d.c included into occ.c): a static, reached only through the macro in culler code
