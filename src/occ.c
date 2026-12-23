@@ -25,6 +25,7 @@ typedef unsigned long long u64;   /* crash_rec.h stack_valid_mask (#987 S3); no 
 typedef int s32;
 typedef short s16;
 #include "helpers.h"
+#include "memory.h"                      /* L1 memory manager runtime contract (#477) */
 #include "stock/stock.h"                 /* STK_MAP_TYPE (occ_on_tick) */
 #include "dev/dbg_flight.h"              /* #1021: Tier-2 flight macros (0 B unless -DH7_DBG_FLIGHT) */
 #include "dev/dbg_nv2a.h"                /* #1022: Tier-2 NV2A macros (0 B unless -DH7_DBG_NV2A) */
@@ -352,6 +353,7 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "gpu_res.c"                    /* resolution-switch state, screen-alias sync, loading-screen override (was 51_fb_pool.asm, #397) */
 #include "gpu_surf.c"                   /* own surfaces / views (per-mode frees at res_switch) */
 #include "gpu_arena.c"                  /* offscreen arena S2 (quarter + RT 2..6 in one block; knob arena_on) */
+#include "memory.c"                     /* L1 greedy UMA memory manager runtime (#477) */
 #include "gpu_push.c"                   /* bounded-chunk push writer on MakeSpace */
 #include "gpu_own.c"                    /* D3D ownership layer (regions, dirtying, generations, CHECK) */
 #include "clear_hotkey.c"               /* clear hook & hotkey combo table (was 41_clear.asm, #55) */

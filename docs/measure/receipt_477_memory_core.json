@@ -1,0 +1,114 @@
+{
+  "verdict": "PASS",
+  "build_tag": "mem477v4dev",
+  "tested_commit": "ca331830413fadf879b2452716963f0a0d00d873",
+  "build_sha256": "23dc9c5c9cd489730e57e018e14dd8f27e4aebbe673c06e06d600c19a006b825",
+  "base_build_tag": "thmenu1053dev",
+  "base_commit": "9c07ccebfc2e",
+  "release_delta_bytes": 3584,
+  "release_extra_ram_pages": 0,
+  "timestamp_utc": "2026-12-23T04:51:09Z",
+  "ticket": 477,
+  "thermal": {
+    "pre_bench": {
+      "cpu_c": 62,
+      "hdd_c": 43,
+      "fan_pct": 74
+    },
+    "post_bench": {
+      "cpu_c": 63,
+      "hdd_c": 44,
+      "fan_pct": 80
+    }
+  },
+  "coverage": {
+    "mem_drill_checks_passed": 12,
+    "mem_arena_chunks_harvested": 4,
+    "bench_frames_total": 720
+  },
+  "assertions": [
+    {
+      "name": "mem_drill_12_of_12_zero_leaks",
+      "ok": true,
+      "got": "runs=1 ok=12 bad=0 leaked=0B last_fail=0",
+      "want": "ok=12 bad=0 leaked=0B"
+    },
+    {
+      "name": "uma_zone_split_general_and_low_dma",
+      "ok": true,
+      "got": "chunks=4 total=6029312B (5.75MiB) general=4718592B (4.50MiB) low_dma=1310720B (1.25MiB)",
+      "want": "general>0 low_dma>0 total>low_dma"
+    },
+    {
+      "name": "mem_stats_hwm_and_fault_injection",
+      "ok": true,
+      "got": "used=0B hwm=32768B degraded=1 refused=4",
+      "want": "used=0B hwm>=32768B degraded>=1 refused>=4"
+    },
+    {
+      "name": "arena_aware_ram_zero_kb_abba_delta",
+      "ok": true,
+      "got": "base_peak=111.4438MiB head_peak=111.4438MiB delta=+0.0KB (b30/c40 exact 0B delta despite 5.75MiB arena sweep)",
+      "want": "delta<=16KB and head_peak<=118.0MiB"
+    },
+    {
+      "name": "720p_abba_bench_3_scenes_perf_neutral_or_faster",
+      "ok": true,
+      "got": "ok=True delta_ms=+0.173 delta_cpu_ms=-0.103 delta_gpu_ms=-2.488 (a10/b30/c40 2x60f ABBA)",
+      "want": "ok=true no perf regression"
+    },
+    {
+      "name": "detailed_overlay_arena_free_and_thermal_top_line",
+      "ok": true,
+      "got": "FPS 16.7  1280x720  GEAA  VSYNC SOFT  OUT 1280x720  FREE 17.7/128MB  CPU 62C MB 62C HDD 43C FAN 74% (frame 262, shot_477_memory_core.png)",
+      "want": "DETAILED top line shows arena-aware FREE and CPU/MB/HDD/FAN cleanly"
+    }
+  ],
+  "bench_720p_abba_summary": {
+    "a10_owner1": {
+      "base_median_ms": 43.227,
+      "head_median_ms": 43.4,
+      "delta_median_ms": 0.173,
+      "base_cpu_ms": 21.159,
+      "head_cpu_ms": 21.144,
+      "delta_cpu_ms": -0.015,
+      "base_gpu_ms": 58.804,
+      "head_gpu_ms": 56.316,
+      "delta_gpu_ms": -2.488,
+      "base_peak_ram_mb": 110.7329,
+      "head_peak_ram_mb": 110.9868,
+      "head_free_ram_mb": 15.1289
+    },
+    "b30_warthog": {
+      "base_median_ms": 32.77,
+      "head_median_ms": 32.778,
+      "delta_median_ms": 0.008,
+      "base_cpu_ms": 15.922,
+      "head_cpu_ms": 15.874,
+      "delta_cpu_ms": -0.048,
+      "base_gpu_ms": 22.031,
+      "head_gpu_ms": 22.028,
+      "delta_gpu_ms": -0.003,
+      "base_peak_ram_mb": 111.1431,
+      "head_peak_ram_mb": 111.1431,
+      "head_free_ram_mb": 14.9727
+    },
+    "c40_battle": {
+      "base_median_ms": 90.231,
+      "head_median_ms": 87.734,
+      "delta_median_ms": -2.497,
+      "base_cpu_ms": 19.393,
+      "head_cpu_ms": 19.29,
+      "delta_cpu_ms": -0.103,
+      "base_gpu_ms": 85.696,
+      "head_gpu_ms": 85.031,
+      "delta_gpu_ms": -0.665,
+      "base_peak_ram_mb": 111.4438,
+      "head_peak_ram_mb": 111.4438,
+      "head_free_ram_mb": 14.6719
+    }
+  },
+  "visual_shots": [
+    "docs/measure/shot_477_memory_core.png"
+  ]
+}

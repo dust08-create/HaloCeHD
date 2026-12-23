@@ -60,6 +60,8 @@
   ],
   "memory": [
     "src/mem_contract.h",
+    "src/memory.h",
+    "src/memory.c",
     "src/fb_pool.c",
     "src/dev/dv_mem.c",
     "src/gpu_arena.c",
