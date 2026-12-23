@@ -216,8 +216,8 @@ late_upscale:
 ; the two flip-queue sequences hung the GPU), so only its flip argument
 ; (imm @0x185544) follows the option. Code write -> CR0.WP off.
 vsync_apply:
-    pushfd
     pushad
+    pushfd
     cld
 %ifdef TELEM
     push    g_tl_late                     ; this frame was late (62_telem.asm)
@@ -240,13 +240,16 @@ vsync_apply:
     pop     eax
     mov     cr0, eax
 .x:
+    popfd                                 ; close cli window before TELEM calls (0 B release delta)
 %ifdef TELEM
+    pushfd
+    cld
     call    OCC_pp_now_c                  ; frame-start stamp in EBP for telem_frame_start (62_telem.asm)
     mov     ebp, eax
     call    telem_frame_start             ; slow-down accounting boundary, no pacing wait
+    popfd
 %endif
     popad
-    popfd
     ret
 
 ; vblank interrupt callback 0xBB4E0 (Halo's vblank counter 0x1F8C80++): JMP here.
