@@ -215,6 +215,13 @@ void pp_resolve_latch_c(void)             /* stats: resolves / hybrid this frame
     H7_FLIGHT_LOG(H7_FLIGHT_CAT_FRAME, 3u, g_resolve_frame_n, g_res_cur, pf_now());
     g_resolve_last_n = g_resolve_frame_n;
     g_resolve_frame_n = 0;
+}
+/* Post-dbg_present_tick frame-end safe point (#1206 Slice 3): runs strictly after
+ * occ_pub -> occ_restore() so MEM_LIFE_FRAME culler scratch can be cleared cleanly
+ * before mem_frame_tick() reclaims the frame bump arena. */
+void pp_frame_end_c(void)
+{
+    occ_arena_end_frame();
     mem_frame_tick();
 }
 s32 pp_res_take_c(u32 boot_pp0)           /* a pending mode switch: return mode (>= 0), or -1 if none / no boot_pp */

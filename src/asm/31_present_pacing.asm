@@ -147,6 +147,8 @@ present_hook:
     call    loading_override_present
     call    dbg_present_tick              ; screenshot / ini save / stats (PART 4)
     cld
+    call    OCC_pp_frame_end_c            ; #1206: release MEM_LIFE_FRAME culler scratch after occ_pub, then mem_frame_tick()
+    cld
     call    OCC_sv_tick                   ; save scan / staged import (main menu only, <= 8 ms)
 %ifdef PLAYTEST
     cld                                   ; #763 S2 heartbeat (playtest.c wd_beat; dev + playtest only, 0 B in

@@ -69,6 +69,12 @@ void *WS_STDCALL dv_pool_alloc(u32 n)
     if (!p) dv_book(-(s32)sz);                                     /* (rolled back: dv_mem was over-booked by sz for this short window, so a racing allocation near the cap can be refused once) */
     return (void *)p;
 }
+void WS_STDCALL dv_pool_free(void *p, u32 n)                       /* n = the size allocated (the caller keeps it) */
+{
+    if (!p) return;
+    (*(void (WS_STDCALL **)(void *))0x1D677Cu)(p);                 /* ExFreePool */
+    dv_book(-(s32)dv_pool_sz(n));
+}
 u32 WS_STDCALL dv_contig_alloc(u32 n, u32 lo, u32 hi, u32 align, u32 prot)
 {
     u32 sz = DV_PG(n), va;

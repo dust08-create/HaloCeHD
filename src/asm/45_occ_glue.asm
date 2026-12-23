@@ -4,11 +4,6 @@
 ; tested against it. Nothing is culled yet.
 ; ---------------------------------------------------------------------------
 OCC_ZB_BYTES equ 256 * 144 * 2
-OCC_LOG_N    equ 32768                        ; undo log entries (12 B)
-OCC_CBUF_BYTES equ (32768 * 3 + 8) * 2          ; compact lists (occ.c CMAX)
-OCC_PCACHE_BYTES equ 2048 * 40                  ; part cache (occ.c PC_BITS, struct pinfo)
-OCC_SCTRI_BYTES equ 16384 * 6 + 12288 * 12 + 6144 * 24   ; Indexed scenery cache (occ.c SC_POOL)
-OCC_REC_BYTES equ 16384 * 24                    ; debug test records (occ.c OREC_N)
 occ_active:                                   ; -> ZF=0 when culling may run this window
     cmp     byte [0x2D2B80], 0                ; BSP1 enabled this window (ZF=1, EAX kept, when not)
     jne     .pre
@@ -125,62 +120,11 @@ occ_collect:                                  ; -> ZF = 0 when this window has a
 %endif
     cmp     byte [0x2D2B80], 0                ; last frame's list with a potentially reused dynamic IB
     je      .x
-    cmp     dword [OCC_occ_zb], 0
-    jne     .a
-    push    OCC_ZB_BYTES
-    call [0x1D66A0]                        ; ExAllocatePool (kernel import slot)
-    mov     [OCC_occ_zb], eax
+    call    occ_xsave
+    call    OCC_occ_mem_prep                  ; #1206 Slice 3: acquire/refresh culler contracts via src/memory.c
+    call    occ_xrest
     test    eax, eax
     jz      .x
-.a: cmp     dword [OCC_occ_log], 0
-    jne     .b
-    push    OCC_LOG_N * 12
-    call [0x1D66A0]
-    mov     [OCC_occ_log], eax
-    test    eax, eax
-    jz      .x
-    mov     dword [OCC_occ_log_cap], OCC_LOG_N
-    cmp     dword [OCC_occ_cbuf], 0           ; compact index lists
-    jne     .b
-    push    OCC_CBUF_BYTES
-    call [0x1D66A0]
-    mov     [OCC_occ_cbuf], eax               ; (0 = no compaction, culling still works)
-.b: cmp     dword [OCC_occ_sctri], 0          ; scenery occluder triangles
-    jne     .b1
-    push    OCC_SCTRI_BYTES
-    call [0x1D66A0]
-    mov     [OCC_occ_sctri], eax
-.b1:cmp     dword [OCC_occ_rbc], 0            ; env range bounds cache (2048 x 60 B) + visible bytes
-    jne     .b0
-    push    2048 * 60 + 262144 + 4096 * 8     ; (governor aux 256 KB) (occ.c RB_POOL: boxes + /79 temporal bytes + chunk boxes + visible table)
-    call [0x1D66A0]
-    mov     [OCC_occ_rbc], eax
-.b4:                                          ; no first-person pools (fpc 170 KB + fpt 110 KB: FP occluder
-                                              ; dropped in , never used) - title heap back for the game
-.b0:cmp     dword [OCC_occ_pcache], 0         ; part bounds cache (zeroed)
-    jne     .b2
-    push    OCC_PCACHE_BYTES
-    call [0x1D66A0]
-    test    eax, eax
-    jz      .b2
-    mov     edi, eax
-    mov     ecx, OCC_PCACHE_BYTES / 4
-    push    eax
-    xor     eax, eax
-    rep     stosd
-    pop     eax
-    mov     [OCC_occ_pcache], eax
-.b2:mov     al, [set_pstats]                  ; test recorder (FULL stats only)
-    movzx   eax, al
-    mov     [OCC_occ_rec_on], eax
-    test    eax, eax
-    jz      .b3
-    cmp     dword [OCC_occ_rec], 0
-    jne     .b3
-    push    OCC_REC_BYTES
-    call [0x1D66A0]
-    mov     [OCC_occ_rec], eax
-.b3:
     mov     ecx, D3D_DEV                      ; hand the GPU what is queued
     call    D3D_KICKOFF                       ; before ms of CPU work (no idle bubble)
     call    occ_xsave
@@ -283,9 +227,6 @@ occ_cull:                                     ; after BSP1 (gm_bsp1e)
     ret
 occ_pub:                                      ; per frame (present tick)
     pushad
-    mov     eax, [g_vis_late]
-    mov     [g_vis_late_l], eax
-    mov     dword [g_vis_late], 0
     M0_SPAN_BEGIN
     call    occ_xsave
     call    OCC_occ_restore                   ; Halo's index lists back as they were
@@ -295,23 +236,8 @@ occ_pub:                                      ; per frame (present tick)
     call    occ_xsave
 %endif
     call    OCC_occ_publish
+    call    OCC_occ_pub_tail_c                ; #1206: g_vis_late latch, occ_valid=0, g_oc_sum/g_oc_n, g_occ_mm_l
     call    occ_xrest
-    mov     dword [OCC_occ_valid], 0
-    cmp     byte [set_pstats], 0              ; the overlay's culler CPU is the average over its second
-    je      .noc                              ; (FULL only: nothing is summed while the stats are hidden)
-    mov     eax, [OCC_pf_cull_us]             ; the profiling module's one culler value (us), as TSC (the sums below are TSC; .avg divides)
-    imul    eax, [g_tsc_per_us]
-    add     [g_oc_sum], eax
-    mov     eax, [OCC_ovf_c_bsp]
-    add     [g_oc_sum + 4], eax
-    mov     eax, [OCC_ovf_c_scn]
-    add     [g_oc_sum + 8], eax
-    mov     eax, [OCC_ovf_c_env]
-    add     [g_oc_sum + 12], eax
-    inc     dword [g_oc_n]
-.noc:    xor     eax, eax
-    xchg    eax, [OCC_occ_mism]
-    mov     [g_occ_mm_l], eax
     mov     byte [g_occ_early], 0
     popad
     ret
@@ -913,9 +839,9 @@ g_fp_src:    db 0                             ; 1 / 2 while Halo's first-person 
 ALIGN 4
 obj_rc:      dd 0, 0, 0, 0                    ; visible-part rect (D3DRECT)
 obj_res:     dd 0
-g_occ_mm_l:  dd 0
-g_oc_sum:    dd 0, 0, 0, 0                    ; culler TSC per stats second: total, BSP, SCN, ENV (occ_pub, FULL)
-g_oc_n:      dd 0                             ; frames in that sum
+g_occ_mm_l   equ OCC_g_occ_mm_l               ; (src/occ.c occ_pub_tail_c)
+g_oc_sum     equ OCC_g_oc_sum                 ; (src/occ.c; 61_stats.asm reads)
+g_oc_n       equ OCC_g_oc_n                   ; (src/occ.c; 61_stats.asm reads)
 g_occ_on     equ OCC_g_occ_on                 ; 0 off, 1 cull, 2 cull + partial scissor (occ_cull.c occ_on_tick)
              align 4
 ; occ_xmm is virtual-only BSS in 61_stats.asm (asm_bss_start)

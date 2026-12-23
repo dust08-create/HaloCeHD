@@ -344,6 +344,71 @@ void occ_publish(void)
 #include "occ_objects.c"
 #include "occ_scenery.c"
 #include "occ_pbj.c"
+/* ---- #1206 Slice 3: Culler memory contract lifecycle + occ_pub tail (migrated from 45_occ_glue.asm) ---- */
+extern u8 set_pstats;
+extern u32 g_vis_late, g_vis_late_l;
+#if defined(TELEM) || defined(PLAYTEST)
+void *__attribute__((stdcall)) dv_pool_alloc(u32 n);
+#endif
+static mem_handle_t occ_h_zb, occ_h_log, occ_h_cbuf;
+u32 g_oc_sum[4], g_oc_n, g_occ_mm_l;      /* culler stats-second TSC sums & mismatch latch (61_stats.asm reads via equ) */
+u32 occ_mem_prep(void)
+{
+    if (!occ_zb) {
+        mem_contract_t c = {
+            .req = { 0xC100u, 64u, (u32)(OW * OH * 2), (u32)(OW * OH * 2), (u32)(OW * OH * 2), 0u, (u8)MEM_LIFE_PERM, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_REFUSE, 0 },
+            .step_bytes = 0u, .profile = (u8)MEM_PROFILE_FIXED, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
+        };
+        if (mem_acquire(&c, &occ_h_zb) != (u32)MEM_ST_GRANTED || !occ_h_zb.base_addr) return 0u;
+        occ_zb = (u16 *)(uintptr_t)occ_h_zb.base_addr;
+    }
+    if (!occ_log) {
+        mem_contract_t c = {
+            .req = { 0xC101u, 64u, 64u << 10, 128u << 10, 256u << 10, 0u, (u8)MEM_LIFE_FRAME, (u8)MEM_CLASS_ARENA, (u8)MEM_OOM_DEGRADE, 0 },
+            .step_bytes = 0u, .profile = (u8)MEM_PROFILE_ARENA, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
+        };
+        if (mem_acquire(&c, &occ_h_log) > (u32)MEM_ST_DEGRADED || !occ_h_log.base_addr) return 0u;
+        occ_log = (struct ulog *)(uintptr_t)occ_h_log.base_addr;
+        occ_log_cap = occ_h_log.granted_bytes / (u32)sizeof(struct ulog);
+    }
+    if (!occ_cbuf) {
+        mem_contract_t c = {
+            .req = { 0xC102u, 64u, 64u << 10, 96u << 10, 192u << 10, 0u, (u8)MEM_LIFE_FRAME, (u8)MEM_CLASS_ARENA, (u8)MEM_OOM_DEGRADE, 0 },
+            .step_bytes = 0u, .profile = (u8)MEM_PROFILE_ARENA, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
+        };
+        if (mem_acquire(&c, &occ_h_cbuf) <= (u32)MEM_ST_DEGRADED && occ_h_cbuf.base_addr) {
+            occ_cbuf = (u16 *)(uintptr_t)occ_h_cbuf.base_addr;
+            occ_cbuf_max = (occ_h_cbuf.granted_bytes >> 1) - 8u;
+        }
+    }
+    occ_scenery_mem_init();
+    occ_level_mem_init();
+    occ_objects_mem_init();
+    occ_rec_on = (u32)set_pstats;
+#if defined(TELEM) || defined(PLAYTEST)
+    if (occ_rec_on && !occ_rec) occ_rec = (struct orec *)dv_pool_alloc(OREC_N * (u32)sizeof(struct orec));
+#endif
+    return 1u;
+}
+void occ_arena_end_frame(void)
+{
+    if (occ_log_n) occ_restore();
+    occ_log = 0; occ_log_cap = 0; occ_cbuf = 0; occ_cbuf_max = 0;
+    memset(&occ_h_log, 0, sizeof occ_h_log);
+    memset(&occ_h_cbuf, 0, sizeof occ_h_cbuf);
+    occ_scenery_arena_end();
+}
+void occ_pub_tail_c(void)
+{
+    g_vis_late_l = g_vis_late; g_vis_late = 0;
+    occ_valid = 0;
+    if (set_pstats) {
+        g_oc_sum[0] += pf_us[PQ_CULL] * pf_tsc_us;
+        g_oc_sum[1] += occ_last.c_bsp; g_oc_sum[2] += occ_last.c_scn; g_oc_sum[3] += occ_last.c_env;
+        g_oc_n++;
+    }
+    g_occ_mm_l = occ_mism; occ_mism = 0;
+}
 u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE node test in the collision BSP vector recursion */
 #include "interp.c"
 #include "tick.c"                       /* governor tick work (node-matrix skip) */
