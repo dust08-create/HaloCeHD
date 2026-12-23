@@ -12,11 +12,20 @@
 #include "pf_contract.h"
 #include "gov_contract.h"
 
+#ifndef H7_SCHED_HOSTTEST
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")
+#endif
 
 /* Canonical GPU N+1 slot IDs (#1206 Slice 5, backbone.md S3.6). */
 #define SCHED_SLOT_N_PLUS_1_OCC 1u
+#define SCHED_MAX_MEM_BUMPS     4u
+
+#ifndef MEM_PRIO_ELASTIC_MAX
+#define MEM_PRIO_ELASTIC_MAX    254u
+#define MEM_PRIO_FIXED          255u
+#define MEM_PRIO_ARENA          200u
+#endif
 
 /* Central bb-sched pass registry metadata (backbone.md S3.6, check_bb_sched.go). */
 #define SCHED_GROUP_NONE          0u
@@ -70,8 +79,18 @@ static const sched_pass_t pass_seam_post = {
 	.barrier = SCHED_BARRIER_FRAME_END, .reserved = 0u, .deps = { &pass_cull_restore, NULL }
 };
 
+typedef struct sched_mem_bump_s {
+	mem_handle_t *h;
+	uint32_t owner_id;
+	uint32_t id;
+	uint8_t prev_prio;
+	uint8_t active;
+	uint16_t reserved;
+} sched_mem_bump_t;
+
 static const sched_pass_t *sched_passes[SCHED_MAX_NODES] __attribute__((aligned(4)));
 static sched_slot_t sched_slots[SCHED_MAX_SLOTS] __attribute__((aligned(4)));
+static sched_mem_bump_t sched_bumps[SCHED_MAX_MEM_BUMPS] __attribute__((aligned(4)));
 sched_plan_t sched_active_plan __attribute__((aligned(4)));
 uint8_t sched_order[SCHED_MAX_NODES] __attribute__((aligned(4)));
 static uint8_t sched_slot_count;
@@ -87,8 +106,10 @@ uint32_t sched_occ_slot_hits;
 uint32_t sched_occ_slot_misses;
 uint32_t sched_stall_actions[5] __attribute__((aligned(4)));
 
+#ifndef H7_SCHED_HOSTTEST
 extern pf_pass_stall_t pf_stall_ring[];
 extern u8 pf_stall_head;
+#endif
 
 static int sched_pass_register(const sched_pass_t *p)
 {
@@ -118,6 +139,14 @@ void sched_reset(void)
 	sched_pass_count = 0u;
 	for (i = 0u; i < (uint8_t)SCHED_MAX_NODES; i++)
 		sched_order[i] = 0u;
+	for (i = 0u; i < (uint8_t)SCHED_MAX_MEM_BUMPS; i++) {
+		sched_bumps[i].h = NULL;
+		sched_bumps[i].owner_id = 0u;
+		sched_bumps[i].id = 0u;
+		sched_bumps[i].prev_prio = 0u;
+		sched_bumps[i].active = 0u;
+		sched_bumps[i].reserved = 0u;
+	}
 	sched_active_plan.seq = 0u;
 	sched_active_plan.frame_id = 0u;
 	sched_active_plan.budget_us = 0u;
@@ -288,12 +317,59 @@ void sched_frame_begin(const gov_plan_t *gov, uint32_t mem_pressure)
 	(void)sched_plan_build(&plan);
 }
 
-/* D-arch-162 safe-point dispatcher: drains recorded stalls through sched_stall_choose()
- * and enforces OOM optional-pass skipping without stalling inline. */
+/* Temporarily boost an elastic client's memory priority until the next
+ * sched_safe_point() restores its prior priority (#1206 Slice 5b).
+ * Caller must pass a persistent mem_handle_t pointer. Fails closed (returns 0)
+ * on null/stale/FIXED/ARENA handles or when all 4 bump slots are occupied. */
+uint32_t sched_mem_bump(mem_handle_t *h, uint32_t owner_id, uint8_t boost_prio)
+{
+	uint32_t i, prev;
+	uint8_t bp;
+	int free_i = -1;
+
+	if (!h || !h->id || !owner_id)
+		return 0u;
+	prev = mem_get_priority(h);
+	if (prev == 0u || prev == (uint32_t)MEM_PRIO_FIXED)
+		return 0u;
+	bp = boost_prio > (uint8_t)MEM_PRIO_ELASTIC_MAX ? (uint8_t)MEM_PRIO_ELASTIC_MAX : boost_prio;
+	for (i = 0u; i < (uint32_t)SCHED_MAX_MEM_BUMPS; i++) {
+		if (sched_bumps[i].active) {
+			if (sched_bumps[i].id == h->id)
+				return mem_set_priority(h, bp);
+		} else if (free_i < 0) {
+			free_i = (int)i;
+		}
+	}
+	if (free_i < 0 || !mem_set_priority(h, bp))
+		return 0u;
+	sched_bumps[free_i].h = h;
+	sched_bumps[free_i].owner_id = owner_id;
+	sched_bumps[free_i].id = h->id;
+	sched_bumps[free_i].prev_prio = (uint8_t)prev;
+	sched_bumps[free_i].active = 1u;
+	sched_bumps[free_i].reserved = 0u;
+	return 1u;
+}
+
+/* D-arch-162 safe-point dispatcher: drains recorded stalls through sched_stall_choose(),
+ * restores temporary sched_mem_bump() priorities, and enforces OOM optional-pass skipping. */
 uint32_t sched_safe_point(uint32_t opt_pass, uint32_t pass_id)
 {
+	uint32_t i;
 	(void)pass_id;
 	sched_safe_ticks++;
+	for (i = 0u; i < (uint32_t)SCHED_MAX_MEM_BUMPS; i++) {
+		if (!sched_bumps[i].active)
+			continue;
+		if (sched_bumps[i].h && sched_bumps[i].h->id == sched_bumps[i].id)
+			(void)mem_set_priority(sched_bumps[i].h, sched_bumps[i].prev_prio);
+		sched_bumps[i].h = NULL;
+		sched_bumps[i].owner_id = 0u;
+		sched_bumps[i].id = 0u;
+		sched_bumps[i].prev_prio = 0u;
+		sched_bumps[i].active = 0u;
+	}
 	while (sched_stall_seen != pf_stall_head) {
 		sched_stall_action_t act = sched_stall_choose(&pf_stall_ring[sched_stall_seen & 15u]);
 		if ((uint32_t)act < 5u)
@@ -335,4 +411,6 @@ uint32_t sched_occ_slot_late(uint32_t frame_no, uint32_t pass_id)
 	return (uint32_t)sched_stall_choose(&st);
 }
 
+#ifndef H7_SCHED_HOSTTEST
 #pragma GCC pop_options
+#endif
