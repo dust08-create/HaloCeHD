@@ -1,0 +1,45 @@
+{
+  "verdict": "PASS",
+  "build_tag": "pr1053dev",
+  "tested_commit": "f16726c27ea8263c5189dfa29632242d521f185e",
+  "build_sha256": "c444f91ca8506897346d132c45a3eb718690b8dd27d0bf3e1ba7e9a3e0215ed3",
+  "dev_kernel_sha256": "ddf70ad93ee465c49e9fac84afd864345b1ce58a3d584402babaf492796c130c",
+  "release_kernel_sha256": "976953b4dcd9496bcf045cf0fff8e0483b01042da200ccf5179026edd407529c",
+  "release_delta_bytes": 0,
+  "timestamp_utc": "2026-12-23T03:17:01Z",
+  "ticket": 1053,
+  "coverage": {
+    "flight_events_written": 5550,
+    "nv2a_frames_snapped": 183,
+    "d3d_block_on_time_calls": 597
+  },
+  "assertions": [
+    {
+      "name": "oxos_dev_watchdog_kernel_swapped",
+      "ok": true,
+      "got": "ks_idw=0xddf70ad9 g_oxos=1 wd_hb_armed=1",
+      "want": "ks_idw=0xddf70ad9 g_oxos=1 wd_hb_armed=1"
+    },
+    {
+      "name": "tier2_flight_and_nv2a_rings_live",
+      "ok": true,
+      "got": "t2_init=1 entries=65536 written=4506->5550 nv2a_frame=167->183 put=0x0549f620 get=0x0550dc80",
+      "want": "t2_init=1 entries=65536 flight_written advancing nv2a_frame advancing"
+    },
+    {
+      "name": "d3d_block_on_time_caller_and_fence_crumbs_live",
+      "ok": true,
+      "got": "bot_seq=552->597 ret_eip=0x00188596 fence=0x4d1 dev_last=0x4e5 notif=0x4c3",
+      "want": "bot_seq>0 ret_eip!=0 dev_last!=0"
+    },
+    {
+      "name": "dev_arena_within_budget_and_c40_720p_running",
+      "ok": true,
+      "got": "dv_mem=3520000B g_res_cur=3 dv_avail_now=3627pg",
+      "want": "dv_mem<=10MiB g_res_cur=3 dv_avail_now>0"
+    }
+  ],
+  "visual_shots": [
+    "docs/measure/shot_1053_watchdog_t2.png"
+  ]
+}
