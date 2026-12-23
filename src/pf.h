@@ -62,6 +62,7 @@ extern u32 pf_cnt[];              /* events (calls, spans) this frame: exact, al
 extern u32 pf_cur, pf_tcur;       /* the open exclusive REGION (PQ_NONE = none) and its start (defined by the first slice that uses PF_REGION / PF_SWITCH) */
 extern u32 pf_tsc_us;             /* the measured TSC per us (one variable with asm g_tsc_per_us, which pf_cal_boot measures at boot in 2 ms, pf_cal_tick over >= 1 s as the fallback; 733 from boot) */
 extern u32 pf_us[], pf_mean[], pf_max[];   /* per quantity, us: the last finished frame, the last closed governor window's mean and maximum (pf_jit: the window-to-window noise) */
+extern u32 pf_med3[];             /* #1206 Slice 5: rolling 3-frame median cost (us) per quantity */
 extern u16 pf_jit[];
 /* pf_to_us: cycles -> us on the ONE measured rate (D-arch-94: no 733 MHz literal; 0 only if the rate were ever 0: it starts at 733 and the measurement keeps it). pf_k: the rate as a divisor / factor, never 0 (an unmeasured
  * rate reads as 1: a value is too big, never a trap; the variable is valid from boot: asm g_tsc_per_us is an alias of it). */
@@ -71,6 +72,7 @@ void pf_wait_add(u8 kind, u32 cycles);
 u32  pf_wait_drain_us(u8 kind);
 u32  pf_life_record(const pf_lifetime_sample_t *s);
 u32  pf_stall_record(const pf_pass_stall_t *s);
+void pf_r3_push(u32 q, u32 us);
 #ifdef DETCTR
 u32  pf_cyc_get(u32 q);
 #endif

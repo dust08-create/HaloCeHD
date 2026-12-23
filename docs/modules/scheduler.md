@@ -19,10 +19,10 @@ Matches `docs/modules/modules.json` (`"scheduler"`):
 
 ## Entry points and who calls them
 
-Planned Phase B5b public surface ([backbone.md](backbone.md) §3.6):
-- `frame` (`present_hook` / `vsync_apply`) calls `sched_safe_point()` to execute the serial `D-arch-162` chain (§4.1).
-- `sched_frame_begin(u32 frame_seq, const fc_win_t *win)` binds lifetime tags/slots (`phase_mask`) for the active window.
-- `sched_submit(pass_id, cost_hint)` submits CPU DAG nodes; `sched_hook_register(slot_id, fn, ctx)` registers typed `SCHED_SLOT_N_PLUS_1_*` GPU hook slots.
+Live public surface (`docs/modules/entries.toml`, [backbone.md](backbone.md) §3.6, `#1206` Slice 5):
+- `frame` (`present_pacing.c:pp_frame_end_c`) calls `sched_safe_point()` to drain `pf_stall_ring` via `sched_stall_choose()` and enforce OOM optional-pass skips (`D-arch-162`).
+- `governor` (`gov.c:gov_frame`) calls `sched_frame_begin(gov_plan_current(), mp)` at each window close to commit the validated topological DAG (`sched_plan_build()`) and `SCHED_SLOT_N_PLUS_1_OCC` enable state.
+- `culler` (`dev/occ_hyb.c`) queries `sched_slot_is_enabled(SCHED_SLOT_N_PLUS_1_OCC)` when arming the N+1 depth slot and routes late fences through `sched_occ_slot_late()` for immediate zero-wait CPU fallback.
 - Consumes intra-frame pass stall/dependency timings (`pf_pass_stall_t` from `src/pf_contract.h`, [profiling](profiling.md)) and `const gov_plan_t *` ([governor](governor.md)).
 
 ## Budgets

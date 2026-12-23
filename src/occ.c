@@ -349,7 +349,6 @@ void gov_cache_register(mem_handle_t *h, u32 owner_id, u8 domain, u8 base_prio, 
 #include "occ_pbj.c"
 /* ---- #1206 Slice 3: Culler memory contract lifecycle + occ_pub tail (migrated from 45_occ_glue.asm) ---- */
 extern u8 set_pstats;
-extern u32 g_vis_late, g_vis_late_l;
 #if defined(TELEM) || defined(PLAYTEST)
 void *__attribute__((stdcall)) dv_pool_alloc(u32 n);
 #endif
@@ -361,7 +360,7 @@ u32 occ_mem_prep(void)
     if (!occ_frame_t0) occ_frame_t0 = pf_now();
     if (!occ_zb) {
         mem_contract_t c = {
-            .req = { 0xC100u, 64u, (u32)(OW * OH * 2), (u32)(OW * OH * 2), (u32)(OW * OH * 2), 0u, (u8)MEM_LIFE_PERM, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_REFUSE, 0 },
+            .req = { 0xC100u, 64u, (u32)(OW * OH * 2), (u32)(OW * OH * 2), (u32)(OW * OH * 2), 0u, (u8)MEM_LIFE_FRAME, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_REFUSE, 0 },
             .step_bytes = 0u, .profile = (u8)MEM_PROFILE_FIXED, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
         };
         if (mem_acquire(&c, &occ_h_zb) != (u32)MEM_ST_GRANTED || !occ_h_zb.base_addr) return 0u;
@@ -416,19 +415,22 @@ void occ_arena_end_frame(void)
 {
     u32 dur_us = occ_frame_t0 ? pf_to_us(pf_now() - occ_frame_t0) : 0u;
     if (occ_log_n) occ_restore();
+    occ_life_emit(&occ_h_zb, 0xC100u, occ_h_zb.granted_bytes, dur_us);
     occ_life_emit(&occ_h_log, 0xC101u, occ_log_peak * (u32)sizeof(struct ulog), dur_us);
     occ_life_emit(&occ_h_cbuf, 0xC102u, occ_cbuf_peak * 2u, dur_us);
     occ_life_emit(&sc_h_scr, 0xC103u, sc_scr_peak, dur_us);
     occ_frame_t0 = 0u; occ_log_peak = 0u; occ_cbuf_peak = 0u; sc_scr_peak = 0u;
+    /* #1206 Slice 5: requester explicitly releases all MEM_LIFE_FRAME contracts (occ_zb + frame arena = 344 KB) for immediate aliasing */
+    occ_zb = 0; zb_clr = 0;
     occ_log = 0; occ_log_cap = 0; occ_cbuf = 0; occ_cbuf_max = 0;
-    memset(&occ_h_log, 0, sizeof occ_h_log);
-    memset(&occ_h_cbuf, 0, sizeof occ_h_cbuf);
+    mem_release(&occ_h_zb);
+    mem_release(&occ_h_log);
+    mem_release(&occ_h_cbuf);
     occ_scenery_arena_end();
 }
 #pragma GCC pop_options
 void occ_pub_tail_c(void)
 {
-    g_vis_late_l = g_vis_late; g_vis_late = 0;
     occ_valid = 0;
     if (set_pstats) {
         g_oc_sum[0] += pf_us[PQ_CULL] * pf_tsc_us;

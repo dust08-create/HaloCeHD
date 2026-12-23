@@ -235,6 +235,7 @@ func bbMemCountSites(files sxStrMap) (sxIntMap, sxSet, sxFindings) {
 			if bbMemReqRe.MatchString(text) {
 				contractFiles[rel] = true
 			}
+			nonPermDecls := 0
 			for _, m := range bbMemDeclRe.FindAllStringIndex(text, -1) {
 				decl := text[m[0]:m[1]]
 				if hp(xtr(decl), "mem_contract_t") && (sxContains(decl, "(") && !sxContains(decl, "=")) {
@@ -245,11 +246,23 @@ func bbMemCountSites(files sxStrMap) (sxIntMap, sxSet, sxFindings) {
 					fnd.Line = 1 + strings.Count(text[:m[0]], "\n")
 					findings = append(findings, fnd)
 				}
+				if !bbMemPermRe.MatchString(decl) {
+					nonPermDecls++
+				}
 			}
 			acq := len(bbMemAcqRe.FindAllStringIndex(text, -1))
 			relCnt := len(bbMemRelRe.FindAllStringIndex(text, -1))
-			if acq > relCnt && !bbMemPermRe.MatchString(text) {
-				n += acq - relCnt
+			if acq > 0 {
+				needRel := nonPermDecls
+				if needRel == 0 && !bbMemPermRe.MatchString(text) {
+					needRel = acq
+				}
+				if needRel > acq {
+					needRel = acq
+				}
+				if needRel > relCnt {
+					n += needRel - relCnt
+				}
 			}
 		}
 		if n > 0 {

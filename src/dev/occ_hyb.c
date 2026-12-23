@@ -71,6 +71,7 @@ enum { HC_HEAD = 1u, HC_SLOT = 2u, HC_READY = 4u, HC_LATE = 8u, HC_LOST = 0x10u,
 
 u32 hyb_on;                                             /* PC poke, 0 = off */
 u32 hyb_fl = HF_DSTALL | HF_ERODE | HF_SLOT;
+u32 hyb_force_late;                                     /* #1206 Slice 5/7 test poke: 1 = force H_LATE zero-wait CPU fallback */
 u32 hyb_margin = 512u, hyb_gain = 100u;
 u32 hyb_st[H_N];
 u8 hyb_ring[64];
@@ -238,7 +239,7 @@ struct hy_pend { u32 on, fno, k, e_head, e_slot, g0, verify, done, late, lat_don
 static struct hy_pend hp;
 static u32 hy_est_cpu, hy_est_hyb, hy_lock, hy_late_w, hy_late_n, hy_probe, hy_last_path, hy_slot_hits, hy_sub_cyc, hy_rb_cyc;
 static u32 hy_body_rlin, hy_body_inuse;
-static u32 hy_e_fno = 0xFFFFFFFFu, hy_gcal = 1024u, hy_ds_frame = 0xFFFFFFFFu, hy_slot_k, hy_slot_e, hy_slot_front;
+static u32 hy_e_fno = 0xFFFFFFFFu, hy_gcal = 1024u, hy_ds_frame = 0xFFFFFFFFu, hy_slot_k, hy_slot_e, hy_slot_front, hy_slot_fno;
 static float hy_front_e;
 #define hy_us tl_us                                     /* (telem.c) */
 
@@ -305,15 +306,17 @@ static u32 hy_select(void)
     return p;
 }
 /* the shared D3D state of both insertion points (inside gown_begin + gpu_ctx_save): target k, viewport, Z clear, states, shader */
-static u32 hy_state(u32 k, float fr)                   /* 0 = the Z clear was refused (fail closed): do not use the pass */
+static u32 hy_state(u32 k, float fr, u32 do_clear)     /* 0 = the Z clear was refused (fail closed): do not use the pass */
 {
     static const u32 vp[6] = { 0, 0, HY_W, HY_H, 0x00000000u, 0x3F800000u };
     s32 rc[4] = { 0, 0, 65536, 65536 }, n;
     GC_SETRT((u32)&hy_col, (u32)&hy_z[k]);
     GC_SETVIEWPORT(vp);
-    n = gown_clamp_rects(rc, 1);                        /* Clear clips to the viewport, not zeta (131d): the colour / zeta intersection */
-    if (n != 1) return 0;
-    GO_CLEAR(1u, rc, 0x01u, 0, 0x3F800000u, 0);        /* Z only (no colour: LIMIT_ZETA) */
+    if (do_clear) {
+        n = gown_clamp_rects(rc, 1);                    /* Clear clips to the viewport, not zeta (131d): the colour / zeta intersection */
+        if (n != 1) return 0;
+        GO_CLEAR(1u, rc, 0x01u, 0, 0x3F800000u, 0);    /* Z only (no colour: LIMIT_ZETA) */
+    }
     gpu_ps_program(se_ps_mask);                         /* seam_tab.h: no texture (its colour is masked off here) */
     GC_SETRS(TF_RS_ZEN, 1); GC_SETRS(TF_RS_ZWRITE, 1); GC_SETRS(TF_RS_ZFUNC, 0x201u);   /* LESS */
     GC_SETRS(TF_RS_CWRITE, 0); GC_SETRS(TF_RS_ABLEND, 0); GC_SETRS(TF_RS_ATEST, 0); GC_SETRS(TF_RS_FOG, 0);
@@ -332,8 +335,9 @@ static u32 hy_submit_head(u32 k)
     gown_begin(GOR_HYB);
     gpu_ctx_save(&hy_ctx);
     e = 0;
-    if (!hy_state(k, hy_front_e)) goto out;
+    if (!hy_state(k, hy_front_e, 1u)) goto out;
     GC_SETVSCONST(-96, hy_rows, 4);
+    gspan_begin(GSPAN_G12(1));                          /* #1206 Slice 5: isolated GPU occlusion depth span (PQ_CULL_GPU) */
     for (r = 0, i = 0; r < hy_n; r++) {
         struct se_vbh *h = &hy_vbh[i++ & 1u];        /* alternate headers: SetStreamSource never sees an unchanged pointer */
         if (!hy_use(r)) continue;
@@ -341,6 +345,7 @@ static u32 hy_submit_head(u32 k)
         GC_SETSTREAM(0, (u32)h, rng[r].stride);
         HY_DRAWIDX(5u, 3u * hy_nt(r), hy_ix(r));
     }
+    gspan_end(GSPAN_G12(1));
     e = gown_report(HY_SLOT0 + k);                      /* the fence: WAIT_FOR_IDLE + GET_REPORT in one reservation */
     if (e && push_begin(4)) {
         PUSH_HDR(0x0110u, 1); PUSH_EMIT(0);
@@ -355,13 +360,14 @@ out:
     if (e) { hyb_st[H_TRIS] += hy_ntri; hyb_st[H_RANGES] += hy_n; }
     return e;
 }
-/* (a) the body for slot 0: state-free (header). Returns the end VA, 0 = does not fit */
-static u32 hy_body(u32 e)
+/* (a) the body for armed slot sid: state-free (header). Returns the end VA, 0 = does not fit */
+static u32 hy_body(u32 e, u32 sid, u32 gb, u32 ge)
 {
-    u32 *p = (u32 *)hyb_bva, *lim = (u32 *)(hyb_bva + HY_BODY) - 8, r, i, st = 0;
+    u32 *p = (u32 *)hyb_bva, *lim = (u32 *)(hyb_bva + HY_BODY) - 12, r, i, st = 0;
     *p++ = 0x00041EA4u; *p++ = 0;                       /* constant load pointer hw 0 (= SetVertexShaderConstant(-96)) */
     *p++ = 0x00400B80u;
     for (i = 0; i < 16u; i++) { union { float f; u32 u; } x; x.f = hy_rows[i]; *p++ = x.u; }
+    if (gb && ge) { *p++ = 0x000417D0u; *p++ = (gb & 0x2FFFFFFu) | 0x1000000u; }   /* PQ_CULL_GPU begin */
     for (r = 0; r < hy_n; r++) {
         const u16 *ix = hy_ix(r);
         u32 n = 3u * hy_nt(r), j = 0;
@@ -380,8 +386,9 @@ static u32 hy_body(u32 e)
         *p++ = 0x000417FCu; *p++ = 0;                   /* END */
     }
     *p++ = 0x00040110u; *p++ = 0;                       /* WAIT_FOR_IDLE */
+    if (gb && ge) { *p++ = 0x000417D0u; *p++ = (ge & 0x2FFFFFFu) | 0x1000000u; }   /* PQ_CULL_GPU end */
     *p++ = 0x000417D0u; *p++ = (e & 0x2FFFFFFu) | 0x1000000u;   /* fence (armed in N's bracket) */
-    *p++ = ((hs_tab[0].va + 4u) & 0x0FFFFFFFu) | 1u;   /* back behind the slot word */
+    *p++ = ((hs_tab[sid].va + 4u) & 0x0FFFFFFFu) | 1u;  /* back behind armed slot sid's word */
     hyb_st[H_BODY_DW] += (u32)(p - (u32 *)hyb_bva);
     return (u32)p;
 }
@@ -408,29 +415,35 @@ void hyb_e(u32 count, u32 gcal)
     if (!hy_cam_e(&hy_ecam)) { hyb_st[H_NE + 7]++; hyb_st[H_PCPU]++; return; }
     hy_rows_of(&hy_ecam);
     hy_front_e = front;
-    /* (a) the slot reserved in N's gm_post */
-    if ((hyb_fl & HF_SLOT) && hs_tab[0].va && hs_tab[0].frame + 1u == occ_frame_no && !hs_tab[0].used && hy_slot_k == k && hy_slot_e) {
-        if (hs_tab[0].gen != gown_gen_all || hy_slot_front != (front > 0.0f ? 1u : 0u)) hyb_st[H_S_STALE]++;
-        else if (!hy_body_alloc()) hyb_st[H_S_NOBODY]++;
-        else {
-            u32 t1 = rdtsc32(), end = 0, f;
-            if (!hy_body_inuse || (s32)(hs_glin() - hy_body_rlin) >= 0) end = hy_body(hy_slot_e);   /* the GPU is past its last use (pbj rule) */
-            if (!end) { hyb_st[H_S_NOBODY]++; f = 0; }
-            else {                                      /* the patch of a live ring word: its own GOR_HYB region (GO_PB) */
+    /* (a) multi-slot scheduler injection: try slot 0 (gm_post), then slot 1 (pre-Present) */
+    if ((hyb_fl & HF_SLOT) && hy_slot_k == k && hy_slot_e) {
+        u32 sid, tried = 0u, matched = 0u, gb = 0u, ge = 0u, g_armed = 0u;
+        for (sid = 0u; sid < 2u; sid++) {
+            if (!hs_tab[sid].va || hs_tab[sid].frame + 1u != occ_frame_no || hs_tab[sid].used) continue;
+            tried = 1u;
+            if (hs_tab[sid].gen != gown_gen_all || hy_slot_front != (front > 0.0f ? 1u : 0u)) { hyb_st[H_S_STALE]++; continue; }
+            if (!hy_body_alloc()) { hyb_st[H_S_NOBODY]++; break; }
+            {
+                u32 t1 = rdtsc32(), end = 0, f = 0;
+                if (!hy_body_inuse || (s32)(hs_glin() - hy_body_rlin) >= 0) {
+                    if (!g_armed) { gb = gspan_slot_ent(GSPAN_G12(1), 0u); ge = gspan_slot_ent(GSPAN_G12(1), 1u); g_armed = 1u; }
+                    end = hy_body(hy_slot_e, sid, gb, ge);
+                }
+                if (!end) { hyb_st[H_S_NOBODY]++; break; }
                 gown_begin(GOR_HYB);
-                f = hs_fill(0, hyb_bva, end, hyb_margin);
+                f = hs_fill(sid, hyb_bva, end, hyb_margin);
                 gown_end(GOR_HYB, GO_PB);
-                if (!f) hyb_st[H_S_PASSED]++;
-            }
-            if (f) {
-                hy_body_inuse = 1; hy_body_rlin = hs_tab[0].lin + 4u;
+                hyb_st[H_FILL_US] += hy_us(rdtsc32() - t1);
+                if (!f) { hyb_st[H_S_PASSED]++; continue; }
+                hy_body_inuse = 1; hy_body_rlin = hs_tab[sid].lin + 4u;
                 e = hy_slot_e; pt |= HC_SLOT; hp.e_slot = e; hp.g0 = HY_PTIMER;
                 if (f == 2u) { hyb_st[H_S_LOST]++; hy_code(HC_LOST); }
-                else hy_slot_hits++;
+                else { hy_slot_hits++; matched = 1u; }
                 hyb_st[H_TRIS] += hy_ntri; hyb_st[H_RANGES] += hy_n;
+                break;
             }
-            hyb_st[H_FILL_US] += hy_us(rdtsc32() - t1);
         }
+        if (tried) sched_occ_slot_record(matched);
     }
     /* (b) the head of N+1, unless the slot is committed */
     if (!(pt & HC_SLOT) || (hp.code & HC_LOST)) {
@@ -452,14 +465,16 @@ void hyb_e(u32 count, u32 gcal)
     hyb_st[H_SUB_US] += hy_us(hy_sub_cyc);
 }
 
-/* (a) reservation: gm_post of window 0 (after TR2 / fog), frame N, for N+1 (buffer k of N+1) */
-void hyb_slot_arm(void)
+/* (a) multi-slot reservation: sid=0 at gm_post (after TR2/fog), sid=1 at hyb_present (pre-Present) */
+static void hyb_slot_arm_id(u32 sid)
 {
     CV_SCOPE(CV_HYB); /* existing culler cost scopes include GPU submit/readback */
     u32 k = (occ_frame_no + 1u) & 1u, want, r, *p;
-    hy_slot_e = 0;
+    if (sid >= HS_N) return;
+    if (hy_slot_fno != occ_frame_no) { hy_slot_e = 0; hy_slot_fno = occ_frame_no; }
     if (!hyb_on || !(hyb_fl & HF_SLOT) || !occ_valid || !hy_primary || !hyb_va || !hy_vsh || !nrng) return;
     if (occ_st.windows != 1u || (TF_MSTYPE & 0x3000u) || hy_lock || (hyb_on == 2u && hy_last_path == 0)) return;
+    if (hyb_on == 2u && gov_opath_en && !sched_slot_is_enabled(SCHED_SLOT_N_PLUS_1_OCC)) return;
     if (!gown_rawok()) return;                          /* (never inside a draw) */
     for (r = 0; r < nrng && !hy_use(r); r++) { }       /* this frame's ranges (the walk of N): any valid VB for the dummy draw */
     if (r >= nrng) return;
@@ -467,27 +482,29 @@ void hyb_slot_arm(void)
     if (!want) return;
     gown_begin(GOR_HYB);
     gpu_ctx_save(&hy_ctx);
-    if (!hy_state(k, front)) goto out;
+    if (!hy_state(k, front, hy_slot_e == 0u ? 1u : 0u)) goto out;   /* clear hy_z[k] only on first slot armed this frame */
     hy_vbh[0].data = (u32)rng[r].vb & 0x0FFFFFFFu;     /* (any valid VB: the body sets every range's own) */
     GC_SETSTREAM(0, (u32)&hy_vbh[0], rng[r].stride);
     HY_DRAWIDX(5u, 3u, hy_dummy);                       /* D3D pushes our vertex-array setup + every deferred state now */
-    hy_slot_e = gown_report(HY_SLOT0 + 2u + k);         /* (D3D call: before the reservation) */
+    if (!hy_slot_e) hy_slot_e = gown_report(HY_SLOT0 + 2u + k);
     if (hy_slot_e && (p = push_begin(1)) != 0) {        /* the slot word: one reservation, a no-op JUMP */
         PUSH_EMIT(HS_NOP(p));
-        if (push_end()) hs_record(0, (u32)p); else hy_slot_e = 0;
-    } else { if (hy_slot_e) push_end(); hy_slot_e = 0; }
+        if (push_end()) hs_record(sid, (u32)p); else if (sid == 0u) hy_slot_e = 0;
+    } else { if (hy_slot_e) push_end(); if (sid == 0u) hy_slot_e = 0; }
 out:
     gpu_ctx_restore(&hy_ctx);
     gown_end(GOR_HYB, GO_RS | GO_REPORT | GO_KEEPRT);
     if (hy_slot_e) { hy_slot_k = k; hy_slot_front = front > 0.0f ? 1u : 0u; hyb_st[H_S_ARM]++; }
-    if (hy_slot_hits) hy_slot_hits--;
+    if (sid == 0u && hy_slot_hits) hy_slot_hits--;
 }
+void hyb_slot_arm(void) { hyb_slot_arm_id(0u); }
 
 /* D-STALL: right before D3D Present (31_present_pacing.asm): our colour target bound -> Present defers FLIP_STALL. res_pending =
  * the asm's g_res_pending (-1 none): a mode switch right after this Present re-creates the quarter our colour header points at */
 void hyb_present(u32 res_pending)
 {
     CV_SCOPE(CV_HYB); /* existing culler cost scopes include GPU submit/readback */
+    if (res_pending == 0xFFFFFFFFu) hyb_slot_arm_id(1u); /* second late-frame N+1 slot ahead of Present */
     if (!hyb_on || !(hyb_fl & HF_DSTALL) || hy_ds_frame != occ_frame_no || !hyb_va || res_pending != 0xFFFFFFFFu) return;
     if (GC_D(0x40C) != GC_DEV + 0x2150u || (TF_MSTYPE & 0x3000u) || !gown_rawok()) return;   /* back buffer bound, no MSAA */
     gown_begin(GOR_HYB);
@@ -549,10 +566,9 @@ u32 hyb_collect(void)
     if (!hp.on || hp.done || hp.fno != occ_frame_no || !occ_valid || !hy_primary) return 0;
     hp.done = 1;
     if (!hy_cam_match(&hy_ecam)) { hyb_st[H_CAMMIS]++; return 0; }
-    if (!(e = hy_which())) {
-        pf_pass_stall_t st = { 0xC101u, 0xC100u, 0u, 0u, 1u, (u8)PF_WAIT_GPU_FENCE, (u8)PF_STALL_GPU, 0u };
+    if (hyb_force_late || !(e = hy_which())) {
         hp.late = 1; hyb_st[H_LATE]++; hy_code(HC_LATE);
-        pf_stall_record(&st);
+        (void)sched_occ_slot_late(occ_frame_no, 0xC101u);
         return 0;                                       /* never wait: the CPU raster now */
     }
     hyb_st[H_READY]++; hy_code(HC_READY);
@@ -617,6 +633,7 @@ void hyb_frame(void)
 {
     u32 e, cpu_us;
     if (!hyb_on) return;
+    gspan_frame(hy_gcal);                               /* #1206 Slice 5: idempotent readback of PQ_CULL_GPU even when SEAM is off */
     if (hy_e_fno != occ_frame_no) { hyb_ring[hyb_ri++ & 63u] = 0; return; }   /* no E this frame (loading, no render_windows) */
     if (hp.on && (e = hy_which())) hy_lat(e);
     cpu_us = hy_us(occ_st.c_bsp);

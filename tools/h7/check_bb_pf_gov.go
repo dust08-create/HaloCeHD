@@ -23,13 +23,15 @@ var (
 	bbGovModule   = setOf("src/gov.c", "src/gov.h", "src/gov_contract.h")
 	bbGovClasses  = setOf("pf", "gov", "shadow")
 	bbPfWriteRe   = sxRe(`\bPF_(?:SPAN|R0|T0|ADD|LEAF)\s*\(\s*(PQ_[A-Z0-9_]+)`)
+	bbPfAnyWrRe   = sxRe(`\bPF_(?:SPAN|R0|T0|ADD|LEAF)\s*\(\s*(?:PQ_)?([A-Z0-9_]+)`)
 	bbPfCycRe     = sxRe(`\bpf_cyc\s*\[`)
 	bbPfShadowRe  = sxRe(`\bstatic\b[^;=\n]*\b[A-Za-z_][A-Za-z0-9_]*(?:cyc|avg|ema|usec|fps)[A-Za-z0-9_]*\s*(?:=|\[\s*\d+)`)
 	bbGovDirectRe = sxRe(`\b(?:pf_mean|gov_last[A-Za-z0-9_]*|st_fps10|dv_avail_min|mem_free)\b`)
-	bbLrTabRe     = sxRe(`(?s)\blr_tab\s*\[\s*\]\s*=\s*\{(.*?)\};`)
+	bbLrTabRe     = sxRe(`(?s)\blr_tab\s*\[[^\]]*\][^{=]*=\s*\{(.*?)\};`)
 	bbLrRowRe     = sxRe(`\{([^{}]+)\}`)
 	bbPqRe        = sxRe(`\b(PQ_[A-Z0-9_]+)\b`)
 	bbGovLevRe    = sxRe(`\b(GOV_LEV_[A-Z0-9_]+)\b`)
+	bbGovCacheRe  = sxRe(`(?s)\bgov_cache_register\s*\(([^;]*?)\)`)
 )
 
 func init() {
@@ -46,6 +48,8 @@ func bbPfGovScan(files sxStrMap) (sxIntMap, sxFindings) {
 	sites := sxIntMap{}
 	var findings sxFindings
 	pqWriters := map[string]sxSet{}
+	anyWriters := sxSet{}
+	cacheMeters := map[string]string{}
 	levUsed := sxSet{}
 	masked := sxStrMap{}
 
@@ -68,6 +72,27 @@ func bbPfGovScan(files sxStrMap) (sxIntMap, sxFindings) {
 				}
 				pqWriters[pq][rel] = true
 			}
+			for _, pm := range bbPfAnyWrRe.FindAllStringSubmatch(m, -1) {
+				anyWriters["PQ_"+pm[1]] = true
+			}
+			if !bbGovModule[rel] {
+				for _, cm := range bbGovCacheRe.FindAllStringSubmatch(m, -1) {
+					args := cm[1]
+					if sxContains(args, "mem_handle_t") {
+						continue
+					}
+					pqs := bbPqRe.FindAllStringSubmatch(args, -1)
+					if len(pqs) == 0 || pqs[len(pqs)-1][1] == "PQ_NONE" || pqs[len(pqs)-1][1] == "PQ_REST" {
+						findings = append(findings, *hwFail(rel, "bb-pf-gov", "gov_cache_register missing dedicated non-NONE/non-REST PQ_* meter", "pass a dedicated single-writer PQ_* cache-miss meter"))
+					} else {
+						q := pqs[len(pqs)-1][1]
+						if prev, dup := cacheMeters[q]; dup && prev != rel {
+							findings = append(findings, *hwFail(rel, "bb-pf-gov", xsp("gov_cache_register duplicate meter %s also used by %s", q, prev), "assign a distinct PQ_* meter per elastic cache client"))
+						}
+						cacheMeters[q] = rel
+					}
+				}
+			}
 			n := len(bbPfCycRe.FindAllStringIndex(m, -1)) + len(bbPfShadowRe.FindAllStringIndex(m, -1))
 			if !bbGovModule[rel] {
 				n += len(bbGovDirectRe.FindAllStringIndex(m, -1))
@@ -84,10 +109,16 @@ func bbPfGovScan(files sxStrMap) (sxIntMap, sxFindings) {
 			findings = append(findings, *hwFail(ws[0], "bb-pf-gov", xsp("MULTI-WRITER %s written in %d files: %s", pq, len(ws), sxJoin(ws, ", ")), "keep a single owning writer file per PQ_* meter ID"))
 		}
 	}
+	for _, q := range slices.Sorted(maps.Keys(cacheMeters)) {
+		if !anyWriters[q] {
+			findings = append(findings, *hwFail(cacheMeters[q], "bb-pf-gov", xsp("UNMEASURED gov_cache_register meter %s has no PF_* writer", q), "instrument the cache miss/rebuild path with PF_T0/PF_T1("+strings.TrimPrefix(q, "PQ_")+")"))
+		}
+	}
 
 	if govText, ok := masked["src/gov.c"]; ok {
 		if tab := bbLrTabRe.FindStringSubmatch(govText); len(tab) == 2 {
 			meterOwner := sxStrMap{}
+			pathOwner := sxStrMap{}
 			addGov := func(msg, fix string) {
 				findings = append(findings, *hwFail("src/gov.c", "bb-pf-gov", msg, fix))
 			}
@@ -103,16 +134,46 @@ func bbPfGovScan(files sxStrMap) (sxIntMap, sxFindings) {
 					addGov("lr_tab row has NULL callback or meter: {"+xtr(row)+"}",
 						"provide non-NULL apply callback and valid PQ_* meter")
 				}
-				if pm := bbPqRe.FindStringSubmatch(row); len(pm) == 2 {
-					pq := pm[1]
-					if pq == "PQ_REST" {
+				isPath := xtr(parts[0]) == "LR_FPATH"
+				isFcl := xtr(parts[0]) == "LR_FCL"
+				hasCPU := sxContains(row, "LR_CPU")
+				hasGPU := sxContains(row, "LR_GPU")
+				pqs := bbPqRe.FindAllStringSubmatch(row, -1)
+				qCPU, qGPU := "", ""
+				if len(pqs) >= 1 {
+					qCPU = pqs[0][1]
+				}
+				if len(pqs) >= 2 {
+					qGPU = pqs[1][1]
+				}
+				for _, pm := range pqs {
+					if pm[1] == "PQ_REST" {
 						addGov("lr_tab row points to PQ_REST: {"+xtr(row)+"}",
 							"assign a dedicated non-REST PQ_* meter")
-					} else if prev, dup := meterOwner[pq]; dup {
-						addGov(xsp("lr_tab overlapping meter %s shared by %s and %s", pq, prev, xtr(parts[0])),
+					}
+				}
+				if qCPU != "" && qCPU != "PQ_NONE" && qCPU != "PQ_REST" {
+					own := meterOwner
+					if isPath {
+						own = pathOwner
+					}
+					if prev, dup := own[qCPU]; dup {
+						addGov(xsp("lr_tab overlapping meter %s shared by %s and %s", qCPU, prev, xtr(parts[0])),
 							"assign distinct non-overlapping PQ_* meters per lever")
 					} else {
-						meterOwner[pq] = xtr(parts[0])
+						own[qCPU] = xtr(parts[0])
+					}
+				}
+				if (isPath || isFcl) && hasCPU && (qCPU == "" || qCPU == "PQ_NONE" || qCPU == "PQ_REST") {
+					addGov("lr_tab CPU lever missing dedicated PQ_* CPU meter: {"+xtr(row)+"}", "assign an isolated CPU PQ_* meter")
+				}
+				if hasGPU {
+					hasPhase := sxContains(row, "PHB(") || sxContains(row, "0x")
+					hasQGPU := qGPU != "" && qGPU != "PQ_NONE" && qGPU != "PQ_REST"
+					if isPath && !hasQGPU {
+						addGov("lr_tab GPU path lever missing dedicated PQ_* GPU meter: {"+xtr(row)+"}", "assign an isolated GPU span meter (e.g. PQ_CULL_GPU / PQ_SEAM_GPU)")
+					} else if !hasQGPU && !hasPhase {
+						addGov("lr_tab GPU lever missing GPU meter or phase mask: {"+xtr(row)+"}", "assign a dedicated PQ_* GPU meter or PHB(...) phase mask")
 					}
 				}
 				if lm := bbGovLevRe.FindStringSubmatch(row); len(lm) == 2 && !levUsed[lm[1]] {

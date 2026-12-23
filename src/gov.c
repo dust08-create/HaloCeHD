@@ -170,9 +170,11 @@ PF_CO static void gov_cache_tick(u32 bn, u32 mem_press)
     u32 i;
     for (i = 0u; i < gov_cache_n; i++) {
         struct gov_cache_ent *e = &gov_caches[i];
-        u32 cost_us, match, w_us, step_kb, boost, prio;
+        u32 cost_us, m_us, match, w_us, step_kb, boost, prio;
         if (!e->active || !e->h || !e->h->id) continue;
         cost_us = (e->pf_cost_q && e->pf_cost_q < (u32)PQ_LIVE) ? pf_mean[e->pf_cost_q] : 0u;
+        m_us = (e->pf_cost_q && e->pf_cost_q < (u32)PQ_LIVE) ? pf_med3[e->pf_cost_q] : 0u;
+        if (m_us > cost_us) cost_us = m_us;
         match = (bn == GR_CPU) ? (e->domain == GOV_DOM_CPU_CACHE || e->domain == GOV_DOM_IO_LRU)
                                : (e->domain == GOV_DOM_GPU_RT || e->domain == GOV_DOM_DMA_STREAM);
         w_us = match ? cost_us : (cost_us >> 2);
@@ -208,19 +210,22 @@ PF_CO static void gov_occ_cht_tick(u32 mem_press)
 }
 PF_CO static void gov_opath_tick(u32 bn, u32 over, u32 under, u32 gpu, u32 target_us)
 {
-    u32 gpu_avail = (gov_opath_en == 2u) ? 1u : 0u, want;
+    u32 gpu_avail = (gov_opath_en == 2u) ? 1u : 0u, want, cull_cpu, cull_gpu;
 #ifdef OCC_HYB
     if (hyb_on != 0u) gpu_avail = 1u;
 #endif
     if (!gov_opath_en || !gpu_avail) { gov_occ_path = OCC_PATH_CPU; gov_opath_cnt = 0u; return; }
     if (gov_opath_dwell) { gov_opath_dwell--; return; }
-    want = (bn == GR_CPU && over && pf_mean[PQ_CULL] >= 800u && (!gpu || (gpu + 1500u) * 100u <= target_us * 92u))
+    cull_cpu = pf_med3[PQ_CULL] ? pf_med3[PQ_CULL] : pf_mean[PQ_CULL];
+    cull_gpu = pf_med3[PQ_CULL_GPU] ? pf_med3[PQ_CULL_GPU] : (pf_mean[PQ_CULL_GPU] ? pf_mean[PQ_CULL_GPU] : 1500u);
+    want = (bn == GR_CPU && over && cull_cpu >= 800u && (!gpu || (gpu + cull_gpu) * 100u <= target_us * 92u))
          ? OCC_PATH_GPU
-         : ((bn == GR_GPU && over) || under || pf_mean[PQ_CULL] < 400u) ? OCC_PATH_CPU : gov_occ_path;
+         : ((bn == GR_GPU && over) || under || cull_cpu < 400u) ? OCC_PATH_CPU : gov_occ_path;
     if (want != gov_occ_path) {
         if (++gov_opath_cnt >= 2u) { gov_occ_path = want; gov_opath_cnt = 0u; gov_opath_dwell = 4u; gov_opath_switches++; }
     } else gov_opath_cnt = 0u;
 }
+void sched_frame_begin(const gov_plan_t *gov, uint32_t mem_pressure);
 u32 gov_ph[GPH_N], gov_ph_new;            /* asm: GPU us per phase of the last sample frame */
 /* governor GPU BUSY from the phase markers (asm gpu_frame fills, frame-2): g = GPU us, c = CPU us of each marker,
  * relative to window begin. The GPU waits for the CPU when it is starved; off = min(g - c) = the latency at the
@@ -451,20 +456,20 @@ enum { LR_LTRI, LR_RAD, LR_DEC, LR_RES, LR_ODT, LR_GEAA, LR_IP, LR_PTL, LR_TL, L
 #define LR_FPATH 2u                       /* path choice (no level; listed only) */
 #define GM_FXP_  17
 #define GM_POST_ 22
-struct lreg { u8 fam, idx, cost, adds, vis, q, rsv[2]; u32 ph; };   /* q: the quantity (src/pf_q.h PQ_*) that is the lever's CPU meter: PQ_NONE = none (the lever's CPU part is in REST). The gate checks it is not REST and no other lever's quantity lies inside it */
+struct lreg { u8 fam, idx, cost, adds, vis, q, q_gpu, rsv; u32 ph; };   /* q / q_gpu: isolated CPU / GPU PQ_* meters (bb-pf-gov enforced); ph = GPU phase mask for legacy stock phases */
 const struct lreg lr_tab[LR_N] __attribute__((aligned(4))) = {
-    { LR_FGL,   GL_LTRI, LR_CPU,          LR_GPU, LV_NONE, PQ_LCLIP, {0}, 0 },                                   /* light per-draw clip off */
-    { LR_FGL,   GL_RAD,  LR_GPU | LR_CPU, 0,      LV_LOD,  PQ_NONE,  {0}, PHB(GM_LGT_) | PHB(GM_SPL_) },
-    { LR_FGL,   GL_DEC,  LR_GPU | LR_CPU, 0,      LV_LOD,  PQ_NONE,  {0}, PHB(GM_DC1_) | PHB(GM_DC2_) },
-    { LR_FGL,   GL_RES,  LR_GPU,          0,      LV_SEEN, PQ_NONE,  {0}, 0x01FFFFFFu },                         /* every phase (pixel share) */
-    { LR_FGL,   GL_SHD,  LR_GPU | LR_CPU, 0,      LV_LOD,  PQ_NONE,  {0}, PHB(GM_OBJ_) },                        /* object detail (+ shadow LOD) */
-    { LR_FGL,   GL_SEAM, LR_CPU | LR_GPU | LR_MEM, 0, LV_LOD, PQ_SEAM, {0}, PHB(GM_POST_) },                     /* GEAA: reserved slot, never steps (AA span in GLOW) */
-    { LR_FCL,   CL_IP,   LR_CPU,          0,      LV_SEEN, PQ_IP,    {0}, 0 },
-    { LR_FCL,   CL_PTL,  LR_CPU | LR_GPU, 0,      LV_LOD,  PQ_FXF,   {0}, PHB(GM_FXP_) },
-    { LR_FCL,   CL_TL,   LR_CPU,          0,      LV_LOD,  PQ_OBJ,   {0}, 0 },                                   /* tick detail: node matrices */
-    { LR_FCL,   CL_AI,   LR_CPU,          0,      LV_LOD,  PQ_AI,    {0}, 0 },                                   /* AI perception detail */
-    { LR_FPATH, 0,       LR_CPU,          LR_GPU | LR_MEM, LV_NONE, PQ_SEAM, {0}, 0 },                           /* GEAA S-CPU -> S-HYB */
-    { LR_FPATH, 1,       LR_CPU,          LR_GPU, LV_NONE, PQ_CULL,  {0}, 0 },                                   /* culler CPU -> GPU depth (governor ) */
+    { LR_FGL,   GL_LTRI, LR_CPU,          LR_GPU, LV_NONE, PQ_LCLIP, PQ_NONE,     0, PHB(GM_LGT_) | PHB(GM_SPL_) }, /* light per-draw clip off */
+    { LR_FGL,   GL_RAD,  LR_GPU | LR_CPU, 0,      LV_LOD,  PQ_NONE,  PQ_NONE,     0, PHB(GM_LGT_) | PHB(GM_SPL_) },
+    { LR_FGL,   GL_DEC,  LR_GPU | LR_CPU, 0,      LV_LOD,  PQ_NONE,  PQ_NONE,     0, PHB(GM_DC1_) | PHB(GM_DC2_) },
+    { LR_FGL,   GL_RES,  LR_GPU,          0,      LV_SEEN, PQ_NONE,  PQ_GPU_BUSY, 0, 0x01FFFFFFu },                 /* every phase (pixel share) */
+    { LR_FGL,   GL_SHD,  LR_GPU | LR_CPU, 0,      LV_LOD,  PQ_NONE,  PQ_NONE,     0, PHB(GM_OBJ_) },                /* object detail (+ shadow LOD) */
+    { LR_FGL,   GL_SEAM, LR_CPU | LR_GPU | LR_MEM, 0, LV_LOD, PQ_SEAM, PQ_SEAM_GPU, 0, PHB(GM_POST_) },             /* GEAA: isolated CPU + GPU span */
+    { LR_FCL,   CL_IP,   LR_CPU,          0,      LV_SEEN, PQ_IP,    PQ_NONE,     0, 0 },
+    { LR_FCL,   CL_PTL,  LR_CPU | LR_GPU, 0,      LV_LOD,  PQ_FXF,   PQ_NONE,     0, PHB(GM_FXP_) },
+    { LR_FCL,   CL_TL,   LR_CPU,          0,      LV_LOD,  PQ_OBJ,   PQ_NONE,     0, 0 },                           /* tick detail: node matrices */
+    { LR_FCL,   CL_AI,   LR_CPU,          0,      LV_LOD,  PQ_AI,    PQ_NONE,     0, 0 },                           /* AI perception detail */
+    { LR_FPATH, 0,       LR_CPU,          LR_GPU | LR_MEM, LV_NONE, PQ_SEAM, PQ_SEAM_GPU, 0, 0 },                   /* GEAA S-CPU -> S-HYB */
+    { LR_FPATH, 1,       LR_CPU,          LR_GPU, LV_NONE, PQ_CULL,  PQ_CULL_GPU, 0, 0 },                           /* culler CPU -> GPU depth (LR_OPATH) */
 };
 /* v[2] / e[2] = the relief of the lever's OWN measure on the resource it was shed for (lr_own: CPU = its fa buckets, GPU = its
  * phases), PER STEP (a lossy jump of k steps / k); with no own measure, the relief of that resource's total. rsv = that resource (GR_CPU /
@@ -1264,6 +1269,8 @@ static void gov_plan_sync(u32 target_us, u32 bn, u32 mem_pressure)
         u8 mx = m->fam == LR_FCL ? cl_max[m->idx] : gl[m->idx].max;
         u32 lv = m->fam == LR_FCL ? gov_cl_lv[m->idx] : gov_lv[m->idx];
         s16 g = lr_gain[m->lr].e[2];
+        u8 mq = (bn == GR_GPU && lr_tab[m->lr].q_gpu) ? lr_tab[m->lr].q_gpu : lr_tab[m->lr].q;
+        u32 med_us = (mq && mq < (u8)PQ_LIVE) ? pf_med3[mq] : 0u;
         if (lv > mx) lv = mx;
         if (lv) any = 1u;
         c->lever_id = (u8)i;
@@ -1272,7 +1279,7 @@ static void gov_plan_sync(u32 target_us, u32 bn, u32 mem_pressure)
         c->shed_reason = lv ? reason : (u8)GOV_SHED_NONE;
         c->visual_weight = (u16)(m->wt & 0x0Fu);
         c->gameplay_weight = (u16)(m->wt >> 4);
-        c->est_saving_us = g > 0 ? (u32)g : (m->fam == LR_FCL ? gov_cl_est[m->idx] : 0u);
+        c->est_saving_us = g > 0 ? (u32)g : (med_us ? med_us : (m->fam == LR_FCL ? gov_cl_est[m->idx] : 0u));
         c->flags = 0u;
     }
     gov_plan.active_shed_reason = (mem_pressure || any) ? reason : (u8)GOV_SHED_NONE;
@@ -1424,6 +1431,7 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
         gov_cache_tick(bn, mp);
         gov_occ_cht_tick(mp);
         gov_opath_tick(bn, over, under, gpu, target_us);
+        sched_frame_begin(gov_plan_current(), mp);
     }
     /* hybrid hook: ADAPTIVE QUALITY off, CPU-bound and over while SEAM draws = a window for the S-HYB path (no visual change) */
     gov_seam_hyw = gov_pf_n - gov_seam_fn <= 2u && !(gov_allow & GOV_AQ) && bn == GR_CPU && over;

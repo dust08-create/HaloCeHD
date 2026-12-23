@@ -93,6 +93,7 @@ static const struct xs_s xs_tab[] = {
     { "ctr",   0,                          XK_CTR,  0,         0,         0,           0 },
     { "pf",    (u16)(PQ_LIVE * 4u),        XK_SNAP, 0,         pf_us,     xs_f_pf,     (u16)(sizeof xs_f_pf / sizeof xs_f_pf[0]) },
     { "pfmean",(u16)(PQ_LIVE * 4u),        XK_SNAP, 0,         pf_mean,   xs_f_pf,     (u16)(sizeof xs_f_pf / sizeof xs_f_pf[0]) },
+    { "pfmed3",(u16)(PQ_LIVE * 4u),        XK_SNAP, 0,         pf_med3,   xs_f_pf,     (u16)(sizeof xs_f_pf / sizeof xs_f_pf[0]) },
     { "frame", sizeof(struct tl_frame),    XK_RING, TLR_FRAME, 0,         xs_f_frame,  (u16)(sizeof xs_f_frame / sizeof xs_f_frame[0]) },
     { "cpu",   sizeof(struct tl_cpu),      XK_RING, TLR_CPU,   0,         xs_f_cpu,    (u16)(sizeof xs_f_cpu / sizeof xs_f_cpu[0]) },
     { "win",   sizeof(struct tl_win),      XK_RING, TLR_WIN,   0,         xs_f_win,    (u16)(sizeof xs_f_win / sizeof xs_f_win[0]) },

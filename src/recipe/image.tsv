@@ -156,7 +156,6 @@ rel32	0x07244D:0x1846C0:sun_ray_stub
 rel32	0x06BC92:0x183F90:zoom_vsc_hook
 rel32	0x07E40C:0x183F90:vsm_hook
 rel32	0x07E5CA:0x183F90:nup_hook
-rel32	0x0604DB:0x063460:vis_result_hook
 rel32	0x0BD747:0x0E3750:input_update_hook
 # #847 S5: the unconditional plain rel32 redirects of src/asm/11_patch_table.asm (stock operand = orig_target - (va + 4), as there).
 rel32	0x8A153:0x10E8B0:ptl_new_wrap

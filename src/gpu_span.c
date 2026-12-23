@@ -39,7 +39,9 @@
 
 u32 gspan_us[GSPAN_N];
 u32 gspan_valid, gspan_miss, gspan_frames;
+u32 gspan_cull_t0, gspan_cull_t1, gspan_cull_us;  /* #1206 Slice 5: raw NV2A begin/end for gm_ovlap phase subtraction */
 static u32 gs_set, gs_iss[GSPAN_SETS], gs_ent[GSPAN_SETS][GSPAN_N][2];
+static u32 gs_last_frame;
 
 static u32 gspan_slot(u32 id, u32 set, u32 end)
 {
@@ -57,6 +59,17 @@ static void gspan_mark(u32 id, u32 end)
 }
 void gspan_begin(u32 id) { gspan_mark(id, 0); }
 void gspan_end(u32 id) { gspan_mark(id, 1); }
+/* Allocate + arm a report entry for inline push-buffer bodies (e.g. occ_hyb SLOT body) without emitting via D3D. */
+u32 gspan_slot_ent(u32 id, u32 end)
+{
+    u32 e, b;
+    if (id >= GSPAN_N || end > 1u) return 0u;
+    b = 1u << (2u * id + end);
+    gs_iss[gs_set] &= ~b;
+    e = gown_report(gspan_slot(id, gs_set, end));
+    if (e) { gs_iss[gs_set] |= b; gs_ent[gs_set][id][end] = e; }
+    return e;
+}
 
 static u32 gs_ns_us(u32 ns, u32 gcal)       /* ns * gcal / 1024000 without libgcc (as gns_us) */
 {
@@ -70,8 +83,12 @@ static u32 gs_ns_us(u32 ns, u32 gcal)       /* ns * gcal / 1024000 without libgc
 /* once per frame, after Present */
 void gspan_frame(u32 gcal)
 { DEV_SCOPE();
-    u32 id, s = gs_set + 1u, iss;
+    u32 id, s, iss, fno = *(volatile const u32 *)STK_FRAME_COUNT + 1u;
     volatile const u32 *b, *e;
+    if (gs_last_frame == fno) return;       /* #1206 Slice 5: idempotent once-per-frame guard across SEAM/HYB/burst */
+    gs_last_frame = fno;
+    gspan_cull_us = 0u;
+    s = gs_set + 1u;
     if (s == GSPAN_SETS) s = 0;
     if (!gcal) gcal = 1024u;
     iss = gs_iss[s]; gspan_valid = 0;
@@ -84,6 +101,16 @@ void gspan_frame(u32 gcal)
             if ((s32)hi < 0) { gspan_miss++; continue; }            /* end before begin: not a pair from one frame */
             gspan_us[id] = hi ? 0xFFFFFFFFu : gs_ns_us(lo, gcal);
             gspan_valid |= 1u << id;
+            if (gspan_us[id] != 0xFFFFFFFFu && gspan_us[id] < 1000000u) {
+                if (id == GSPAN_G12(1)) {                           /* #1206 Slice 5: single-writer PQ_CULL_GPU */
+                    gspan_cull_t0 = b[0]; gspan_cull_t1 = e[0]; gspan_cull_us = gspan_us[id];
+                    pf_us[PQ_CULL_GPU] = gspan_us[id]; pf_r3_push(PQ_CULL_GPU, gspan_us[id]);
+                    pf_ps[PQ_CULL_GPU] += gspan_us[id]; pf_pn[PQ_CULL_GPU]++;
+                } else if (id == GSPAN_AA1(4)) {                    /* #1206 Slice 5: single-writer PQ_SEAM_GPU */
+                    pf_us[PQ_SEAM_GPU] = gspan_us[id]; pf_r3_push(PQ_SEAM_GPU, gspan_us[id]);
+                    pf_ps[PQ_SEAM_GPU] += gspan_us[id]; pf_pn[PQ_SEAM_GPU]++;
+                }
+            }
         }
     }
     gs_iss[s] = 0;

@@ -119,7 +119,7 @@ static void sc_lru_compact(u32 target_tri, u32 target_vert, u32 new_voff)
 static void occ_scenery_arena_end(void)
 {
     occ_sc_scr = 0; sc_ovmax = 0;
-    memset(&sc_h_scr, 0, sizeof sc_h_scr);
+    mem_release(&sc_h_scr);
 }
 static __attribute__((unused)) void occ_scenery_mem_release(void)
 {

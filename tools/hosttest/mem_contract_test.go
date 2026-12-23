@@ -400,6 +400,27 @@ int main(void) {
 		mem_release(&hram); mem_release(&hdisk); mem_release(&hneed);
 	}
 
+	/* 7. Regression tests (#1206 Slice 5): CONTINUOUS OOM termination + multi-handle ARENA refcount. */
+	{
+		mem_handle_t hoom, ha1, ha2, ha3;
+		u32 leaks_before = mem_frame_leaks;
+		/* Request CONTINUOUS larger than LOW_DMA capacity with 4 KiB align: must return REFUSED immediately (no infinite loop). */
+		c = mk(11u, MEM_PROFILE_CONTINUOUS, MEM_ZONE_LOW_DMA, MEM_LIFE_MAP, 128u << 10, 256u << 10, 512u << 10, 0u, 100u);
+		c.req.align = 4096u;
+		eq("cont_oom_refused", mem_acquire(&c, &hoom), MEM_ST_REFUSED);
+		/* Acquire two sibling ARENA handles; releasing the first must NOT rewind frame_top over the second. */
+		c = mk(12u, MEM_PROFILE_ARENA, MEM_ZONE_GENERAL, MEM_LIFE_FRAME, 16u << 10, 16u << 10, 16u << 10, 0u, 0u);
+		eq("arena_ha1", mem_acquire(&c, &ha1), MEM_ST_GRANTED);
+		eq("arena_ha2", mem_acquire(&c, &ha2), MEM_ST_GRANTED);
+		mem_release(&ha1);
+		eq("arena_ha3", mem_acquire(&c, &ha3), MEM_ST_GRANTED);
+		eq("arena_no_overlap", (u32)(ha3.base_addr + ha3.granted_bytes <= ha2.base_addr), 1u);
+		mem_release(&ha3);
+		/* Leave ha2 unreleased across mem_frame_tick(): safety net must sweep it and count mem_frame_leaks == 1. */
+		mem_frame_tick();
+		eq("arena_leak_caught", mem_frame_leaks - leaks_before, 1u);
+	}
+
 	/* Clean release -> 0 bytes leaked. */
 	mem_release(&hfix);
 	mem_release(&hdma_hi);

@@ -183,6 +183,9 @@ static u32 pf_ws[PQ_LIVE] __attribute__((aligned(4))), pf_wm[PQ_LIVE] __attribut
 u32 pf_mean[PQ_LIVE] __attribute__((aligned(4))), pf_max[PQ_LIVE] __attribute__((aligned(4))), pf_n, pf_win;     /* the last closed window (pf_win: windows closed; pf_n: its frames) */
 u16 pf_jit[PQ_LIVE] __attribute__((aligned(2)));                                   /* EMA 1/8 of |window mean - the previous window's| per quantity (us): the measure's own noise for the governor's
                                                       * measured-gain judge (gov.c lr_start) */
+u32 pf_med3[PQ_LIVE] __attribute__((aligned(4)));                                  /* #1206 Slice 5: rolling 3-frame median cost (us) per quantity */
+static u32 pf_r3[PQ_LIVE][3] __attribute__((aligned(4)));
+static u8  pf_r3_i[PQ_LIVE], pf_r3_n[PQ_LIVE];
 static u32 pf_jskip;                                 /* gov.c: the lever levels changed since the last window (no noise sample) */
 /* the stats PAGE's period sums (S5b): per row, cleared by the formatter (src/pf_ov.c) once a second. Cycles for PACE_WAIT / OVL_CPU, events for TEAR, us for the sample rows;
  * pf_pn counts the samples of a sample row (GPU_BUSY: the read-back samples of GPU_BUSY and GPU_SPAN, GPU_PERIOD, OVL_GPU: their own). The asm adds to them by the pf_s_* / pf_p_* symbols of occ.c */
@@ -196,7 +199,7 @@ u32 pf_gph_us[PF_GPH_N] __attribute__((aligned(4))), pf_gph_cpu[PF_GPH_N] __attr
  * the sample counts (pf_pn). Nobody clears the sums for it (the old page's formatter did, and then reset pf_gsnap; the old page is gone, #367). pf_gnw = samples of the window (0: '-'). */
 #define PF_WROWS PQ_GPU_BUSY                         /* the per-frame window loops (pf_frame, pf_window, pf_clear) run over the rows BELOW the sample rows: ids 1 .. PF_WROWS - 1 */
 u32 pf_wph_us[PF_GPH_N] __attribute__((aligned(4))), pf_wph_cpu[PF_GPH_N] __attribute__((aligned(4))), pf_gnw;
-struct pf_gsn { u32 us[PF_GPH_N], cpu[PF_GPH_N], span, per, ovlg, nb, np, no; } pf_gsnap __attribute__((aligned(4)));   /* the sums and counts at the previous window close */
+struct pf_gsn { u32 us[PF_GPH_N], cpu[PF_GPH_N], span, per, ovlg, cg, sg, nb, np, no, ncg, nsg; } pf_gsnap __attribute__((aligned(4)));   /* the sums and counts at the previous window close */
 /* GPU idle by cause (gov.c gov_gpu_busy writes gov_gi_* per sample frame; pf_frame sums them per window into the GPU_STARVE / PACE / FLIP rows) */
 #define PF_GI_STARVE 0
 #define PF_GI_PACE   1
@@ -480,8 +483,9 @@ PF_CO static void pf_frame(u32 frame_us, u32 cpu_us, u32 gw_us, u32 active)
         v[PF_GI_STARVE] = gov_gi_starve + gov_inter_us;
         v[PF_GI_PACE]   = gov_gi_pace;
         v[PF_GI_FLIP]   = gov_flip_us;
-        for (i = 0; i < 3u; i++) pf_us[PQ_GPU_STARVE + i] = v[i];
+        for (i = 0; i < 3u; i++) { pf_us[PQ_GPU_STARVE + i] = v[i]; pf_r3_push(PQ_GPU_STARVE + i, v[i]); }
         pf_us[PQ_GPU_BUSY] = gov_gpu_busy_last;
+        pf_r3_push(PQ_GPU_BUSY, gov_gpu_busy_last);
         if (active && frame_us <= 250000u && gov_gpu_busy_last > 1u) {
             for (i = 0; i < 3u; i++) { pf_gs[i] += v[i]; if (v[i] > pf_gm[i]) pf_gm[i] = v[i]; }
             if (gov_gi_wg > pf_gwg) { pf_gwg = gov_gi_wg; pf_gwk = gov_gi_wk; }
@@ -489,21 +493,27 @@ PF_CO static void pf_frame(u32 frame_us, u32 cpu_us, u32 gw_us, u32 active)
         }
     }
     if (!active || frame_us > 250000u || !cpu_us) { pf_clear(); return; }
-    for (i = 1; i < PF_WROWS; i++) { pf_ws[i] += pf_us[i]; if (pf_us[i] > pf_wm[i]) pf_wm[i] = pf_us[i]; }   /* (PQ_LIVE grew by 13 release rows in S5b: the loop stops below the sample rows, S5c) */
+    for (i = 1; i < PF_WROWS; i++) { pf_r3_push(i, pf_us[i]); pf_ws[i] += pf_us[i]; if (pf_us[i] > pf_wm[i]) pf_wm[i] = pf_us[i]; }
     pf_wn++;
 }
 /* the sample rows' window means: the sums since the previous window / the samples since (a sum that went DOWN was cleared by the old page's formatter: its snapshot restarts at 0) */
 PF_CO static void pf_wsamples(void)
 {
     u32 i, dn, dnp, dno, ds, dp, dg;
+    u32 dnc, dns, dcg, dsg;
     struct pf_gsn *s = &pf_gsnap;
     if (pf_pn[PQ_GPU_BUSY] < s->nb) s->nb = s->span = 0;       /* (cleared: the old page's formatter) */
     if (pf_pn[PQ_GPU_PERIOD] < s->np) s->np = s->per = 0;
     if (pf_pn[PQ_OVL_GPU] < s->no) s->no = s->ovlg = 0;
+    if (pf_pn[PQ_CULL_GPU] < s->ncg) s->ncg = s->cg = 0;
+    if (pf_pn[PQ_SEAM_GPU] < s->nsg) s->nsg = s->sg = 0;
     dn = pf_pn[PQ_GPU_BUSY] - s->nb; dnp = pf_pn[PQ_GPU_PERIOD] - s->np; dno = pf_pn[PQ_OVL_GPU] - s->no;
     ds = pf_ps[PQ_GPU_SPAN] - s->span; dp = pf_ps[PQ_GPU_PERIOD] - s->per; dg = pf_ps[PQ_OVL_GPU] - s->ovlg;
+    dnc = pf_pn[PQ_CULL_GPU] - s->ncg; dns = pf_pn[PQ_SEAM_GPU] - s->nsg;
+    dcg = pf_ps[PQ_CULL_GPU] - s->cg; dsg = pf_ps[PQ_SEAM_GPU] - s->sg;
     pf_gnw = dn;
     pf_mean[PQ_GPU_SPAN] = dn ? ds / dn : 0u; pf_mean[PQ_GPU_PERIOD] = dnp ? dp / dnp : 0u; pf_mean[PQ_OVL_GPU] = dno ? dg / dno : 0u;
+    pf_mean[PQ_CULL_GPU] = dnc ? dcg / dnc : 0u; pf_mean[PQ_SEAM_GPU] = dns ? dsg / dns : 0u;
     for (i = 0; i < PF_GPH_N; i++) {
         u32 u = pf_gph_us[i], c = pf_gph_cpu[i];
         pf_wph_us[i] = dn ? (u < s->us[i] ? u : u - s->us[i]) / dn : 0u;
@@ -512,6 +522,8 @@ PF_CO static void pf_wsamples(void)
     }
     s->nb = pf_pn[PQ_GPU_BUSY]; s->np = pf_pn[PQ_GPU_PERIOD]; s->no = pf_pn[PQ_OVL_GPU];
     s->span = pf_ps[PQ_GPU_SPAN]; s->per = pf_ps[PQ_GPU_PERIOD]; s->ovlg = pf_ps[PQ_OVL_GPU];
+    s->ncg = pf_pn[PQ_CULL_GPU]; s->nsg = pf_pn[PQ_SEAM_GPU];
+    s->cg = pf_ps[PQ_CULL_GPU]; s->sg = pf_ps[PQ_SEAM_GPU];
 }
 /* the governor's window closed (gov_frame_core): publish its means / maxima */
 PF_CO static void pf_window(void)
@@ -590,5 +602,24 @@ PF_CO u32 pf_stall_record(const pf_pass_stall_t *s)
     pf_stall_ring[pf_stall_head & (PF_STALL_RING_N - 1u)] = *s;
     pf_stall_head = (u8)((pf_stall_head + 1u) & (PF_STALL_RING_N - 1u));
     return 1u;
+}
+
+/* #1206 Slice 5: rolling 3-frame median per profiler quantity (us, no division on 3 samples). */
+PF_CO void pf_r3_push(u32 q, u32 us)
+{
+    u32 a, b, c;
+    u8 idx, n;
+    if (!q || q >= (u32)PQ_LIVE) return;
+    idx = pf_r3_i[q];
+    pf_r3[q][idx] = us;
+    pf_r3_i[q] = (u8)(idx == 2u ? 0u : idx + 1u);
+    n = pf_r3_n[q];
+    if (n < 3u) { n++; pf_r3_n[q] = n; }
+    if (n == 1u) { pf_med3[q] = us; return; }
+    if (n == 2u) { a = pf_r3[q][0]; b = pf_r3[q][1]; pf_med3[q] = (a >> 1) + (b >> 1) + ((a & b) & 1u); return; }
+    a = pf_r3[q][0]; b = pf_r3[q][1]; c = pf_r3[q][2];
+    if (a > b) { u32 t = a; a = b; b = t; }
+    if (b > c) { b = c; if (a > b) b = a; }
+    pf_med3[q] = b;
 }
 #pragma GCC pop_options
