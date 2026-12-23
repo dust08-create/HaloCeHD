@@ -2,8 +2,6 @@ package main
 
 import (
 	"io"
-	"os"
-	"strings"
 )
 
 // xbx help: the whole tool surface on one screen, grouped, and `xbx help play`: the play card.
@@ -54,7 +52,7 @@ func playCard() (card string, err error) {
 	if err != nil {
 		return
 	}
-	b, err := os.ReadFile(p)
+	b, err := xrf(p)
 	if err != nil {
 		return
 	}
@@ -67,7 +65,7 @@ func extractPlayCard(doc string) (string, error) {
 	if !ok || !ok2 {
 		return "", xef("docs/modules/tooling.md has no play card between the play-card markers")
 	}
-	return strings.ReplaceAll(strings.TrimSpace(card), "**", ""), nil
+	return xrall(xtrim(card), "**", ""), nil
 }
 
 func printPlay(out, errw io.Writer) int {

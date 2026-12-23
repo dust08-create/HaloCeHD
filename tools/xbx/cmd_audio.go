@@ -14,23 +14,23 @@ const (
 )
 
 type AudioReport struct {
-	OK           bool     `json:"ok"`
-	BuildTag     string   `json:"build_tag,omitempty"`
-	AC97Ready    bool     `json:"ac97_ready"`
-	DMARunning   bool     `json:"dma_running"`
-	DMAAdvancing bool     `json:"dma_advancing"`
-	GlobCnt      uint32   `json:"glob_cnt"`
-	GlobSta      uint32   `json:"glob_sta"`
-	BDBAR        uint32   `json:"bdbar"`
-	CIV0         uint8    `json:"civ0"`
-	CIV1         uint8    `json:"civ1"`
-	LVI          uint8    `json:"lvi"`
-	PICB0        uint16   `json:"picb0"`
-	PICB1        uint16   `json:"picb1"`
-	PCMPeak      int      `json:"pcm_peak"`
-	PCMRMS       float64  `json:"pcm_rms"`
-	SampleCount  int      `json:"sample_count"`
-	Errors       xss      `json:"errors"`
+	OK           bool    `json:"ok"`
+	BuildTag     string  `json:"build_tag,omitempty"`
+	AC97Ready    bool    `json:"ac97_ready"`
+	DMARunning   bool    `json:"dma_running"`
+	DMAAdvancing bool    `json:"dma_advancing"`
+	GlobCnt      uint32  `json:"glob_cnt"`
+	GlobSta      uint32  `json:"glob_sta"`
+	BDBAR        uint32  `json:"bdbar"`
+	CIV0         uint8   `json:"civ0"`
+	CIV1         uint8   `json:"civ1"`
+	LVI          uint8   `json:"lvi"`
+	PICB0        uint16  `json:"picb0"`
+	PICB1        uint16  `json:"picb1"`
+	PCMPeak      int     `json:"pcm_peak"`
+	PCMRMS       float64 `json:"pcm_rms"`
+	SampleCount  int     `json:"sample_count"`
+	Errors       xss     `json:"errors"`
 }
 
 func physToKVA(p uint32) uint32 {

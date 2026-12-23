@@ -29,11 +29,11 @@ func clean(s string) string {
 }
 
 func (e logEntry) line() string {
-	return strings.Join([]string{e.Time, clean(e.Ticket), clean(e.Cmd), strconv.Itoa(e.Exit), strconv.FormatInt(e.WallMS, 10), clean(e.Detail)}, "\t") + "\n"
+	return xjoin([]string{e.Time, clean(e.Ticket), clean(e.Cmd), strconv.Itoa(e.Exit), strconv.FormatInt(e.WallMS, 10), clean(e.Detail)}, "\t") + "\n"
 }
 
 func parseLogLine(line string) (logEntry, bool) {
-	f := strings.Split(strings.TrimRight(line, "\r\n"), "\t")
+	f := xsplit(xtrr(line, "\r\n"), "\t")
 	if len(f) < 5 {
 		return logEntry{}, false
 	}
@@ -49,7 +49,7 @@ func parseLogLine(line string) (logEntry, bool) {
 	return e, true
 }
 
-func appendOnce(path, line string, timeout time.Duration) error {
+func appendOnce(path, line string, timeout xdur) error {
 	done := make(chan error, 1)
 	go func() {
 		f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
@@ -85,19 +85,19 @@ func appendLog(e logEntry) error {
 	if err != nil {
 		return err
 	}
-	n, gap, to := in[0], time.Duration(in[1])*time.Millisecond, time.Duration(in[2])*time.Millisecond
+	n, gap, to := in[0], xdur(in[1])*xms, xdur(in[2])*xms
 	for i := 0; i < n; i++ {
 		if err = appendOnce(path, e.line(), to); err == nil {
 			gcAfterWrite("log")
 			return nil
 		}
-		time.Sleep(gap)
+		xslp(gap)
 	}
 	return xef("log not written after %d tries: %v", n, err)
 }
 
-func nowEntry(ticket, cmd string, exit int, wall time.Duration, detail string) logEntry {
-	return logEntry{Time: time.Now().Format(time.RFC3339), Ticket: ticket, Cmd: cmd, Exit: exit, WallMS: wall.Milliseconds(), Detail: detail}
+func nowEntry(ticket, cmd string, exit int, wall xdur, detail string) logEntry {
+	return logEntry{Time: xnow().Format(time.RFC3339), Ticket: ticket, Cmd: cmd, Exit: exit, WallMS: wall.Milliseconds(), Detail: detail}
 }
 
 func readLog() ([]logEntry, error) {

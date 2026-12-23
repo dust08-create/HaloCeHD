@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"strconv"
-	"strings"
 )
 
 // Fault injection for the hardware proofs of put and deploy (--fault on both): the two things
@@ -28,7 +27,7 @@ func parseFault(s string) error {
 	case s == "crc":
 		faultCRC = true
 		return nil
-	case strings.HasPrefix(s, "abort="):
+	case xpre(s, "abort="):
 		n, err := strconv.Atoi(s[len("abort="):])
 		if err != nil || n < 1 {
 			return xef("--fault %q: want abort=N with N blocks, 1 or more", s)

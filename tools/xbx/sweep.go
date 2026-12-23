@@ -100,7 +100,7 @@ func sceneProtected(prot map[string]bool, f DevFolder, e LsEntry) bool {
 		return false
 	}
 	n := e.Path[strings.LastIndexByte(e.Path, '/')+1:]
-	return prot[strings.TrimSuffix(n, ".bin")]
+	return prot[xtsuf(n, ".bin")]
 }
 
 func (s *Session) rmNote(e LsEntry, dry bool, res *SweepResult) bool {
@@ -230,7 +230,7 @@ func (s *Session) Sweep(o SweepOpts) (*SweepResult, error) {
 		}
 		var keep []LsEntry
 		for _, e := range es {
-			if !e.Dir && strings.HasSuffix(strings.ToLower(e.Path), ".tmp") {
+			if !e.Dir && xsuf(xlow(e.Path), ".tmp") {
 				s.removeOrphan(e, o, res)
 				continue
 			}

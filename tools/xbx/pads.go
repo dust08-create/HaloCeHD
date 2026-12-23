@@ -35,7 +35,7 @@ func parsePads(rows []map[string]string) (PadMap, error) {
 		case "alias":
 			alias[n] = strings.ToUpper(r["value"])
 		case "dig", "ana":
-			v, err := strconv.ParseUint(r["value"], 0, 16)
+			v, err := xpu(r["value"], 0, 16)
 			if err != nil || (r["kind"] == "ana" && v > 7) {
 				return nil, xef("%s: value %q", where, r["value"])
 			}
@@ -64,7 +64,7 @@ func loadPads() (PadMap, error) {
 
 // names lists the known names for an error message.
 func (m PadMap) names() string {
-	return strings.Join(slices.Sorted(maps.Keys(m)), " ")
+	return xjoin(slices.Sorted(maps.Keys(m)), " ")
 }
 
 // Stick is a stick position, each axis in -1..1 (1 = right / forward, as XInput).
@@ -75,12 +75,12 @@ func parseStick(s string) (Stick, error) {
 	if s == "" {
 		return Stick{}, nil
 	}
-	a, b, ok := strings.Cut(s, ",")
+	a, b, ok := xcut(s, ",")
 	if !ok {
 		return Stick{}, xef("stick %q: want X,Y with each in -1..1 (for example 0,1 = forward)", s)
 	}
-	x, err1 := strconv.ParseFloat(strings.TrimSpace(a), 64)
-	y, err2 := strconv.ParseFloat(strings.TrimSpace(b), 64)
+	x, err1 := strconv.ParseFloat(xtrim(a), 64)
+	y, err2 := strconv.ParseFloat(xtrim(b), 64)
 	if err1 != nil || err2 != nil || math.Abs(x) > 1 || math.Abs(y) > 1 || math.IsNaN(x) || math.IsNaN(y) {
 		return Stick{}, xef("stick %q: want X,Y with each in -1..1", s)
 	}

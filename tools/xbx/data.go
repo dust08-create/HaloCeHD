@@ -4,10 +4,8 @@ import (
 	"bufio"
 	"encoding/json"
 	"os"
-	"path/filepath"
+
 	"strconv"
-	"strings"
-	"time"
 )
 
 // Data loaders. Tunables live in tools/xbx/data, never in Go code.
@@ -28,11 +26,11 @@ func parseTSV(sc *bufio.Scanner, name string) ([]map[string]string, error) {
 	var header []string
 	var rows []map[string]string
 	for sc.Scan() {
-		line := strings.TrimRight(sc.Text(), "\r")
-		if strings.TrimSpace(line) == "" || strings.HasPrefix(line, "#") {
+		line := xtrr(sc.Text(), "\r")
+		if xtrim(line) == "" || xpre(line, "#") {
 			continue
 		}
-		cols := strings.Split(line, "\t")
+		cols := xsplit(line, "\t")
 		if header == nil {
 			header = cols
 			continue
@@ -56,7 +54,7 @@ func loadDataTSV(name string) ([]map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	return readTSVFile(filepath.Join(d, name))
+	return readTSVFile(xfj(d, name))
 }
 
 // Timings is data/timings.tsv (key, value, unit, note).
@@ -87,7 +85,7 @@ func (t Timings) raw(key string) (string, error) {
 	if !ok {
 		return "", xef("data/timings.tsv has no key %q", key)
 	}
-	return strings.TrimSpace(v), nil
+	return xtrim(v), nil
 }
 
 func (t Timings) Int(key string) (int, error) {
@@ -102,14 +100,14 @@ func (t Timings) Int(key string) (int, error) {
 	return n, nil
 }
 
-func (t Timings) Millis(key string) (time.Duration, error) {
+func (t Timings) Millis(key string) (xdur, error) {
 	n, err := t.Int(key)
-	return time.Duration(n) * time.Millisecond, err
+	return xdur(n) * xms, err
 }
 
-func (t Timings) Seconds(key string) (time.Duration, error) {
+func (t Timings) Seconds(key string) (xdur, error) {
 	n, err := t.Int(key)
-	return time.Duration(n) * time.Second, err
+	return xdur(n) * xsec, err
 }
 
 // mustInts reads several int keys, returning the first error.
@@ -126,7 +124,7 @@ func (t Timings) Ints(keys ...string) ([]int, error) {
 }
 
 // DefaultTimeout is the --timeout default.
-func (c *Ctx) DefaultTimeout() (time.Duration, error) {
+func (c *Ctx) DefaultTimeout() (xdur, error) {
 	if c.Timeout > 0 {
 		return c.Timeout, nil
 	}
@@ -150,7 +148,7 @@ func loadConfig() (Config, error) {
 	if err != nil {
 		return c, err
 	}
-	b, err := os.ReadFile(filepath.Join(a, "config.json"))
+	b, err := xrf(xfj(a, "config.json"))
 	if err != nil {
 		return c, err
 	}

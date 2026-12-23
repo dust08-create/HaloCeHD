@@ -4,10 +4,10 @@ import (
 	"errors"
 	"hash/crc32"
 	"io/fs"
-	"os"
+
 	"path/filepath"
 	"sort"
-	"strings"
+
 	"time"
 )
 
@@ -53,7 +53,7 @@ func (s *Session) Ls(path string, deadline xtm) ([]LsEntry, error) {
 			}
 			e := LsEntry{Size: le32(d, o), Attr: le32(d, o+4), MTime: filetimeText(uint64(le32(d, o+12))<<32 | uint64(le32(d, o+8)))}
 			e.Dir = e.Attr&0x10 != 0
-			name := strings.TrimRight(string(d[o+20:o+20+nl]), "\x00")
+			name := xtrr(string(d[o+20:o+20+nl]), "\x00")
 			if path == "" || path == "." {
 				e.Path = name
 			} else {
@@ -188,7 +188,7 @@ func savePutState(st *putState) {
 		return
 	}
 	if st == nil {
-		os.Remove(p)
+		xrm(p)
 		return
 	}
 	writeJSON(p, st, false)
@@ -208,7 +208,7 @@ type PutResult struct {
 // bootFile: a name the console boots from. A raw put to one of them is refused unless the caller
 // says so (--boot-file); deploy and good set write them on purpose.
 func bootFile(remote string) bool {
-	switch strings.ToLower(remote) {
+	switch xlow(remote) {
 	case "dev.xbe", "good.xbe", "test.xbe", "rescue.xbe":
 		return true
 	}

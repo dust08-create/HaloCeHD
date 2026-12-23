@@ -186,7 +186,7 @@ func (c *Ctx) keepPath(arg, note string) int {
 	} else if tracked {
 		return c.Refuse("tracked", src+" is tracked by git: not an output")
 	}
-	if err := os.MkdirAll(kd, 0o755); err != nil {
+	if err := xmk(kd, 0o755); err != nil {
 		return c.FailErr(err)
 	}
 	f, err := os.OpenFile(pjoin(kd, "keep.tsv"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
@@ -195,22 +195,22 @@ func (c *Ctx) keepPath(arg, note string) int {
 	}
 	defer f.Close()
 	now := xnow()
-	stem := now.Format("20060102_150405.000") + "_" + filepath.Base(src)
+	stem := now.Format("20060102_150405.000") + "_" + xfb(src)
 	dst := pjoin(kd, stem)
 	for i := 2; exists(dst); i++ { // never overwrite a kept file
 		dst = pjoin(kd, xsp("%s_%d", stem, i))
 	}
-	if err := os.Rename(src, dst); err != nil {
+	if err := xrn(src, dst); err != nil {
 		return c.Fail("move failed: " + err.Error())
 	}
 	line := xjoin(xss{now.Format(time.RFC3339), clean(c.Ticket), clean(src), clean(dst), clean(note)}, "\t") + "\n"
 	if _, err := f.WriteString(line); err != nil {
-		if rerr := os.Rename(dst, src); rerr != nil {
+		if rerr := xrn(dst, src); rerr != nil {
 			return c.Fail(xsp("keep.tsv write failed (%v) and the file could not be moved back: it is at %s", err, dst))
 		}
 		return c.Fail("keep.tsv cannot be written, the file was moved back: " + err.Error())
 	}
-	c.Detail = "kept " + filepath.Base(src)
+	c.Detail = "kept " + xfb(src)
 	c.Emit(M{"ok": true, "from": src, "kept": dst, "note": note}, xsp("kept: %s\n(gc never deletes under agent/keep/)\n", dst))
 	return ExitOK
 }
@@ -231,10 +231,10 @@ func gitTracked(path string, isDir bool) (bool, error) {
 		if strings.Contains(errb.String(), "not a git repository") {
 			return false, nil
 		}
-		return false, xef("git: %v %s", err, strings.TrimSpace(errb.String()))
+		return false, xef("git: %v %s", err, xtrim(errb.String()))
 	}
 	out, err := exec.Command("git", "-C", dir, "ls-files", "--", path).Output()
-	return len(strings.TrimSpace(string(out))) > 0, err
+	return len(xtrim(string(out))) > 0, err
 }
 
 var keepKinds = setOf("shots", "telem", "crash", "ram", "builds")

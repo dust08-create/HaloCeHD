@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 )
 
 // xbx install (#793, D-proc-241; #809, D-proc-245): put a build in as the console's default.xbe, or restore stock.
@@ -23,11 +22,11 @@ import (
 // default.xbe_orig, default_hdd_patched.xbe, defaultv1.xbe, the saves and halo_hd.ini are never written: the only reads are
 // hashes, and default.xbe_orig as the source of a copy for --stock.
 const (
-	instTarget  = "default.xbe"
-	instOld     = "default.xbe.old" // what the console's rename-over leaves when it is cut in the middle (xw.c xw_rename_over)
-	instNew     = devRoot + "/boot/default.new"
-	instRst     = devRoot + "/boot/default.rst"
-	instStock   = "default.xbe_orig"
+	instTarget = "default.xbe"
+	instOld    = "default.xbe.old" // what the console's rename-over leaves when it is cut in the middle (xw.c xw_rename_over)
+	instNew    = devRoot + "/boot/default.new"
+	instRst    = devRoot + "/boot/default.rst"
+	instStock  = "default.xbe_orig"
 )
 
 // instKept says whether a file under h720dev/boot is one install keeps across the sweep's rotation and its floor drops.
@@ -83,7 +82,7 @@ func resolveInstall(arg string, allowDirty, release bool) (*instImage, error) {
 	var xbe string
 	if strings.ContainsAny(arg, `/\`) || xsuf(xlow(arg), ".xbe") {
 		xbe = arg
-		if _, err := os.Stat(xbe); err != nil {
+		if _, err := xst(xbe); err != nil {
 			return nil, refuseInst("bad-image", "no file %s", arg)
 		}
 	} else {
@@ -102,9 +101,9 @@ func resolveInstall(arg string, allowDirty, release bool) (*instImage, error) {
 		}
 	}
 	jp := xtsuf(xbe, filepath.Ext(xbe)) + ".json"
-	b, err := os.ReadFile(jp)
+	b, err := xrf(jp)
 	if err != nil {
-		return nil, refuseInst("no-record", "no %s beside the image: only a build of the build tool is installed", filepath.Base(jp))
+		return nil, refuseInst("no-record", "no %s beside the image: only a build of the build tool is installed", xfb(jp))
 	}
 	var meta struct {
 		Tag    string `json:"tag"`
@@ -116,11 +115,11 @@ func resolveInstall(arg string, allowDirty, release bool) (*instImage, error) {
 		} `json:"flags"`
 	}
 	if err := json.Unmarshal(b, &meta); err != nil {
-		return nil, refuseInst("no-record", "%s: %v", filepath.Base(jp), err)
+		return nil, refuseInst("no-record", "%s: %v", xfb(jp), err)
 	}
 	img := &instImage{Tag: meta.Tag, Path: xbe, Flavour: meta.Flags.Flavour, Dev: meta.Flags.Dev || meta.Flags.Flavour == "dev"}
 	if img.Tag == "" {
-		img.Tag = xtsuf(filepath.Base(xbe), filepath.Ext(xbe))
+		img.Tag = xtsuf(xfb(xbe), filepath.Ext(xbe))
 	}
 	switch meta.Flags.Flavour {
 	case "dev", "playtest":
@@ -134,7 +133,7 @@ func resolveInstall(arg string, allowDirty, release bool) (*instImage, error) {
 	if meta.Dirty && !allowDirty {
 		return nil, refuseInst("dirty", "%s.json says the tree was dirty: a scratch build is not installed (--allow-dirty overrides)", img.Tag)
 	}
-	raw, err := os.ReadFile(xbe)
+	raw, err := xrf(xbe)
 	if err != nil {
 		return nil, refuseInst("bad-image", "%v", err)
 	}
@@ -142,7 +141,7 @@ func resolveInstall(arg string, allowDirty, release bool) (*instImage, error) {
 		return nil, refuseInst("bad-image", "%s is not an xbe image (%d bytes)", xbe, len(raw))
 	}
 	if meta.SHA256 != "" && !strings.EqualFold(xsp("%x", sha256.Sum256(raw)), meta.SHA256) {
-		return nil, refuseInst("record-mismatch", "%s does not match its record %s (sha256 differs): the file changed after the build", filepath.Base(xbe), filepath.Base(jp))
+		return nil, refuseInst("record-mismatch", "%s does not match its record %s (sha256 differs): the file changed after the build", xfb(xbe), xfb(jp))
 	}
 	img.Size, img.CRC = int64(len(raw)), crc32.ChecksumIEEE(raw)
 	return img, nil
@@ -368,16 +367,16 @@ func (s *Session) knownBuilds(fi fileInfo) string {
 		es, _ := os.ReadDir(d)
 		for _, e := range es {
 			n := e.Name()
-			if !strings.HasSuffix(n, ".xbe") {
+			if !xsuf(n, ".xbe") {
 				continue
 			}
-			p := filepath.Join(d, n)
-			st, err := os.Stat(p)
+			p := xfj(d, n)
+			st, err := xst(p)
 			if err != nil || st.Size() != int64(fi.Size) {
 				continue
 			}
 			if _, crc, err := crcFile(p); err == nil && crc == fi.CRC {
-				tags = append(tags, strings.TrimSuffix(n, ".xbe"))
+				tags = append(tags, xtsuf(n, ".xbe"))
 			}
 		}
 		if len(tags) > 0 {
@@ -387,7 +386,7 @@ func (s *Session) knownBuilds(fi fileInfo) string {
 	if len(tags) == 0 {
 		return "no local build matches"
 	}
-	return "build " + strings.Join(tags, " or ")
+	return "build " + xjoin(tags, " or ")
 }
 
 // provenRunning is the rule of #793 review item 3: xbx install TAG installs only the build the console is running right now, so a
@@ -403,7 +402,7 @@ func (s *Session) provenRunning(img *instImage) *instError {
 	if err != nil {
 		return instMapErr(err, "the status read")
 	}
-	time.Sleep(installProofGap) // var: tests shorten it
+	xslp(installProofGap) // var: tests shorten it
 	b, _, err := s.X.Status(s.Soon())
 	if err != nil {
 		return instMapErr(err, "the status read")
@@ -415,4 +414,4 @@ func (s *Session) provenRunning(img *instImage) *instError {
 }
 
 // installProofGap is the time between the two status reads that prove the running build draws frames.
-var installProofGap = 300 * time.Millisecond
+var installProofGap = 300 * xms

@@ -11,12 +11,13 @@ func init() {
 	register(&Cmd{
 		Name:  "status",
 		Short: "console status: build, boot id, map, counters",
-		Usage: "xbx --ticket N status [--screen] [--soak D] [--hz N] [--slow D]",
+		Usage: "xbx --ticket N status [--screen] [--temp] [--soak D] [--hz N] [--slow D]",
 		Help: `
 Reads console status (presents, ticks, frame, netup, boot_id, map, link counters), or runs a poll soak with --soak.
 
 Arguments:
   --screen     also read current UI screen id
+  --temp       also read OXOS thermal/fan block (rl_thermal_ptr)
   --soak D     poll continuously for duration D
   --hz N       polls/sec in soak
   --slow D     slow-poll threshold
@@ -30,6 +31,7 @@ Exit codes: 0 ok; 1 soak loss/failed; 2 refused; 3 console down.`,
 			hz := fs.Int("hz", 0, "polls per second")
 			slow := fs.Duration("slow", 0, "slow poll threshold")
 			withScreen := fs.Bool("screen", false, "also read the screen id (the top UI widget: which menu page is up)")
+			withTemp := fs.Bool("temp", false, "also read OXOS H720Thermal telemetry (rl_thermal_ptr)")
 			return func(c *Ctx, _ xss) int {
 				return c.withSession(func(s *Session) int {
 					if *soak <= 0 {
@@ -55,6 +57,11 @@ Exit codes: 0 ok; 1 soak loss/failed; 2 refused; 3 console down.`,
 							}
 							out["screen"] = sc
 							txt += "screen: " + sc.String() + "\n"
+						}
+						if *withTemp {
+							th := readThermal(s)
+							out["thermal"] = th
+							txt += thermalText(th) + "\n"
 						}
 						c.Emit(out, txt)
 						return ExitOK
@@ -95,6 +102,67 @@ func statusText(tag string, st StatusInfo, rtt xdur) string {
 	return xsp("console build %q, boot id %08x, map %q (RTT %.1f ms)\npresents %d, ticks %d, frame %d, net up %d\nlink: rx %d tx %d replayed %d badsum %d badreq %d txdrop %d arps %d hellos %d broadcasts %d nosession %d\n",
 		tag, st.Boot, st.Map, ms(rtt), st.Presents, st.Ticks, st.Frame, st.NetUp,
 		st.Rx, st.Tx, st.Replay, st.BadSum, st.BadReq, st.TxDrop, st.Arps, st.Hellos, st.BC, st.NoSess)
+}
+
+const thermalMagic, thermalSize = 0x31543748, 0x30
+
+var (
+	thModes  = []string{"auto", "curve", "failsafe"}
+	thSmarts = []string{"pending", "ok", "unsupported", "disabled_err", "busy_skip"}
+)
+
+func thName(t []string, i byte) string {
+	if int(i) < len(t) {
+		return t[i]
+	}
+	return "unknown"
+}
+
+func parseThermalBlock(b []byte) (M, bool) {
+	if len(b) < 0x30 || le32(b, 0) != 0x31543748 || le32(b, 4) < 0x30 {
+		return M{"available": false}, false
+	}
+	m, f := M{"available": true, "mode": thName(thModes, b[17]), "smart_state": thName(thSmarts, b[18]), "source": "smc", "flags": le32(b, 44)}, le32(b, 44)
+	if f&8 != 0 {
+		m["source"] = "adm1032"
+	}
+	for _, k := range []struct {
+		n    string
+		o, s int
+	}{
+		{"cpu_c", 8, 1}, {"board_c", 9, 1}, {"hdd_c", 10, 1}, {"fan_pct", 11, 2}, {"fan_cmd_pct", 12, 2},
+		{"target_cpu_c", 13, 1}, {"target_board_c", 14, 1}, {"target_hdd_c", 15, 1}, {"floor_pct", 16, 2},
+		{"peak_cpu_c", 20, 1}, {"peak_board_c", 21, 1}, {"peak_hdd_c", 22, 1}, {"peak_fan_pct", 23, 2},
+	} {
+		m[k.n] = int(b[k.o]) * k.s
+	}
+	for i, k := range []string{"samples", "smart_samples", "smart_fails", "smb_errors", "busy_skips"} {
+		m[k] = le32(b, 24+i*4)
+	}
+	return m, true
+}
+
+func thermalText(m M) string {
+	if ok, _ := m["available"].(bool); !ok {
+		return "thermal: unavailable (kernel/build has no oxos_thermal)"
+	}
+	return xsp("thermal: cpu=%dC (peak %dC, target %dC) board=%dC (peak %dC, target %dC) hdd=%dC (smart=%s, target %dC) fan=%d%% (cmd %d%%, floor %d%%, mode=%s, src=%s)",
+		m["cpu_c"], m["peak_cpu_c"], m["target_cpu_c"], m["board_c"], m["peak_board_c"], m["target_board_c"], m["hdd_c"], m["smart_state"], m["target_hdd_c"],
+		m["fan_pct"], m["fan_cmd_pct"], m["floor_pct"], m["mode"], m["source"])
+}
+
+func readThermal(s *Session) M {
+	if t, err := s.Symbols(); err == nil {
+		if a, err := tableLookup(t)("rl_thermal_ptr"); err == nil {
+			if p, ok, err := s.X.peek1(a, 4, s.Soon()); err == nil && ok && le32(p, 0) != 0 {
+				if b, ok, err := s.X.peek1(le32(p, 0), 0x30, s.Soon()); err == nil && ok {
+					m, _ := parseThermalBlock(b)
+					return m
+				}
+			}
+		}
+	}
+	return M{"available": false}
 }
 
 // SoakReport is the result of a status soak.

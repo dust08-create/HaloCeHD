@@ -60,7 +60,7 @@ func checkRemoteName(n string) error {
 // normRemote turns a user's remote path into the console's form: forward slashes, no leading "./"
 // or "/", no trailing "/".
 func normRemote(p string) string {
-	p = strings.ReplaceAll(p, "\\", "/")
+	p = xrall(p, "\\", "/")
 	p = xtpre(p, "D:/")
 	p = xtpre(p, "d:/")
 	for xpre(p, "./") {
@@ -115,8 +115,8 @@ type bundleSrc struct {
 
 type bseg struct {
 	off, n int64
-	mem    xbs    // header / name / pad / crc bytes
-	file   int    // index of the file whose data this is, if mem == nil
+	mem    xbs // header / name / pad / crc bytes
+	file   int // index of the file whose data this is, if mem == nil
 }
 
 const bundleReadAhead = 256 << 10
@@ -262,7 +262,7 @@ func (s *bundleSink) Abort() {
 	if s.f != nil {
 		name := s.f.Name()
 		s.f.Close()
-		os.Remove(name)
+		xrm(name)
 		s.f = nil
 	}
 }
@@ -327,7 +327,7 @@ func (s *bundleSink) step() error {
 		if !ok {
 			return xef("the console sent %q, which was not asked for", s.name)
 		}
-		if err := os.MkdirAll(xpdir(local), 0o755); err != nil {
+		if err := xmk(xpdir(local), 0o755); err != nil {
 			return err
 		}
 		f, err := os.Create(local + ".xbxpart")
@@ -351,7 +351,7 @@ func (s *bundleSink) step() error {
 			return err
 		}
 		s.f = nil
-		if err := os.Rename(part, s.local); err != nil {
+		if err := xrn(part, s.local); err != nil {
 			return err
 		}
 		s.Written = append(s.Written, s.local)

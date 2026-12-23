@@ -96,7 +96,7 @@ var errNoLock = xef("no seat lock")
 
 func (e seatEnv) read() (*Lock, xbs, error) {
 	for i := 0; i < 3; i++ { // a taker may be mid-write
-		b, err := os.ReadFile(e.path())
+		b, err := xrf(e.path())
 		if xis(err, fs.ErrNotExist) {
 			return nil, nil, errNoLock
 		}
@@ -107,7 +107,7 @@ func (e seatEnv) read() (*Lock, xbs, error) {
 		if json.Unmarshal(b, &l) == nil && l.Holder != "" {
 			return &l, b, nil
 		}
-		if st, err := os.Stat(e.path()); err == nil && e.Now().Sub(st.ModTime()) >= e.JunkAge {
+		if st, err := xst(e.path()); err == nil && e.Now().Sub(st.ModTime()) >= e.JunkAge {
 			return &Lock{Holder: junkHolder}, b, nil // stale: nobody finished writing it
 		}
 		xslp(50 * xms)
@@ -128,13 +128,13 @@ func (e seatEnv) Read() (*Lock, error) {
 // else changed or removed it first; nothing of theirs is lost.
 func (e seatEnv) claim(raw xbs) (tmp string, ok bool, err error) {
 	tmp = xsp("%s.claim.%d.%d", e.path(), os.Getpid(), xnow().UnixNano())
-	if err := os.Rename(e.path(), tmp); err != nil {
+	if err := xrn(e.path(), tmp); err != nil {
 		if xis(err, fs.ErrNotExist) {
 			return "", false, nil
 		}
 		return "", false, err
 	}
-	got, err := os.ReadFile(tmp)
+	got, err := xrf(tmp)
 	if err == nil && bytes.Equal(got, raw) {
 		return tmp, true, nil
 	}
@@ -145,13 +145,13 @@ func (e seatEnv) claim(raw xbs) (tmp string, ok bool, err error) {
 // restore puts a claimed file back as the lock, unless a new lock has appeared meanwhile.
 func (e seatEnv) restore(tmp string) {
 	if os.Link(tmp, e.path()) == nil {
-		os.Remove(tmp)
+		xrm(tmp)
 		return
 	}
-	if !exists(e.path()) && os.Rename(tmp, e.path()) == nil {
+	if !exists(e.path()) && xrn(tmp, e.path()) == nil {
 		return
 	}
-	os.Remove(tmp) // a new lock already stands; the displaced one is dropped
+	xrm(tmp) // a new lock already stands; the displaced one is dropped
 }
 
 type takeResult struct {
@@ -178,7 +178,7 @@ func (e seatEnv) Take(want Lock, book BookFunc) (takeResult, error) {
 // else comes back with Queue set.
 func (e seatEnv) takeAs(want Lock, book BookFunc, self string) (takeResult, error) {
 	var res takeResult
-	if err := os.MkdirAll(e.Dir, 0o755); err != nil {
+	if err := xmk(e.Dir, 0o755); err != nil {
 		return res, err
 	}
 	for attempt := 0; attempt < 4; attempt++ {
@@ -243,7 +243,7 @@ func (e seatEnv) takeAs(want Lock, book BookFunc, self string) (takeResult, erro
 			e.restore(tmp)
 			return res, err
 		}
-		os.Remove(tmp)
+		xrm(tmp)
 		res.Evicted, res.Reason = cur, why
 	}
 	return res, xef("seat.lock keeps changing under us: try again")
@@ -253,11 +253,11 @@ func (e seatEnv) takeAs(want Lock, book BookFunc, self string) (takeResult, erro
 func (e seatEnv) rewrite(l Lock) error {
 	tmp := xsp("%s.new.%d.%d", e.path(), os.Getpid(), xnow().UnixNano())
 	b, _ := json.Marshal(l)
-	if err := os.WriteFile(tmp, append(b, '\n'), 0o644); err != nil {
+	if err := xwf(tmp, append(b, '\n'), 0o644); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, e.path()); err != nil {
-		os.Remove(tmp)
+	if err := xrn(tmp, e.path()); err != nil {
+		xrm(tmp)
 		return err
 	}
 	return nil
@@ -293,7 +293,7 @@ func (e seatEnv) Release(holder, ticket string, force bool, book BookFunc) (rele
 		e.restore(tmp)
 		return nil, nil, err
 	}
-	os.Remove(tmp)
+	xrm(tmp)
 	return cur, nil, nil
 }
 
@@ -384,7 +384,7 @@ func (e seatEnv) Renew(ticket string, ttl xdur) error {
 	n := *cur
 	n.Active = e.Now().Unix() // the holder is working: the lease runs from now, whoever waits
 	n.Expires = max(n.Expires, e.Now().Add(ttl).Unix())
-	if again, err := os.ReadFile(e.path()); err != nil || !bytes.Equal(again, raw) {
+	if again, err := xrf(e.path()); err != nil || !bytes.Equal(again, raw) {
 		return nil // the lock changed under us: leave the newer one alone
 	}
 	var werr error

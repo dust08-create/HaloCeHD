@@ -2,7 +2,6 @@ package main
 
 import (
 	"net"
-	"strings"
 )
 
 // Adapter selection, shared by every command that talks to the console (link probe on
@@ -90,5 +89,5 @@ func describe(ads []Adapter) string {
 	if len(s) == 0 {
 		return "(none up)"
 	}
-	return strings.Join(s, ", ")
+	return xjoin(s, ", ")
 }

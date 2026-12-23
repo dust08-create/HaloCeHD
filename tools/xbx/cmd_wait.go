@@ -5,7 +5,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // A wait condition: NAME OP VALUE. NAME is a status field (frame, map, presents, ...), or a
@@ -47,7 +46,7 @@ func parseCond(s string) (cond, error) {
 			c.Spec, c.Width = c.Name[:i], w
 		}
 	}
-	v, err := strconv.ParseUint(c.RHS, 0, 32)
+	v, err := xpu(c.RHS, 0, 32)
 	if err != nil {
 		return cond{}, xef("condition %q: %q is not a number", s, c.RHS)
 	}
@@ -141,7 +140,7 @@ Exit codes: 0 all held; 1 timeout; 2 refused; 3 console down.`,
 					reqs = append(reqs, PeekReq{Addr: a, Len: cd.Width})
 					memIdx = append(memIdx, i)
 				}
-				start := time.Now()
+				start := xnow()
 				end := start.Add(s.Timeout)
 				answered, silent := false, false
 				var vals []string
@@ -179,12 +178,12 @@ Exit codes: 0 all held; 1 timeout; 2 refused; 3 console down.`,
 						all = all && ok
 					}
 					if all {
-						return c.waitDone(conds, vals, holds, time.Since(start), true, s)
+						return c.waitDone(conds, vals, holds, xsince(start), true, s)
 					}
-					if time.Now().Add(poll).After(end) {
+					if xnow().Add(poll).After(end) {
 						break
 					}
-					time.Sleep(poll)
+					xslp(poll)
 				}
 				if !answered {
 					return c.Down(s, "unicast "+s.Plan.Conf.ConsoleIP)
@@ -192,7 +191,7 @@ Exit codes: 0 all held; 1 timeout; 2 refused; 3 console down.`,
 				if silent {
 					c.Errorf("xbx: the console went silent before the timeout\n")
 				}
-				code := c.waitDone(conds, vals, holds, time.Since(start), false, s)
+				code := c.waitDone(conds, vals, holds, xsince(start), false, s)
 				if silent {
 					return ExitDown
 				}
@@ -202,7 +201,7 @@ Exit codes: 0 all held; 1 timeout; 2 refused; 3 console down.`,
 	})
 }
 
-func (c *Ctx) waitDone(conds []cond, vals []string, holds []bool, took time.Duration, ok bool, s *Session) int {
+func (c *Ctx) waitDone(conds []cond, vals []string, holds []bool, took xdur, ok bool, s *Session) int {
 	var b strings.Builder
 	var rows []M
 	for i, cd := range conds {

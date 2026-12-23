@@ -218,7 +218,7 @@ Exit codes: 0 ok; 1 failed; 2 refused; 3 console down; 4 CRASHED.`,
 				}
 				if len(pos) == 1 {
 					if steps = m[pos[0]]; len(steps) == 0 {
-						return c.Refuse("no-route", xsp("no route %q in data/menus.tsv (routes: %s)", pos[0], strings.Join(routes, ", ")))
+						return c.Refuse("no-route", xsp("no route %q in data/menus.tsv (routes: %s)", pos[0], xjoin(routes, ", ")))
 					}
 				}
 				pm, err := loadPads()

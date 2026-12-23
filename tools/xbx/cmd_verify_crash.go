@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"hash/crc32"
 	"math"
-	"os"
+
 	"path/filepath"
 	"strings"
 )
@@ -76,7 +76,7 @@ func decodeCrashExt(b xbs) (CrashExt, error) {
 		return e, xef("crash ext: crc32 0x%08x != 0x%08x", got, want)
 	}
 	e.ReportID, e.BSPIdx, e.SceneFlags, e.GovAllow, e.GovResSteps = le32(b, 0x0C), le32(b, 0x78), le32(b, 0x7C), le32(b, 0x98), le32(b, 0x9C)
-	e.MapName, e.BuildTag = strings.TrimRight(string(b[0x10:0x30]), "\x00"), strings.TrimRight(string(b[0x30:0x40]), "\x00")
+	e.MapName, e.BuildTag = xtrr(string(b[0x10:0x30]), "\x00"), xtrr(string(b[0x30:0x40]), "\x00")
 	for i := range 3 {
 		e.CamPos[i], e.CamFwd[i], e.PlayerPos[i], e.PlayerVel[i] = leF32(b, 0x40+4*i), leF32(b, 0x4C+4*i), leF32(b, 0x58+4*i), leF32(b, 0x64+4*i)
 	}
@@ -92,14 +92,14 @@ func decodeCrashExt(b xbs) (CrashExt, error) {
 
 type verifyCrashOpts struct {
 	caseName, file, expectMap string
-	expectVector int
-	expectCR2    bool
+	expectVector              int
+	expectCR2                 bool
 }
 
 func verifyCrashPacket(raw xbs, opts verifyCrashOpts) (CrashVerifyReport, CrashDump, CrashExt) {
 	rep := CrashVerifyReport{Case: opts.caseName}
 	if opts.file != "" {
-		rep.File = filepath.Base(opts.file)
+		rep.File = xfb(opts.file)
 		if rep.Case == "" {
 			rep.Case = xtsuf(rep.File, filepath.Ext(rep.File))
 		}
@@ -219,7 +219,7 @@ Exit codes: 0 valid and expectations met; 1 invalid packet or failed expectation
 					if mErr != nil {
 						return c.Fail(xsp("verify-crash: marshal receipt: %v", mErr))
 					}
-					if wErr := os.WriteFile(*outPath, append(jb, '\n'), 0644); wErr != nil {
+					if wErr := xwf(*outPath, append(jb, '\n'), 0644); wErr != nil {
 						return c.Fail(xsp("verify-crash: write receipt: %v", wErr))
 					}
 				}

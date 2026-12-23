@@ -4,7 +4,6 @@ import (
 	"encoding/hex"
 	"math"
 	"strconv"
-	"strings"
 )
 
 // Targets: where on the console a command reads or writes. A spec is a raw address "0x4a6e00",
@@ -104,15 +103,15 @@ func tableLookup(t *SymTab) symLookup {
 }
 
 func isNumeric(s string) bool {
-	return strings.HasPrefix(strings.ToLower(s), "0x")
+	return xpre(xlow(s), "0x")
 }
 
 // parseAddr resolves "0xADDR", "SYM" or "SYM+0xOFF". sym may be nil: then only raw addresses work.
 func parseAddr(spec string, sym symLookup) (uint32, error) {
-	base, offs, hasOff := strings.Cut(spec, "+")
+	base, offs, hasOff := xcut(spec, "+")
 	var a uint64
 	if isNumeric(base) {
-		v, err := strconv.ParseUint(base[2:], 16, 32)
+		v, err := xpu(base[2:], 16, 32)
 		if err != nil {
 			return 0, xef("%q is not a 32-bit hex address", base)
 		}
@@ -131,7 +130,7 @@ func parseAddr(spec string, sym symLookup) (uint32, error) {
 		a = uint64(v)
 	}
 	if hasOff {
-		o, err := strconv.ParseUint(strings.TrimPrefix(strings.ToLower(offs), "0x"), 16, 32)
+		o, err := xpu(xtpre(xlow(offs), "0x"), 16, 32)
 		if err != nil {
 			return 0, xef("offset %q in %q is not hex", offs, spec)
 		}
@@ -144,16 +143,16 @@ func parseAddr(spec string, sym symLookup) (uint32, error) {
 }
 
 func needsSymbols(spec string) bool {
-	base, _, _ := strings.Cut(spec, "+")
+	base, _, _ := xcut(spec, "+")
 	return !isNumeric(base)
 }
 
 // parsePeekSpec: "SPEC" (4 bytes) or "SPEC:LEN" (LEN decimal, or 0x hex).
 func parsePeekSpec(s string, sym symLookup, maxLen int) (PeekReq, error) {
-	spec, ls, hasLen := strings.Cut(s, ":")
+	spec, ls, hasLen := xcut(s, ":")
 	n := 4
 	if hasLen {
-		v, err := strconv.ParseUint(ls, 0, 32)
+		v, err := xpu(ls, 0, 32)
 		if err != nil || v == 0 {
 			return PeekReq{}, xef("length %q in %q: want a number of bytes, 1 or more", ls, s)
 		}
@@ -171,20 +170,20 @@ func parsePeekSpec(s string, sym symLookup, maxLen int) (PeekReq, error) {
 
 // parseValue: "u8:N", "u16:N", "u32:N", "i32:N", "f32:X" (little-endian, as the console reads them) or "hex:AABB.."
 func parseValue(s string) ([]byte, error) {
-	kind, v, ok := strings.Cut(s, ":")
+	kind, v, ok := xcut(s, ":")
 	if !ok {
 		return nil, xef("value %q: want TYPE:VALUE with TYPE u8, u16, u32, i32, f32 or hex (for example u32:1 or hex:90909090)", s)
 	}
 	switch kind {
 	case "hex":
-		b, err := hex.DecodeString(strings.ReplaceAll(strings.TrimPrefix(v, "0x"), "_", ""))
+		b, err := hex.DecodeString(xrall(xtpre(v, "0x"), "_", ""))
 		if err != nil || len(b) == 0 {
 			return nil, xef("hex value %q: want an even number of hex digits", v)
 		}
 		return b, nil
 	case "u8", "u16", "u32":
 		bits := map[string]int{"u8": 8, "u16": 16, "u32": 32}[kind]
-		n, err := strconv.ParseUint(v, 0, bits)
+		n, err := xpu(v, 0, bits)
 		if err != nil {
 			return nil, xef("%s value %q: %v", kind, v, err)
 		}
@@ -213,7 +212,7 @@ func putUint(n uint64, size int) []byte {
 
 // parsePokeSpec: "SPEC=TYPE:VALUE".
 func parsePokeSpec(s string, sym symLookup) (PokeReq, error) {
-	spec, val, ok := strings.Cut(s, "=")
+	spec, val, ok := xcut(s, "=")
 	if !ok {
 		return PokeReq{}, xef("%q: want SPEC=TYPE:VALUE, for example cm_req=u32:1", s)
 	}
@@ -277,8 +276,8 @@ func (s *Session) symsFor(specs ...string) (symLookup, error) {
 }
 
 func specOf(a string) string {
-	sp, _, _ := strings.Cut(a, ":")
-	sp, _, _ = strings.Cut(sp, "=")
+	sp, _, _ := xcut(a, ":")
+	sp, _, _ = xcut(sp, "=")
 	return sp
 }
 

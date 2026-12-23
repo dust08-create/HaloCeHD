@@ -2,7 +2,7 @@ package main
 
 import (
 	"fmt"
-	"os"
+
 	"slices"
 	"strings"
 	"time"
@@ -107,7 +107,7 @@ func writeTSV(path string, header xss, rows []xss) error {
 	for _, r := range rows {
 		b.WriteString(xjoin(r, "\t") + "\n")
 	}
-	return os.WriteFile(path, xbs(b.String()), 0o644)
+	return xwf(path, xbs(b.String()), 0o644)
 }
 
 func (c *Ctx) withStreams(fn func(*Session, []StreamInfo) int) int {
@@ -489,7 +489,7 @@ func (c *Ctx) telemPull(s *Session, infos []StreamInfo, want []StreamInfo, captu
 	if err != nil {
 		return fatal(err)
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := xmk(dir, 0o755); err != nil {
 		return fail(err)
 	}
 	out := &pullOut{json: M{"ok": true, "build_tag": s.Hello.Tag, "dir": dir, "seconds": took.Seconds()}}

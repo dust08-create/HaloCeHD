@@ -3,10 +3,10 @@ package main
 import (
 	"bufio"
 	"os"
-	"path/filepath"
+
 	"regexp"
 	"sort"
-	"strconv"
+
 	"strings"
 )
 
@@ -36,7 +36,7 @@ func parseNM(sc *bufio.Scanner) []Sym {
 		if len(f) != 3 || len(f[1]) != 1 {
 			continue
 		}
-		a, err := strconv.ParseUint(f[0], 16, 32)
+		a, err := xpu(f[0], 16, 32)
 		if err != nil {
 			continue
 		}
@@ -51,7 +51,7 @@ func parseMap(sc *bufio.Scanner) []Sym {
 	in := false
 	for sc.Scan() {
 		line := sc.Text()
-		if strings.HasPrefix(line, "-- Symbols") {
+		if xpre(line, "-- Symbols") {
 			in = true
 			continue
 		}
@@ -59,11 +59,11 @@ func parseMap(sc *bufio.Scanner) []Sym {
 			continue
 		}
 		if m := mapLine.FindStringSubmatch(line); m != nil && m[2] != "Name" {
-			a, _ := strconv.ParseUint(m[1], 16, 32)
+			a, _ := xpu(m[1], 16, 32)
 			out = append(out, Sym{Addr: uint32(a), Name: m[2], Src: "map"})
 		} else if m := mapSection.FindStringSubmatch(line); m != nil && !strings.Contains(m[2], ".") {
 			// the asm labels (kernel_init, cold_boot_handler, ...) live in the section rows; a local label (name.sub) is skipped
-			if a, err := strconv.ParseUint(m[1], 16, 32); err == nil {
+			if a, err := xpu(m[1], 16, 32); err == nil {
 				out = append(out, Sym{Addr: uint32(a), Name: m[2], Src: "map", Kind: "label"})
 			}
 		}
@@ -79,7 +79,7 @@ func parseNames(sc *bufio.Scanner) ([]Sym, error) {
 	}
 	var out []Sym
 	for _, r := range rows {
-		a, err := strconv.ParseUint(strings.TrimPrefix(strings.ToLower(r["addr"]), "0x"), 16, 32)
+		a, err := xpu(xtpre(xlow(r["addr"]), "0x"), 16, 32)
 		if err != nil || r["name"] == "" {
 			continue
 		}
@@ -125,9 +125,9 @@ func (t *SymTab) Lookup(q string, exact bool) []Sym {
 	if len(out) > 0 || exact {
 		return out
 	}
-	lq := strings.ToLower(q)
+	lq := xlow(q)
 	for _, s := range t.Syms {
-		if strings.Contains(strings.ToLower(s.Name), lq) {
+		if strings.Contains(xlow(s.Name), lq) {
 			out = append(out, s)
 		}
 	}
@@ -159,11 +159,11 @@ func newestTag(dir string) (string, error) {
 	var best string
 	var bestT int64
 	for _, e := range ents {
-		if !strings.HasSuffix(e.Name(), ".nm") {
+		if !xsuf(e.Name(), ".nm") {
 			continue
 		}
 		if info, err := e.Info(); err == nil && info.ModTime().UnixNano() >= bestT {
-			best, bestT = strings.TrimSuffix(e.Name(), ".nm"), info.ModTime().UnixNano()
+			best, bestT = xtsuf(e.Name(), ".nm"), info.ModTime().UnixNano()
 		}
 	}
 	if best == "" {
@@ -195,7 +195,7 @@ func loadSymTab(tag string) (*SymTab, error) {
 	bd, err := buildsDir()
 	if err != nil {
 		// no builds/ folder here: the durable copies and the owner's FTP build can still answer
-		bd = filepath.Join(os.TempDir(), "xbx-no-builds")
+		bd = xfj(os.TempDir(), "xbx-no-builds")
 	}
 	if tag == "" {
 		var nerr error
@@ -226,7 +226,7 @@ func loadSymTab(tag string) (*SymTab, error) {
 	if got == 0 {
 		return nil, xef("no builds/%s.nm or .map in %s, and agent/ftp/default.json is not that tag", tag, bd)
 	}
-	if p, err := repoFile(filepath.Join("re", "names.tsv")); err == nil {
+	if p, err := repoFile(xfj("re", "names.tsv")); err == nil {
 		err := scanFile(p, func(sc *bufio.Scanner) error {
 			s, err := parseNames(sc)
 			t.Syms = append(t.Syms, s...)
@@ -251,14 +251,14 @@ func symsDir(tag string) (string, error) { return agentPath("syms", tag) }
 // installed those symbols into the checkout's builds/). With none of them it names builds/<tag><ext> (the error says so).
 func symFile(buildsDir, tag, ext string) string {
 	if d, err := symsDir(tag); err == nil {
-		p := filepath.Join(d, tag+ext)
-		if _, err := os.Stat(p); err == nil {
+		p := xfj(d, tag+ext)
+		if _, err := xst(p); err == nil {
 			return p
 		}
 	}
-	p := filepath.Join(buildsDir, tag+ext)
+	p := xfj(buildsDir, tag+ext)
 	// one source for the whole set: builds/<tag>.* when it has any symbol file, else the FTP build (never a mix)
-	if exists(filepath.Join(buildsDir, tag+".nm")) || exists(filepath.Join(buildsDir, tag+".map")) {
+	if exists(xfj(buildsDir, tag+".nm")) || exists(xfj(buildsDir, tag+".map")) {
 		return p
 	}
 	if f := ftpFile(tag, ext); f != "" {
@@ -290,7 +290,7 @@ func ftpMeta() (tag, commit string) {
 		Tag    string `json:"tag"`
 		Commit string `json:"commit"`
 	}
-	readJSON(filepath.Join(d, "default.json"), &m)
+	readJSON(xfj(d, "default.json"), &m)
 	return m.Tag, m.Commit
 }
 
@@ -305,7 +305,7 @@ func ftpFile(tag, ext string) string {
 	if tag == "" || ftpTag() != tag {
 		return ""
 	}
-	p := filepath.Join(ftpDir(), "default"+ext)
+	p := xfj(ftpDir(), "default"+ext)
 	if exists(p) {
 		return p
 	}
@@ -317,7 +317,7 @@ func ftpFile(tag, ext string) string {
 func keepSymbols(bd, fileTag string, tags ...string) error {
 	var have []string
 	for _, ext := range []string{".nm", ".map"} {
-		if _, err := os.Stat(filepath.Join(bd, fileTag+ext)); err == nil {
+		if _, err := xst(xfj(bd, fileTag+ext)); err == nil {
 			have = append(have, ext)
 		}
 	}
@@ -330,7 +330,7 @@ func keepSymbols(bd, fileTag string, tags ...string) error {
 			return err
 		}
 		for _, ext := range have {
-			if err := copyFile(filepath.Join(bd, fileTag+ext), filepath.Join(d, tag+ext)); err != nil {
+			if err := copyFile(xfj(bd, fileTag+ext), xfj(d, tag+ext)); err != nil {
 				return err
 			}
 		}
@@ -340,7 +340,7 @@ func keepSymbols(bd, fileTag string, tags ...string) error {
 
 // symLabel names where a symbol file came from: the tag's own file, or the owner's FTP build.
 func symLabel(path, tag, ext string) string {
-	if filepath.Base(path) == "default"+ext {
+	if xfb(path) == "default"+ext {
 		return "agent/ftp/default" + ext
 	}
 	return tag + ext
