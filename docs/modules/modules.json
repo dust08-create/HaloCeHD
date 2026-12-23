@@ -8,6 +8,7 @@
     "src/occ.c",
     "src/occ_cull.c",
     "src/occ_draw.c",
+    "src/occ_disk.c",
     "src/dev/occ_hyb.c",
     "src/occ_level.c",
     "src/occ_objects.c",
