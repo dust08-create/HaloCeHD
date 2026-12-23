@@ -16,13 +16,18 @@
  *   MEM_TRIM_FLOOR_PG during a legacy map load, mem_frame_tick() trims idle
  *   chunks back to the kernel cleanly (zero OOM risk).
  */
+#ifndef H7_MEMORY_HOSTTEST
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")
 #pragma GCC optimize("Os", "no-tree-vectorize")
+#endif
 
 #define MEM_MAX_CHUNKS        12u
 #define MEM_MAX_SPANS         64u
 #define MEM_MAX_SLOTS         32u
+#define MEM_MAX_RETIRE        8u
+#define MEM_FL_SHRINK         1u
+#define MEM_REP_WORDS         (MEM_REPORT_COUNT / 32u)
 #define MEM_LOW_MAX           0x03FFAFFFu
 #define MEM_GEN_LO            0x01A00000u
 #define MEM_GEN_HI            0x07FFAFFFu
@@ -47,18 +52,28 @@ struct mem_span {
 };
 struct mem_slot {
     u32 id, base, size, min_b, max_b, step_b;
-    u8  profile, chunk;
+    u32 want_size;          /* pending shrink target when MEM_FL_SHRINK is set */
+    u32 dwell_until;        /* mem_frame_seq before this slot may be stolen again */
+    u8  profile, chunk, base_prio, eff_prio;
+    u8  flags, rsv0, rsv1, rsv2;
+};
+struct mem_retire_ent {
+    u32 base, size;
+    u16 slot;
+    u8  chunk, used;
 };
 
 static struct mem_chunk mem_ch[MEM_MAX_CHUNKS] __attribute__((aligned(4)));
 static struct mem_span  mem_sp[MEM_MAX_SPANS]  __attribute__((aligned(4)));
 static struct mem_slot  mem_sl[MEM_MAX_SLOTS]  __attribute__((aligned(4)));
+static struct mem_retire_ent mem_ret[MEM_MAX_RETIRE] __attribute__((aligned(4)));
+static u32              mem_rep_bm[MEM_REP_WORDS] __attribute__((aligned(4)));
 static mem_stats_t      mem_st_own __attribute__((aligned(4)));
 static mem_stats_t      mem_st_comb __attribute__((aligned(4)));
-static u32              mem_next_id = 1u;
+static u32              mem_next_id = 1u, mem_frame_seq;
 static u32              mem_free_now, mem_free_win_min;
 static u32              mem_ga_ref_prev, mem_ga_deg_prev;
-static u8               mem_swept, mem_frame_chunk = 0xFFu, mem_press_latch, mem_frame_live, mem_tick;
+static u8               mem_swept, mem_frame_chunk = 0xFFu, mem_press_latch, mem_frame_live;
 
 #ifdef TELEM
 uint32_t mem_inj_mode;
@@ -69,6 +84,28 @@ static void mem_drill_run(void);
 
 static inline u32 mem_up(u32 v, u32 a) { return (v + (a - 1u)) & ~(a - 1u); }
 static inline u32 mem_chunk_limit(u8 c) { return mem_ch[c].base + mem_ch[c].frame_top; }
+
+#ifndef H7_MEMORY_HOSTTEST
+static u32 mem_vis_ready(u16 slot)
+{
+    u32 cnt = 0, ts[2] = { 0, 0 };
+    return ((u32 (GC_STD *)(u32, u32 *, u32 *))STK_D3D_GETVIS)((u32)slot, &cnt, ts) == 0u;
+}
+static void mem_copy_reloc(u32 dst, u32 src, u32 bytes)
+{
+    /* Forward byte copy: safe for non-overlapping spans and downward overlap (dst < src). */
+    u8 *d = (u8 *)(uintptr_t)dst; const u8 *s = (const u8 *)(uintptr_t)src;
+    while (bytes--) *d++ = *s++;
+}
+#endif
+
+static struct mem_slot *mem_slot_find(u32 id)
+{
+    u32 i;
+    if (!id) return 0;
+    for (i = 0; i < MEM_MAX_SLOTS; i++) if (mem_sl[i].id == id) return &mem_sl[i];
+    return 0;
+}
 
 static void mem_sync_free(void)
 {
@@ -99,6 +136,7 @@ static u32 mem_fail(mem_handle_t *out, u8 st)
     return (u32)st;
 }
 
+#ifndef H7_MEMORY_HOSTTEST
 static u32 mem_krnl_query(u32 *tot_pg, u32 *avail_pg)
 {
     u32 mm[9], i;
@@ -108,6 +146,7 @@ static u32 mem_krnl_query(u32 *tot_pg, u32 *avail_pg)
     *tot_pg = mm[1]; *avail_pg = mm[2];
     return 1u;
 }
+#endif
 
 static struct mem_span *mem_span_free_slot(void)
 {
@@ -123,6 +162,16 @@ static struct mem_span *mem_span_find(u8 chunk, u32 base, u8 used)
     for (i = 0; i < MEM_MAX_SPANS; i++)
         if (mem_sp[i].size && mem_sp[i].used == used &&
             mem_sp[i].chunk == chunk && mem_sp[i].base == base)
+            return &mem_sp[i];
+    return 0;
+}
+
+static struct mem_span *mem_span_find_prev_free(u8 chunk, u32 base)
+{
+    u32 i;
+    for (i = 0; i < MEM_MAX_SPANS; i++)
+        if (mem_sp[i].size && !mem_sp[i].used &&
+            mem_sp[i].chunk == chunk && mem_sp[i].base + mem_sp[i].size == base)
             return &mem_sp[i];
     return 0;
 }
@@ -144,6 +193,7 @@ static int mem_chunk_add(u32 base, u32 size, u8 zone)
     return (int)c;
 }
 
+#ifndef H7_MEMORY_HOSTTEST
 static void mem_chunk_trim_idle(u32 need_pg)
 {
     u32 c, s, freed_pg = 0;
@@ -198,6 +248,42 @@ void mem_arena_sweep(void)
             budget -= sz;
         }
     }
+}
+#endif
+
+/* ---- Centralized NV2A visibility report-slot pool (0x480..0x4FF; #477 B3b, #1206 Slice 2) ---- */
+uint16_t mem_report_alloc(uint32_t owner_id)
+{
+    u32 w, b;
+    if (!owner_id) return (uint16_t)MEM_REPORT_NONE;
+    for (w = 0; w < MEM_REP_WORDS; w++) {
+        u32 inv = ~mem_rep_bm[w];
+        if (!inv) continue;
+        b = (u32)__builtin_ctz(inv);
+        mem_rep_bm[w] |= (1u << b);
+        return (uint16_t)(MEM_REPORT_BASE + (w << 5) + b);
+    }
+    return (uint16_t)MEM_REPORT_NONE;
+}
+
+uint32_t mem_report_free(uint16_t slot)
+{
+    u32 idx, w, mask;
+    if (slot < MEM_REPORT_BASE || slot >= MEM_REPORT_BASE + MEM_REPORT_COUNT) return 0u;
+    idx = (u32)(slot - MEM_REPORT_BASE);
+    w = idx >> 5; mask = 1u << (idx & 31u);
+    if ((mem_rep_bm[w] & mask) == 0u) return 0u;
+    mem_rep_bm[w] &= ~mask;
+    return 1u;
+}
+
+uint32_t mem_report_used_count(void)
+{
+    u32 w, v, n = 0;
+    for (w = 0; w < MEM_REP_WORDS; w++)
+        for (v = mem_rep_bm[w]; v; v &= v - 1u)
+            n++;
+    return n;
 }
 
 static u32 mem_span_alloc(u8 zone, u32 bytes, u32 align, u8 *out_chunk)
@@ -347,21 +433,160 @@ uint32_t mem_acquire(const mem_contract_t *c, mem_handle_t *out)
     mem_sl[i].min_b = c->req.min_bytes;
     mem_sl[i].max_b = c->req.max_bytes; mem_sl[i].step_b = c->step_bytes;
     mem_sl[i].profile = c->profile; mem_sl[i].chunk = chunk;
+    mem_sl[i].want_size = 0; mem_sl[i].dwell_until = 0; mem_sl[i].flags = 0;
+    if (c->profile == (u8)MEM_PROFILE_FIXED) {
+        mem_sl[i].base_prio = mem_sl[i].eff_prio = (u8)MEM_PRIO_FIXED;
+    } else if (c->profile == (u8)MEM_PROFILE_ARENA) {
+        mem_sl[i].base_prio = mem_sl[i].eff_prio = (u8)MEM_PRIO_ARENA;
+    } else {
+        u32 p = c->req.flags & 0xFFu;
+        if (!p) p = MEM_PRIO_DEFAULT; else if (p > MEM_PRIO_ELASTIC_MAX) p = MEM_PRIO_ELASTIC_MAX;
+        mem_sl[i].base_prio = mem_sl[i].eff_prio = (u8)p;
+    }
     mem_charge(got, 1u);
     out->id = mem_sl[i].id; out->base_addr = va; out->granted_bytes = got;
     out->peak_bytes = got; out->status = st; out->lifetime = c->req.lifetime;
     return (uint32_t)st;
 }
 
+uint32_t mem_set_priority(const mem_handle_t *h, uint8_t prio)
+{
+    struct mem_slot *sl = h ? mem_slot_find(h->id) : 0;
+    if (!sl || sl->profile == (u8)MEM_PROFILE_FIXED || sl->profile == (u8)MEM_PROFILE_ARENA) return 0u;
+    sl->eff_prio = prio > (u8)MEM_PRIO_ELASTIC_MAX ? (u8)MEM_PRIO_ELASTIC_MAX : prio;
+    return 1u;
+}
+
+uint32_t mem_get_priority(const mem_handle_t *h)
+{
+    struct mem_slot *sl = h ? mem_slot_find(h->id) : 0;
+    return sl ? (uint32_t)sl->eff_prio : 0u;
+}
+
+uint32_t mem_pending_shrink(const mem_handle_t *h)
+{
+    struct mem_slot *sl = h ? mem_slot_find(h->id) : 0;
+    return (sl && (sl->flags & MEM_FL_SHRINK)) ? sl->want_size : 0u;
+}
+
+static u32 mem_shrink_tail_now(struct mem_slot *sl, struct mem_span *sp, u32 want)
+{
+    u32 cut = sl->size - want;
+    struct mem_span *nb = mem_span_free_slot();
+    if (!nb) return 0u;
+    nb->base = sl->base + want; nb->size = cut; nb->chunk = sl->chunk; nb->used = 0;
+    sp->size = want;
+    mem_span_coalesce(sl->chunk);
+    sl->size = want;
+    mem_charge(cut, 0u);
+    return 1u;
+}
+
+/* Schedule safe-point shrinks on lowest-priority elastic victims in `zone` above min_bytes.
+ * Returns non-zero if >= 1 victim was scheduled (caller gets MEM_ST_BLOCKED until acked/retired). */
+static u32 mem_reclaim_for(u8 zone, u32 need_bytes, u8 caller_prio, u32 caller_id)
+{
+    u32 queued = 0, any = 0;
+    while (queued < need_bytes) {
+        u32 i;
+        int best = -1;
+        u8 best_p = 255u;
+        for (i = 0; i < MEM_MAX_SLOTS; i++) {
+            struct mem_slot *v = &mem_sl[i];
+            if (!v->id || v->id == caller_id) continue;
+            if (v->profile != (u8)MEM_PROFILE_STEPPED && v->profile != (u8)MEM_PROFILE_CONTINUOUS) continue;
+            if (mem_ch[v->chunk].zone != zone || v->size <= v->min_b) continue;
+            if (v->flags & MEM_FL_SHRINK) continue;
+            if (v->eff_prio >= caller_prio) continue;
+            if ((s32)(mem_frame_seq - v->dwell_until) < 0) continue;
+            if (v->eff_prio < best_p) { best_p = v->eff_prio; best = (int)i; }
+        }
+        if (best < 0) break;
+        {
+            struct mem_slot *v = &mem_sl[best];
+            u32 slack = v->size - v->min_b, drop = need_bytes - queued, target;
+            if (v->profile == (u8)MEM_PROFILE_STEPPED && v->step_b) {
+                u32 steps = (drop + v->step_b - 1u) / v->step_b;
+                drop = steps * v->step_b;
+            }
+            if (drop > slack) drop = slack;
+            target = mem_clamp_step(v->size - drop, v->min_b, v->max_b, v->step_b, v->profile, MEM_DEF_ALIGN);
+            if (target >= v->size) target = v->min_b;
+            v->want_size = target;
+            v->flags |= MEM_FL_SHRINK;
+            v->dwell_until = mem_frame_seq + MEM_STEAL_DWELL_FRAMES;
+            queued += v->size - target;
+            any = 1u;
+        }
+    }
+    return any;
+}
+
+uint32_t mem_ack_shrink(mem_handle_t *h, uint16_t retire_slot)
+{
+    struct mem_slot *sl = h ? mem_slot_find(h->id) : 0;
+    struct mem_span *sp;
+    u32 want, cut, i;
+    if (!sl || !(sl->flags & MEM_FL_SHRINK) || sl->want_size >= sl->size)
+        return (uint32_t)MEM_ST_REFUSED;
+    want = sl->want_size;
+    cut = sl->size - want;
+    sp = mem_span_find(sl->chunk, sl->base, 1u);
+    if (!sp) return (uint32_t)MEM_ST_REFUSED;
+    if (mem_ch[sl->chunk].zone == (u8)MEM_ZONE_LOW_DMA && retire_slot != (uint16_t)MEM_REPORT_NONE) {
+        u32 idx, w, mask;
+        struct mem_span *tail;
+        if (retire_slot < MEM_REPORT_BASE || retire_slot >= MEM_REPORT_BASE + MEM_REPORT_COUNT)
+            return (uint32_t)MEM_ST_REFUSED;
+        idx = (u32)(retire_slot - MEM_REPORT_BASE);
+        w = idx >> 5; mask = 1u << (idx & 31u);
+        if ((mem_rep_bm[w] & mask) == 0u) return (uint32_t)MEM_ST_REFUSED;
+        for (i = 0; i < MEM_MAX_RETIRE && mem_ret[i].used; i++) {}
+        if (i >= MEM_MAX_RETIRE) return (uint32_t)MEM_ST_BLOCKED;
+        tail = mem_span_free_slot();
+        if (!tail) return (uint32_t)MEM_ST_BLOCKED;
+        /* Hold tail span as used=1 until NV2A report slot completes in mem_safe_tick(). */
+        tail->base = sl->base + want; tail->size = cut; tail->chunk = sl->chunk; tail->used = 1u;
+        sp->size = want;
+        sl->size = want;
+        mem_ret[i].base = tail->base; mem_ret[i].size = cut;
+        mem_ret[i].slot = retire_slot; mem_ret[i].chunk = sl->chunk; mem_ret[i].used = 1u;
+    } else {
+        if (!mem_shrink_tail_now(sl, sp, want)) return (uint32_t)MEM_ST_BLOCKED;
+    }
+    sl->flags &= (u8)~MEM_FL_SHRINK;
+    sl->want_size = 0;
+    mem_st_own.degraded_count++;
+    h->granted_bytes = want;
+    h->status = (u8)MEM_ST_DEGRADED;
+    return (uint32_t)MEM_ST_DEGRADED;
+}
+
+uint32_t mem_safe_tick(void)
+{
+    u32 i, retired = 0;
+    for (i = 0; i < MEM_MAX_RETIRE; i++) {
+        struct mem_span *sp;
+        if (!mem_ret[i].used) continue;
+        if (!mem_vis_ready(mem_ret[i].slot)) continue;
+        sp = mem_span_find(mem_ret[i].chunk, mem_ret[i].base, 1u);
+        if (sp) { sp->used = 0; mem_span_coalesce(mem_ret[i].chunk); }
+        mem_charge(mem_ret[i].size, 0u);
+        mem_report_free(mem_ret[i].slot);
+        mem_ret[i].used = 0;
+        retired++;
+    }
+    return retired;
+}
+
 uint32_t mem_resize(mem_handle_t *h, uint32_t new_target_bytes)
 {
-    u32 i, want;
+    u32 want;
     struct mem_slot *sl;
     struct mem_span *sp, *nb;
     if (!h || !h->id) return (uint32_t)MEM_ST_REFUSED;
-    for (i = 0; i < MEM_MAX_SLOTS && mem_sl[i].id != h->id; i++) {}
-    if (i >= MEM_MAX_SLOTS) return mem_fail(0, (u8)MEM_ST_REFUSED);
-    sl = &mem_sl[i];
+    sl = mem_slot_find(h->id);
+    if (!sl) return mem_fail(0, (u8)MEM_ST_REFUSED);
     if (sl->profile == (u8)MEM_PROFILE_FIXED || sl->profile == (u8)MEM_PROFILE_ARENA ||
         new_target_bytes < sl->min_b || new_target_bytes > sl->max_b)
         return mem_fail(0, (u8)MEM_ST_REFUSED);
@@ -370,22 +595,63 @@ uint32_t mem_resize(mem_handle_t *h, uint32_t new_target_bytes)
     sp = mem_span_find(sl->chunk, sl->base, 1u);
     if (!sp) return (uint32_t)MEM_ST_REFUSED;
     if (want < sl->size) {
-        u32 cut = sl->size - want;
-        nb = mem_span_free_slot();
-        if (!nb) return (uint32_t)MEM_ST_DEGRADED;
-        nb->base = sl->base + want; nb->size = cut; nb->chunk = sl->chunk; nb->used = 0;
-        sp->size = want;
-        mem_span_coalesce(sl->chunk);
-        sl->size = want;
-        mem_charge(cut, 0u);
+        if (!mem_shrink_tail_now(sl, sp, want)) return (uint32_t)MEM_ST_DEGRADED;
+        sl->flags &= (u8)~MEM_FL_SHRINK; sl->want_size = 0;
     } else {
         u32 add = want - sl->size, end = sl->base + sl->size;
         nb = mem_span_find(sl->chunk, end, 0u);
-        if (!nb || nb->size < add || end + add > mem_chunk_limit(sl->chunk))
+        if (nb && nb->size >= add && end + add <= mem_chunk_limit(sl->chunk)) {
+            sp->size += add; nb->base += add; nb->size -= add;
+            sl->size = want;
+            mem_charge(add, 1u);
+        } else if (mem_ch[sl->chunk].zone == (u8)MEM_ZONE_GENERAL) {
+            u8 nc = 0xFFu;
+            u32 nva = mem_span_alloc((u8)MEM_ZONE_GENERAL, want, MEM_DEF_ALIGN, &nc);
+            if (nva) {
+                mem_copy_reloc(nva, sl->base, sl->size);
+                sp->used = 0;
+                mem_span_coalesce(sl->chunk);
+                sl->base = nva; sl->chunk = nc; sl->size = want;
+                h->base_addr = nva;
+                mem_charge(add, 1u);
+            } else {
+                struct mem_span *prev = mem_span_find_prev_free(sl->chunk, sl->base);
+                u32 lim = mem_chunk_limit(sl->chunk);
+                u32 old_end = sl->base + sl->size;
+                u32 hi = nb ? (nb->base + nb->size > lim ? lim : nb->base + nb->size) : old_end;
+                u32 ab = prev ? mem_up(prev->base, MEM_DEF_ALIGN) : 0u;
+                u32 lead = prev ? ab - prev->base : 0u;
+                u32 new_end = ab + want;
+                struct mem_span *ts = (!nb && prev && new_end < old_end && lead) ? mem_span_free_slot() : 0;
+                if (prev && ab < sl->base && new_end <= hi &&
+                    (nb || new_end >= old_end || !lead || ts)) {
+                    mem_copy_reloc(ab, sl->base, sl->size);
+                    if (lead) prev->size = lead; else prev->size = 0;
+                    sp->base = ab; sp->size = want;
+                    if (new_end > old_end && nb) {
+                        u32 eat = new_end - old_end;
+                        nb->base += eat; nb->size -= eat;
+                    } else if (new_end < old_end) {
+                        if (nb) { u32 give = old_end - new_end; nb->base -= give; nb->size += give; }
+                        else {
+                            struct mem_span *t = lead ? ts : prev;
+                            t->base = new_end; t->size = old_end - new_end; t->chunk = sl->chunk; t->used = 0;
+                        }
+                    }
+                    mem_span_coalesce(sl->chunk);
+                    sl->base = ab; sl->size = want; h->base_addr = ab;
+                    mem_charge(add, 1u);
+                } else if (mem_reclaim_for((u8)MEM_ZONE_GENERAL, add, sl->eff_prio, sl->id)) {
+                    return (uint32_t)MEM_ST_BLOCKED;
+                } else {
+                    return mem_fail(0, (u8)MEM_ST_REFUSED);
+                }
+            }
+        } else if (mem_reclaim_for(mem_ch[sl->chunk].zone, add, sl->eff_prio, sl->id)) {
+            return (uint32_t)MEM_ST_BLOCKED;
+        } else {
             return mem_fail(0, (u8)MEM_ST_REFUSED);
-        sp->size += add; nb->base += add; nb->size -= add;
-        sl->size = want;
-        mem_charge(add, 1u);
+        }
         if (want > h->peak_bytes) h->peak_bytes = want;
     }
     h->granted_bytes = want; h->status = (u8)MEM_ST_GRANTED;
@@ -411,8 +677,10 @@ void mem_release(mem_handle_t *h)
 
 void mem_frame_tick(void)
 {
-    u32 i, tot_pg, avail_pg;
+    u32 i;
     if (!mem_swept) mem_arena_sweep();
+    mem_frame_seq++;
+    mem_safe_tick();
     if (mem_frame_live && mem_frame_chunk < MEM_MAX_CHUNKS && mem_ch[mem_frame_chunk].in_use) {
         for (i = 0; i < MEM_MAX_SLOTS; i++) {
             if (mem_sl[i].id && mem_sl[i].profile == (u8)MEM_PROFILE_ARENA) {
@@ -425,8 +693,13 @@ void mem_frame_tick(void)
         mem_sync_free();
     }
     if (mem_press_latch) mem_press_latch--;
-    if ((++mem_tick & 31u) == 0u && mem_krnl_query(&tot_pg, &avail_pg) && avail_pg < MEM_TRIM_FLOOR_PG)
-        mem_chunk_trim_idle(MEM_TRIM_FLOOR_PG - avail_pg);
+#ifndef H7_MEMORY_HOSTTEST
+    {
+        u32 tot_pg, avail_pg;
+        if ((mem_frame_seq & 31u) == 0u && mem_krnl_query(&tot_pg, &avail_pg) && avail_pg < MEM_TRIM_FLOOR_PG)
+            mem_chunk_trim_idle(MEM_TRIM_FLOOR_PG - avail_pg);
+    }
+#endif
 #ifdef TELEM
     if (mem_drill_req) { mem_drill_req = 0; mem_drill_run(); }
 #endif
@@ -519,6 +792,18 @@ static void mem_drill_run(void)
     c.req.min_bytes = 4096u; c.req.target_bytes = 4096u; c.req.max_bytes = 4096u;
     c.profile = (u8)MEM_PROFILE_FIXED; c.zone = (u8)MEM_ZONE_LOW_DMA;
     if (mem_acquire(&c, &hl) == (u32)MEM_ST_GRANTED && hl.base_addr) ok++; else { bad++; last = 12u; }
+    /* 7. Priority set/get + FIXED immunity + report-slot pool bounds (#1206 Slice 2) */
+    if (mem_get_priority(&hf) == MEM_PRIO_FIXED && !mem_set_priority(&hf, 50u)) ok++; else { bad++; last = 13u; }
+    if (mem_set_priority(&hs, 180u) && mem_get_priority(&hs) == 180u) ok++; else { bad++; last = 14u; }
+    {
+        u16 r0 = mem_report_alloc(0xD1u), r1 = mem_report_alloc(0xD1u);
+        if (r0 >= MEM_REPORT_BASE && r0 < MEM_REPORT_BASE + MEM_REPORT_COUNT &&
+            r1 != r0 && r1 != MEM_REPORT_NONE &&
+            mem_report_free(r0) == 1u && mem_report_free(r0) == 0u &&
+            mem_report_free(r1) == 1u && mem_report_free(0x100u) == 0u &&
+            mem_report_free(0x1000u) == 0u) ok++;
+        else { bad++; last = 15u; }
+    }
     /* Release all & reset frame bump */
     mem_release(&hf); mem_release(&hs); mem_release(&hc); mem_release(&ha); mem_release(&hl);
     if (mem_frame_chunk < MEM_MAX_CHUNKS) mem_ch[mem_frame_chunk].frame_top = mem_ch[mem_frame_chunk].size;
@@ -535,4 +820,6 @@ static void mem_drill_run(void)
 }
 #endif
 
+#ifndef H7_MEMORY_HOSTTEST
 #pragma GCC pop_options
+#endif

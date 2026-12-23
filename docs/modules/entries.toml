@@ -18,6 +18,8 @@ memory = ["kern_boot", # asm label call from 10_core_hooks.asm kernel_init (#770
   "dv_avail_sample", # called by dev/telem.c and dev/xl/xl.c, both included into occ.c (unity build)
   "mem_acquire", "mem_resize", "mem_release", "mem_arena_sweep", "mem_frame_tick",
   "mem_stat_current", "mem_pressure_active", "mem_arena_free_bytes", "mem_arena_free_min_bytes",
+  "mem_set_priority", "mem_get_priority", "mem_pending_shrink", "mem_ack_shrink", "mem_safe_tick",
+  "mem_report_alloc", "mem_report_free", "mem_report_used_count",
 ]
 governor = ["rate_apply", "rate_key", "rate_label", "rate_move", "gov_glue_tick", "gov_glue_stats_tier", "gov_glue_popts"]
 frame = ["fc_players", "fc_window"]
