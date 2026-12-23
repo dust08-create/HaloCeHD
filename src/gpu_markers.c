@@ -591,6 +591,8 @@ void GM_ATTR gpu_frame_c(const struct gm_ctx *c)
             u32 sub_ns = 0u;
             if (*c->gov_hy_us != 0u)
                 sub_ns += gm_ovlap(c->g_hy_ts0[0], *c->g_hy_te, wb_ts, p_lo, p_hi);
+            if (gspan_cull_us != 0u)
+                sub_ns += gm_ovlap(gspan_cull_t0, gspan_cull_t1, wb_ts, p_lo, p_hi);
             if (*c->g_lm_us != 0u)
                 sub_ns += gm_ovlap(*c->g_lm_ts, c->gt_tsa[gm_pres], wb_ts, p_lo, p_hi);
             if (sub_ns != 0u) {

@@ -236,7 +236,7 @@ occ_pub:                                      ; per frame (present tick)
     call    occ_xsave
 %endif
     call    OCC_occ_publish
-    call    OCC_occ_pub_tail_c                ; #1206: g_vis_late latch, occ_valid=0, g_oc_sum/g_oc_n, g_occ_mm_l
+    call    OCC_occ_pub_tail_c                ; #1206: occ_valid=0, g_oc_sum/g_oc_n, g_occ_mm_l
     call    occ_xrest
     mov     byte [g_occ_early], 0
     popad

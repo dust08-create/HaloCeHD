@@ -219,10 +219,12 @@ void pp_resolve_latch_c(void)             /* stats: resolves / hybrid this frame
 /* Post-dbg_present_tick frame-end safe point (#1206 Slice 3): runs strictly after
  * occ_pub -> occ_restore() so MEM_LIFE_FRAME culler scratch can be cleared cleanly
  * before mem_frame_tick() reclaims the frame bump arena. */
+uint32_t sched_safe_point(uint32_t opt_pass, uint32_t pass_id);
 void pp_frame_end_c(void)
 {
     occ_arena_end_frame();
     mem_frame_tick();
+    (void)sched_safe_point(0u, 0xC102u);
 }
 s32 pp_res_take_c(u32 boot_pp0)           /* a pending mode switch: return mode (>= 0), or -1 if none / no boot_pp */
 {

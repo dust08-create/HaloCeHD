@@ -48,8 +48,8 @@ _Static_assert(OV_PH + 3u == PF_GPH_N && OV_PH + 0u == PF_GPH_UPSC && OV_PH + 1u
 /* the asm-owned variables, in the order of stats_build's table (61_stats.asm stats_build.src) */
 enum {
     OVS_LV, OVS_SET_PSTATS, OVS_TEXT, OVS_FPS10, OVS_TEARS, OVS_IPK, OVS_MMSTATS, OVS_RES_W, OVS_RES_H, OVS_CUR_MS, OVS_RES_CUR,
-    OVS_DYN_H, OVS_DYN_MAXH, OVS_DYN_CHG, OVS_VIS_EXP, OVS_VIS_RAW, OVS_GT_FRAMES, OVS_TSC_US, OVS_VSYNC, OVS_PHYS,
-    OVS_POPTS_ON, OVS_LSC_N, OVS_LSC_C, OVS_LSC_K, OVS_LGT_T, OVS_LGT_US, OVS_LGT_M, OVS_LGT_N, OVS_VIS_LATE, OVS_OCC_ON,
+    OVS_DYN_H, OVS_DYN_MAXH, OVS_DYN_CHG, OVS_GT_FRAMES, OVS_TSC_US, OVS_VSYNC, OVS_PHYS,
+    OVS_POPTS_ON, OVS_LSC_N, OVS_LSC_C, OVS_LSC_K, OVS_LGT_T, OVS_LGT_US, OVS_LGT_M, OVS_LGT_N, OVS_OCC_ON,
     OVS_OC_N, OVS_OC_SUM, OVS_AB, OVS_IP_EN, OVS_LD_GPU, OVS_LD_VBL, OVS_LD_FRAME, OVS_LD_N, OVS_X1, OVS_BLD, OVS_WBUF,
 #if defined(TELEM) || defined(PLAYTEST)
     OVS_LD_DEV_PREV,
@@ -291,6 +291,7 @@ static u16 *ov_n_l3(u16 *d)                               /* GPU: the busy total
     const u32 *a = pf_wph_us;
     d = pf_put(d, OV_EST ? "GPU EST " : "GPU "); d = ov_gms(d, OV_W(GPU_BUSY)); d = pf_put(d, " =");
     d = ov_ph_head(d, a, " PRE "); d = ov_ph(d, a, " HUD ", 24, 1);
+    if (pf_med3[PQ_CULL_GPU] || pf_mean[PQ_CULL_GPU]) { d = pf_put(d, " CULL "); d = ov_gms(d, pf_med3[PQ_CULL_GPU] ? pf_med3[PQ_CULL_GPU] : pf_mean[PQ_CULL_GPU]); }
     /* PRESENT = the upscale (GPU_PHASE UPSC: the HY timestamp pair) + Present-side busy (pf_gpp: the PP pair minus the overlay, gov_busy_pp). Attribution per path:
      * normal (the upscale runs in the HUD hook, before the PRESENT stamp): the phases gave up the upscale (49_gpu_markers.asm OVLAP) and the PP window starts after it: counted once.
      * late_upscale (split screen / MSAA), hy_rtt_present (no HUD hook), no-HUD-hook paths: the upscale runs after the PRESENT stamp: no phase gave it up and the PP window already contains it:
@@ -418,7 +419,7 @@ static u16 *ov_n_detail(u16 *d)                           /* dev detail lines: t
         *d++ = ' '; *d++ = 'T'; d = ov_tenths(d, OV_U32(OVS_LGT_T)); *d++ = '%'; *d++ = ' '; d = ov_dec(d, OV_U32(OVS_LGT_US)); *d++ = 'U'; *d++ = 'S';
         *d++ = ' '; *d++ = 'M'; d = ov_dec(d, OV_U32(OVS_LGT_M)); *d++ = ' '; *d++ = 'N'; d = ov_dec(d, OV_U32(OVS_LGT_N));
     }
-    d = ov_sl(d, "  CONE ", OV_U32(OVS_LSC_K)); d = ov_sl(d, "  SHD LOD ", occ_last.shdlod); d = ov_sl(d, "  VIS LATE ", OV_U32(OVS_VIS_LATE));
+    d = ov_sl(d, "  CONE ", OV_U32(OVS_LSC_K)); d = ov_sl(d, "  SHD LOD ", occ_last.shdlod);
     d = pf_put(d, "  GEAA GPU "); d = ov_gg_us == 0xFFFFFFFFu ? ov_dash(d) : ov_us(d, ov_gg_us);   /* seam.c's GPU span of GEAA (arrives two frames late) */
     d = ov_lab(d, "  WAITS VSYNC ", OV_W(VBL_WAIT)); d = ov_lab(d, " FLARE ", OV_W(FLARE_WAIT));
     *d++ = 0;
@@ -601,7 +602,6 @@ static u16 *ov_build_new(u16 *d)
 static void ov_text(void)                                 /* the page -> st_text, wrapped */
 {
     u16 *t = (u16 *)ov_s[OVS_TEXT], *d = ov_build_new(t);
-    OV_U32(OVS_VIS_EXP) = 0; OV_U32(OVS_VIS_RAW) = 0;
     *d++ = 0;
     ov_wrap(t);
 }

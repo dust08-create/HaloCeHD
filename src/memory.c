@@ -74,6 +74,7 @@ static mem_stats_t      mem_st_comb __attribute__((aligned(4)));
 static u32              mem_next_id = 1u, mem_frame_seq;
 static u32              mem_free_now, mem_free_win_min;
 static u32              mem_ga_ref_prev, mem_ga_deg_prev;
+uint32_t                mem_frame_leaks; /* #1206 Slice 5: frame-arena handles swept by safety net (0 = clean requester releases) */
 static u8               mem_swept, mem_frame_chunk = 0xFFu, mem_press_latch, mem_frame_live;
 
 #ifdef TELEM
@@ -411,19 +412,22 @@ uint32_t mem_acquire(const mem_contract_t *c, mem_handle_t *out)
     if (i >= MEM_MAX_SLOTS) return mem_fail(out, (u8)MEM_ST_REFUSED);
     if (c->profile == (u8)MEM_PROFILE_ARENA) {
         va = mem_frame_bump(want, al, &chunk);
-        if (va) { got = want; mem_frame_live = 1u; }
+        if (va) { got = want; mem_frame_live++; }
     } else {
-        u32 try_b = want;
+        u32 try_b = want, min_b = mem_clamp_step(c->req.min_bytes, c->req.min_bytes, c->req.max_bytes, c->step_bytes, c->profile, al);
         for (;;) {
+            u32 next;
             va = mem_span_alloc(c->zone, try_b, al, &chunk);
             if (va) { got = try_b; break; }
-            if (c->profile == (u8)MEM_PROFILE_FIXED || c->req.oom_policy == (u8)MEM_OOM_REFUSE || try_b <= c->req.min_bytes)
+            if (c->profile == (u8)MEM_PROFILE_FIXED || c->req.oom_policy == (u8)MEM_OOM_REFUSE || try_b <= min_b)
                 break;
             if (c->profile == (u8)MEM_PROFILE_STEPPED && c->step_bytes)
-                try_b = try_b > c->req.min_bytes + c->step_bytes ? try_b - c->step_bytes : c->req.min_bytes;
+                next = try_b > min_b + c->step_bytes ? try_b - c->step_bytes : min_b;
             else
-                try_b = try_b - ((try_b - c->req.min_bytes + 1u) >> 1);
-            try_b = mem_clamp_step(try_b, c->req.min_bytes, c->req.max_bytes, c->step_bytes, c->profile, al);
+                next = try_b - ((try_b - min_b + 1u) >> 1);
+            next = mem_clamp_step(next, c->req.min_bytes, c->req.max_bytes, c->step_bytes, c->profile, al);
+            if (next >= try_b) next = min_b;
+            try_b = next;
         }
     }
     if (!va)
@@ -679,8 +683,14 @@ void mem_release(mem_handle_t *h)
         if (mem_sl[i].profile != (u8)MEM_PROFILE_ARENA) {
             struct mem_span *sp = mem_span_find(mem_sl[i].chunk, mem_sl[i].base, 1u);
             if (sp) { sp->used = 0; mem_span_coalesce(mem_sl[i].chunk); }
+        } else if (mem_frame_live) {
+            mem_frame_live--;
+            if (!mem_frame_live && mem_frame_chunk < MEM_MAX_CHUNKS && mem_ch[mem_frame_chunk].in_use) {
+                mem_ch[mem_frame_chunk].frame_top = mem_ch[mem_frame_chunk].size;
+            }
         }
         mem_charge(mem_sl[i].size, 0u);
+        mem_sync_free();
         memset(&mem_sl[i], 0, sizeof mem_sl[i]);
         break;
     }
@@ -696,6 +706,7 @@ void mem_frame_tick(void)
     if (mem_frame_live && mem_frame_chunk < MEM_MAX_CHUNKS && mem_ch[mem_frame_chunk].in_use) {
         for (i = 0; i < MEM_MAX_SLOTS; i++) {
             if (mem_sl[i].id && mem_sl[i].profile == (u8)MEM_PROFILE_ARENA) {
+                mem_frame_leaks++;
                 mem_charge(mem_sl[i].size, 0u);
                 memset(&mem_sl[i], 0, sizeof mem_sl[i]);
             }

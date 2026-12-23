@@ -122,25 +122,6 @@ aa1x_present:
     popad
 .r: ret
 
-; visibility test result / AA samples (call @0x604DA in flare update 0x60460: visibility = passed*255/expected, 'expected' in 1x pixels; with MSAA
-; the GPU counts samples, so the count is divided by the sample count): C, gpu_resolve.c vis_result (#404, A2b of #55). The stub passes ESI = test id,
-; EAX = expected, &g_wait_run (the meter books the read as a wait there). vis_poll (gm_bsp1e, 40) is called directly: eax / ecx / edx are dead
-; at the 0x5D4FB call site and 0x60560 reads no register; C keeps ebx / esi / edi / ebp.
-vis_result_hook:
-    push    g_wait_run
-    push    eax
-    push    esi
-    call    OCC_vis_result
-    add     esp, 12
-    ret
-vis_poll              equ OCC_vis_poll
-g_vis_late            equ OCC_g_vis_late
-g_vis_late_l          equ OCC_g_vis_late_l
-g_vis_div             equ OCC_g_vis_div
-g_vis_force           equ OCC_g_vis_force
-g_vis_dbg_exp         equ OCC_g_vis_dbg_exp
-g_vis_dbg_raw         equ OCC_g_vis_dbg_raw
-
 ; once per frame, before the first 'screen' texture bind: on EVERY screen bind unless nothing was drawn since the last resolve
 ; (D3D push pointer unchanged); the copy itself is C (gpu_resolve.c msaa_resolve(ms, W, H))
 msaa_resolve:

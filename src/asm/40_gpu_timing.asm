@@ -362,7 +362,6 @@ gm_bsp1:
     push    dword GM_BSP1
     jmp     gm_common
 gm_bsp1e:
-    call    vis_poll                          ;
     XS_BEGIN
     call    occ_cull                          ; hidden env triangles -> degenerate
     XS_END  g_xs_cull                         ; (CULL column, not BSP1)

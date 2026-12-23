@@ -2,8 +2,8 @@
  * Ported from src/asm/47_waits_limiter.asm + src/asm/53_cpu_levers.asm, which keep only the
  * register-preserving entry/exit stubs (displaced instructions, tail jumps, the x87 LOD scale
  * and the MMX index-copy loop). The stubs call in here with the asm-owned wait counters
- * (&g_wait_all / &g_wait_run / &g_pw_wait / &g_gw_gpu, owned by 31/42/49) as pointers, the
- * vis_result pattern: the C module cannot extern asm labels.
+ * (&g_wait_all / &g_wait_run / &g_pw_wait / &g_gw_gpu, owned by 31/42/49) as pointers:
+ * the C module cannot extern asm labels.
  *
  * Integer-only (no SSE / MMX / x87), so the stubs need no occ_xsave except where they already
  * had it (aip/att around the SSE pre-checks in tick.c). The region clock for the tick meters

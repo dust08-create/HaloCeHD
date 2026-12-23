@@ -10,13 +10,14 @@ func TestBBMemoryScanner(t *testing.T) {
 		"src/bad_bss.c":   "static unsigned char arena[4096];\n",
 		"src/bad_decl.c":  "mem_contract_t c = { .min_bytes = 64 };\n",
 		"src/bad_pair.c":  "void f(void) { mem_acquire(&c); }\n",
+		"src/bad_mix.c":   "void f(void) { mem_contract_t a = { .profile = MEM_PROFILE_FIXED, .lifetime = MEM_LIFE_PERM }; mem_contract_t b = { .profile = MEM_PROFILE_ARENA, .lifetime = MEM_LIFE_FRAME }; mem_acquire(&a); mem_acquire(&b); }\n",
 	}
 	sites, ctFiles, declFindings := bbMemCountSites(files)
 	if sites["src/memory.c"] != 0 || sites["src/good_feat.c"] != 0 {
 		t.Fatalf("unexpected sites in clean/exempt files: %v", sites)
 	}
-	if sites["src/bad_alloc.c"] != 1 || sites["src/bad_bss.c"] != 1 || sites["src/bad_pair.c"] != 1 {
-		t.Fatalf("expected 1 site each in bad_alloc/bad_bss/bad_pair, got %v", sites)
+	if sites["src/bad_alloc.c"] != 1 || sites["src/bad_bss.c"] != 1 || sites["src/bad_pair.c"] != 1 || sites["src/bad_mix.c"] != 1 {
+		t.Fatalf("expected 1 site each in bad_alloc/bad_bss/bad_pair/bad_mix, got %v", sites)
 	}
 	if len(declFindings) != 1 || declFindings[0].File != "src/bad_decl.c" {
 		t.Fatalf("expected 1 missing profile/lifetime finding, got %v", declFindings)
@@ -26,8 +27,8 @@ func TestBBMemoryScanner(t *testing.T) {
 	}
 	list, bad := parseBBMemList("src/bad_alloc.c\talloc\t1\nsrc/stale.c\tbss\t1\n")
 	out := judgeBBMemory(sites, list, append(bad, declFindings...))
-	if len(out) != 4 {
-		t.Fatalf("expected 4 findings (bad_bss, bad_pair, bad_decl, stale), got %d: %v", len(out), out)
+	if len(out) != 5 {
+		t.Fatalf("expected 5 findings (bad_bss, bad_pair, bad_mix, bad_decl, stale), got %d: %v", len(out), out)
 	}
 	// Legacy wrapper, raw import slot, and direct pushbuffer size write must be caught in diff guard too.
 	diff := "" +
