@@ -53,19 +53,23 @@ func TestBBMemoryScanner(t *testing.T) {
 	}
 	// Contract registry: validates bounds, HW evidence, unregistered callers, and owner approval on changes.
 	ctRaw := "" +
-		"good_feat\tsrc/good_feat.c\tSTEPPED\t256\t512\t1024\thw_b30_peak=412KB;pf_cost=380us\tD-mem-1\n" +
-		"bad_fixed\tsrc/a.c\tFIXED\t64\t128\t256\thw_peak=64KB\tD-mem-2\n" +
-		"bad_elastic\tsrc/b.c\tSTEPPED\t128\t128\t128\thw_peak=128KB\tD-mem-3\n" +
-		"bad_ev\tsrc/c.c\tFIXED\t64\t64\t64\tTBD\tD-mem-4\n"
+		"good_feat\tsrc/good_feat.c\tSTEPPED\t256\t512\t1024\tNONE\t0\thw_b30_peak=412KB;pf_cost=380us\tD-mem-1\n" +
+		"good_disk\tsrc/good_disk.c\tCONTINUOUS\t64\t240\t384\tZ_LRU\t768\thw_b30_peak=142KB;206_wipes\tD-mem-2\n" +
+		"bad_fixed\tsrc/a.c\tFIXED\t64\t128\t256\tNONE\t0\thw_peak=64KB\tD-mem-3\n" +
+		"bad_elastic\tsrc/b.c\tSTEPPED\t128\t128\t128\tNONE\t0\thw_peak=128KB\tD-mem-4\n" +
+		"bad_ev\tsrc/c.c\tFIXED\t64\t64\t64\tNONE\t0\tTBD\tD-mem-5\n" +
+		"bad_disk_fixed\tsrc/d.c\tFIXED\t64\t64\t64\tZ_LRU\t128\thw_peak=64KB\tD-mem-6\n" +
+		"bad_disk_zero\tsrc/e.c\tCONTINUOUS\t64\t128\t256\tZ_LRU\t0\thw_peak=128KB\tD-mem-7\n" +
+		"bad_none_disk\tsrc/f.c\tSTEPPED\t64\t128\t256\tNONE\t128\thw_peak=128KB\tD-mem-8\n"
 	headCt, ctBad := parseBBMemContracts(ctRaw)
-	if len(headCt) != 1 || len(ctBad) != 3 {
-		t.Fatalf("expected 1 valid contract and 3 parse findings, got %d / %d: %v", len(headCt), len(ctBad), ctBad)
+	if len(headCt) != 2 || len(ctBad) != 6 {
+		t.Fatalf("expected 2 valid contracts and 6 parse findings, got %d / %d: %v", len(headCt), len(ctBad), ctBad)
 	}
-	need := judgeBBMemContracts(sxSet{"src/good_feat.c": true, "src/unreg.c": true}, map[string]bbMemContract{}, headCt, "")
-	if len(need) != 2 {
-		t.Fatalf("expected 2 findings (unreg file + missing owner approval), got %d: %v", len(need), need)
+	need := judgeBBMemContracts(sxSet{"src/good_feat.c": true, "src/good_disk.c": true, "src/unreg.c": true}, map[string]bbMemContract{}, headCt, "")
+	if len(need) != 3 {
+		t.Fatalf("expected 3 findings (unreg file + 2 missing owner approvals), got %d: %v", len(need), need)
 	}
-	approved := judgeBBMemContracts(sxSet{"src/good_feat.c": true}, map[string]bbMemContract{}, headCt, "mem-contract-ok good_feat\n")
+	approved := judgeBBMemContracts(sxSet{"src/good_feat.c": true, "src/good_disk.c": true}, map[string]bbMemContract{}, headCt, "mem-contract-ok good_feat\nmem-contract-ok good_disk\n")
 	if len(approved) != 0 {
 		t.Fatalf("expected 0 findings with owner mem-contract-ok approval, got %v", approved)
 	}

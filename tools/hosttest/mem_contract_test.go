@@ -376,10 +376,32 @@ int main(void) {
 		eq("dma_hi_grow", mem_resize(&hdma_hi, 32u << 10), MEM_ST_GRANTED);
 	}
 
+	/* 6. Disk-backing policy (MEM_FLAG_BACK_Z_LRU): fail-closed on FIXED/ARENA; equal-prio Z_LRU-first tie-breaker. */
+	{
+		mem_handle_t hbad, hram, hdisk, hneed;
+		c = mk(7u, MEM_PROFILE_FIXED, MEM_ZONE_GENERAL, MEM_LIFE_PERM, 16u << 10, 16u << 10, 16u << 10, 0u, MEM_FLAG_BACK_Z_LRU | 80u);
+		eq("zlru_fixed_refused", mem_acquire(&c, &hbad), MEM_ST_REFUSED);
+		c = mk(7u, MEM_PROFILE_ARENA, MEM_ZONE_GENERAL, MEM_LIFE_FRAME, 16u << 10, 16u << 10, 16u << 10, 0u, MEM_FLAG_BACK_Z_LRU | 80u);
+		eq("zlru_arena_refused", mem_acquire(&c, &hbad), MEM_ST_REFUSED);
+		mem_release(&hhi); mem_release(&hlo);
+		/* Fill 112 KiB of GENERAL: hram (48 KiB, prio 80, NONE), hdisk (48 KiB, prio 80, Z_LRU), hneed (16 KiB, prio 160). */
+		c = mk(8u, MEM_PROFILE_STEPPED, MEM_ZONE_GENERAL, MEM_LIFE_MAP, 16u << 10, 48u << 10, 48u << 10, 16u << 10, 80u);
+		eq("acq_ram80", mem_acquire(&c, &hram), MEM_ST_GRANTED);
+		eq("ram_not_disk", mem_is_disk_backed(&hram), 0u);
+		c = mk(9u, MEM_PROFILE_STEPPED, MEM_ZONE_GENERAL, MEM_LIFE_MAP, 16u << 10, 48u << 10, 48u << 10, 16u << 10, MEM_FLAG_BACK_Z_LRU | 80u);
+		eq("acq_disk80", mem_acquire(&c, &hdisk), MEM_ST_GRANTED);
+		eq("disk_is_backed", mem_is_disk_backed(&hdisk), 1u);
+		c = mk(10u, MEM_PROFILE_STEPPED, MEM_ZONE_GENERAL, MEM_LIFE_MAP, 16u << 10, 16u << 10, 32u << 10, 16u << 10, 160u);
+		eq("acq_need160", mem_acquire(&c, &hneed), MEM_ST_GRANTED);
+		/* Equal priority (80 vs 80): hdisk (Z_LRU) must be stolen BEFORE hram (unbacked)! */
+		eq("tie_steal_blk", mem_resize(&hneed, 32u << 10), MEM_ST_BLOCKED);
+		eq("tie_disk_shrunk", mem_pending_shrink(&hdisk), 32u << 10);
+		eq("tie_ram_spared", mem_pending_shrink(&hram), 0u);
+		mem_release(&hram); mem_release(&hdisk); mem_release(&hneed);
+	}
+
 	/* Clean release -> 0 bytes leaked. */
 	mem_release(&hfix);
-	mem_release(&hhi);
-	mem_release(&hlo);
 	mem_release(&hdma_hi);
 	eq("zero_leak", mem_stat_current()->used_bytes, 0u);
 	eq("zero_rep_leak", mem_report_used_count(), 0u);

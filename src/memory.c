@@ -27,6 +27,7 @@
 #define MEM_MAX_SLOTS         32u
 #define MEM_MAX_RETIRE        8u
 #define MEM_FL_SHRINK         1u
+#define MEM_FL_Z_LRU          2u
 #define MEM_REP_WORDS         (MEM_REPORT_COUNT / 32u)
 #define MEM_LOW_MAX           0x03FFAFFFu
 #define MEM_GEN_LO            0x01A00000u
@@ -387,6 +388,8 @@ static int mem_contract_ok(const mem_contract_t *c)
     if (c->profile == (u8)MEM_PROFILE_FIXED && r->min_bytes != r->max_bytes) return 0;
     if (c->profile == (u8)MEM_PROFILE_STEPPED && (!c->step_bytes || r->min_bytes >= r->max_bytes)) return 0;
     if (c->profile == (u8)MEM_PROFILE_ARENA && (r->lifetime != (u8)MEM_LIFE_FRAME || c->zone != (u8)MEM_ZONE_GENERAL)) return 0;
+    if ((r->flags & MEM_FLAG_BACK_Z_LRU) &&
+        (c->profile == (u8)MEM_PROFILE_FIXED || c->profile == (u8)MEM_PROFILE_ARENA)) return 0;
     return 1;
 }
 
@@ -439,9 +442,10 @@ uint32_t mem_acquire(const mem_contract_t *c, mem_handle_t *out)
     } else if (c->profile == (u8)MEM_PROFILE_ARENA) {
         mem_sl[i].base_prio = mem_sl[i].eff_prio = (u8)MEM_PRIO_ARENA;
     } else {
-        u32 p = c->req.flags & 0xFFu;
+        u32 p = c->req.flags & MEM_FLAG_PRIO_MASK;
         if (!p) p = MEM_PRIO_DEFAULT; else if (p > MEM_PRIO_ELASTIC_MAX) p = MEM_PRIO_ELASTIC_MAX;
         mem_sl[i].base_prio = mem_sl[i].eff_prio = (u8)p;
+        if (c->req.flags & MEM_FLAG_BACK_Z_LRU) mem_sl[i].flags |= MEM_FL_Z_LRU;
     }
     mem_charge(got, 1u);
     out->id = mem_sl[i].id; out->base_addr = va; out->granted_bytes = got;
@@ -461,6 +465,12 @@ uint32_t mem_get_priority(const mem_handle_t *h)
 {
     struct mem_slot *sl = h ? mem_slot_find(h->id) : 0;
     return sl ? (uint32_t)sl->eff_prio : 0u;
+}
+
+uint32_t mem_is_disk_backed(const mem_handle_t *h)
+{
+    struct mem_slot *sl = h ? mem_slot_find(h->id) : 0;
+    return (sl && (sl->flags & MEM_FL_Z_LRU)) ? 1u : 0u;
 }
 
 uint32_t mem_pending_shrink(const mem_handle_t *h)
@@ -490,16 +500,18 @@ static u32 mem_reclaim_for(u8 zone, u32 need_bytes, u8 caller_prio, u32 caller_i
     while (queued < need_bytes) {
         u32 i;
         int best = -1;
-        u8 best_p = 255u;
+        u8 best_p = 255u, best_z = 0;
         for (i = 0; i < MEM_MAX_SLOTS; i++) {
             struct mem_slot *v = &mem_sl[i];
+            u8 vz;
             if (!v->id || v->id == caller_id) continue;
             if (v->profile != (u8)MEM_PROFILE_STEPPED && v->profile != (u8)MEM_PROFILE_CONTINUOUS) continue;
             if (mem_ch[v->chunk].zone != zone || v->size <= v->min_b) continue;
             if (v->flags & MEM_FL_SHRINK) continue;
             if (v->eff_prio >= caller_prio) continue;
             if ((s32)(mem_frame_seq - v->dwell_until) < 0) continue;
-            if (v->eff_prio < best_p) { best_p = v->eff_prio; best = (int)i; }
+            vz = (v->flags & MEM_FL_Z_LRU) ? 1u : 0u;
+            if (v->eff_prio < best_p || (v->eff_prio == best_p && vz > best_z)) { best_p = v->eff_prio; best_z = vz; best = (int)i; }
         }
         if (best < 0) break;
         {
@@ -803,6 +815,19 @@ static void mem_drill_run(void)
             mem_report_free(r1) == 1u && mem_report_free(0x100u) == 0u &&
             mem_report_free(0x1000u) == 0u) ok++;
         else { bad++; last = 15u; }
+    }
+    /* 8. Z_LRU disk-backing policy: fail-closed on FIXED, accepted on elastic (#1206) */
+    {
+        mem_handle_t hz;
+        c.req.flags = MEM_FLAG_BACK_Z_LRU | 80u;
+        if (mem_acquire(&c, &hbad) == (u32)MEM_ST_REFUSED) {
+            c.req.min_bytes = 4096u; c.req.target_bytes = 8192u; c.req.max_bytes = 16384u;
+            c.step_bytes = 4096u; c.profile = (u8)MEM_PROFILE_STEPPED; c.zone = (u8)MEM_ZONE_GENERAL;
+            if (mem_acquire(&c, &hz) == (u32)MEM_ST_GRANTED &&
+                mem_is_disk_backed(&hz) == 1u && mem_is_disk_backed(&hs) == 0u) ok++;
+            else { bad++; last = 16u; }
+            mem_release(&hz);
+        } else { bad++; last = 16u; }
     }
     /* Release all & reset frame bump */
     mem_release(&hf); mem_release(&hs); mem_release(&hc); mem_release(&ha); mem_release(&hl);

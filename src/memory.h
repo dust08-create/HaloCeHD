@@ -27,6 +27,8 @@ typedef enum mem_zone_e {
 #define MEM_PRIO_DEFAULT       120u
 #define MEM_PRIO_ELASTIC_MAX   254u
 #define MEM_STEAL_DWELL_FRAMES 90u
+#define MEM_FLAG_PRIO_MASK     0xFFu  /* req.flags bits 0..7: base elastic priority (0=default) */
+#define MEM_FLAG_BACK_Z_LRU    0x100u /* req.flags bit 8: Z: LRU disk-backed elastic cache */
 #define MEM_REPORT_BASE        0x480u /* managed dynamic NV2A report-slot pool (0x480..0x4FF) */
 #define MEM_REPORT_COUNT       128u   /* never 0x000..0x3FF (flares) or >= 0x1000 (dev+0x4CC) */
 #define MEM_REPORT_NONE        0xFFFFu
@@ -47,6 +49,7 @@ uint32_t           mem_resize(mem_handle_t *h, uint32_t new_target_bytes);
 void               mem_release(mem_handle_t *h);
 uint32_t           mem_set_priority(const mem_handle_t *h, uint8_t prio);
 uint32_t           mem_get_priority(const mem_handle_t *h);
+uint32_t           mem_is_disk_backed(const mem_handle_t *h);
 uint32_t           mem_pending_shrink(const mem_handle_t *h);
 uint32_t           mem_ack_shrink(mem_handle_t *h, uint16_t retire_slot);
 uint32_t           mem_safe_tick(void);
