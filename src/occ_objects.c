@@ -185,19 +185,45 @@ u32 occ_fx(const u8 *e)
  * two nodes lies between the two transformed points, so it is inside too). Parts that fail
  * any check (type, ranges, NaN, world sphere not inside the object's) are never culled.
  * ------------------------------------------------------------------------------------ */
-#define PC_BITS 11
 struct pinfo { const u8 *part; u32 vphys; float c[3], r; u32 m0, m1; u32 ok; };
-struct pinfo *occ_pcache;              /* asm allocates + zeroes (1 << PC_BITS) entries, 40 B */
+struct pinfo *occ_pcache;              /* #1206 Slice 3: occ_pcache contract (16/40/80 KB, Z_LRU) */
+u32 occ_pc_bits = 10u;
+static mem_handle_t occ_h_pcache;
 #define pcache occ_pcache
+static void occ_pcache_apply(void)
+{
+    u32 n = occ_h_pcache.granted_bytes / (u32)sizeof(struct pinfo);
+    occ_pc_bits = n >= 2048u ? 11u : (n >= 1024u ? 10u : (n >= 512u ? 9u : 8u));
+    occ_pcache = (struct pinfo *)(uintptr_t)occ_h_pcache.base_addr;
+    memset(occ_pcache, 0, sizeof(struct pinfo) << occ_pc_bits);
+}
+static __attribute__((unused)) void occ_objects_mem_release(void)
+{
+    mem_release(&occ_h_pcache);
+    occ_pcache = 0;
+}
+static void occ_objects_mem_init(void)
+{
+    if (occ_h_pcache.id && mem_pending_shrink(&occ_h_pcache)) {
+        if (mem_ack_shrink(&occ_h_pcache, (u16)MEM_REPORT_NONE) == (u32)MEM_ST_DEGRADED) occ_pcache_apply();
+    }
+    if (!occ_pcache) {
+        mem_contract_t c = {
+            .req = { 0xC107u, 64u, 16u << 10, 40u << 10, 80u << 10, MEM_FLAG_BACK_Z_LRU | 100u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
+            .step_bytes = 8u << 10, .profile = (u8)MEM_PROFILE_STEPPED, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
+        };
+        if (mem_acquire(&c, &occ_h_pcache) <= (u32)MEM_ST_DEGRADED && occ_h_pcache.base_addr) occ_pcache_apply();
+    }
+}
 static struct pinfo *part_info(const u8 *part, u32 nn)
 {
-    u32 k = ((u32)part >> 3) * 2654435761u >> (32 - PC_BITS), m;
+    u32 mask = (1u << occ_pc_bits) - 1u, k = ((u32)part >> 3) * 2654435761u >> (32u - occ_pc_bits), m;
     struct pinfo *e = 0;
     u32 vb = *(const u32 *)(part + 0x64), vphys;   /* the D3D vertex buffer (+0x60 is a
                                                        map-file offset, not loaded memory: crash) */
     if (vb < 0x80000000u) return 0;
     vphys = *(const u32 *)(vb + 4);                  /* Data: physical address, as the BSP buffers */
-    for (m = 0; m < 8; m++, k = (k + 1) & ((1u << PC_BITS) - 1)) {
+    for (m = 0; m < 8; m++, k = (k + 1) & mask) {
         if (pcache[k].part == part && pcache[k].vphys == vphys) return &pcache[k];
         if (!pcache[k].part) { e = &pcache[k]; break; }
     }

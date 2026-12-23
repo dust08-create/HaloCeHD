@@ -16,9 +16,10 @@
  * A triangle is only "hidden" when OTHER occluders are nearer over its whole box (+margin),
  * so dropping it from BSP1 changes no pixel.
  * ------------------------------------------------------------------------------------ */
-#define CMAX (32768u * 3u)               /* compact indices (u16), asm allocates CMAX + 8 */
+#define CMAX occ_cbuf_max                /* #1206 Slice 3: dynamic MEM_LIFE_FRAME compact index capacity */
 #define HBITS 12
 u16 *occ_cbuf;
+u32 occ_cbuf_max;
 u16 *occ_sub_ptr;                        /* out of occ_sub */
 static u32 cpos;
 u16 *htab;                                /* virtual-only BSS in 61_stats.asm (htab_buf, range index + 1) */
@@ -29,78 +30,123 @@ static inline u32 hslot(const u16 *p) { return ((u32)p >> 1) * 2654435761u >> (3
  * whole: hidden (box behind occluders / off screen) -> every triangle degenerate without tests;
  * certainly visible (its farthest point is nearer than the nearest occluder texel of every tile
  * it covers) -> no per-triangle tests at all. Only the rest is tested triangle by triangle. */
-#define RB_BITS 11
-struct rbox { u32 fp; u32 ntri; const u8 *vb; u16 i0, i1, i2, ok; float b[6], p0[3]; u32 tv; };   /* p0: map / data guard; fp: surface ID or A/B fingerprint; ok: valid bit + key mode */
-typedef char rbox_size_check[(sizeof(struct rbox) == 60) ? 1 : -1];  /* (asm allocates RB_POOL) */
+/* #1206 Slice 3: keep exact 60 B rbox while decoupling immutable static chunk AABBs (`ch`)
+ * from ephemeral temporal bytes (`tv4`, 4-byte units) so tv_reset() never wipes static AABBs. */
+struct rbox { u32 fp; const u8 *vb; u16 ntri, i0, i1, i2, ok, tv4; float b[6], p0[3]; u32 ch; };
+typedef char rbox_size_check[(sizeof(struct rbox) == 60) ? 1 : -1];
 /* keyed by CONTENT (vertex buffer, count, first + last triangle's indices), not by where the range
  * sits in Halo's dynamic index buffer: the BSP lists are re-filled every frame in visibility order, so a range's
  * address shifts whenever the visible set changes (moving / turning) -> -78 rebuilt its bounds (a pass over
  * all its vertices) and lost its temporal bytes on every shift (HW: TC 0.0K in a firefight). */
-struct rbox *occ_rbc;                     /* pool (asm), 1 << RB_BITS entries + TV_N bytes; zeroed here on a new index buffer */
+struct rbox *occ_rbc;                     /* occ_rbc contract (92/152/152 KB): rbox[1<<occ_rb_bits] + occ_vt_tab[4096] */
+struct vte *occ_vt_tab;
+u32 occ_rb_bits = 11u;
+static u8 *occ_rbc_aux, *occ_ch_pool, *occ_tv_pool;
+static u32 occ_rbc_aux_b, occ_ch_cap, occ_tv_cap, ch_used, tv_used;
+static mem_handle_t occ_h_rbc, occ_h_rbc_aux;
 #define rbc occ_rbc
 static u32 rbc_ib;
-/* TEMPORAL COHERENCE (CHC++-style, Mattausch et al. 2008): a level triangle found VISIBLE is not
- * tested again for 2-5 frames (staggered per triangle, so the re-tests spread over frames), it is simply drawn -
- * drawing is never wrong, a triangle that became hidden is culled a few frames late. Hidden triangles are tested
- * every frame (they must show the frame they become visible). Per triangle one byte: the frame number (mod 256)
- * until which it counts as visible; per range rbox.tv = offset + 1 into the byte pool (after the boxes). */
-/* CHUNK BOUNDS (cluster culling, cf. Wihlidal GDC 2016): per 32 triangles of a range a world AABB,
- * classified like a whole range (hidden -> 32 triangles degenerate with one box test, certainly visible -> no
- * tests), only the undecided chunks are tested triangle by triangle. Stored after the range's temporal bytes:
- * aux = n bytes (rounded to 4) + ceil(n / 32) x 6 floats (empty box: b[0] > b[1] = always test). */
-#define AUX_N 262144u                     /* (governor 128 -> 256 KB: 8-triangle chunks = 4 B a triangle) */
-/* (recently-visible table VT_N x 8 B after the aux bytes) */
-typedef char vt_layout_check[(sizeof(struct rbox) == 60 && AUX_N == 262144u) ? 1 : -1];
-#define RB_POOL ((sizeof(struct rbox) << RB_BITS) + AUX_N + VT_N * 8u)
 #define CH_T cht_cur                     /* governor runtime chunk size (occ_cht 8 / 16 / 32) */
 u32 occ_cht = 8u, occ_chmin = 1u;         /* occ_chmin: classify a chunk only if >= 1/occ_chmin of it needs a test (0: always)
                                            * HW b30 (env cull pass / frame): 32 + always 1245 us (chunks hidden 11);
                                            * 8 + half 1191 (100); 8 + all-need-a-test 1041 us - same 1,780 hidden triangles */
 static u32 cht_cur = 8u;
 #define CH_F 6u                           /* floats per chunk record */
-#define occ_tvis ((u8 *)(rbc + (1u << RB_BITS)))
-static u32 tv_used;
 u32 occ_tc_on = 1;                        /* (tests: 0 = every triangle every frame) */
 u32 occ_ch_on = 1;                        /* (tests: 0 = no chunk boxes) */
 u32 occ_osk_on = 1;                       /* (tests: 0 = rasterize hidden-last-frame occluder tris too) */
+
+static void occ_level_apply_rbc(void)
+{
+    occ_rb_bits = occ_h_rbc.granted_bytes >= (152u << 10) ? 11u : 10u;
+    occ_rbc = (struct rbox *)(uintptr_t)occ_h_rbc.base_addr;
+    occ_vt_tab = (struct vte *)((u8 *)occ_rbc + (sizeof(struct rbox) << occ_rb_bits));
+    memset(occ_rbc, 0, occ_h_rbc.granted_bytes);
+    rbc_ib = 0; ch_used = 0; tv_used = 0;
+}
+static void occ_level_apply_aux(void)
+{
+    occ_rbc_aux = (u8 *)(uintptr_t)occ_h_rbc_aux.base_addr;
+    occ_rbc_aux_b = occ_h_rbc_aux.granted_bytes;
+    occ_ch_cap = ((occ_rbc_aux_b * 3u) >> 2) & ~3u;          /* 75% immutable static chunk AABBs + meta */
+    occ_tv_cap = (occ_rbc_aux_b - occ_ch_cap) & ~3u;         /* 25% ephemeral per-tri temporal bytes */
+    if (occ_tv_cap > 0x3FFFCu) occ_tv_cap = 0x3FFFCu;        /* fits u16 tv4 (4-byte units) */
+    occ_ch_pool = occ_rbc_aux;
+    occ_tv_pool = occ_rbc_aux + occ_ch_cap;
+    ch_used = 0; tv_used = 0;
+    if (occ_rbc) {
+        u32 i, n = 1u << occ_rb_bits;
+        for (i = 0; i < n; i++) { occ_rbc[i].ch = 0; occ_rbc[i].tv4 = 0; }
+    }
+}
+static __attribute__((unused)) void occ_level_mem_release(void)
+{
+    mem_release(&occ_h_rbc);
+    mem_release(&occ_h_rbc_aux);
+    occ_rbc = 0; occ_vt_tab = 0; occ_rbc_aux = 0; occ_ch_pool = 0; occ_tv_pool = 0;
+    occ_rbc_aux_b = 0; occ_ch_cap = 0; occ_tv_cap = 0; ch_used = 0; tv_used = 0; rbc_ib = 0;
+}
+static void occ_level_mem_init(void)
+{
+    if (occ_h_rbc.id && mem_pending_shrink(&occ_h_rbc)) {
+        if (mem_ack_shrink(&occ_h_rbc, (u16)MEM_REPORT_NONE) == (u32)MEM_ST_DEGRADED) occ_level_apply_rbc();
+    }
+    if (occ_h_rbc_aux.id && mem_pending_shrink(&occ_h_rbc_aux)) {
+        if (mem_ack_shrink(&occ_h_rbc_aux, (u16)MEM_REPORT_NONE) == (u32)MEM_ST_DEGRADED) occ_level_apply_aux();
+    }
+    if (!occ_rbc) {
+        mem_contract_t c = {
+            .req = { 0xC105u, 64u, 92u << 10, 152u << 10, 152u << 10, 140u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
+            .step_bytes = 60u << 10, .profile = (u8)MEM_PROFILE_STEPPED, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
+        };
+        if (mem_acquire(&c, &occ_h_rbc) <= (u32)MEM_ST_DEGRADED && occ_h_rbc.base_addr) occ_level_apply_rbc();
+    }
+    if (!occ_rbc_aux) {
+        mem_contract_t c = {
+            .req = { 0xC106u, 64u, 96u << 10, 384u << 10, 512u << 10, MEM_FLAG_BACK_Z_LRU | 110u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
+            .step_bytes = 0u, .profile = (u8)MEM_PROFILE_CONTINUOUS, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
+        };
+        if (mem_acquire(&c, &occ_h_rbc_aux) <= (u32)MEM_ST_DEGRADED && occ_h_rbc_aux.base_addr) occ_level_apply_aux();
+    }
+}
+static void ch_reset(void) {
+    u32 i, n = 1u << occ_rb_bits;
+    if (rbc) for (i = 0; i < n; i++) rbc[i].ch = 0;
+    ch_used = 0;
+}
 static void tv_reset(void) {
-    u32 i;
-    for (i = 0; i < (1u << RB_BITS); i++) rbc[i].tv = 0;
+    u32 i, n = 1u << occ_rb_bits;
+    if (rbc) for (i = 0; i < n; i++) rbc[i].tv4 = 0;
     tv_used = 0;
 }
 #define RK_MODE 3u                        /* (#779: the dev A/B pokes occ_rk_mode / occ_rk_chk / occ_cls_off, the counters rk_look / rk_hit / rk_false / rk_fallback and the 16-bit whole-list debug digest are deleted: nothing read them, and with occ_rk_chk = 1 every range hit hashed all of the range's indices) */
 #define RK_SID 0x80000000u
 /* A snapshot of the indices is kept only for ranges without a consecutive BSP identity (every entry is RK_MODE:
  * range_box writes ok = RK_MODE << 1, range_slot only matches that mode).
- * AUX layout: [optional indices, padded to 4][stride, vcount][temporal bytes][chunk boxes].
- * tv still points at the temporal bytes, so the draw/occluder paths need no changes. */
+ * Static CH layout (occ_ch_pool): [optional indices, padded to 4][stride, vcount][chunk boxes].
+ * Ephemeral TV layout (occ_tv_pool): [temporal bytes, padded to 4] (reset independently of CH). */
 static u32 range_copy(const struct rbox *e)
 {
     return !(e->fp & RK_SID) ? ((6u * e->ntri + 3u) & ~3u) : 0u;
 }
 static u8 *range_aux(struct rbox *e, const struct range *g, u32 n, float **chb)
 {
-    u32 cp = e ? range_copy(e) : 0u, sz = cp + 8u + ((n + 3u) & ~3u) + ((n + CH_T - 1u) / CH_T) * (CH_F * 4u);
-    u8 *t;
+    u32 cp = e ? range_copy(e) : 0u;
+    u32 ch_sz = cp + 8u + ((n + CH_T - 1u) / CH_T) * (CH_F * 4u);
+    u32 tv_sz = (n + 3u) & ~3u;
+    u8 *t = 0;
     *chb = 0;
-    if (!e || n > 20000u || sz > AUX_N) return 0;
-    if (!e->tv) {
-        u32 i, c, now = occ_frame_no;
+    if (!e || n > 20000u || !occ_ch_pool || !occ_tv_pool) return 0;
+    if (!e->ch && ch_sz <= occ_ch_cap) {
+        u32 i, c;
         const u16 *ix = g->idx;
+        u8 *p;
         float *bb;
-        if (tv_used + sz > AUX_N) {
-#ifdef TELEM
-            occ_hwm[12]++;
-#endif
-            tv_reset();                                      /* full (map with many ranges): start over */
-        }
-        t = occ_tvis + tv_used;
-        if (cp) for (i = 0; i < 3u * n; i++) ((u16 *)t)[i] = ix[i];
-        ((u32 *)(t + cp))[0] = g->stride; ((u32 *)(t + cp))[1] = g->vcount;
-        e->tv = tv_used + cp + 8u + 1u; tv_used += sz;
-        t = occ_tvis + e->tv - 1;
-        for (i = 0; i < n; i++) t[i] = (u8)now;              /* expired: tested */
-        bb = (float *)(t + ((n + 3u) & ~3u));
+        if (ch_used + ch_sz > occ_ch_cap) ch_reset();        /* static pool full: start over cleanly */
+        p = occ_ch_pool + ch_used;
+        if (cp) for (i = 0; i < 3u * n; i++) ((u16 *)p)[i] = ix[i];
+        ((u32 *)(p + cp))[0] = g->stride; ((u32 *)(p + cp))[1] = g->vcount;
+        bb = (float *)(p + cp + 8u);
         for (c = 0; c * CH_T < n; c++, bb += CH_F) {          /* chunk boxes (static level geometry) */
             u32 a_ = c * CH_T, b_ = a_ + CH_T, ok = 1;
             if (b_ > n) b_ = n;
@@ -115,10 +161,23 @@ static u8 *range_aux(struct rbox *e, const struct range *g, u32 n, float **chb)
             }
             if (!ok || !(bb[0] <= bb[1])) { bb[0] = 1.0f; bb[1] = 0.0f; }   /* unusable / empty: always test */
         }
+        e->ch = ch_used + 1u; ch_used += ch_sz;
     }
-    t = occ_tvis + e->tv - 1;
+    if (!e->tv4 && tv_sz <= occ_tv_cap) {
+        u32 i, now = occ_frame_no;
+        if (tv_used + tv_sz > occ_tv_cap) {
+#ifdef TELEM
+            occ_hwm[12]++;
+#endif
+            tv_reset();                                      /* ephemeral tv reset: static chunk AABBs stay intact */
+        }
+        t = occ_tv_pool + tv_used;
+        for (i = 0; i < n; i++) t[i] = (u8)now;              /* expired: tested */
+        e->tv4 = (u16)((tv_used >> 2) + 1u); tv_used += tv_sz;
+    }
+    t = e->tv4 ? occ_tv_pool + ((u32)(e->tv4 - 1u) << 2) : 0;
     if (!occ_tc_on && !occ_ch_on && !occ_osk_on) return 0;
-    if (occ_ch_on) *chb = (float *)(t + ((n + 3u) & ~3u));
+    if (occ_ch_on && e->ch) *chb = (float *)(occ_ch_pool + e->ch - 1u + cp + 8u);
     return t;
 }
 /* the default key is the BSP surface run, not samples of a mutable IB.
@@ -165,16 +224,16 @@ static struct rbox *range_slot(const struct range *g, u32 *hit, u32 *fpo)
     u32 nt = g->ntri, k, fp;
     struct rbox *e;
     *hit = 0;
-    if (!nt || nt > 20000u || !rbc) return 0;
+    if (!nt || nt > 20000u || !rbc || !occ_ch_pool) return 0;
     if (ix[0] == ix[1] && ix[1] == ix[2]) return 0;    /* (first triangle already degenerate: can't key it) */
     fp = range_sid(g);                                 /* BSP surface run, else the sampled content key */
     if (!fp) fp = range_fp(g, nt) & ~RK_SID;
-    k = ((fp ^ (u32)g->vb ^ g->ntri * 0x85EBCA77u) * 2654435761u) >> (32 - RB_BITS);
+    k = ((fp ^ (u32)g->vb ^ g->ntri * 0x85EBCA77u) * 2654435761u) >> (32u - occ_rb_bits);
     *fpo = fp;
     e = &rbc[k];
-    if ((e->ok >> 1) == RK_MODE && e->tv && e->vb == g->vb && e->ntri == g->ntri && e->i0 == ix[0] && e->i1 == ix[1] && e->i2 == ix[2] && e->fp == fp) {
+    if ((e->ok >> 1) == RK_MODE && e->ch && e->vb == g->vb && e->ntri == g->ntri && e->i0 == ix[0] && e->i1 == ix[1] && e->i2 == ix[2] && e->fp == fp) {
         const float *p = (const float *)(g->vb + (u32)e->i0 * g->stride);
-        const u32 *meta = (const u32 *)(occ_tvis + e->tv - 1u - 8u);
+        const u32 *meta = (const u32 *)(occ_ch_pool + e->ch - 1u + range_copy(e));
         u32 cp = range_copy(e), i;
         if (meta[0] != g->stride || meta[1] != g->vcount) return e;
         if (cp) {                                        /* 2 indices a compare (same verdict) */
@@ -191,9 +250,9 @@ static const u8 *range_hidbytes(const struct range *g)
 {
     u32 hit, fp;
     struct rbox *e;
-    if (!occ_osk_on || rbc_ib != DYN_IB) return 0;
+    if (!occ_osk_on || rbc_ib != DYN_IB || !occ_tv_pool) return 0;
     e = range_slot(g, &hit, &fp);
-    return (hit && (e->ok & 1u) && e->tv) ? occ_tvis + e->tv - 1 : 0;
+    return (hit && (e->ok & 1u) && e->tv4) ? occ_tv_pool + ((u32)(e->tv4 - 1u) << 2) : 0;
 }
 static struct rbox *range_box(const struct range *g)
 {
@@ -203,7 +262,7 @@ static struct rbox *range_box(const struct range *g)
     if (!e) return 0;
     if (hit) return (e->ok & 1u) ? e : 0;
     occ_st.rbmiss++;
-    e->vb = g->vb; e->ntri = g->ntri; e->ok = RK_MODE << 1; e->tv = 0;   /* (its old bytes leak until a reset) */
+    e->vb = g->vb; e->ntri = (u16)nt; e->ok = RK_MODE << 1; e->tv4 = 0; e->ch = 0;
     e->i0 = ix[0]; e->i1 = ix[1]; e->i2 = ix[2]; e->fp = fp;
     if (g->vcount && e->i0 >= g->vcount) { e->vb = 0; return 0; }
     {   const float *p = (const float *)(g->vb + (u32)e->i0 * g->stride); e->p0[0] = p[0]; e->p0[1] = p[1]; e->p0[2] = p[2]; }
@@ -250,8 +309,8 @@ static void cull_early_impl(void)
     ib = DYN_IB;
     if (!ib || (ib & 1)) return;
     if (!rbc) return;
-    if (rbc_ib != ib) { memset(rbc, 0, sizeof(struct rbox) << RB_BITS); rbc_ib = ib; tv_used = 0; }
-    if (occ_cht != cht_cur && (occ_cht == 8u || occ_cht == 16u || occ_cht == 32u)) { tv_reset(); cht_cur = occ_cht; }   /* governor */
+    if (rbc_ib != ib) { memset(rbc, 0, sizeof(struct rbox) << occ_rb_bits); rbc_ib = ib; ch_used = 0; tv_used = 0; }
+    if (occ_cht != cht_cur && (occ_cht == 8u || occ_cht == 16u || occ_cht == 32u)) { ch_reset(); cht_cur = occ_cht; }   /* governor */
     if (occ_log_n == 0) log_ib = ib;
     else if (ib != log_ib) return;
     memset(htab, 0, sizeof(*htab) << HBITS);

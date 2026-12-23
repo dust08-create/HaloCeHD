@@ -9,16 +9,17 @@
 struct vte { u32 key, until; };
 struct rbox;
 extern struct rbox *occ_rbc;
+extern struct vte *occ_vt_tab;
 #define VT_N 4096u
 u32 occ_vt_on = 1;                        /* Object-level visibility skip is always on. Poke occ_vt_on = 0 to test every
  * frame in emulator scenes. Assembly does not write this test override. Visible objects becoming hidden can remain drawn
  * for up to eight frames. */
-#define VT_TAB ((struct vte *)((u8 *)occ_rbc + (60u << 11) + 262144u))   /* (RB_POOL layout: sizeof(struct rbox) << RB_BITS, AUX_N; checked by occ_level.c's vt_layout_check) */
+#define VT_TAB occ_vt_tab                 /* #1206 Slice 3: lives at end of occ_rbc contract (split from occ_rbc_aux) */
 static inline u32 vt_key(u32 kind, u32 a, u32 b) { u32 k = (a * 2654435761u) ^ (b * 0x85EBCA77u) ^ (kind << 28); return k ? k : 1; }
 static inline u32 vt_recent(u32 key)
 {
     struct vte *e;
-    if (!occ_vt_on || !occ_rbc) return 0;
+    if (!occ_vt_on || !occ_vt_tab) return 0;
     e = VT_TAB + ((key ^ (key >> 15)) & (VT_N - 1));
     if (e->key == key && (s32)(e->until - occ_frame_no) > 0) { occ_st.vtskip++; return 1; }
     return 0;
@@ -26,7 +27,7 @@ static inline u32 vt_recent(u32 key)
 static inline void vt_mark(u32 key, u32 hidden)
 {
     struct vte *e;
-    if (!occ_vt_on || !occ_rbc) return;
+    if (!occ_vt_on || !occ_vt_tab) return;
     e = VT_TAB + ((key ^ (key >> 15)) & (VT_N - 1));
     if (hidden) { if (e->key == key) e->key = 0; return; }
     e->key = key; e->until = occ_frame_no + 3u + (key >> 7) % 6u;

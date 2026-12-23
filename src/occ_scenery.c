@@ -18,32 +18,146 @@
  * ------------------------------------------------------------------------------------ */
 #define SC_N 64
 #define SC_MINR 0.5f                       /* (b30 boulders are 0.76-1.19) */
-#define SC_TRIMAX 16384u                  /* Indexed cache per object: world vertices (12 B, transformed once/frame)
- * and u16 object-local index triples (6 B). */
-#define SC_VMAX 12288u                    /* world vertices */
-#define SC_OVMAX 6144u                    /* vertices of one object (frame scratch: view xyz + screen xyz) */
-#define SC_POOL (SC_TRIMAX * 6u + SC_VMAX * 12u + SC_OVMAX * 24u)   /* asm OCC_SCTRI_BYTES */
-typedef char sc_pool_check[(SC_POOL == 16384 * 6 + 12288 * 12 + 6144 * 24) ? 1 : -1];
-#define SC_IDX  ((u16 *)occ_sctri)
-#define SC_VERT ((float *)((u8 *)occ_sctri + SC_TRIMAX * 6u))
-#define SC_SCR  ((float *)((u8 *)occ_sctri + SC_TRIMAX * 6u + SC_VMAX * 12u))
+/* #1206 Slice 3: occ_sctri (64/240/384 KB Z_LRU) holds ONLY indices (40%) + world verts (60%);
+ * per-object raster/build scratch lives in occ_sc_scr (16/48/64 KB MEM_LIFE_FRAME ARENA; SC_OVMAX <= 2048 at 48 KB). */
+enum { SC_ST_EMPTY = 0, SC_ST_RAM = 1, SC_ST_ON_DISK = 2, SC_ST_IN_FLIGHT = 3, SC_ST_BAD = 4 };
+#define SC_TRIMAX sc_trimax
+#define SC_VMAX   sc_vmax
+#define SC_OVMAX  sc_ovmax
+#define SC_IDX    ((u16 *)occ_sctri)
+#define SC_VERT   ((float *)((u8 *)occ_sctri + sc_vert_off))
+#define SC_SCR    occ_sc_scr
 #define SC_BUDGET 6000u
 #define SC_MINPX 4.0f                     /* scenery whose sphere is < 4 texels radius on screen: not an occluder */
-struct scen { const float *datum; float sph[4]; u32 sig, sig_pend, drawn; u16 tri0, ntri, v0, nv; u8 need; };   /* tri0 / ntri <= SC_TRIMAX, v0 / nv <= SC_VMAX / SC_OVMAX: u16 */
+struct scen { const float *datum; float sph[4]; u32 sig, sig_pend, drawn; u16 tri0, ntri, v0, nv; u8 need, state; };
 /* GCC pads every array of 32 B or more to 32 B on x86 unless an alignment is stated (as ui_opts.c): the arrays below ask for
  * their element alignment only; none of them is touched by an aligned SSE load or store. */
 static struct scen sc[SC_N] __attribute__((aligned(4)));
 #define DBG(i) ((void)0)                   /* Diagnostics compile to no-ops. */
-float *occ_sctri;                          /* pool (asm) */
+float *occ_sctri;                          /* occ_sctri contract (64/240/384 KB, Z_LRU) */
+float *occ_sc_scr;                         /* occ_sctri_scr contract (16/48/64 KB, MEM_LIFE_FRAME ARENA) */
+static u32 sc_trimax, sc_vmax, sc_vert_off, sc_ovmax;
 static u32 sc_used, sv_used;               /* triangles / vertices allocated in the pool */
+u32 sc_lru_evicts, sc_lru_compacts;        /* RAM LRU stats */
+static mem_handle_t sc_h_tri, sc_h_scr, sc_h_dch;
 static struct scen *sc_cur;                /* object being drawn (render_objects) */
 static u32 sc_cur_sig, sc_cur_build, sc_cur_tri0, sc_cur_n, sc_cur_ok, sc_cur_v0, sc_cur_nv;
 /* build: part vertex index -> object vertex, open hash of (key << 16 | value), ~0 = empty;
- * lives in the raster scratch (SC_SCR: only used inside occ_scen_raster, builds run during render_objects) */
+ * lives in occ_sc_scr (16 KB; fits even at min_kb=16 KB) */
 #define SH_N 4096u
 #define SH_MAP ((u32 *)SC_SCR)
 static u32 sh_cnt;
 static void sh_clear(void) { u32 i, *m = SH_MAP; for (i = 0; i < SH_N; i++) m[i] = 0xFFFFFFFFu; sh_cnt = 0; }
+
+static int sc_same(const struct scen *e, const float *d);
+static void sc_calc_layout(u32 bytes, u32 *out_tmax, u32 *out_voff, u32 *out_vmax)
+{
+    u32 tmax = ((bytes * 2u) / 5u) / 6u;
+    u32 voff = (tmax * 6u + 15u) & ~15u;
+    u32 vmax = bytes > voff ? (bytes - voff) / 12u : 0u;
+    if (tmax > 65535u) tmax = 65535u;
+    if (vmax > 65535u) vmax = 65535u;
+    *out_tmax = tmax; *out_voff = voff; *out_vmax = vmax;
+}
+/* RAM LRU eviction + in-place compaction (#1206 Slice 3): evicts oldest-drawn cold scenery first
+ * instead of wiping all 64 slots; keeps surviving entries monotonic in (tri0, v0) for downward-safe copy. */
+static void sc_lru_compact(u32 target_tri, u32 target_vert, u32 new_voff)
+{
+    u32 i, j, m = 0, ltri = 0, lvert = 0, nt = 0, nv = 0;
+    u8 ord[SC_N];
+    if (!occ_sctri) return;
+    for (i = 0; i < SC_N; i++) {
+        struct scen *e = &sc[i];
+        if (!e->datum || !e->ntri || e->need || !sc_same(e, e->datum) || ((((const u8 *)e->datum)[0x64]) & 0x1F) != 6) {
+            if (e->ntri) { e->ntri = 0; e->nv = 0; e->state = SC_ST_EMPTY; if (e->datum) e->need = 1; }
+            continue;
+        }
+        ltri += e->ntri; lvert += e->nv;
+    }
+    while (ltri > target_tri || lvert > target_vert) {
+        u32 best = SC_N, ot = 0xFFFFFFFFu;
+        for (i = 0; i < SC_N; i++) {
+            if (&sc[i] == sc_cur || !sc[i].ntri) continue;
+            if (sc[i].drawn < ot) { ot = sc[i].drawn; best = i; }
+        }
+        if (best >= SC_N) break;
+        ltri -= sc[best].ntri; lvert -= sc[best].nv;
+        sc[best].ntri = 0; sc[best].nv = 0; sc[best].need = 1; sc[best].state = SC_ST_EMPTY;
+        sc_lru_evicts++;
+    }
+    for (i = 0; i < SC_N; i++) if (sc[i].ntri) ord[m++] = (u8)i;
+    for (i = 1; i < m; i++) {
+        u8 k = ord[i]; int p = (int)i - 1;
+        while (p >= 0 && sc[ord[p]].tri0 > sc[k].tri0) { ord[p + 1] = ord[p]; p--; }
+        ord[p + 1] = k;
+    }
+    {
+        u16 *idx_base = SC_IDX;
+        float *v_src = SC_VERT;
+        float *v_dst = (float *)((u8 *)occ_sctri + new_voff);
+        for (i = 0; i < m; i++) {
+            struct scen *e = &sc[ord[i]];
+            if (e->tri0 != nt) {
+                u16 *d = idx_base + 3u * nt; const u16 *s = idx_base + 3u * e->tri0;
+                for (j = 0; j < 3u * e->ntri; j++) d[j] = s[j];
+                e->tri0 = (u16)nt;
+            }
+            if (v_dst + 3u * nv != v_src + 3u * e->v0) {
+                float *d = v_dst + 3u * nv; const float *s = v_src + 3u * e->v0;
+                for (j = 0; j < 3u * e->nv; j++) d[j] = s[j];
+            }
+            e->v0 = (u16)nv;
+            nt += e->ntri; nv += e->nv;
+        }
+    }
+    sc_vert_off = new_voff;
+    sc_used = nt; sv_used = nv;
+    sc_lru_compacts++;
+}
+static void occ_scenery_arena_end(void)
+{
+    occ_sc_scr = 0; sc_ovmax = 0;
+    memset(&sc_h_scr, 0, sizeof sc_h_scr);
+}
+static __attribute__((unused)) void occ_scenery_mem_release(void)
+{
+    mem_release(&sc_h_tri);
+    mem_release(&sc_h_scr);
+    mem_release(&sc_h_dch);
+    occ_sctri = 0; occ_sc_scr = 0; sc_trimax = 0; sc_vmax = 0; sc_ovmax = 0; sc_used = 0; sv_used = 0;
+}
+static void occ_scenery_mem_init(void)
+{
+    if (sc_h_tri.id && mem_pending_shrink(&sc_h_tri)) {
+        u32 want = mem_pending_shrink(&sc_h_tri), nt, nvoff, nv;
+        sc_calc_layout(want, &nt, &nvoff, &nv);
+        sc_lru_compact(nt, nv, nvoff);
+        if (mem_ack_shrink(&sc_h_tri, (u16)MEM_REPORT_NONE) == (u32)MEM_ST_DEGRADED) {
+            sc_calc_layout(sc_h_tri.granted_bytes, &sc_trimax, &sc_vert_off, &sc_vmax);
+        }
+    }
+    if (!occ_sctri) {
+        mem_contract_t c = {
+            .req = { 0xC104u, 64u, 64u << 10, 240u << 10, 384u << 10, MEM_FLAG_BACK_Z_LRU | 115u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
+            .step_bytes = 0u, .profile = (u8)MEM_PROFILE_CONTINUOUS, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
+        };
+        if (mem_acquire(&c, &sc_h_tri) <= (u32)MEM_ST_DEGRADED && sc_h_tri.base_addr) {
+            occ_sctri = (float *)(uintptr_t)sc_h_tri.base_addr;
+            sc_calc_layout(sc_h_tri.granted_bytes, &sc_trimax, &sc_vert_off, &sc_vmax);
+            sc_used = 0; sv_used = 0;
+        }
+    }
+    if (!occ_sc_scr) {
+        mem_contract_t c = {
+            .req = { 0xC103u, 64u, 16u << 10, 48u << 10, 64u << 10, 0u, (u8)MEM_LIFE_FRAME, (u8)MEM_CLASS_ARENA, (u8)MEM_OOM_DEGRADE, 0 },
+            .step_bytes = 0u, .profile = (u8)MEM_PROFILE_ARENA, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
+        };
+        if (mem_acquire(&c, &sc_h_scr) <= (u32)MEM_ST_DEGRADED && sc_h_scr.base_addr) {
+            occ_sc_scr = (float *)(uintptr_t)sc_h_scr.base_addr;
+            sc_ovmax = sc_h_scr.granted_bytes / 24u;
+        }
+    }
+}
 
 static int sc_same(const struct scen *e, const float *d)
 {
@@ -110,7 +224,7 @@ void occ_scen_begin(const float *datum)
     g_sem_datum = datum;
     sc_cur = 0;
     DBG(0);
-    if (!datum || !occ_sctri) { DBG(1); return; }
+    if (!datum || !occ_sctri || !occ_sc_scr) { DBG(1); return; }
     if ((((const u8 *)datum)[0x64] & 0x1F) != 6) { DBG(2); return; }  /* scenery only */
     if (!(datum[0x5C / 4] >= SC_MINR && datum[0x5C / 4] < 1000.0f)) { DBG(3); return; }
     DBG(4);
@@ -133,12 +247,13 @@ void occ_scen_begin(const float *datum)
     if (sc_cur->need == 2) { sc_cur = 0; return; }                      /* (not usable: non-rigid etc.) */
     sc_cur_build = sc_cur->need == 1 && sc_cur->sig_pend != 0;          /* signature known: build now */
     if (sc_cur_build) {
-        if (sc_used > SC_TRIMAX - 4096u || sv_used > SC_VMAX - SC_OVMAX) {   /* pool full: start over */
+        u32 tri_guard = SC_TRIMAX > 2048u ? SC_TRIMAX - 2048u : 0u;
+        u32 v_guard = SC_VMAX > SC_OVMAX ? SC_VMAX - SC_OVMAX : 0u;
+        if (sc_used > tri_guard || sv_used > v_guard) {                 /* #1206 Slice 3: RAM LRU compact instead of full wipe */
 #ifdef TELEM
             occ_hwm[13]++;
 #endif
-            for (i = 0; i < SC_N; i++) { sc[i].ntri = 0; if (sc[i].datum) sc[i].need = 1; }
-            sc_used = 0; sv_used = 0;
+            sc_lru_compact((SC_TRIMAX * 5u) >> 3, (SC_VMAX * 5u) >> 3, sc_vert_off);
         }
         sc_cur_tri0 = sc_used; sc_cur_v0 = sv_used; sc_cur_nv = 0;
     }
@@ -255,7 +370,7 @@ void occ_scen_end(void)
 #ifdef TELEM
             if (sc_cur_nv > occ_hwm[4]) occ_hwm[4] = sc_cur_nv;
 #endif
-            e->tri0 = sc_cur_tri0; e->ntri = sc_cur_n; e->v0 = sc_cur_v0; e->nv = sc_cur_nv; e->sig = sc_cur_sig; e->need = 0; occ_st.sc_built++;
+            e->tri0 = (u16)sc_cur_tri0; e->ntri = (u16)sc_cur_n; e->v0 = (u16)sc_cur_v0; e->nv = (u16)sc_cur_nv; e->sig = sc_cur_sig; e->need = 0; e->state = SC_ST_RAM; occ_st.sc_built++;
         } else { DBG(sc_cur_ok ? 13 : 11); sc_used = sc_cur_tri0; sv_used = sc_cur_v0; e->need = sc_cur_ok ? 1 : 2; e->sig_pend = sc_cur_sig; e->ntri = 0; }
         return;
     }
@@ -272,7 +387,7 @@ void occ_scen_raster(void)
     T0D_EV(3);
     DET_WORK(t0d_scn = 0);
     if (!occ_valid) return;
-    if (!occ_sctri) { occ_hiz_build(); return; }   /* (always enabled; independent of governor pressure) */
+    if (!occ_sctri || !occ_sc_scr) { occ_hiz_build(); return; }   /* (always enabled; independent of governor pressure) */
     for (i = 0; i < SC_N; i++) {
         struct scen *e = &sc[i];
         float v[3], z;
@@ -386,20 +501,28 @@ static const float dec_lod_k[5] __attribute__((aligned(4))) = { 0.0f, 0.004f, 0.
  * A new decal in the slot changes the salt (and almost surely the position), a checkpoint revert restores the
  * old decal (whose cached entry, if any, was keyed on its own salt + position). */
 #define DCH_N 1024u
-#define EXALLOC_OCC(n) ((*(void *(__attribute__((stdcall)) **)(u32))0x1D66A0)(n))
 struct dch { u32 k[7]; float b[6]; u32 st; };     /* st: 1 = box valid, 2 = rejected (decrej) */
 static struct dch *dch_t;
+static u32 dch_mask;
 u32 dch_hit, dch_miss, dch_off;                    /* dch_off: PC poke 1 = cache bypassed (A/B) */
 static u32 dch_alloc(void)
 {
-    u8 *p; u32 i;
+    u8 *p; u32 i, n;
     if (dch_t) return 1;
-    p = EXALLOC_OCC(DCH_N * sizeof(struct dch) + (4u << DEC_GB) + (2u << DEC_GB) + 2u * DEC_MAXD);
-    if (!p) return 0;
-    dec_gst = (u32 *)(p + DCH_N * sizeof(struct dch)); dec_ghead = (u16 *)(dec_gst + (1u << DEC_GB)); dec_gnext = dec_ghead + (1u << DEC_GB);
+    {
+        mem_contract_t c = {
+            .req = { 0xC109u, 64u, 36u << 10, 70u << 10, 70u << 10, 120u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
+            .step_bytes = 34u << 10, .profile = (u8)MEM_PROFILE_STEPPED, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
+        };
+        if (mem_acquire(&c, &sc_h_dch) > (u32)MEM_ST_DEGRADED || !sc_h_dch.base_addr) return 0;
+    }
+    n = sc_h_dch.granted_bytes >= DCH_N * (u32)sizeof(struct dch) + (4u << DEC_GB) + (2u << DEC_GB) + 2u * DEC_MAXD ? DCH_N : 512u;
+    dch_mask = n - 1u;
+    p = (u8 *)(uintptr_t)sc_h_dch.base_addr;
+    dec_gst = (u32 *)(p + n * sizeof(struct dch)); dec_ghead = (u16 *)(dec_gst + (1u << DEC_GB)); dec_gnext = dec_ghead + (1u << DEC_GB);
     for (i = 0; i < (1u << DEC_GB); i++) dec_gst[i] = 0;
     dch_t = (struct dch *)p;
-    for (i = 0; i < DCH_N; i++) dch_t[i].st = 0;
+    for (i = 0; i < n; i++) dch_t[i].st = 0;
     return 1;
 }
 static struct dch *dch_slot(const u8 *d)
@@ -410,7 +533,7 @@ static struct dch *dch_slot(const u8 *d)
     if ((u32)d < base || ((u32)d - base) % 0x38u) return 0;
     idx = ((u32)d - base) / 0x38u;
     if (!dch_t && !dch_alloc()) return 0;
-    return &dch_t[idx & (DCH_N - 1u)];
+    return &dch_t[idx & dch_mask];
 }
 u32 occ_decal(const u8 *d, u32 first, u32 count, u32 flags)
 {

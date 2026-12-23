@@ -26,6 +26,9 @@ extern float g_gov_rs;                    /* lights.c: omni radius scale (1 - n/
 extern u8 g_cpu_bound;                    /* lights.c: busy > 95% and slower than the cap */
 extern u8 g_lgt_live;                     /* lights.c: triangle clip switch */
 void pf_ov_sync(void);                    /* pf_ov.c: menu stats level -> set_pstats */
+#if defined(TELEM) || defined(PLAYTEST)
+void __attribute__((stdcall)) dv_pool_free(void *p, u32 n);
+#endif
 
 #define GG_DYN_MODE 6u                    /* DYN_MODE (00_header.asm): DYNAMIC RESOLUTION */
 #define GG_POPT_LSC  0x02u                /* POPT_LSC (43_lights.asm) */
@@ -202,12 +205,15 @@ void gov_glue_stats_tier(void)
 {
     pf_ov_sync();
     if (!set_pstats) {
-        void *p;
         xs_cull = 0u;
         xs_upsc = 0u;
         occ_rec_on = 0u;
-        p = __atomic_exchange_n(&occ_rec, (struct orec *)0, __ATOMIC_RELAXED);
-        if (p) ((void (__attribute__((stdcall)) *)(void *))(*(volatile u32 *)0x1D677Cu))(p);
+#if defined(TELEM) || defined(PLAYTEST)
+        {
+            void *p = __atomic_exchange_n(&occ_rec, (struct orec *)0, __ATOMIC_RELAXED);
+            if (p) dv_pool_free(p, OREC_N * (u32)sizeof(struct orec));
+        }
+#endif
     }
     g_gmark = 1u;
     g_gm_cheap = g_gm_cheap_set;

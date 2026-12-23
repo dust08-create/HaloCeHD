@@ -34,6 +34,8 @@ struct pbc_e { const u16 *p; u32 n, first, last, dw, nc; u16 c[PBJ_K]; };
 struct pbj_cp { u32 va, end, rva, rlin, used; };   /* pool range [va, end), last use: return point (ring VA), linear */
 static struct pbc_e *pbc_t;
 static struct pbj_cp *pbj_c;
+static mem_handle_t pbj_h_pool, pbj_h_meta;
+static u8 pbj_alloc_failed, pbj_shrink_pend;
 u32 pbc_on = 4u, pbc_pool, pbc_pool_sz, pbc_used, pbc_mapgen, pbc_gen_seen;
 /* Static tag cache: XPhysicalAlloc(0x1600000, phys 0x3A6000) at 0x32E5C;
  * the base is stored at [0x2E2D18]. Size is constant; no global holds the end.
@@ -101,10 +103,18 @@ PBJ_GR static u32 pbj_free(const u32 *dev, u32 ci)
     if (!c->used || (s32)(pbj_plast - c->rlin) >= 0) return 1;
     return (s32)(pbj_glin(dev) - c->rlin) >= 0;
 }
+u32 pbj_flush_req, pbj_flush_lin, pbj_flushes;
+PBJ_GR void pbj_gen_flush(void);
 PBJ_GR static u32 pbj_new(u32 dw)
 {
     struct pbj_cp *c;
-    if (pbj_nc >= PBJ_C || pbc_used + dw * 4u > pbc_pool_sz) { pbc_full++; return 0xFFFFu; }
+    if (pbj_nc >= PBJ_C || pbc_used + dw * 4u > pbc_pool_sz) {
+        pbc_full++;
+        /* #1206 Slice 3: trigger GPU-fence-safe ring reset instead of permanent saturation
+         * while keeping pbj_c[0..pbj_nc-1] strictly ascending for pbj_gpos_at() binary search. */
+        if (!pbj_flush_req) pbj_gen_flush();
+        return 0xFFFFu;
+    }
     c = &pbj_c[pbj_nc]; c->va = pbc_pool + pbc_used; c->end = c->va + dw * 4u; c->rva = 0; c->used = 0;
     pbc_used += dw * 4u;
     return pbj_nc++;
@@ -112,7 +122,6 @@ PBJ_GR static u32 pbj_new(u32 dw)
 /* state-generation flush (gpu_own.c gown_bump: a surface / AA / resolution change). From the request on, every draw
  * goes stock until the GPU has passed the Put of the request (no copy can still be in use), then the pool and the table are
  * reset: recorded push content is never replayed across a surface / mode change. */
-u32 pbj_flush_req, pbj_flush_lin, pbj_flushes;
 PBJ_GR u32 gown_pbj_race(u32 va, u32 end);
 PBJ_GR void pbj_gen_flush(void)
 {
@@ -121,14 +130,46 @@ PBJ_GR void pbj_gen_flush(void)
     pbj_track(dev);
     pbj_flush_lin = pbj_lap + (dev[0] - dev[4]); pbj_flush_req = 1;
 }
+PBJ_GR __attribute__((unused)) static void pbj_mem_release(void)
+{
+    mem_release(&pbj_h_pool);
+    mem_release(&pbj_h_meta);
+    pbc_pool = 0; pbc_pool_sz = 0; pbc_t = 0; pbj_c = 0; pbj_alloc_failed = 0; pbj_shrink_pend = 0;
+}
 PBJ_GR static int pbj_init(void)
 {
     u32 i;
-    if (!pbc_t) {
-        pbc_t = EXALLOC_OCC(PBC_N * sizeof(struct pbc_e));
-        pbj_c = EXALLOC_OCC(PBJ_C * sizeof(struct pbj_cp));
-        if (!pbc_t || !pbj_c) { pbc_on = 0; return 0; }
-        pbc_gen_seen = pbc_mapgen + 1u;
+    if (!pbc_pool || !pbc_t || !pbj_c) {
+        if (pbj_alloc_failed) return 0;
+        if (!pbc_pool) {
+            mem_contract_t c = {
+                .req = { 0xC108u, 4096u, 512u << 10, 1024u << 10, 1536u << 10, 130u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_GPU_CONTIG, (u8)MEM_OOM_DEGRADE, 0 },
+                .step_bytes = 0u, .profile = (u8)MEM_PROFILE_CONTINUOUS, .zone = (u8)MEM_ZONE_LOW_DMA, .reserved = 0
+            };
+            if (mem_acquire(&c, &pbj_h_pool) > (u32)MEM_ST_DEGRADED || !pbj_h_pool.base_addr) {
+                pbj_alloc_failed = 1u; return 0;
+            }
+            pbc_pool = pbj_h_pool.base_addr;
+            pbc_pool_sz = pbj_h_pool.granted_bytes;
+        }
+        if (!pbc_t || !pbj_c) {
+            u32 sz_t = PBC_N * (u32)sizeof(struct pbc_e), sz_c = PBJ_C * (u32)sizeof(struct pbj_cp);
+            u32 sz = (sz_t + sz_c + 63u) & ~63u;
+            mem_contract_t c = {
+                .req = { 0xC10Au, 64u, sz, sz, sz, 130u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_REFUSE, 0 },
+                .step_bytes = 0u, .profile = (u8)MEM_PROFILE_FIXED, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
+            };
+            if (mem_acquire(&c, &pbj_h_meta) != (u32)MEM_ST_GRANTED || !pbj_h_meta.base_addr) {
+                pbj_alloc_failed = 1u; pbc_on = 0; return 0;
+            }
+            pbc_t = (struct pbc_e *)(uintptr_t)pbj_h_meta.base_addr;
+            pbj_c = (struct pbj_cp *)(uintptr_t)(pbj_h_meta.base_addr + sz_t);
+            pbc_gen_seen = pbc_mapgen + 1u;
+        }
+    }
+    if (pbj_h_pool.id && !pbj_shrink_pend && mem_pending_shrink(&pbj_h_pool)) {
+        pbj_shrink_pend = 1u;
+        if (!pbj_flush_req) pbj_gen_flush();
     }
     if (pbc_gen_seen != pbc_mapgen) {                  /* new map: tag data replaced */
         for (i = 0; i < PBC_N; i++) pbc_t[i].p = 0;
@@ -138,6 +179,11 @@ PBJ_GR static int pbj_init(void)
         if ((s32)(pbj_glin(PBJ_DEV) - pbj_flush_lin) < 0) return 0;  /* the GPU may still run a copy: draw stock */
         for (i = 0; i < PBC_N; i++) pbc_t[i].p = 0;
         pbc_used = 0; pbj_nc = 0; pbj_t5n = 0; pbj_flush_req = 0; pbj_flushes++;
+        if (pbj_shrink_pend) {
+            if (mem_ack_shrink(&pbj_h_pool, (u16)MEM_REPORT_NONE) == (u32)MEM_ST_DEGRADED)
+                pbc_pool_sz = pbj_h_pool.granted_bytes;
+            pbj_shrink_pend = 0;
+        }
     }
     return 1;
 }
@@ -169,7 +215,7 @@ PBJ_GR u32 pbj_pick(u32 count, const u16 *idx)
     const u32 *src, *dev = PBJ_DEV;
     struct pbc_e *e = 0;
     pbj_cov[0]++; pbj_cov[2] += count;
-    if (!pbc_on || !pbc_pool || !pbj_init()) return 0;
+    if (!pbc_on || !pbj_init() || !pbc_pool) return 0;
     pbj_track(dev);
     if (pbc_on == 5u) {                                /* staged test: an empty copy = just the end JUMP */
         for (k = 0; k < 8u; k++) {
@@ -243,16 +289,16 @@ static void occ_hwm_tick(void)
     }
     if (sc_used > occ_hwm[2]) occ_hwm[2] = sc_used;
     if (sv_used > occ_hwm[3]) occ_hwm[3] = sv_used;
-    if (tv_used > occ_hwm[5]) occ_hwm[5] = tv_used;
+    if (ch_used + tv_used > occ_hwm[5]) occ_hwm[5] = ch_used + tv_used;
     if (pbc_used > occ_hwm[8]) occ_hwm[8] = pbc_used;
     if ((occ_frame_no & 31u) == 0u) {
         for (i = 0; i < SC_N; i++) if (sc[i].datum && sc[i].nv > occ_hwm[4]) occ_hwm[4] = sc[i].nv;
         if (occ_rbc) {
-            for (i = 0, n = 0; i < (1u << RB_BITS); i++) if (occ_rbc[i].vb) n++;
+            for (i = 0, n = 0; i < (1u << occ_rb_bits); i++) if (occ_rbc[i].vb) n++;
             if (n > occ_hwm[6]) occ_hwm[6] = n;
         }
         if (occ_pcache) {
-            for (i = 0, n = 0; i < (1u << PC_BITS); i++) if (occ_pcache[i].part) n++;
+            for (i = 0, n = 0; i < (1u << occ_pc_bits); i++) if (occ_pcache[i].part) n++;
             if (n > occ_hwm[7]) occ_hwm[7] = n;
         }
     }

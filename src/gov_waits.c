@@ -173,21 +173,12 @@ u32 ptl_keep_c(void)
 }
 
 /* push-buffer index cache replay (div_hook): 1 = the draw was emitted as BEGIN / JUMP copy /
- * END, 0 = run the stock draw (also after mode 5's empty-copy JUMP). The pool is 1 MB of
- * recorded copies, write-combined and below 64 MB (the push-buffer DMA limit). */
-#define WL_PBC_BYTES 0x100000u
-#define WL_KALLOC (*(u32 (WL_STD **)(u32, u32, u32, u32, u32))0x1D6728u)   /* MmAllocateContiguousMemoryEx import slot, as fb_pool.c */
-static u8 pbc_alloc_failed;
+ * END, 0 = run the stock draw (also after mode 5's empty-copy JUMP). Pool allocation is owned
+ * by occ_pbj.c via src/memory.c MEM_ZONE_LOW_DMA contract (#1206 Slice 3). */
 u32 div_try_c(u32 type, u32 count, const u16 *indices)
 {
     u32 *dev, call, *w;
     if (!pbc_on) return 0;
-    if (!pbc_pool) {
-        if (pbc_alloc_failed) return 0;
-        pbc_pool = WL_KALLOC(WL_PBC_BYTES, 0, 0x03FFAFFFu, 0x1000u, 0x404u);
-        pbc_pool_sz = WL_PBC_BYTES;
-        if (!pbc_pool) { pbc_alloc_failed = 1; return 0; }
-    }
     call = pbj_pick(count, indices);
     if (!call) return 0;
     dev = *(u32 *volatile *)0x192390u;     /* the D3D device */
