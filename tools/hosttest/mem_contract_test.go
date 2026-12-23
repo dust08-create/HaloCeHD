@@ -205,3 +205,227 @@ func TestMemContract(t *testing.T) {
 		t.Errorf("output = %q, want %q", got, "ok")
 	}
 }
+
+// #1206 Slice 2: host test compiling the real src/memory.c runtime (with
+// H7_MEMORY_HOSTTEST) to verify hybrid priority stealing, FIXED/ARENA immunity,
+// anti-thrash dwell, non-adjacent GENERAL relocation, deferred LOW_DMA
+// mem_safe_tick() retirement, and the centralized 0x480..0x4FF NV2A report-slot pool.
+const memRuntimeDriver = `
+#define H7_MEMORY_HOSTTEST 1
+#include <stdio.h>
+#include <stdint.h>
+#include <stddef.h>
+#include <string.h>
+typedef uint32_t u32;
+typedef int32_t  s32;
+typedef uint16_t u16;
+typedef uint8_t  u8;
+#include "memory.h"
+
+static mem_stats_t host_ga_stats;
+const mem_stats_t *gpu_arena_stat_current(void) { return &host_ga_stats; }
+
+static u8  host_vis_ready[MEM_REPORT_COUNT];
+static u32 host_reloc_cnt, host_reloc_bytes;
+static u32 mem_vis_ready(u16 slot) {
+	if (slot < MEM_REPORT_BASE || slot >= MEM_REPORT_BASE + MEM_REPORT_COUNT) return 0u;
+	return host_vis_ready[slot - MEM_REPORT_BASE];
+}
+static void mem_copy_reloc(u32 dst, u32 src, u32 bytes) {
+	(void)dst; (void)src;
+	host_reloc_cnt++;
+	host_reloc_bytes += bytes;
+}
+
+#include "memory.c"
+
+void mem_arena_sweep(void) { mem_swept = 1u; }
+
+static int fails;
+static void eq(const char *n, uint32_t got, uint32_t want) {
+	if (got != want) { printf("FAIL %s got=%u want=%u\n", n, got, want); fails++; }
+}
+
+static mem_contract_t mk(u32 owner, u8 prof, u8 zone, u8 life, u32 mn, u32 tg, u32 mx, u32 step, u32 prio) {
+	mem_contract_t c;
+	memset(&c, 0, sizeof c);
+	c.req.owner_id = owner;
+	c.req.align = 64u;
+	c.req.min_bytes = mn;
+	c.req.target_bytes = tg;
+	c.req.max_bytes = mx;
+	c.req.flags = prio;
+	c.req.lifetime = life;
+	c.req.mem_class = zone == MEM_ZONE_LOW_DMA ? (u8)MEM_CLASS_GPU_CONTIG : (prof == MEM_PROFILE_ARENA ? (u8)MEM_CLASS_ARENA : (u8)MEM_CLASS_CPU);
+	c.req.oom_policy = (u8)MEM_OOM_DEGRADE;
+	c.step_bytes = step;
+	c.profile = prof;
+	c.zone = zone;
+	return c;
+}
+
+int main(void) {
+	mem_handle_t hfix, harena, hlo, hhi, hdma_lo, hdma_hi;
+	mem_contract_t c;
+	u16 slots[MEM_REPORT_COUNT];
+	u32 i;
+
+	/* Seed 1 GENERAL chunk (128 KiB) + 1 LOW_DMA chunk (64 KiB). */
+	mem_swept = 1u;
+	eq("add_gen", (u32)(mem_chunk_add(0x04000000u, 128u << 10, (u8)MEM_ZONE_GENERAL) >= 0), 1u);
+	eq("add_low", (u32)(mem_chunk_add(0x02000000u,  64u << 10, (u8)MEM_ZONE_LOW_DMA) >= 0), 1u);
+
+	/* 1. Report-slot pool bounds (0x480..0x4FF, 128 slots, fail-closed edges). */
+	eq("rep_owner0", mem_report_alloc(0u), MEM_REPORT_NONE);
+	eq("rep_free_flare", mem_report_free(0x000u), 0u);
+	eq("rep_free_flare_hi", mem_report_free(0x3FFu), 0u);
+	eq("rep_free_below", mem_report_free(0x47Fu), 0u);
+	eq("rep_free_above", mem_report_free(0x500u), 0u);
+	eq("rep_free_dev4cc", mem_report_free(0x1000u), 0u);
+	for (i = 0; i < MEM_REPORT_COUNT; i++) {
+		slots[i] = mem_report_alloc(1u);
+		if (slots[i] < MEM_REPORT_BASE || slots[i] >= MEM_REPORT_BASE + MEM_REPORT_COUNT) {
+			printf("FAIL rep_range[%u]=0x%x\n", i, slots[i]); fails++;
+		}
+	}
+	eq("rep_used_full", mem_report_used_count(), MEM_REPORT_COUNT);
+	eq("rep_exhaust", mem_report_alloc(1u), MEM_REPORT_NONE);
+	eq("rep_free0", mem_report_free(slots[0]), 1u);
+	eq("rep_double_free", mem_report_free(slots[0]), 0u);
+	for (i = 1u; i < MEM_REPORT_COUNT; i++) eq("rep_free_i", mem_report_free(slots[i]), 1u);
+	eq("rep_used_zero", mem_report_used_count(), 0u);
+
+	/* 2. FIXED (255) & ARENA (200) priority immunity. */
+	c = mk(1u, MEM_PROFILE_FIXED, MEM_ZONE_GENERAL, MEM_LIFE_PERM, 16u << 10, 16u << 10, 16u << 10, 0u, 10u);
+	eq("acq_fix", mem_acquire(&c, &hfix), MEM_ST_GRANTED);
+	eq("prio_fix", mem_get_priority(&hfix), MEM_PRIO_FIXED);
+	eq("set_fix_fail", mem_set_priority(&hfix, 50u), 0u);
+
+	c = mk(2u, MEM_PROFILE_ARENA, MEM_ZONE_GENERAL, MEM_LIFE_FRAME, 16u << 10, 16u << 10, 16u << 10, 0u, 10u);
+	eq("acq_arena", mem_acquire(&c, &harena), MEM_ST_GRANTED);
+	eq("prio_arena", mem_get_priority(&harena), MEM_PRIO_ARENA);
+	eq("set_arena_fail", mem_set_priority(&harena, 50u), 0u);
+	mem_frame_tick(); /* reclaims arena */
+
+	/* 3. Fill remaining 112 KiB of GENERAL: hhi (32 KiB, max 80 KiB, prio 120->254) + hlo (80 KiB, min 16 KiB, prio 60). */
+	c = mk(3u, MEM_PROFILE_STEPPED, MEM_ZONE_GENERAL, MEM_LIFE_MAP, 16u << 10, 32u << 10, 80u << 10, 16u << 10, 0u);
+	eq("acq_hi", mem_acquire(&c, &hhi), MEM_ST_GRANTED);
+	eq("prio_def", mem_get_priority(&hhi), MEM_PRIO_DEFAULT);
+	c = mk(4u, MEM_PROFILE_STEPPED, MEM_ZONE_GENERAL, MEM_LIFE_MAP, 16u << 10, 80u << 10, 80u << 10, 16u << 10, 60u);
+	eq("acq_lo", mem_acquire(&c, &hlo), MEM_ST_GRANTED);
+	eq("prio_lo", mem_get_priority(&hlo), 60u);
+
+	/* Equal/lower priority cannot steal. */
+	eq("set_hi_60", mem_set_priority(&hhi, 60u), 1u);
+	eq("grow_eq_refused", mem_resize(&hhi, 64u << 10), MEM_ST_REFUSED);
+	eq("lo_pend_none", mem_pending_shrink(&hlo), 0u);
+
+	/* Boost hhi to 255 -> clamped to 254; grow 32 -> 64 KiB (+32 KiB) steals 32 KiB from hlo (80 -> 48 KiB). */
+	eq("set_hi_clamp", mem_set_priority(&hhi, 255u), 1u);
+	eq("prio_hi_254", mem_get_priority(&hhi), MEM_PRIO_ELASTIC_MAX);
+	eq("grow_steal_blk", mem_resize(&hhi, 64u << 10), MEM_ST_BLOCKED);
+	eq("lo_pend_48k", mem_pending_shrink(&hlo), 48u << 10);
+
+	/* Victim acks at safe point -> GENERAL shrinks to 48 KiB; hhi retries and relocates cleanly? No, 32K free is at tail, so wait: 32K free is at [96K..128K), hhi is [16K..48K), hlo is [48K..96K) -> still needs 64K contiguous or shrink hlo to 16K! */
+	eq("lo_ack", mem_ack_shrink(&hlo, (u16)MEM_REPORT_NONE), MEM_ST_DEGRADED);
+	eq("lo_sz_48k", hlo.granted_bytes, 48u << 10);
+	eq("lo_pend_clr", mem_pending_shrink(&hlo), 0u);
+	/* hlo is in 90-frame dwell now, and 32 KiB free is non-adjacent to hhi -> hhi cannot steal again yet! */
+	eq("dwell_blocks_steal", mem_resize(&hhi, 64u << 10), MEM_ST_REFUSED);
+	eq("lo_pend_dwell", mem_pending_shrink(&hlo), 0u);
+
+	/* 4. After dwell expires, hhi steals another 32 KiB from hlo (48 -> 16 KiB) -> 64 KiB contiguous at [64K..128K), hhi relocates! */
+	for (i = 0; i < MEM_STEAL_DWELL_FRAMES; i++) mem_frame_tick();
+	eq("post_dwell_steal", mem_resize(&hhi, 64u << 10), MEM_ST_BLOCKED);
+	eq("lo_pend_16k", mem_pending_shrink(&hlo), 16u << 10);
+	eq("post_dwell_ack", mem_ack_shrink(&hlo, (u16)MEM_REPORT_NONE), MEM_ST_DEGRADED);
+	eq("hi_grow_ok", mem_resize(&hhi, 64u << 10), MEM_ST_GRANTED);
+	eq("hi_sz_64k", hhi.granted_bytes, 64u << 10);
+	eq("reloc_copied", host_reloc_cnt, 1u);
+	eq("reloc_bytes", host_reloc_bytes, 32u << 10);
+	/* Now [16K..48K) is free right BEFORE hlo ([48K..64K)) -> hlo regrows 16 -> 48 KiB via preceding-span coalesce! */
+	eq("lo_regrow_prev", mem_resize(&hlo, 48u << 10), MEM_ST_GRANTED);
+	eq("lo_sz_48k_again", hlo.granted_bytes, 48u << 10);
+
+	/* 5. Deferred LOW_DMA retirement via managed NV2A report slot & mem_safe_tick(). */
+	c = mk(5u, MEM_PROFILE_STEPPED, MEM_ZONE_LOW_DMA, MEM_LIFE_MAP, 16u << 10, 16u << 10, 32u << 10, 16u << 10, 180u);
+	eq("acq_dma_hi", mem_acquire(&c, &hdma_hi), MEM_ST_GRANTED);
+	c = mk(6u, MEM_PROFILE_STEPPED, MEM_ZONE_LOW_DMA, MEM_LIFE_MAP, 16u << 10, 48u << 10, 48u << 10, 16u << 10, 70u);
+	eq("acq_dma_lo", mem_acquire(&c, &hdma_lo), MEM_ST_GRANTED);
+	eq("dma_steal_blk", mem_resize(&hdma_hi, 32u << 10), MEM_ST_BLOCKED);
+	eq("dma_lo_pend", mem_pending_shrink(&hdma_lo), 32u << 10);
+
+	{
+		u16 rslot = mem_report_alloc(6u);
+		u32 used_before = mem_stat_current()->used_bytes;
+		eq("dma_rslot_valid", (u32)(rslot >= MEM_REPORT_BASE && rslot < MEM_REPORT_BASE + MEM_REPORT_COUNT), 1u);
+		/* Invalid / unallocated report slot fails closed. */
+		eq("dma_bad_slot", mem_ack_shrink(&hdma_lo, 0x100u), MEM_ST_REFUSED);
+		eq("dma_ack_defer", mem_ack_shrink(&hdma_lo, rslot), MEM_ST_DEGRADED);
+		eq("dma_lo_sz", hdma_lo.granted_bytes, 32u << 10);
+		/* GPU not ready yet: tail stays held (used_bytes unchanged, report slot still allocated). */
+		eq("safe_tick_wait", mem_safe_tick(), 0u);
+		eq("dma_used_held", mem_stat_current()->used_bytes, used_before);
+		eq("dma_rep_held", mem_report_used_count(), 1u);
+		/* Release handle BEFORE GPU report lands: retirement still completes cleanly with 0 leaks. */
+		mem_release(&hdma_lo);
+		host_vis_ready[rslot - MEM_REPORT_BASE] = 1u;
+		eq("safe_tick_retire", mem_safe_tick(), 1u);
+		eq("dma_rep_freed", mem_report_used_count(), 0u);
+		/* Now hdma_hi can grow in-place into the retired+freed LOW_DMA space! */
+		eq("dma_hi_grow", mem_resize(&hdma_hi, 32u << 10), MEM_ST_GRANTED);
+	}
+
+	/* Clean release -> 0 bytes leaked. */
+	mem_release(&hfix);
+	mem_release(&hhi);
+	mem_release(&hlo);
+	mem_release(&hdma_hi);
+	eq("zero_leak", mem_stat_current()->used_bytes, 0u);
+	eq("zero_rep_leak", mem_report_used_count(), 0u);
+
+	if (fails) return 1;
+	puts("ok");
+	return 0;
+}
+`
+
+func TestMemRuntimePriorityAndSlots(t *testing.T) {
+	repo := filepath.Join("..", "..")
+	incDir := filepath.Join(repo, "src")
+
+	cc := os.Getenv("CC")
+	if cc == "" {
+		cc = "gcc"
+	}
+	if _, err := exec.LookPath(cc); err != nil {
+		t.Skipf("no host C compiler (%s): %v", cc, err)
+	}
+
+	dir := t.TempDir()
+	cpath := filepath.Join(dir, "mem_runtime_driver.c")
+	if err := os.WriteFile(cpath, []byte(memRuntimeDriver), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	exe := filepath.Join(dir, "mem_runtime_driver")
+	if runtime.GOOS == "windows" {
+		exe += ".exe"
+	}
+	args := []string{
+		"-O2", "-std=c11", "-Wall", "-Wextra", "-Werror",
+		"-Wconversion", "-Wswitch-enum", "-I", incDir,
+		cpath, "-o", exe,
+	}
+	if out, err := exec.Command(cc, args...).CombinedOutput(); err != nil {
+		t.Fatalf("compile failed: %v\n%s", err, out)
+	}
+	var out, errb bytes.Buffer
+	cmd := exec.Command(exe)
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("run failed: %v\nstdout:\n%s\nstderr:\n%s", err, out.String(), errb.String())
+	}
+	if got := strings.TrimSpace(strings.ReplaceAll(out.String(), "\r\n", "\n")); got != "ok" {
+		t.Errorf("output = %q, want %q", got, "ok")
+	}
+}

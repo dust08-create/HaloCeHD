@@ -1,0 +1,44 @@
+{
+  "verdict": "PASS",
+  "build_tag": "mem1206s2dev",
+  "tested_commit": "371481202a17efe8d664f76131ec634ec5296fc8",
+  "build_sha256": "",
+  "timestamp_utc": "2026-12-23T16:35:50Z",
+  "ticket": 1206,
+  "thermal": {
+    "cpu_c": 64,
+    "hdd_c": 38,
+    "fan_pct": 54
+  },
+  "coverage": {
+    "mem_drill_checks_passed": 15,
+    "mem_arena_chunks_harvested": 4,
+    "hosttest_runtime_priority_slots_pass": 1
+  },
+  "assertions": [
+    {
+      "name": "mem_drill_15_of_15_zero_leaks",
+      "ok": true,
+      "got": "runs=1 ok=15 bad=0 leaked=0B last_fail=0",
+      "want": "runs>=1 ok=15 bad=0 leaked=0B last_fail=0"
+    },
+    {
+      "name": "uma_zone_split_general_and_low_dma",
+      "ok": true,
+      "got": "chunks=4 total=6029312B general=4718592B low_dma=1310720B",
+      "want": "chunks>=2 total>low_dma>0"
+    },
+    {
+      "name": "report_slot_bitmap_clean_zero_leaks",
+      "ok": true,
+      "got": "rep_used=0 used=0B hwm=32768B deg=1 ref=4",
+      "want": "rep_used=0 used=0B hwm>=32768B"
+    },
+    {
+      "name": "gpu_healthy_post_drill",
+      "ok": true,
+      "got": "PGRAPH_INTR=0 cpu=64C fan=54%",
+      "want": "PGRAPH_INTR==0"
+    }
+  ]
+}

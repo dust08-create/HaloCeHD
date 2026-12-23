@@ -21,6 +21,16 @@ typedef enum mem_zone_e {
     MEM_ZONE_LOW_DMA = 1  /* write-combined < 0x03FFB000 */
 } mem_zone_t;
 
+/* Hybrid priority floors (0..254 elastic, 255 unstealable FIXED) & report-slot pool (#1206 Slice 2). */
+#define MEM_PRIO_FIXED         255u
+#define MEM_PRIO_ARENA         200u
+#define MEM_PRIO_DEFAULT       120u
+#define MEM_PRIO_ELASTIC_MAX   254u
+#define MEM_STEAL_DWELL_FRAMES 90u
+#define MEM_REPORT_BASE        0x480u /* managed dynamic NV2A report-slot pool (0x480..0x4FF) */
+#define MEM_REPORT_COUNT       128u   /* never 0x000..0x3FF (flares) or >= 0x1000 (dev+0x4CC) */
+#define MEM_REPORT_NONE        0xFFFFu
+
 /* Runtime contract descriptor (no bitfields; Rule T5). */
 typedef struct mem_contract_s {
     mem_req_t req;
@@ -35,8 +45,16 @@ _Static_assert(sizeof(mem_contract_t) == 36, "mem_contract_t layout");
 uint32_t           mem_acquire(const mem_contract_t *c, mem_handle_t *out);
 uint32_t           mem_resize(mem_handle_t *h, uint32_t new_target_bytes);
 void               mem_release(mem_handle_t *h);
+uint32_t           mem_set_priority(const mem_handle_t *h, uint8_t prio);
+uint32_t           mem_get_priority(const mem_handle_t *h);
+uint32_t           mem_pending_shrink(const mem_handle_t *h);
+uint32_t           mem_ack_shrink(mem_handle_t *h, uint16_t retire_slot);
+uint32_t           mem_safe_tick(void);
 void               mem_arena_sweep(void);
 void               mem_frame_tick(void);
+uint16_t           mem_report_alloc(uint32_t owner_id);
+uint32_t           mem_report_free(uint16_t slot);
+uint32_t           mem_report_used_count(void);
 const mem_stats_t *mem_stat_current(void);
 const mem_stats_t *gpu_arena_stat_current(void);
 uint32_t           mem_pressure_active(void);
