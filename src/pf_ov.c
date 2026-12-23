@@ -253,6 +253,15 @@ static u16 *ov_n_l1(u16 *d, u32 lv)                     /* line 1: FPS only at t
     d = pf_put(d, vs == 1u ? "  VSYNC SOFT" : vs == 2u ? "  VSYNC ADAPTIVE" : "  VSYNC ON");
     d = pf_put(d, "  OUT "); d = ov_dec(d, ph[0]); *d++ = 'x'; d = ov_dec(d, ph[1]);
     { u32 tp = OV_A32(OVS_MMSTATS)[1], u = OV_USED_ALL - OV_DEV_PG; d = pf_put(d, "  FREE "); d = ov_mb(d, tp > u ? tp - u : 0u); d = ov_sl(d, "/", tp >> 8); d = pf_put(d, "MB"); }   /* top FREE = total - (ALL - DEV): what the shipped game would have free */
+    if (g_thermal_ptr) {
+        const volatile u8 *th = (const volatile u8 *)g_thermal_ptr;
+        if (*(const volatile u32 *)th == 0x31543748u && (*(const volatile u32 *)(th + 0x2Cu) & 1u)) {
+            d = ov_sl(d, "  CPU ", th[0x08]); *d++ = 'C';
+            d = ov_sl(d, " MB ", th[0x09]); *d++ = 'C';
+            if (th[0x0A]) { d = ov_sl(d, " HDD ", th[0x0A]); *d++ = 'C'; }
+            d = ov_sl(d, " FAN ", (u32)th[0x0B] * 2u); *d++ = '%';
+        }
+    }
     *d++ = 0;
     return d;
 }

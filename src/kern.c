@@ -21,6 +21,7 @@
 #define KERN_ORD_OXOS        445u       /* OXOS oxos_version_text: present only on OXOS */
 
 u32 g_oxos;                             /* 1 = the running kernel is OXOS (set by kern_boot) */
+u32 g_thermal_ptr;                      /* OXOS export 452 (oxos_thermal) H720_THERMAL_BLOCK pointer, or 0 */
 
 #ifdef DETCTR
 /* #825 (S4b): the address of our kernel's stats block H720Stats (data export 446 oxos_disk_stats), or 0 on a kernel without it (stock, Cerbios, an older OXOS).
@@ -37,6 +38,24 @@ typedef u32 __attribute__((aligned(1))) kern_u32u;   /* a dword at any byte (the
  * MmAllocateContiguousMemoryEx), and widening only the first leaves the clamp for every request above 0x7FCF and drops it for those between: the
  * ceiling has to change in OXOS itself (#771). */
 void ud_boot(void);                                     /* diskmode.c (filesystem module, #786): the saved DISK SPEED, on this kernel only if it is ours */
+extern u8 set_fan_floor, set_temp_cpu, set_temp_board, set_temp_hdd;   /* ui_opts.c: COOLING & FAN settings */
+
+/* Push saved COOLING & FAN menu targets/floor into OXOS H720Thermal (ordinal 452). No-op on stock/Cerbios. */
+void kern_thermal_apply(void)
+{
+    static const u8 floor_duty[9] = { 0u, 10u, 15u, 20u, 25u, 30u, 35u, 40u, 50u };
+    volatile u8 *b = (volatile u8 *)g_thermal_ptr;
+    if (!b || *(const volatile u32 *)b != 0x31543748u) return;
+    b[0x0D] = (u8)(50u + (set_temp_cpu < 5u ? set_temp_cpu : 2u) * 5u);
+    b[0x0E] = (u8)(45u + (set_temp_board < 5u ? set_temp_board : 2u) * 5u);
+    b[0x0F] = (u8)(40u + (set_temp_hdd < 5u ? set_temp_hdd : 2u) * 5u);
+    if (set_fan_floor == 0u) {
+        b[0x11] = 0u;                                   /* Mode = 0: stock SMC auto */
+    } else {
+        b[0x10] = floor_duty[set_fan_floor < 9u ? set_fan_floor : 3u];
+        if (b[0x11] == 0u) b[0x11] = 1u;                /* active curve; preserve failsafe Mode 2 if latched */
+    }
+}
 static void kern_widen(void)
 {
     u8 *fn, *p; u32 fl, cr0;
@@ -79,6 +98,8 @@ void kern_boot(void)
     pf_cal_boot();                                      /* #789: the CPU's cycle counter rate, 2 ms against the PM timer (profiling module); no code that ran before it converts cycles to time (they run per frame or later) */
     g_oxos = kx_has(KERN_ORD_OXOS);
     if (!g_oxos) kern_widen();
+    g_thermal_ptr = kx_has(452u) ? (u32)kx_export(452u) : 0u;
+    kern_thermal_apply();
 #ifdef DETCTR
     ks_stats = kx_has(446u) ? (u32)kx_export(446u) : 0u;        /* (kx_has bounds-checks the table: a stock or Cerbios table ends before 446) */
 #endif

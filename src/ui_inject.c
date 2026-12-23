@@ -18,7 +18,7 @@
 #define UI_TAGS         983u            /* tags of ui.map (UI_TAG_COUNT) */
 #define UI_SCRATCH      0x40000u        /* the scratch block (256 KB: injected tags + >=16 KB tail for sv_scan/sv_imp) */
 #define UI_HELP_POOL    32768u          /* stock-zlib 1.1.3 bump pool: hufts (~11.5 KB) + 4 KB window (wbits -12) + states (>16 KB) */
-#define UI_HELP_RESERVE (((UI_HELP_LEN + 3u) & ~3u) + UI_HELP_POOL)   /* top of scratch: inflated help + pool, dead after ui_build (the tail sv_scan uses) */
+#define UI_HELP_ALIGN   ((UI_HELP_LEN + 3u) & ~3u)                    /* inflated help text at the very top of scratch (pool lies below it and dies on inflateEnd) */
 #define UI_SALT         0xF000u         /* TAG_SALT */
 #define UI_DEF          0x3ECu          /* DEF_SIZE */
 #define UI_CHILD        80u             /* CHILD_SIZE */
@@ -44,8 +44,8 @@ enum { PK_SCREEN, PK_MENU, PK_HEADER, PK_HELP_DEF, PK_USTR_MAIN, PK_USTR_HELP, P
 #define K_XBOX          (K_XUSTR + 2u)
 #define K_XMODAL        (K_XUSTR + 3u)
 #define K_TOTAL         (K_XUSTR + 4u)
-_Static_assert(K_TOTAL == 175, "K_TOTAL: the new-tag count");
-_Static_assert(UI_PAGE_MAXR == 6 && UI_LIST_COUNT == 13 && UI_PAGE_COUNT == 8, "the page / list counts the numbering above is built from");
+_Static_assert(K_TOTAL == 219, "K_TOTAL: the new-tag count");
+_Static_assert(UI_PAGE_MAXR == 7 && UI_LIST_COUNT == 17 && UI_PAGE_COUNT == 9, "the page / list counts the numbering above is built from");
 
 /* the state: the scratch block and its bump pointer, the template data pointers, the data pointer and kind of every new tag, the menu tag
  * per page (the asm dispatch), the first help string per page row (6 per page) and the edit list's tag id */
@@ -73,8 +73,8 @@ static u32 mod_newtags;                      /* the copy of the tag array (983 +
 static u16 *g_sv_status_buf;                 /* mutable UTF-16 status buffer (128 wchars in g_ui_scratch) */
 static u32 g_sv_help_refs;                   /* writable address of O_SVIMP_DRV's 2 ping-pong ustr refs in g_ui_scratch */
 static struct sv_ui_state { u32 gen, last_key; u8 drv, prev, touched, ping; } *g_sv_ui;
-_Static_assert(sizeof(g_new_data) == 700, "g_new_data: 4 B per new tag");
-_Static_assert(sizeof(g_help_base) == 96 && sizeof(g_page_menu_tag) == 32, "help_base 48 words, page_menu_tag 8");
+_Static_assert(sizeof(g_new_data) == 876, "g_new_data: 4 B per new tag");
+_Static_assert(sizeof(g_help_base) == 126 && sizeof(g_page_menu_tag) == 36, "help_base 63 words, page_menu_tag 9");
 
 typedef u32 __attribute__((may_alias)) ui_w32;
 typedef u16 __attribute__((may_alias)) ui_w16;
@@ -90,7 +90,7 @@ static u32 ui_tagid(u32 k) { return ((UI_SALT + k) << 16) | (UI_TAGS + k); }   /
 static u32 ui_salloc(u32 n)                  /* zeroed, 4-aligned; 0 on overflow */
 {
     u32 p = g_ui_bump, e = (p + n + 3u) & ~3u;
-    if (e > g_ui_scratch + UI_SCRATCH - UI_HELP_RESERVE) return 0;   /* the top reserve holds the inflated help text during the build */
+    if (e > g_ui_scratch + UI_SCRATCH - UI_HELP_ALIGN) return 0;     /* top UI_HELP_ALIGN holds inflated help during ui_build; zlib pool is already dead */
     g_ui_bump = e;
     ui_zero(p, n);
     return p;
@@ -152,10 +152,10 @@ static u32 ui_help_inflate(void)
     static const char ver[] = "1.1.3";
     struct ui_zpool pool;
     struct ui_zstream s;
-    u8 *out = (u8 *)(g_ui_scratch + UI_SCRATCH - UI_HELP_RESERVE), *b = (u8 *)&s;
+    u8 *out = (u8 *)(g_ui_scratch + UI_SCRATCH - UI_HELP_ALIGN), *b = (u8 *)&s;
     u32 i, ok;
-    pool.p = out + ((UI_HELP_LEN + 3u) & ~3u);
-    pool.end = out + UI_HELP_RESERVE;
+    pool.p = out - UI_HELP_POOL;
+    pool.end = out;
     for (i = 0; i < sizeof s; i++) b[i] = 0;
     s.zalloc = ui_zalloc; s.zfree = ui_zfree; s.opaque = &pool;
     s.next_in = ui_help_z; s.avail_in = sizeof ui_help_z;

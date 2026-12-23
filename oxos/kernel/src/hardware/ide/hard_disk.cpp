@@ -876,6 +876,55 @@ static void DiskPassThrough(PIRP Irp) {
     StartNextIdePacket();
 }
 
+#if H720_PROBE1
+// Idle-only ATA SMART READ DATA (0xB0/0xD0) for thermal fan control. Never contends with an active DMA/PIO IRP or stalls >50 ms.
+// Returns: 1 = ok (*OutTempC valid), 2 = SMART unsupported/disabled, 3 = drive error/timeout/no temp attr, 4 = channel busy.
+UCHAR ReadSmartTempIfIdle(UCHAR *OutTempC) {
+    if (!H720Stats.IdentifyValid || !(H720Stats.Id82 & 1) || !(H720Stats.Id85 & 1))
+        return 2;
+    PIDE_CHANNEL_OBJECT ch = &IdexChannelObject;
+    if (ReadsHeld || WritesHeld || ch->CurrentIrp || ch->ExpectingBusMasterInterrupt || ch->StartPacketBusy || ch->DeviceQueue.Busy)
+        return 4;
+    KIRQL old = KfRaiseIrql(ch->InterruptIrql);
+    if (ch->CurrentIrp || ch->ExpectingBusMasterInterrupt || (inb(IDE_ALT_STATUS) & IDE_STATUS_BSY)) {
+        KfLowerIrql(old);
+        return 4;
+    }
+    outb(IDE_CONTROL, 2); // nIEN: polled PIO
+    outb(IDE_DRIVE, 0xA0);
+    outb(IDE_FEATURES, 0xD0); // SMART READ DATA
+    outb(IDE_COUNT, 0);
+    outb(IDE_LBA0, 0);
+    outb(IDE_LBA1, 0x4F);
+    outb(IDE_LBA2, 0xC2);
+    outb(IDE_COMMAND, 0xB0);
+    KeStallExecutionProcessor(1);
+    bool ready = WaitForIdeStatus(IDE_STATUS_BSY, 0, 50000);
+    UCHAR st = inb(IDE_ALT_STATUS);
+    if (!ready || (st & (IDE_STATUS_BSY | IDE_STATUS_ERR | IDE_STATUS_DF)) || !(st & IDE_STATUS_DRQ)) {
+        inb(IDE_STATUS);
+        outb(IDE_CONTROL, 0);
+        KfLowerIrql(old);
+        return 3;
+    }
+    static UCHAR SmartBuf[512];
+    for (ULONG i = 0; i < 256; i++) {
+        USHORT w = inw(IDE_DATA);
+        SmartBuf[2 * i] = (UCHAR)w;
+        SmartBuf[2 * i + 1] = (UCHAR)(w >> 8);
+    }
+    inb(IDE_STATUS);
+    outb(IDE_CONTROL, 0);
+    KfLowerIrql(old);
+    UCHAR t = chipset::SmartParseTempC(SmartBuf);
+    if (!t)
+        return 3;
+    if (OutTempC)
+        *OutTempC = t;
+    return 1;
+}
+#endif
+
 static NTSTATUS NTAPI DiskFlush(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
 #if H720_PROBE1
     // Through the request queue (DiskDoFlush), behind the commands already queued: never skipped because the channel is busy, and the error goes up.

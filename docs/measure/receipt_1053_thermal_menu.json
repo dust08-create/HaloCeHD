@@ -1,0 +1,47 @@
+{
+  "verdict": "PASS",
+  "build_tag": "thmenu1053dev",
+  "tested_commit": "cee621ce41eb2a54688b214aa5f858db1c7ea47b",
+  "build_sha256": "843412364494ee2930a46670176268cb39f1fe6933445cc746a0d2e22d86bd94",
+  "dev_kernel_sha256": "f92f6c1206d2d34b8327390b653ff3764534a99b74727f4f76c5ec3fe404c4c3",
+  "release_kernel_sha256": "17e7bd9eb6e5349d0fca0888097f61cf34d49394f4f4a75a6cd75db953c659e8",
+  "release_delta_bytes": 992,
+  "release_extra_ram_pages": 0,
+  "timestamp_utc": "2026-12-23T04:16:24Z",
+  "ticket": 1053,
+  "coverage": {
+    "thermal_samples": 539,
+    "smart_samples": 36,
+    "ui_scratch_used_bytes": 230468,
+    "ui_scratch_free_bytes": 31676
+  },
+  "assertions": [
+    {
+      "name": "oxos_thermal_kernel_swapped_and_exported",
+      "ok": true,
+      "got": "ks_idw=0xf92f6c12 g_oxos=1 g_thermal_ptr=0x8004585c rl_thermal_ptr=0x8004585c hw_flags=0x0440 (1.6 Xcalibur)",
+      "want": "ks_idw=0xf92f6c12 g_oxos=1 g_thermal_ptr==rl_thermal_ptr!=0"
+    },
+    {
+      "name": "ui_inject_9_pages_with_sv_scan_headroom",
+      "ok": true,
+      "got": "g_ui_inject_status=1 used=230468B free=31676B page8_menu=0xf0c4049b",
+      "want": "status=1 free>=16384B page8_menu!=0"
+    },
+    {
+      "name": "cooling_menu_live_apply_and_fan_curve",
+      "ok": true,
+      "got": "owner menu test applied set_fan_floor=1(20%) set_temp_cpu=3(65C) set_temp_board=3(60C) set_temp_hdd=1(45C) -> live fan=66%->74% mode=curve smart=ok(36/36, 0 fails, 0 smb_errors)",
+      "want": "menu settings applied live to H720Thermal and modulated fan duty"
+    },
+    {
+      "name": "detailed_overlay_top_line_renders_temps_at_720p",
+      "ok": true,
+      "got": "st_text line 1 = 'FPS 14.3  1280x720  GEAA  VSYNC SOFT  OUT 1280x720  FREE 17.5/128MB  CPU 62C MB 62C HDD 43C FAN 74%' (frame 9914, shot_1053_thermal_overlay.png)",
+      "want": "DETAILED top line shows CPU/MB/HDD/FAN cleanly without wrap"
+    }
+  ],
+  "visual_shots": [
+    "docs/measure/shot_1053_thermal_overlay.png"
+  ]
+}

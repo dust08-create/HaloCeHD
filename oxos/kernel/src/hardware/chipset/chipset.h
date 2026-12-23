@@ -5,6 +5,7 @@
 #include <core/core.h>
 #include <runtime/runtime.h>
 #include <runtime/types.h>
+#include <hardware/chipset/thermal.h>
 
 typedef struct _PCI_SLOT_NUMBER {
     union {
@@ -85,6 +86,9 @@ BOOLEAN ArmSmcEvents(BOOLEAN Dashboard);
 void HandleSmcEvents(ULONG reason);
 #if H720_PROBE1 && H720_WATCHDOG
 extern volatile ULONG SmcLastReason, SmcEventCount;
+#endif
+#if H720_PROBE1
+extern H720_THERMAL_BLOCK H720Thermal;
 #endif
 extern volatile ULONG BootFlags;
 void SetBootLed(UCHAR Pattern); // the front LED's boot status (spec/oxos_internal/03 §6)

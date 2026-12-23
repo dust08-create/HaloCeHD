@@ -14,7 +14,12 @@ namespace xk::hardware::chipset {
 // The SMC (SMBus address 0x20) and its registers that more than one section uses.
 constexpr UCHAR SMC_ADDRESS = 0x20, SMC_RESET = 0x02, SMC_TRAY_STATE = 0x03, SMC_SCRATCH = 0x1B;
 #if H720_PROBE1
-constexpr UCHAR SMC_FAN_MODE = 0x05; // only the probe kernel's start writes it (InitSmcColdBoot)
+constexpr UCHAR SMC_FAN_MODE = 0x05, SMC_FAN_SPEED = 0x06, SMC_CPU_TEMP = 0x09, SMC_BOARD_TEMP = 0x0A, SMC_FAN_READBACK = 0x10;
+constexpr UCHAR ADM1032_ADDRESS = 0x98, ADM1032_BOARD_TEMP = 0x00, ADM1032_CPU_TEMP = 0x01;
+XK_PERSIST H720_THERMAL_BLOCK H720Thermal;
+static KDPC ThermalDpc;
+static KTIMER ThermalTimer;
+static UCHAR ThermalLastWritten, ThermalAutoSent, ThermalUseAdm;
 #endif
 
 static volatile ULONG CurrentTrayState = 0xFFFFFFFF, TrayStateChanges; // updated by SMC events
@@ -500,10 +505,10 @@ static void WriteSmc(UCHAR Register, ULONG Value) {
 void InitSmcColdBoot(bool HandedOver) {
     ULONG v;
 #if H720_PROBE1
-    // D-arch-283: whatever fan mode the host left (a fixed speed, or a curve it no longer runs), the SMC goes back to its own automatic control. Register 0x05 is the
-    // fan mode, 0 = automatic and 1 = manual (xboxdevwiki "PIC"; spec/evox/04 §1 writes 1 for a manual speed). Register 0x06, the manual speed, is not written.
-    // Once per start, five tries at most (each already retries inside the SMBus transaction).
-    for (int i = 0; i < 5 && !NT_SUCCESS(HalWriteSMBusValue(SMC_ADDRESS, SMC_FAN_MODE, FALSE, 0)); i++) {
+    // Start immediately at the 40% minimum floor (SMC duty 20/50, manual mode 1) until the 2 s ThermalDpc curve takes over.
+    for (int i = 0; i < 5 && !NT_SUCCESS(HalWriteSMBusValue(SMC_ADDRESS, SMC_FAN_SPEED, FALSE, 20)); i++) {
+    }
+    for (int i = 0; i < 5 && !NT_SUCCESS(HalWriteSMBusValue(SMC_ADDRESS, SMC_FAN_MODE, FALSE, 1)); i++) {
     }
 #endif
     if (NT_SUCCESS(HalReadSMBusValue(SMC_ADDRESS, SMC_AV_PACK, FALSE, &v)))
@@ -673,6 +678,82 @@ static void NTAPI SmcDpcRoutine(PKDPC, PVOID, PVOID, PVOID) {
     KeSetEvent(&SMBusLock, 0, FALSE);
 }
 
+#if H720_PROBE1
+static void NTAPI ThermalDpcRoutine(PKDPC, PVOID, PVOID, PVOID) {
+    if (ShutdownPending || ConsoleStopping)
+        return;
+    if (!SMBusLockReady)
+        AcquireSMBus();
+    if (!SMBusLock.Header.SignalState) {
+        H720Thermal.BusySkips++;
+        return;
+    }
+    KeResetEvent(&SMBusLock);
+    auto &b = H720Thermal;
+    ULONG cpu = 0, board = 0, fan = 0;
+    UCHAR tAddr = ThermalUseAdm ? ADM1032_ADDRESS : SMC_ADDRESS;
+    UCHAR rCpu = ThermalUseAdm ? ADM1032_CPU_TEMP : SMC_CPU_TEMP;
+    UCHAR rBoard = ThermalUseAdm ? ADM1032_BOARD_TEMP : SMC_BOARD_TEMP;
+    bool ok = NT_SUCCESS(SMBusTransaction(tAddr, rCpu, 1, true, &cpu)) && NT_SUCCESS(SMBusTransaction(tAddr, rBoard, 1, true, &board));
+    bool fanOk = NT_SUCCESS(SMBusTransaction(SMC_ADDRESS, SMC_FAN_READBACK, 1, true, &fan));
+    if (ok && cpu >= 10 && cpu <= 115 && board >= 10 && board <= 100) {
+        b.CpuC = (UCHAR)cpu;
+        b.BoardC = (UCHAR)board;
+        b.ConsecErrs = 0;
+        b.Flags |= 1u;
+        if (b.CpuC > b.PeakCpuC)
+            b.PeakCpuC = b.CpuC;
+        if (b.BoardC > b.PeakBoardC)
+            b.PeakBoardC = b.BoardC;
+    } else {
+        b.SmbErrors++;
+        if (b.ConsecErrs < 255)
+            b.ConsecErrs++;
+    }
+    if (fanOk && fan <= 50)
+        b.FanRead = (UCHAR)fan;
+    // Poll ATA SMART temp every 30 s (15 ticks) plus first tick (or retry after busy_skip), while not unsupported or disabled by errors.
+    if (b.SmartState != 2 && b.SmartState != 3 && (b.Samples == 0 || b.SmartState == 4 || (b.Samples % 15u) == 0)) {
+        UCHAR hdd = 0;
+        UCHAR st = ide::ReadSmartTempIfIdle(&hdd);
+        if (st == 1) {
+            b.SmartState = 1;
+            b.HddC = hdd;
+            b.SmartSamples++;
+            b.Flags |= 2u;
+            if (hdd > b.PeakHddC)
+                b.PeakHddC = hdd;
+        } else if (st == 3) {
+            b.SmartFails++;
+            b.SmartState = b.SmartFails >= 2 ? 3 : 0; // retry once, then fail-closed for rest of boot
+        } else {
+            b.SmartState = st; // 2 = unsupported, 4 = busy_skip (retries next 2 s tick)
+        }
+    }
+    if (b.Mode == 0) {
+        if (!ThermalAutoSent) {
+            ULONG z = 0;
+            if (NT_SUCCESS(SMBusTransaction(SMC_ADDRESS, SMC_FAN_MODE, 1, false, &z)))
+                ThermalAutoSent = 1;
+        }
+    } else {
+        ThermalAutoSent = 0;
+        UCHAR duty = ThermalComputeDuty(b, b.CpuC, b.BoardC, b.HddC);
+        b.FanCmd = duty;
+        if (duty > b.PeakFanCmd)
+            b.PeakFanCmd = duty;
+        if (duty != ThermalLastWritten || (b.Samples % 15u) == 0) {
+            ULONG dv = duty, mv = 1;
+            if (NT_SUCCESS(SMBusTransaction(SMC_ADDRESS, SMC_FAN_SPEED, 1, false, &dv)) &&
+                NT_SUCCESS(SMBusTransaction(SMC_ADDRESS, SMC_FAN_MODE, 1, false, &mv)))
+                ThermalLastWritten = duty;
+        }
+    }
+    b.Samples++;
+    KeSetEvent(&SMBusLock, 0, FALSE);
+}
+#endif
+
 // SCI: the PM timer overflow (folded into the performance counter) and the SMC's GPE.
 static BOOLEAN NTAPI SciService(PKINTERRUPT, PVOID) {
     BOOLEAN handled = FALSE;
@@ -697,6 +778,36 @@ void StartSmcEvents() {
     ULONG vector = HalGetInterruptVector(12, &irql);
     KeInitializeInterrupt(&SciInterrupt, SciService, nullptr, vector, irql, LevelSensitive, TRUE);
     KeConnectInterrupt(&SciInterrupt);
+#if H720_PROBE1
+    auto &b = H720Thermal;
+    if (b.Magic != H720_THERMAL_MAGIC || b.Size != sizeof(b)) {
+        memset(&b, 0, sizeof(b));
+        b.Magic = H720_THERMAL_MAGIC;
+        b.Size = sizeof(b);
+        b.TargetCpuC = 60;
+        b.TargetBoardC = 55;
+        b.TargetHddC = 50;
+        b.FloorDuty = 20; // 40%
+        b.Mode = 1;
+    }
+    // Probe ADM1032 (0x98, rev 1.0-1.5) once at PASSIVE_LEVEL for independent CPU (0x01) vs board (0x00) sensors; fall back to SMC 0x20 (0x09/0x0A) on rev 1.6.
+    ULONG pCpu = 0, pBoard = 0;
+    if (NT_SUCCESS(HalReadSMBusValue(ADM1032_ADDRESS, ADM1032_CPU_TEMP, FALSE, &pCpu)) &&
+        NT_SUCCESS(HalReadSMBusValue(ADM1032_ADDRESS, ADM1032_BOARD_TEMP, FALSE, &pBoard)) && pCpu >= 10 && pCpu <= 115 && pBoard >= 10 && pBoard <= 100) {
+        ThermalUseAdm = 1;
+        b.Flags |= 8u;
+    } else {
+        ThermalUseAdm = 0;
+        b.Flags &= ~8u;
+    }
+    ThermalLastWritten = 0;
+    ThermalAutoSent = 0;
+    KeInitializeDpc(&ThermalDpc, ThermalDpcRoutine, nullptr);
+    KeInitializeTimerEx(&ThermalTimer, NotificationTimer);
+    LARGE_INTEGER due;
+    due.QuadPart = -20000000LL; // 2 s periodic thermal control
+    KeSetTimerEx(&ThermalTimer, due, 2000, &ThermalDpc);
+#endif
 }
 
 // The XBE loader, after the image is in memory (the reference's 0x80014cc9): from now on an eject resets. The dashboard turns the SMC's own reset-on-eject off
