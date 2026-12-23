@@ -52,14 +52,15 @@ The required scheduler remains separate from governor and must not use stale fra
 `fc_window()` is the only caller of `proj_view` and the only place `half_tan` is computed (it was recomputed about 2N + 2 times per window). Consumers read `fc_w` directly: `shd_walk_begin`, `shd_rank`, `shd_lod_skip` (after its `gov_shd_lv` test), `hy_zoomed`, and (#196) `occ_frame`, which takes its camera basis (`cP`, `cF`, `cU`, `cR`) from `fc_w.pv.pos/fwd/up/right` (bit-identical: same floats, same cross product; `occ_frame` keeps its own five-corner loop, its `v[2] < 0.0001f` and extent `> 0.0001f` tests and `tx0/ty1/sxk/syk`, which differ from `proj_view`'s on NaN, thresholds and corner count). The basis is valid whenever the camera is not mirrored, `ok` or not (`proj_view` fills it before its `n < 4` / degenerate returns); `occ_frame` never runs for a mirrored camera (`occ_active.pre` skips `CAM_MIRROR`), so it never reads an unfilled basis. A mirror camera gives `ok` 0 (as `proj_view` always did) but still `htan` (as `half_tan` always did); the shadow LOD keeps reading the live camera position and forward vector.
 Check (TELEM): `fc_wnd` counts windows begun (gm_wb, `mm_window`), `fc_fills` the fills, `fc_stale` the consumer reads whose `fc_w.seq` is not the current window (must stay 0). [check: hardware, D-proc-117: host test retired in #379]
 
-## Shared Camera Prediction (`fc_pred`, Planned `#1206` Slice 6)
+## Shared Camera Prediction (`fc_pred`, Live `#1206` Slice 6a)
 
-Extract and generalize `src/seam_pf.c`'s camera-motion extrapolation into one `frame`-owned read-only view (`const fc_pred_t *` in `src/fctx.c` / `src/fctx.h`), updated once per primary window from `fc_w`:
-- **Cut / teleport suppression:** Suppresses extrapolation when forward-vector delta exceeds `~25 deg` or camera position teleports across checkpoints/cuts, publishing `valid = 0` cleanly.
-- **Multi-horizon frustums:**
-  - **Short (`N+1` / `N+2`, `~16–66 ms`):** Drives async `occ_hyb` GPU depth passes, CPU `N+1`/`N+2` prep, and `scheduler` `SCHED_DOM_IO` unbuffered `Z:` reads so `0.5–2.5 ms` Xbox HDD latency hides inside the frame pipeline.
-  - **Medium (`0.25–0.5 s` + wide `1.3x` cone):** Drives approaching object/LOD/cluster prefetch (combining Halo object velocity `+0x18` and culler just-occluded state) across **GEAA (`.sm`/`.smm`)**, **Culler (`occ_sctri`, static BSP/chunk AABBs, `occ_pcache`)**, and **future texture / mip streaming** for 64 MB / 1080i RAM savings.
-- **Layer contract:** Computed once in L3 `frame`; consumers read `const fc_pred_t *` with `seq` staleness checking and never duplicate camera history or extrapolation math.
+`fc_pred_t fc_pred` (`src/hal/fctx.h`, populated by `fc_window()` in `src/fctx.c`) generalizes `src/seam_pf.c`'s camera-motion extrapolation into one L3 `frame`-owned read-only view updated once per primary non-mirror screen window (`!fc_w.mirror && !fc_w.idx && fc_w.ok`; skipped on `fc_w.split`):
+- **Cut / teleport suppression:** Suppresses extrapolation (`valid = 0`, `cut = 1`, `kf_med = 0`, `vel_pos = vel_fwd = 0`) when forward-vector dot `< 0.90` (`~25.8 deg` rotation), camera position delta `> 4.0` world units/frame (`dist^2 > 16.0`), or frame jump `> 2` / backward wrap.
+- **Explicit movement + multi-horizon prediction:**
+  - **Translation & turn deltas:** `vel_pos[3]`, `vel_fwd[3]` (walking, running, Warthog, Banshee motion).
+  - **Short (`N+1` / `N+2`):** `pos_n1[3]`, `pos_n2[3]` for async `occ_hyb` GPU depth, CPU prep, and `scheduler::SCHED_DOM_IO` unbuffered `Z:` reads.
+  - **Medium (`0.25 s`, `kf_med <= 12`):** `pos_med[3]`, normalized `fwd_med[3]`, and `fc_pred_extrap_rows(cur_R, frame_no, frame_us, out_R)` consumed directly by `src/seam_pf.c` (with zero duplicate camera history; `sem_pfq()` per-object velocity `+0x18` stays intact).
+- **Layer contract:** Computed once in L3 `frame` (no upward dependency on `governor`/`geaa`/`culler`); consumers read `fc_pred` with `seq` staleness checking. Under `#ifdef TELEM`, `fc_pred_updates` and `fc_pred_cuts` expose update/suppression counts.
 
 ## Open questions
 

@@ -38,7 +38,7 @@
 #define SEM_PFN   6u                          /* the frame's best candidates served */
 #define SEM_PFOPS 3u                          /* prefetch builds / streams per frame at most */
 u32 seam_pf_on = 1u;                           /* every flavour (a word like seam_bnew): 0 = no prefetch / warm-up (A / B: emu_gpu 104, HW) */
-static float sem_pfr[4][4]; static u32 sem_pff, sem_pfi, sem_pfsalt, sem_pfwn;
+static u32 sem_pfi, sem_pfsalt, sem_pfwn;
 /* p's table may come now without evicting: it fits (sem_cfits) and 1/4 of the cap stays free */
 PF_CO u32 sem_pfok(const struct sem_part *p, const struct sem_rec *r)
 {
@@ -156,15 +156,12 @@ PF_CO void sem_pfq(const u8 *o, float *q)
 PF_CO void sem_pf(const struct se_fr *world)
 {
     struct se_fr f[3]; u32 arr = *(const u32 *)0x2FC6AC, hdr, hw, i, j, k, n, d, lo, lo0, cl, nw, oc, key[SEM_PFN], res, ops = 0;
-    const u8 *h, *o, *ob[SEM_PFN]; float R[4][4], q[4], w, kf;
+    const u8 *h, *o, *ob[SEM_PFN]; float R[4][4], q[4], w;
     SEM_T(seam_pfc[PF_FRAMES]++);
     if (!seam_pf_on) return;
     sem_pfdrop();
     if (sem_buildus < sem_bcap() && arr && (hdr = *(const u32 *)(arr + 0x34u)) != 0u) {
-        kf = 250000.0f / (float)(gov_fr_us > 1000u ? gov_fr_us : 33333u); if (kf > 12.0f) kf = 12.0f;
-        if (sem_pff != occ_frame_no - 1u || !(se_dot3(world->R[3], sem_pfr[3]) > 0.9f * se_dot3(world->R[3], world->R[3]))) kf = 0.0f;   /* (camera cut: not extrapolated) */
-        for (i = 0; i < 16u; i++) { w = world->R[i >> 2][i & 3u]; R[i >> 2][i & 3u] = w + kf * (w - sem_pfr[i >> 2][i & 3u]); sem_pfr[i >> 2][i & 3u] = w; }
-        sem_pff = occ_frame_no;
+        (void)fc_pred_extrap_rows(world->R, occ_frame_no, gov_fr_us, R);
         sem_pfrows(&f[0], (const float (*)[4])R, 1.0f); sem_pfrows(&f[1], world->R, SEM_PFK); sem_pfrows(&f[2], (const float (*)[4])R, SEM_PFK);
         hw = *(const u16 *)(arr + 0x2Eu); if (hw > 2048u) hw = 2048u;
         k = *(const u16 *)(arr + 0x32u); d = (k - sem_pfsalt) & 0x7FFFu; lo = sem_pfsalt; sem_pfsalt = k;

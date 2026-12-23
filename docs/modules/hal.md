@@ -24,7 +24,7 @@ HAL is not the separate offscreen allocation manager.
 `rect_fb_from_ndc` and `rect_rt_from_fb` convert explicitly; `scis_set/reset` call stock through `GOR_SCIS`.
 `rt_bind` resets scissors, changes target and sets its full viewport; no current mod path calls it (`src/hal/rt.h`).
 
-`src/hal/fctx.h` is the read-only view of the window context `fc_w` (struct, extern, TELEM stale-read check `FC_USE`); it holds no state of its own. The definition and the once-per-window fill are `src/fctx.c` (docs/modules/frame.md), so L3 features read the camera view without including a frame-module header (#139).
+`src/hal/fctx.h` is the read-only view of the window context `fc_w` and the shared multi-horizon camera/player-movement predictor `fc_pred` (`fc_pred_t`, `#1206` Slice 6a: `seq`, `frame`, `valid`, `cut`, `pos`, `vel_pos`, `fwd`, `vel_fwd`, `pos_n1`, `pos_n2`, `pos_med`, `fwd_med`, `kf_med`, `world_R_prev`, `world_R_med`, plus TELEM counters `fc_pred_updates`/`fc_pred_cuts`). It holds no state of its own. The definitions and once-per-window fills are `src/fctx.c` (docs/modules/frame.md), so consumers read the camera view and motion prediction without including a frame-module header (#139, #1206).
 
 ## Budgets
 
