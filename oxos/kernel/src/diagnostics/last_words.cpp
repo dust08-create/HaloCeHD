@@ -357,14 +357,14 @@ static void WdBuildFullPacket(ULONG Cause, ULONG Code, const WdFaultRegs *R, ULO
 }
 
 [[noreturn]] void WdHandoffRegs(ULONG Cause, ULONG Code, const WdFaultRegs *Regs, ULONG Cr2, ULONG Extra) {
-    WdFaultRegs local = {};
+    cli(); WdFaultRegs local = {}; // cli-bounded: noreturn watchdog handoff into KiQuickReboot
     if (Regs)
         local = *Regs;
     if (WdInHandoff) {
         WdNoteColdReset('R', Code, local.Eip);
         HalReturnToFirmware(4); // re-entrant fault during handoff: immediate fatal reset (no FS wait under cli())
     }
-    WdInHandoff = 1;
+    WdInHandoff = 1; BootMarksResume(); BootStep(STEP_SHUT_BEGIN); // #1053: CMOS steps survive handoff stall
     // Read-only pre-quiesce EP fault harvest (before KiQuickRebootQuiesce halts the APU; store nothing to MMIO).
     // Guard on NV_PAPU_EPRST == 3 (EP+DSP running): reading EP P-RAM while EPRST=0 can wedge MCPX silicon.
     bool haveEpFault = false;

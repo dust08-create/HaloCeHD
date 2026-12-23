@@ -333,7 +333,7 @@ extern "C" void KiQuickRebootQuiesce() {
                 hang.GpuStAfter = nv(0x400700);
                 if (hang.GpuStAfter != 0) {
 #if H720_PROBE1 && H720_WATCHDOG
-                    diagnostics::WdNoteColdReset('G', hang.GpuStAfter, hang.GpuIntr[1]);
+                    diagnostics::WdNoteColdReset('G', hang.GpuStAfter, hang.GpuIntr[1]); HalReturnToFirmware(4); // #1053: escalate wedged PGRAPH
 #else
                     HalReturnToFirmware(4); // PGRAPH still wedged after PMC_ENABLE reset: escalate to cold reset
 #endif
@@ -407,7 +407,7 @@ XBAPI void NTAPI HalReturnToFirmware(ULONG Routine) {
 #if H720_PROBE1 && H720_WATCHDOG
     if (Routine != 2) {
         ULONG caller = (ULONG)__builtin_return_address(0);
-        diagnostics::WdNoteColdReset('F', Routine, caller);
+        if (!diagnostics::WdIsInHandoff()) diagnostics::WdNoteColdReset('F', Routine, caller);
         if (diagnostics::WdIsArmed() && !diagnostics::WdIsInHandoff()) {
             ULONG esp;
             __asm__ volatile("mov %%esp, %0" : "=r"(esp));

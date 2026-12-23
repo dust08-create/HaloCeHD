@@ -26,6 +26,8 @@ typedef int s32;
 typedef short s16;
 #include "helpers.h"
 #include "stock/stock.h"                 /* STK_MAP_TYPE (occ_on_tick) */
+#include "dev/dbg_flight.h"              /* #1021: Tier-2 flight macros (0 B unless -DH7_DBG_FLIGHT) */
+#include "dev/dbg_nv2a.h"                /* #1022: Tier-2 NV2A macros (0 B unless -DH7_DBG_NV2A) */
 #ifdef TELEM
 #define OCC_HYB                  /* culler hybrid V1 (src/dev/occ_hyb.c), dev flavours only (release / playtest: none) */
 #endif
@@ -424,6 +426,9 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
      defined(H7_DBG_STACK) || defined(H7_DBG_D3D) || defined(H7_DBG_MEMGUARD)) && !defined(TELEM)
 #error "Tier-2 debug probes are dev-only (TELEM required)"
 #endif
+#pragma GCC push_options
+#pragma GCC target("no-sse,no-mmx")
+#pragma GCC optimize("Os", "no-tree-vectorize")
 #if defined(TELEM) && (defined(H7_DBG_ARENA) || defined(H7_DBG_FLIGHT) || defined(H7_DBG_NV2A) || \
      defined(H7_DBG_STACK) || defined(H7_DBG_D3D) || defined(H7_DBG_MEMGUARD))
 #include "dev/dbg_arena.c"               /* #1020: debug RAM reserve every Tier 2 probe allocates from (dev, opt-in) */
@@ -443,3 +448,4 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #if defined(TELEM) && defined(H7_DBG_MEMGUARD)
 #include "dev/dbg_memguard.c"            /* #1025: memory guard quarantine ring in the dbg arena (dev, opt-in) */
 #endif
+#pragma GCC pop_options
