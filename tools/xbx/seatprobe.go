@@ -7,7 +7,7 @@ import (
 
 // probeEvery is the least time between two probes of one waiter process: the probe binds UDP 7721
 // for up to 3 s, and the holder's own next command needs that port.
-var probeEvery = 30 * time.Second
+var probeEvery = 30 * xsec
 
 var probeState struct {
 	mu   sync.Mutex
@@ -15,10 +15,10 @@ var probeState struct {
 }
 
 // probeNow is the clock of the probe throttle (a test moves it).
-var probeNow = time.Now
+var probeNow = xnow
 
 // probeWait is how long the probe waits for the console's hello answer.
-var probeWait = 3 * time.Second
+var probeWait = 3 * xsec
 
 // consoleSilent is the real Silent of the seat: a quiet hello to the console. True only when the
 // console does not answer. A console that answers keeps its holder, rebooted or not: a drill crash
@@ -42,6 +42,6 @@ func consoleSilent(_ *Lock) bool {
 		return false
 	}
 	defer x.Close()
-	_, _, err = x.Hello(time.Now().Add(probeWait))
+	_, _, err = x.Hello(xnow().Add(probeWait))
 	return errorsIsDown(err)
 }

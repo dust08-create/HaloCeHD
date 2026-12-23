@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"path/filepath"
 )
 
 func init() {
@@ -51,7 +50,7 @@ Exit codes: 0 sent; 1 failed; 2 refused; 3 console down.`,
 					case fi.IsDir():
 						fl, err = localFiles(l, remote, true)
 					case trail || len(locals) > 1 || remote == "":
-						name := filepath.Base(l)
+						name := xfb(l)
 						if remote != "" {
 							name = remote + "/" + name
 						}

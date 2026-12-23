@@ -3,11 +3,9 @@ package main
 import (
 	"bufio"
 	"os"
-	"path/filepath"
+
 	"regexp"
 	"sort"
-	"strconv"
-	"strings"
 )
 
 // #825 (S4b): symbols of our kernel (the one the game runs on: OXOS fork). `h7 kernel FILE --map MAP` stores its lld-link map as
@@ -30,8 +28,8 @@ func parseKernelMap(sc *bufio.Scanner) []Sym {
 	for sc.Scan() {
 		line := sc.Text()
 		if m := kmapSecRe.FindStringSubmatch(line); m != nil {
-			if _, seen := class[strings.ToLower(m[1])]; !seen {
-				class[strings.ToLower(m[1])] = strings.ToLower(m[2])
+			if _, seen := class[xlow(m[1])]; !seen {
+				class[xlow(m[1])] = xlow(m[2])
 			}
 			continue
 		}
@@ -39,11 +37,11 @@ func parseKernelMap(sc *bufio.Scanner) []Sym {
 		if m == nil {
 			continue
 		}
-		a, err := strconv.ParseUint(m[3], 16, 64)
+		a, err := xpu(m[3], 16, 64)
 		if err != nil || a < kernelImageBase || a > 0xFFFFFFFF {
 			continue
 		}
-		out = append(out, Sym{Addr: uint32(a), Name: m[2], Src: "kernel", Kind: class[strings.ToLower(m[1])]})
+		out = append(out, Sym{Addr: uint32(a), Name: m[2], Src: "kernel", Kind: class[xlow(m[1])]})
 	}
 	return out
 }
@@ -66,23 +64,23 @@ func kernelStoreDir() string {
 		}
 		l = c
 	}
-	return filepath.Join(l, "h7", "kernel")
+	return xfj(l, "h7", "kernel")
 }
 
 // pinnedKernelSHA is the sha256 row of src/recipe/kernel.tsv of the checkout ("" when there is none).
 func pinnedKernelSHA() string {
-	p, err := repoFile(filepath.Join("src", "recipe", "kernel.tsv"))
+	p, err := repoFile(xfj("src", "recipe", "kernel.tsv"))
 	if err != nil {
 		return ""
 	}
-	raw, err := os.ReadFile(p)
+	raw, err := xrf(p)
 	if err != nil {
 		return ""
 	}
-	for _, l := range strings.Split(string(raw), "\n") {
-		f := strings.Split(strings.TrimRight(l, "\r"), "\t")
+	for _, l := range xsplit(string(raw), "\n") {
+		f := xsplit(xtrr(l, "\r"), "\t")
 		if len(f) == 2 && f[0] == "sha256" && len(f[1]) == 64 {
-			return strings.ToLower(f[1])
+			return xlow(f[1])
 		}
 	}
 	return ""
@@ -101,24 +99,24 @@ func kernelMapFor(dir, pin string, idw uint32, hasIdw bool) (path, sha, why stri
 		var names []string
 		for _, e := range ents {
 			n := e.Name()
-			if strings.HasSuffix(n, ".map") && len(n) == 64+4 && strings.HasPrefix(n, pre) {
+			if xsuf(n, ".map") && len(n) == 64+4 && xpre(n, pre) {
 				names = append(names, n)
 			}
 		}
 		sort.Strings(names)
 		if len(names) == 1 {
 			n := names[0]
-			return filepath.Join(dir, n), strings.TrimSuffix(n, ".map"), xsp("the store entry matching ks_idw 0x%s", pre), nil
+			return xfj(dir, n), xtsuf(n, ".map"), xsp("the store entry matching ks_idw 0x%s", pre), nil
 		}
 		if len(names) > 1 {
-			return "", "", "", xef("ks_idw 0x%s matches %d maps in %s (%s): remove the wrong ones", pre, len(names), dir, strings.Join(names, ", "))
+			return "", "", "", xef("ks_idw 0x%s matches %d maps in %s (%s): remove the wrong ones", pre, len(names), dir, xjoin(names, ", "))
 		}
 		return "", "", "", xef("the map for ks_idw 0x%s is not stored in %s: run `h7 kernel FILE --map MAP` with that kernel (the pin is not used when --idw names another kernel)", pre, dir)
 	}
 	if pin == "" {
 		return "", "", "", xef("%sand no kernel is pinned (src/recipe/kernel.tsv not found from here)", note)
 	}
-	p := filepath.Join(dir, pin+".map")
+	p := xfj(dir, pin+".map")
 	if !exists(p) {
 		return "", "", "", xef("%sand the pinned kernel (sha256 %s) has no map in %s: run `h7 kernel FILE --map MAP` once with the kernel file and its linker map (local only)", note, pin[:8], dir)
 	}

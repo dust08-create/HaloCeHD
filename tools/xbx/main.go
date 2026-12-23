@@ -65,10 +65,10 @@ func realMain(args []string, out, errw io.Writer) int {
 		xfp(errw, "xbx %s: %v\n(see: xbx %s --help)\n", cmd.Name, err, cmd.Name)
 		return ExitRefused
 	}
-	start := time.Now()
+	start := xnow()
 	code := run(c, pos)
 	if cmd.Name != "log" { // reading the log does not write to it
-		e := nowEntry(c.Ticket, cmd.Name, code, time.Since(start), c.Detail)
+		e := nowEntry(c.Ticket, cmd.Name, code, xsince(start), c.Detail)
 		if err := appendLog(e); err != nil {
 			xfp(errw, "xbx: warning: %v\n", err)
 		}
@@ -82,8 +82,8 @@ func stripGlobals(c *Ctx, args []string) ([]string, error) {
 	var rest []string
 	for i := 0; i < len(args); i++ {
 		a := args[i]
-		name, val, hasVal := strings.Cut(strings.TrimLeft(a, "-"), "=")
-		if !strings.HasPrefix(a, "-") || a == "-" {
+		name, val, hasVal := xcut(strings.TrimLeft(a, "-"), "=")
+		if !xpre(a, "-") || a == "-" {
 			rest = append(rest, a)
 			continue
 		}
@@ -102,7 +102,7 @@ func stripGlobals(c *Ctx, args []string) ([]string, error) {
 				val = args[i]
 			}
 			if name == "ticket" {
-				c.Ticket = strings.TrimPrefix(val, "#")
+				c.Ticket = xtpre(val, "#")
 			} else if name == "bind" {
 				c.Bind = val
 			} else {
@@ -139,7 +139,7 @@ func allDigits(s string) bool {
 func unknown(out, errw io.Writer, rest []string) int {
 	var sub []string
 	for _, n := range sortedNames() {
-		if strings.HasPrefix(n, rest[0]+" ") {
+		if xpre(n, rest[0]+" ") {
 			sub = append(sub, n)
 		}
 	}
@@ -154,9 +154,9 @@ func unknown(out, errw io.Writer, rest []string) int {
 		}
 	}
 	if len(sub) > 0 {
-		xfp(errw, "xbx %s: pick one of: %s\n", rest[0], strings.Join(sub, ", "))
+		xfp(errw, "xbx %s: pick one of: %s\n", rest[0], xjoin(sub, ", "))
 	} else {
-		xfp(errw, "xbx: unknown command %q (see: xbx --help)\n", strings.Join(rest, " "))
+		xfp(errw, "xbx: unknown command %q (see: xbx --help)\n", xjoin(rest, " "))
 	}
 	return ExitRefused
 }
@@ -176,7 +176,7 @@ func printHelpFor(out, errw io.Writer, rest []string) int {
 }
 
 func printCmdHelp(w io.Writer, cmd *Cmd, fs *flag.FlagSet) {
-	xfp(w, "%s\n\nUsage:\n  %s\n\n%s\n", cmd.Short, cmd.Usage, strings.TrimSpace(cmd.Help))
+	xfp(w, "%s\n\nUsage:\n  %s\n\n%s\n", cmd.Short, cmd.Usage, xtrim(cmd.Help))
 	n := 0
 	fs.VisitAll(func(*flag.Flag) { n++ })
 	if n > 0 {

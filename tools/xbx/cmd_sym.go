@@ -1,8 +1,6 @@
 package main
 
-import (
-	"strconv"
-)
+import ()
 
 func resolveMaxGap(gap int) (int, error) {
 	if gap > 0 {
@@ -54,7 +52,7 @@ Exit codes: 0 resolved; 1 unmatched or missing symbols.`,
 				var idwV uint32
 				hasIdw := false
 				if *idw != "" {
-					v, err := strconv.ParseUint(xtpre(xlow(*idw), "0x"), 16, 32)
+					v, err := xpu(xtpre(xlow(*idw), "0x"), 16, 32)
 					if err != nil {
 						return c.Refuse("bad-idw", xsp("--idw %q is not a hex word (read it with: xbx peek ks_idw)", *idw))
 					}
@@ -66,7 +64,7 @@ Exit codes: 0 resolved; 1 unmatched or missing symbols.`,
 						return true
 					}
 					if xpre(xlow(q), "0x") {
-						a, err := strconv.ParseUint(q[2:], 16, 32)
+						a, err := xpu(q[2:], 16, 32)
 						return err == nil && a >= kernelImageBase
 					}
 					return false
@@ -111,7 +109,7 @@ Exit codes: 0 resolved; 1 unmatched or missing symbols.`,
 					}
 					isHex := xpre(xlow(q), "0x")
 					if isHex {
-						a, err := strconv.ParseUint(q[2:], 16, 32)
+						a, err := xpu(q[2:], 16, 32)
 						if err != nil {
 							return c.Refuse("bad-address", xsp("%q is not a hex address", q))
 						}

@@ -2,7 +2,6 @@ package main
 
 import (
 	"cmp"
-	"time"
 )
 
 func init() {
@@ -101,29 +100,29 @@ Exit codes: 0 verified; 1 failed; 2 refused; 3 console down.`,
 					if err != nil {
 						return c.FailErr(err)
 					}
-					verify, poll := time.Duration(in[0])*time.Millisecond, time.Duration(in[1])*time.Millisecond
+					verify, poll := xdur(in[0])*xms, xdur(in[1])*xms
 					want := act
 					if pulse {
 						want = "off"
 					}
-					wrote := time.Now()
+					wrote := xnow()
 					last := before
 					for {
 						if pulse {
-							time.Sleep(poll)
+							xslp(poll)
 						}
 						last, raw, err = read()
 						if err != nil {
 							return c.Fatal(s, err)
 						}
-						if last == want || time.Since(wrote) >= verify {
+						if last == want || xsince(wrote) >= verify {
 							break
 						}
 						if !pulse {
-							time.Sleep(poll)
+							xslp(poll)
 						}
 					}
-					took := time.Since(wrote)
+					took := xsince(wrote)
 					if pulse {
 						if last != want {
 							c.Detail = t.Name + " not taken"

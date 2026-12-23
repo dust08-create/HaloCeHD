@@ -1,9 +1,6 @@
 package main
 
-import (
-	"strconv"
-	"time"
-)
+import ()
 
 // The screen id: which widget (menu page) is on top, read from the console's memory with peeks.
 // The UI keeps a list of open widgets at the cell screen_top_addr (RE ledger: widget_render_all
@@ -17,7 +14,7 @@ func (t Timings) Addr(key string) (uint32, error) {
 	if err != nil {
 		return 0, err
 	}
-	n, err := strconv.ParseUint(v, 0, 32)
+	n, err := xpu(v, 0, 32)
 	if err != nil {
 		return 0, xef("data/timings.tsv key %q: %v", key, err)
 	}
@@ -105,8 +102,8 @@ func (s *Session) Screen() (Screen, error) {
 }
 
 // WaitScreen polls the screen id until it is want (any non-empty screen when want is "*") or the wait is over.
-func (s *Session) WaitScreen(want string, wait, poll time.Duration) (Screen, bool, error) {
-	end := time.Now().Add(wait)
+func (s *Session) WaitScreen(want string, wait, poll xdur) (Screen, bool, error) {
+	end := xnow().Add(wait)
 	for {
 		sc, err := s.Screen()
 		if err != nil {
@@ -115,9 +112,9 @@ func (s *Session) WaitScreen(want string, wait, poll time.Duration) (Screen, boo
 		if (want == "*" && sc.ID != "") || (want != "*" && sc.ID == want) {
 			return sc, true, nil
 		}
-		if !time.Now().Before(end) {
+		if !xnow().Before(end) {
 			return sc, false, nil
 		}
-		time.Sleep(poll)
+		xslp(poll)
 	}
 }

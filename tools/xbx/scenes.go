@@ -87,7 +87,7 @@ func saveLocalScenes(rows []SceneRow) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+	if err := xmk(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}
 	sortScenes(rows)
@@ -98,10 +98,10 @@ func saveLocalScenes(rows []SceneRow) error {
 		xfp(&b, "%s\t%s\t%s\t%s\t%s\n", r.Name, r.Level, r.Map, r.Diff, tabNL.ReplaceAllString(r.Note, " "))
 	}
 	tmp := p + ".tmp"
-	if err := os.WriteFile(tmp, []byte(b.String()), 0o644); err != nil {
+	if err := xwf(tmp, []byte(b.String()), 0o644); err != nil {
 		return err
 	}
-	return os.Rename(tmp, p)
+	return xrn(tmp, p)
 }
 
 func findScene(rows []SceneRow, name string) (SceneRow, bool) {
@@ -116,7 +116,7 @@ func findScene(rows []SceneRow, name string) (SceneRow, bool) {
 // levelFromSceneName reads the level out of the convention: the part before the first underscore
 // when it looks like a level name (a30, b30, c20).
 func levelFromSceneName(name string) string {
-	l, _, ok := strings.Cut(name, "_")
+	l, _, ok := xcut(name, "_")
 	if ok && levelRe.MatchString(l) && len(l) <= 4 {
 		return l
 	}

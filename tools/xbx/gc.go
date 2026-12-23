@@ -40,8 +40,8 @@ type gcRule struct {
 	BuildsDir string          // syms rule: where a deployed tag's build would be
 }
 
-// gcRename is os.Rename; a test replaces it to make a rename fail.
-var gcRename = os.Rename
+// gcRename is xrn; a test replaces it to make a rename fail.
+var gcRename = xrn
 
 // hasKeepDir says whether a folder holds a keep/ folder anywhere inside (a pinned file is there).
 func hasKeepDir(p string) bool {
@@ -64,7 +64,7 @@ func keepBuildSyms(dir string, u gcUnit) error {
 	for _, ext := range []string{".nm", ".map"} {
 		src, dst := "", pjoin(d, u.Name+ext)
 		for _, p := range u.Paths {
-			if filepath.Base(p) == u.Name+ext {
+			if xfb(p) == u.Name+ext {
 				src = p
 			}
 		}
@@ -74,7 +74,7 @@ func keepBuildSyms(dir string, u gcUnit) error {
 		if err := copyFile(src, dst); err != nil {
 			return err
 		}
-		if fi, err := os.Stat(src); err == nil { // keep the build's age: the syms rule orders by it
+		if fi, err := xst(src); err == nil { // keep the build's age: the syms rule orders by it
 			os.Chtimes(dst, fi.ModTime(), fi.ModTime())
 		}
 	}
@@ -160,7 +160,7 @@ func parseGCRow(r map[string]string) (gcRule, error) {
 	g := gcRule{Kind: r["kind"], Folder: r["folder"], Mode: r["mode"], Pattern: r["pattern"]}
 	var nums [3]int64
 	for i, col := range [3]string{"max_mb", "max_age_days", "keep_newest"} {
-		if v := strings.TrimSpace(r[col]); v != "" && v != "-" {
+		if v := xtrim(r[col]); v != "" && v != "-" {
 			n, err := strconv.ParseInt(v, 10, 64)
 			if err != nil || n < 0 {
 				return g, xef("data/gc.tsv %s: %s %q: want a whole number", g.Kind, col, v)
@@ -170,7 +170,7 @@ func parseGCRow(r map[string]string) (gcRule, error) {
 	}
 	g.Max, g.Age, g.Keep = nums[0]<<20, xdur(nums[1])*24*time.Hour, int(nums[2])
 	for _, a := range xsplit(r["after"], ",") {
-		if a = strings.TrimSpace(a); a != "" && a != "-" {
+		if a = xtrim(a); a != "" && a != "-" {
 			g.After = append(g.After, a)
 		}
 	}
@@ -194,12 +194,12 @@ func gcResolve(folder string) (string, error) {
 			return "", err
 		}
 		return pjoin(r, "HaloCeHD", map[string]string{"shots:": "screenshots", "builds:": "builds"}[folder]), nil
-	case strings.HasPrefix(folder, "agent:"):
+	case xpre(folder, "agent:"):
 		a, err := agentDir()
 		if err != nil {
 			return "", err
 		}
-		return pjoin(a, filepath.FromSlash(strings.TrimPrefix(folder, "agent:"))), nil
+		return pjoin(a, filepath.FromSlash(xtpre(folder, "agent:"))), nil
 	}
 	return "", xef("data/gc.tsv: folder %q: want shots:, builds: or agent:SUB", folder)
 }
@@ -218,7 +218,7 @@ func gcRoots() xss {
 
 func isUnder(root, p string) bool {
 	rel, err := filepath.Rel(filepath.Clean(root), filepath.Clean(p))
-	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	return err == nil && rel != "." && rel != ".." && !xpre(rel, ".."+string(filepath.Separator))
 }
 
 // gcSafe says whether path may be deleted for a rule over dir, inside one of roots.
@@ -227,12 +227,12 @@ func gcSafe(roots xss, dir, path string) bool {
 		return false
 	}
 	for _, part := range xsplit(filepath.ToSlash(filepath.Clean(path)), "/") {
-		switch strings.ToLower(part) {
+		switch xlow(part) {
 		case "keep", ".git", ".claude":
 			return false
 		}
 	}
-	switch strings.ToLower(filepath.Base(path)) {
+	switch xlow(xfb(path)) {
 	case "scenes.local.tsv", "owner-log.tsv", "seat.lock", "config.json":
 		return false
 	}
@@ -255,7 +255,7 @@ func dirSize(p string) (size int64, newest xtm) {
 		return nil
 	})
 	if newest.IsZero() { // an empty folder: its own time
-		if fi, err := os.Stat(p); err == nil {
+		if fi, err := xst(p); err == nil {
 			newest = fi.ModTime()
 		}
 	}
@@ -329,7 +329,7 @@ func flavour(tag string) string {
 	if loc == nil {
 		return "other"
 	}
-	return strings.TrimRight(tag[loc[1]:], "0123456789")
+	return xtrr(tag[loc[1]:], "0123456789")
 }
 
 // ---- plan ----
@@ -504,7 +504,7 @@ func gcRunRule(rule gcRule, roots xss, now xtm, protected map[string]bool, dry b
 func gcRotate(rule gcRule, roots xss, dry bool, res GCResult) GCResult {
 	base := pjoin(rule.Dir, rule.Pattern)
 	size := func(p string) int64 {
-		if fi, err := os.Stat(p); err == nil {
+		if fi, err := xst(p); err == nil {
 			return fi.Size()
 		}
 		return -1
@@ -538,7 +538,7 @@ func gcRotate(rule gcRule, roots xss, dry bool, res GCResult) GCResult {
 	}
 	if rule.Keep >= 1 {
 		last := rot(rule.Keep)
-		if s := size(last); s >= 0 && os.Remove(last) == nil {
+		if s := size(last); s >= 0 && xrm(last) == nil {
 			res.UnitsFreed++
 			res.BytesFreed += s
 		}
@@ -549,7 +549,7 @@ func gcRotate(rule gcRule, roots xss, dry bool, res GCResult) GCResult {
 			res.Failed++
 			gcRename(tmp, base) // put it back
 		}
-	} else if os.Remove(tmp) == nil {
+	} else if xrm(tmp) == nil {
 		res.UnitsFreed++
 		res.BytesFreed += cur
 	}
@@ -608,8 +608,8 @@ func staleSyms(buildsDir, symsRoot string) xss {
 		tag := e.Name()
 		for _, ext := range []string{".nm", ".map"} {
 			bp, kp := pjoin(buildsDir, tag+ext), pjoin(symsRoot, tag, tag+ext)
-			b, err1 := os.Stat(bp)
-			k, err2 := os.Stat(kp)
+			b, err1 := xst(bp)
+			k, err2 := xst(kp)
 			if err1 != nil || err2 != nil || !b.ModTime().After(k.ModTime()) {
 				continue
 			}
@@ -624,7 +624,7 @@ func staleSyms(buildsDir, symsRoot string) xss {
 }
 
 func fileSum(p string) [32]byte {
-	b, err := os.ReadFile(p)
+	b, err := xrf(p)
 	if err != nil {
 		return [32]byte{}
 	}
@@ -709,7 +709,7 @@ func humanSize(n int64) string {
 func ramDefaultFile(name string) string {
 	if a, err := agentDir(); err == nil {
 		d := pjoin(a, "ram")
-		if os.MkdirAll(d, 0o755) == nil {
+		if xmk(d, 0o755) == nil {
 			return pjoin(d, name)
 		}
 	}

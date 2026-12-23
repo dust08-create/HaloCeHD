@@ -4,8 +4,6 @@ import (
 	"bufio"
 	"os"
 	"path"
-	"path/filepath"
-	"strings"
 )
 
 // #823: the symbols of every build xbx puts or relaunches are copied to agent/syms/<tag>/ (kept while that
@@ -17,8 +15,8 @@ const linkSymbol = "xl_tick"
 
 // xbeTag is the build name of an xbe path: the file name without ".xbe" ("h720dev/xbx/t823.xbe" -> "t823").
 func xbeTag(p string) string {
-	b := path.Base(strings.ReplaceAll(p, "\\", "/"))
-	if !strings.HasSuffix(strings.ToLower(b), ".xbe") {
+	b := path.Base(xrall(p, "\\", "/"))
+	if !xsuf(xlow(b), ".xbe") {
 		return ""
 	}
 	return b[:len(b)-4]
@@ -39,7 +37,7 @@ func keepDeploySyms(localDir, fileTag string, extra ...string) bool {
 		dirs = append(dirs, bd)
 	}
 	for _, d := range dirs {
-		if !exists(filepath.Join(d, fileTag+".nm")) && !exists(filepath.Join(d, fileTag+".map")) {
+		if !exists(xfj(d, fileTag+".nm")) && !exists(xfj(d, fileTag+".map")) {
 			continue
 		}
 		var tags []string
@@ -61,7 +59,7 @@ func buildHasLink(fileTag string) (has, known bool) {
 	}
 	bd, err := buildsDir()
 	if err != nil {
-		bd = filepath.Join(os.TempDir(), "xbx-no-builds")
+		bd = xfj(os.TempDir(), "xbx-no-builds")
 	}
 	for _, ext := range []string{".nm", ".map"} {
 		p := symFile(bd, fileTag, ext)

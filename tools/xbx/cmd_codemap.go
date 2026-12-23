@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
-	"strings"
 )
 
 // codemap: the code map of the build the console runs (#753, slice S8 of #734; owner D-proc-232 Q3). h7 map writes the
@@ -85,7 +84,7 @@ Exit codes: 0 ok; 1 h7 map failed; 2 refused; 3 console down.`,
 				}
 				p := pjoin(dir, filepath.FromSlash(page))
 				if !exists(p) {
-					return c.Refuse("no-module", xsp("no page %s in %s; the modules are: %s", page, dir, strings.Join(modulePages(dir), " ")), M{"tag": tag, "dir": filepath.ToSlash(dir)})
+					return c.Refuse("no-module", xsp("no page %s in %s; the modules are: %s", page, dir, xjoin(modulePages(dir), " ")), M{"tag": tag, "dir": filepath.ToSlash(dir)})
 				}
 				entry := filepath.ToSlash(pjoin(dir, "index.md"))
 				who := "the build named by --tag"
@@ -97,7 +96,7 @@ Exit codes: 0 ok; 1 h7 map failed; 2 refused; 3 console down.`,
 					text += "entry page: " + entry + "\n"
 				}
 				if *show {
-					b, err := os.ReadFile(p)
+					b, err := xrf(p)
 					if err != nil {
 						return c.FailErr(err)
 					}
@@ -142,7 +141,7 @@ func findCodemapDir(tag string) string {
 	var best string
 	var bestT int64
 	for _, d := range cands {
-		st, err := os.Stat(pjoin(d, "index.md"))
+		st, err := xst(pjoin(d, "index.md"))
 		if err != nil {
 			continue
 		}
@@ -169,7 +168,7 @@ func modulePages(dir string) xss {
 	ms, _ := filepath.Glob(pjoin(dir, "modules", "*.md"))
 	var out xss
 	for _, m := range ms {
-		out = append(out, strings.TrimSuffix(filepath.Base(m), ".md"))
+		out = append(out, xtsuf(xfb(m), ".md"))
 	}
 	sort.Strings(out)
 	return out
@@ -189,11 +188,11 @@ func makeCodemap(tag, root string) (dir, out string, code int) {
 	cmd := exec.Command(h7, "map", tag, "--root", root)
 	cmd.Stdout, cmd.Stderr = &b, &b
 	if err := cmd.Run(); err != nil {
-		return "", strings.TrimSpace(b.String()), ExitFailed
+		return "", xtrim(b.String()), ExitFailed
 	}
 	d := pjoin(root, "builds", "codemap", tag)
 	if !exists(pjoin(d, "index.md")) {
-		return "", "h7 map reported success but " + d + " has no index.md: " + strings.TrimSpace(b.String()), ExitFailed
+		return "", "h7 map reported success but " + d + " has no index.md: " + xtrim(b.String()), ExitFailed
 	}
 	return d, "", ExitOK
 }

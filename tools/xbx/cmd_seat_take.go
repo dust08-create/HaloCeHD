@@ -83,7 +83,7 @@ Exit codes: 0 taken; 1 failed; 2 refused.`,
 				if res.Held != nil {
 					l := res.Held
 					extra := M{"holder": l.Holder, "ticket": l.Ticket, "pid": l.PID, "expires": l.Expires, "idle_s": env.Now().Unix() - l.LastActive()}
-					msg := xsp("the console seat is held by %q for ticket %s (pid %d), expires in %s; %s", l.Holder, l.Ticket, l.PID, time.Until(time.Unix(l.Expires, 0)).Round(time.Second), env.ETA(l))
+					msg := xsp("the console seat is held by %q for ticket %s (pid %d), expires in %s; %s", l.Holder, l.Ticket, l.PID, time.Until(time.Unix(l.Expires, 0)).Round(xsec), env.ETA(l))
 					if res.Pos > 0 {
 						msg += xsp("; you are number %d in the queue (repeat seat take --wait to keep your place)", res.Pos)
 						extra["queue_pos"] = res.Pos

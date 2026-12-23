@@ -4,7 +4,6 @@ import (
 	"errors"
 	"regexp"
 	"strings"
-	"time"
 )
 
 // Level and scene loads on the console (queue kinds SCENE and MAP, xq.c) and the checks that come
@@ -15,7 +14,7 @@ var levelRe = regexp.MustCompile(`^[a-z][a-z0-9_]{1,15}$`)
 
 // levelOf is the short level name of a map argument: "a30" or "levels\a30\a30".
 func levelOf(arg string) (string, error) {
-	a := strings.ToLower(strings.ReplaceAll(arg, "/", `\`))
+	a := xlow(xrall(arg, "/", `\`))
 	if i := strings.LastIndex(a, `\`); i >= 0 {
 		a = a[i+1:]
 	}
@@ -30,7 +29,7 @@ func mapPathOf(level string) string { return `levels\` + level + `\` + level }
 
 // diffOf reads a difficulty: easy, normal, hard, legendary or 0 to 3 ("" = leave it as it is).
 func diffOf(s string) (uint32, error) {
-	if d, ok := map[string]uint32{"": 0xFF, "easy": 0, "0": 0, "normal": 1, "1": 1, "hard": 2, "2": 2, "legendary": 3, "3": 3}[strings.ToLower(s)]; ok {
+	if d, ok := map[string]uint32{"": 0xFF, "easy": 0, "0": 0, "normal": 1, "1": 1, "hard": 2, "2": 2, "legendary": 3, "3": 3}[xlow(s)]; ok {
 		return d, nil
 	}
 	return 0, xef("difficulty %q: want easy, normal, hard or legendary", s)
@@ -55,7 +54,7 @@ type LoadRes struct {
 	Wall   float64 `json:"wall_s"`
 }
 
-func (s *Session) jobWait() (time.Duration, error) { return s.Timings.Seconds("scene_wait_s") }
+func (s *Session) jobWait() (xdur, error) { return s.Timings.Seconds("scene_wait_s") }
 
 // runJob queues one heavy entry and waits for its result (the console's job).
 func (s *Session) runJob(e qEntry) (*LoadRes, error) {
@@ -70,11 +69,11 @@ func (s *Session) runJob(e qEntry) (*LoadRes, error) {
 	if s.Timeout > w {
 		w = s.Timeout
 	}
-	t0 := time.Now()
+	t0 := xnow()
 	if _, err := s.X.Queue([]qEntry{e}, s.Soon()); err != nil {
 		return nil, err
 	}
-	r, _, err := s.X.WaitResult(e.ID, qWait{Poll: cfg.Poll}, time.Now().Add(w))
+	r, _, err := s.X.WaitResult(e.ID, qWait{Poll: cfg.Poll}, xnow().Add(w))
 	kind := map[uint8]string{qkScene: "scene", qkMap: "map"}[e.Kind]
 	if err != nil {
 		return nil, s.crashOr(err, "the "+kind+" load")
@@ -85,7 +84,7 @@ func (s *Session) runJob(e qEntry) (*LoadRes, error) {
 		}
 		return nil, xef("the console's %s failed: %s", kind, qResultText(e.Kind, r.St))
 	}
-	return &LoadRes{Millis: r.Val, Wall: time.Since(t0).Seconds()}, nil
+	return &LoadRes{Millis: r.Val, Wall: xsince(t0).Seconds()}, nil
 }
 
 const noMenuRecover = "Recover with: xbx launch (relaunches dev.xbe and brings the main menu up), then try again"
@@ -113,16 +112,16 @@ func (s *Session) waitMenuUp() error {
 	if err != nil {
 		return err
 	}
-	return waitMenuReady(s.Screen, time.Duration(in[0])*time.Second, time.Duration(in[1])*time.Millisecond)
+	return waitMenuReady(s.Screen, xdur(in[0])*xsec, xdur(in[1])*xms)
 }
 
-func waitMenuReady(screen func() (Screen, error), wait, poll time.Duration) error {
-	for end := time.Now().Add(wait); ; time.Sleep(poll) {
+func waitMenuReady(screen func() (Screen, error), wait, poll xdur) error {
+	for end := xnow().Add(wait); ; xslp(poll) {
 		sc, err := screen()
 		if err == nil && (sc.Map != "ui" || sc.ID != "") {
 			return nil
 		}
-		if err != nil && !errors.Is(err, errTimeout) || !time.Now().Before(end) {
+		if err != nil && !errors.Is(err, errTimeout) || !xnow().Before(end) {
 			if err != nil {
 				return err
 			}

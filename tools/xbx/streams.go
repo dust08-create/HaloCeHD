@@ -5,7 +5,7 @@ import (
 	"math"
 	"sort"
 	"strconv"
-	"strings"
+
 	"time"
 )
 
@@ -178,7 +178,7 @@ func FormatValue(v any) string {
 		for i, e := range n {
 			parts[i] = FormatValue(e)
 		}
-		return strings.Join(parts, ",")
+		return xjoin(parts, ",")
 	}
 	return fmt.Sprint(v)
 }

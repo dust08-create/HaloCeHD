@@ -8,8 +8,11 @@ import (
 	"maps"
 	"math/rand"
 	"net"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -36,6 +39,14 @@ var (
 	xsec   = time.Second
 	xsince = time.Since
 	xis    = errors.Is
+	xrm    = os.Remove
+	xrn    = os.Rename
+	xmk    = os.MkdirAll
+	xfj    = filepath.Join
+	xfb    = filepath.Base
+	xrall  = strings.ReplaceAll
+	xpu    = strconv.ParseUint
+	xtrr   = strings.TrimRight
 )
 
 type (

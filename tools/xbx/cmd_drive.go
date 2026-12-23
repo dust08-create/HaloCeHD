@@ -2,7 +2,6 @@ package main
 
 import (
 	"flag"
-	"os"
 )
 
 // press, pad, shot, step: live driving. Each is one queue datagram on the console (drive.go).
@@ -98,7 +97,7 @@ func runStep(c *Ctx, f *padFlags, pos xss, needPad, needShot bool, defaultShot b
 			if o.Name != "" {
 				return c.Refuse("usage", "--out and --name cannot be used together")
 			}
-			if fi, err := os.Stat(*f.out); err == nil && fi.IsDir() {
+			if fi, err := xst(*f.out); err == nil && fi.IsDir() {
 				return c.Refuse("bad-out", *f.out+" is a directory: want a file path")
 			}
 			o.Out = *f.out

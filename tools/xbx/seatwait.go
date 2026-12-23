@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
-	"strings"
 )
 
 // The seat queue: `seat take --wait N` leaves a file agent/seat.wait.<request-nanos>.<ticket>.<pid>
@@ -45,7 +44,7 @@ func (e seatEnv) waiters() []waiter {
 	names, _ := filepath.Glob(e.waitGlob())
 	var out []waiter
 	for _, p := range names {
-		parts := xsplit(strings.TrimPrefix(filepath.Base(p), seatWaitPrefix), ".")
+		parts := xsplit(xtpre(xfb(p), seatWaitPrefix), ".")
 		if len(parts) != 3 {
 			continue
 		}
@@ -54,12 +53,12 @@ func (e seatEnv) waiters() []waiter {
 			continue
 		}
 		pid, _ := strconv.Atoi(parts[2])
-		st, err := os.Stat(p)
+		st, err := xst(p)
 		if err != nil {
 			continue
 		}
 		if xsince(st.ModTime()) > waitStale || (pid > 0 && !e.Alive(pid)) {
-			os.Remove(p)
+			xrm(p)
 			continue
 		}
 		out = append(out, waiter{Req: req, Ticket: parts[1], PID: pid, Path: p})
@@ -71,7 +70,7 @@ func (e seatEnv) waiters() []waiter {
 // enqueue puts ticket in the queue. A ticket that already waits keeps its place: its entry is
 // renamed to this process, so there is never more than one entry per ticket.
 func (e seatEnv) enqueue(ticket string) (waiter, error) {
-	if err := os.MkdirAll(e.Dir, 0o755); err != nil {
+	if err := xmk(e.Dir, 0o755); err != nil {
 		return waiter{}, err
 	}
 	var mine []waiter
@@ -86,17 +85,17 @@ func (e seatEnv) enqueue(ticket string) (waiter, error) {
 	}
 	p := e.waitPath(req, ticket, os.Getpid())
 	write := len(mine) == 0
-	if !write && mine[0].Path != p && os.Rename(mine[0].Path, p) != nil {
-		os.Remove(mine[0].Path)
+	if !write && mine[0].Path != p && xrn(mine[0].Path, p) != nil {
+		xrm(mine[0].Path)
 		write = true
 	}
 	if write {
-		if err := os.WriteFile(p, xbs(ticket+"\n"), 0o644); err != nil {
+		if err := xwf(p, xbs(ticket+"\n"), 0o644); err != nil {
 			return waiter{}, err
 		}
 	}
 	for _, w := range mine[min(1, len(mine)):] {
-		os.Remove(w.Path) // duplicates left by earlier calls
+		xrm(w.Path) // duplicates left by earlier calls
 	}
 	return waiter{Req: req, Ticket: ticket, PID: os.Getpid(), Path: p}, nil
 }
@@ -126,7 +125,7 @@ func (e seatEnv) TakeWait(want Lock, book BookFunc, wait xdur, progress func(msg
 	if err != nil {
 		return takeResult{}, err
 	}
-	defer func() { os.Remove(w.Path) }()
+	defer func() { xrm(w.Path) }()
 	life := want.Expires - want.Taken
 	deadline := xnow().Add(wait)
 	lastNote := xtm{}

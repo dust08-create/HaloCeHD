@@ -3,7 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"os"
+
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -65,8 +65,8 @@ func tokenize(s string) (xss, error) {
 func parseScript(src string) ([]ScriptLine, error) {
 	var out []ScriptLine
 	for i, ln := range xsplit(src, "\n") {
-		ln = strings.TrimRight(ln, "\r")
-		if t := strings.TrimSpace(ln); t == "" || strings.HasPrefix(t, "#") {
+		ln = xtrr(ln, "\r")
+		if t := xtrim(ln); t == "" || xpre(t, "#") {
 			continue
 		}
 		if j := strings.Index(ln, " #"); j >= 0 && !strings.ContainsAny(ln[:j], `"'`) {
@@ -83,7 +83,7 @@ func parseScript(src string) ([]ScriptLine, error) {
 		case "run", "replay", "help":
 			return nil, xef("line %d: %q cannot be used inside a script", i+1, w[0])
 		}
-		out = append(out, ScriptLine{N: i + 1, Text: strings.TrimSpace(ln), Args: w})
+		out = append(out, ScriptLine{N: i + 1, Text: xtrim(ln), Args: w})
 	}
 	return out, nil
 }
@@ -161,7 +161,7 @@ func (c *Ctx) sub(args xss) (code int, res M, errText string) {
 	if o.Len() > 0 {
 		json.Unmarshal(o.Bytes(), &res)
 	}
-	et := strings.TrimSpace(e.String())
+	et := xtrim(e.String())
 	if m, ok := res["error"].(string); ok && et == "" {
 		et = m
 	}
@@ -190,8 +190,8 @@ func (c *Ctx) lookNamed(run string, step int, size string) (path string, frame u
 		}
 	}
 	if p != "" && frame != 0 {
-		np := strings.TrimSuffix(p, ".png") + xsp("_f%d.png", frame)
-		if os.Rename(p, np) == nil {
+		np := xtsuf(p, ".png") + xsp("_f%d.png", frame)
+		if xrn(p, np) == nil {
 			p = np
 		}
 	}
@@ -201,7 +201,7 @@ func (c *Ctx) lookNamed(run string, step int, size string) (path string, frame u
 // runScript executes the lines in order; the first failing line stops the run unless KeepGoing.
 func (c *Ctx) runScript(path string, lines []ScriptLine, o runOpts) RunSummary {
 	t0 := xnow()
-	base := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	base := xtsuf(xfb(path), filepath.Ext(path))
 	run := xsp("run_%s_%s", nameBad.ReplaceAllString(base, "_"), xnow().Format("150405"))
 	sum := RunSummary{OK: true, Script: path}
 	step := 0
@@ -231,7 +231,7 @@ func (c *Ctx) runScript(path string, lines []ScriptLine, o runOpts) RunSummary {
 				sum.Looks = append(sum.Looks, p)
 			}
 		case "wait":
-			n, err := strconv.Atoi(strings.Join(a[1:], ""))
+			n, err := strconv.Atoi(xjoin(a[1:], ""))
 			if len(a) != 2 || err != nil {
 				code, res, et := c.sub(a) // not a frame count: the xbx wait command (conditions on the console state)
 				_ = res
@@ -246,7 +246,7 @@ func (c *Ctx) runScript(path string, lines []ScriptLine, o runOpts) RunSummary {
 				sl.Code, sl.Detail = c.waitFrames(n)
 			}
 		case "sleep":
-			d, err := time.ParseDuration(strings.Join(a[1:], ""))
+			d, err := time.ParseDuration(xjoin(a[1:], ""))
 			if len(a) != 2 || err != nil || d < 0 || d > time.Minute {
 				sl.Code, sl.Detail = ExitRefused, "sleep DURATION: for example 500ms or 2s (at most 1m)"
 				break

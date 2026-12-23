@@ -9,7 +9,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
-	"path/filepath"
+
 	"regexp"
 	"slices"
 	"strconv"
@@ -159,7 +159,7 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 				}
 				var covChanged xmb
 				if *covDiff != "" {
-					b, err := os.ReadFile(*covDiff)
+					b, err := xrf(*covDiff)
 					if err != nil {
 						return c.RefuseErr("bad-file", err)
 					}
@@ -657,7 +657,7 @@ func saveBenchReceipt(sha string, m M) (string, error) {
 	}
 	b, err := json.MarshalIndent(m, "", "  ")
 	if err == nil {
-		err = os.MkdirAll(dir, 0o755)
+		err = xmk(dir, 0o755)
 	}
 	if err != nil {
 		return "", err
@@ -666,14 +666,14 @@ func saveBenchReceipt(sha string, m M) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer os.Remove(f.Name())
+	defer xrm(f.Name())
 	f.Chmod(0o644)
 	_, err = f.Write(append(b, '\n'))
 	if err = errors.Join(err, f.Close()); err != nil {
 		return "", err
 	}
 	p := pjoin(dir, sha+".json")
-	return p, os.Rename(f.Name(), p)
+	return p, xrn(f.Name(), p)
 }
 
 func formatBench(base *BenchBuild, head BenchBuild, samples, frames int, capMB float64) string {
@@ -722,10 +722,10 @@ const (
 
 // hitArm is what arming produced: the armed copy and the table it holds, in slot order.
 type hitArm struct {
-	Path           string   // armed copy (same base name as the input, in a temp dir)
-	TableVA        uint32   // dv_hit
-	VAs            xus      // dv_hit.e[i].va
-	Names, Unarmed xss      // requested name behind each slot; requested but not armed (unknown, too short, outside .cave, or over DV_HIT_N)
+	Path           string // armed copy (same base name as the input, in a temp dir)
+	TableVA        uint32 // dv_hit
+	VAs            xus    // dv_hit.e[i].va
+	Names, Unarmed xss    // requested name behind each slot; requested but not armed (unknown, too short, outside .cave, or over DV_HIT_N)
 }
 
 // hitCoverList reads --cover-funcs (a,b,c) and --cover-file: a JSON list, a JSON object with
@@ -733,7 +733,7 @@ type hitArm struct {
 func hitCoverList(funcs, file string) (xss, error) {
 	var l, res xss
 	if file != "" {
-		b, err := os.ReadFile(file)
+		b, err := xrf(file)
 		if err != nil {
 			return nil, err
 		}
@@ -775,7 +775,7 @@ func hitDigest(raw xbs) [20]byte {
 // (E8 rel32) and dv_hit holds its va and original 5 bytes. The input file is never written.
 // If the .cave header holds the valid digest of its section, the copy's digest is recomputed.
 func armHits(xbe, nm string, funcs xss) (*hitArm, error) {
-	img, err := os.ReadFile(xbe)
+	img, err := xrf(xbe)
 	if err != nil {
 		return nil, err
 	}
@@ -812,7 +812,7 @@ func armHits(xbe, nm string, funcs xss) (*hitArm, error) {
 		}
 		addrs = append(addrs, s.Addr)
 		// The probe itself cannot be probed: dv_hit* names are never armed.
-		if b := hitStrip(s.Name); isCodeSym(s) && !strings.HasPrefix(b, "dv_hit") && slices.Contains(funcs, b) {
+		if b := hitStrip(s.Name); isCodeSym(s) && !xpre(b, "dv_hit") && slices.Contains(funcs, b) {
 			byName[b] = append(byName[b], s.Addr)
 		}
 	}
@@ -861,8 +861,8 @@ func armHits(xbe, nm string, funcs xss) (*hitArm, error) {
 	if err != nil {
 		return nil, err
 	}
-	a.Path = pjoin(dir, filepath.Base(xbe))
-	if err := os.WriteFile(a.Path, img, 0o644); err != nil {
+	a.Path = pjoin(dir, xfb(xbe))
+	if err := xwf(a.Path, img, 0o644); err != nil {
 		os.RemoveAll(dir)
 		return nil, err
 	}
@@ -932,7 +932,7 @@ var covHunkRe = regexp.MustCompile(`^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@`)
 func parseCovDiff(diff string) xmb {
 	changed := xmb{}
 	path, line := "", 0
-	for _, l := range xsplit(strings.ReplaceAll(diff, "\r\n", "\n"), "\n") {
+	for _, l := range xsplit(xrall(diff, "\r\n", "\n"), "\n") {
 		switch {
 		case xpre(l, "+++ "):
 			path = xtpre(xtrim(xtpre(l, "+++ ")), "b/")
@@ -959,7 +959,7 @@ func parseCovDiff(diff string) xmb {
 
 // covExecutableLine reports whether a source line can own a basic block.
 func covExecutableLine(s string) bool {
-	t := xtrim(strings.TrimRight(s, " \t\r\n{};"))
+	t := xtrim(xtrr(s, " \t\r\n{};"))
 	switch {
 	case t == "", t == "else", t == "do":
 		return false
@@ -973,7 +973,7 @@ func covExecutableLine(s string) bool {
 // diff's paths: the build compiles root+"/src/..." (root may be absolute or
 // Windows), the diff says "src/...".
 func normalizeCovPath(p string) string {
-	p = strings.ReplaceAll(p, "\\", "/")
+	p = xrall(p, "\\", "/")
 	for _, root := range xsplit("src/,tools/,oxos/,loader/,re/", ",") {
 		if i := strings.LastIndex(p, "/"+root); i >= 0 {
 			return p[i+1:]
@@ -989,7 +989,7 @@ var covLineRe = regexp.MustCompile(`^(.+):(\d+)(?: \(discriminator \d+\))?$`)
 // inlined frames, which is how a changed line in an inlined helper counts).
 func parseAddr2line(out string) xmb {
 	lines := xmb{}
-	for _, l := range xsplit(strings.ReplaceAll(out, "\r\n", "\n"), "\n") {
+	for _, l := range xsplit(xrall(out, "\r\n", "\n"), "\n") {
 		l = xtrim(l)
 		m := covLineRe.FindStringSubmatch(l)
 		if m == nil || m[1] == "??" {
@@ -1109,8 +1109,8 @@ func parseExpectRes(s string) (uint32, uint32, error) {
 	if !ok {
 		return 0, 0, xef("bad --expect-res %q: want WxH (e.g. 1280x720)", s)
 	}
-	wv, e1 := strconv.ParseUint(ws, 10, 32)
-	hv, e2 := strconv.ParseUint(hs, 10, 32)
+	wv, e1 := xpu(ws, 10, 32)
+	hv, e2 := xpu(hs, 10, 32)
 	if e1 != nil || e2 != nil || wv == 0 || hv == 0 {
 		return 0, 0, xef("bad --expect-res %q: want positive WxH", s)
 	}
@@ -1174,7 +1174,7 @@ func loadBaselineReceipt(path string) (*BenchBuild, string, error) {
 	if path == "" {
 		return nil, "", nil
 	}
-	b, err := os.ReadFile(path)
+	b, err := xrf(path)
 	if err != nil {
 		return nil, path, xef("baseline receipt %s: %v", path, err)
 	}
@@ -1183,7 +1183,9 @@ func loadBaselineReceipt(path string) (*BenchBuild, string, error) {
 		return nil, path, xef("baseline receipt %s: %v", path, err)
 	}
 	if len(bb.Scenes) == 0 {
-		var ab struct{ Head *BenchBuild `json:"head"` }
+		var ab struct {
+			Head *BenchBuild `json:"head"`
+		}
 		if json.Unmarshal(b, &ab) == nil && ab.Head != nil && len(ab.Head.Scenes) > 0 {
 			return ab.Head, path, nil
 		}

@@ -2,7 +2,6 @@ package main
 
 import (
 	"hash/crc32"
-	"strings"
 )
 
 // crash_rb: pure decode of the #763 recovery block (H7RB) and shell cells (#987 S1). RB is
@@ -147,7 +146,7 @@ func decodeCrashDump(b xbs) (d CrashDump, err error) {
 		return d, xef("crash dump: crc32 0x%08x, record says 0x%08x (torn or corrupt record)", got, want)
 	}
 	d.Flags, d.Trigger, d.Vector, d.ErrCode, d.BootID, d.UptimeMS = le32(b, 0xC), le32(b, 0x10), le32(b, 0x14), le32(b, 0x18), le32(b, 0x1C), le32(b, 0x20)
-	d.BuildTag = strings.TrimRight(string(b[0x24:0x34]), "\x00")
+	d.BuildTag = xtrr(string(b[0x24:0x34]), "\x00")
 	fill := func(dst xus, o int) {
 		for i := range dst {
 			dst[i] = le32(b, o+4*i)

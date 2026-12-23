@@ -1,9 +1,7 @@
 package main
 
 import (
-	"os"
 	"path"
-	"strings"
 )
 
 // Relaunch, boot wait, health hold and the record of builds that ran healthy.
@@ -88,7 +86,7 @@ func (s *Session) waitBoot(old uint32, wantTag string, t0 xtm, stuck func() erro
 // stock HalReturnToFirmware(2) from its game thread, so it needs a build that has rl.c (dev) and a
 // game thread that reaches a Present. mask / drill must be 0: the LaunchData carry does not reach the next boot yet (#764, #763 P7).
 func (s *Session) Relaunch(xbe, wantTag string, mask, drill uint32) (*BootResult, error) {
-	xbe = strings.ReplaceAll(xbe, "/", "\\") // the console's folders use backslashes
+	xbe = xrall(xbe, "/", "\\") // the console's folders use backslashes
 	if len(xbe) >= relaunchNameMax {
 		return nil, xef("xbe name %q is %d bytes: the console's rl_name holds %d", xbe, len(xbe), relaunchNameMax-1)
 	}
@@ -239,7 +237,7 @@ var relaunchLocalDirs = xss{"builds"}
 // on the dashboard), or when its size or crc32 differs from a local build of the same name (a stale upload). A name starting with a
 // backslash is an absolute device path: not checkable here. A name is relative to the game root, the console's D: (#767).
 func (s *Session) checkRelaunchTarget(xbe string) error {
-	if xbe == "" || strings.HasPrefix(xbe, "\\") {
+	if xbe == "" || xpre(xbe, "\\") {
 		return nil
 	}
 	remote := normRemote(xbe)
@@ -252,7 +250,7 @@ func (s *Session) checkRelaunchTarget(xbe string) error {
 	}
 	for _, dir := range relaunchLocalDirs {
 		local := pjoin(dir, path.Base(remote))
-		if _, serr := os.Stat(local); serr != nil {
+		if _, serr := xst(local); serr != nil {
 			continue
 		}
 		lsize, lcrc, cerr := crcFile(local)

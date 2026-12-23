@@ -6,10 +6,9 @@ import (
 	"errors"
 	"os"
 	"slices"
-	"strconv"
+
 	"sync"
 	"sync/atomic"
-	"time"
 )
 
 func init() {
@@ -33,7 +32,7 @@ Exit codes: 0 captured; 1 holes/failed; 2 refused; 3 console down.`,
 				if len(pos) != 2 {
 					return c.Refuse("usage", "want ADDR LEN (see: xbx ram --help)")
 				}
-				addr, err := strconv.ParseUint(pos[0], 0, 32)
+				addr, err := xpu(pos[0], 0, 32)
 				if err != nil {
 					return c.Refuse("bad-addr", xsp("ADDR %q: want a 32-bit number", pos[0]))
 				}
@@ -87,13 +86,13 @@ func parseSize(s string) (uint64, error) {
 			mul, s = 1<<20, s[:l-1]
 		}
 	}
-	v, err := strconv.ParseUint(s, 0, 32)
+	v, err := xpu(s, 0, 32)
 	return v * mul, err
 }
 
 // CaptureReport is what a ram capture found.
 type CaptureReport struct {
-	Dur    time.Duration
+	Dur    xdur
 	Resent int64
 	Holes  []Range
 }
@@ -101,8 +100,8 @@ type CaptureReport struct {
 // capture reads [addr, addr+n) with up to cfg.RamInfl peeks of cfg.RamPiece bytes in flight and
 // writes the bytes at their offsets into w. A piece the console cannot read is retried page by
 // page; the pages that still fail are holes (zero bytes).
-func (x *XL) capture(addr uint32, n int, cfg bulkCfg, w *os.File, per time.Duration) (*CaptureReport, error) {
-	t0, resent0 := time.Now(), x.Resent.Load()
+func (x *XL) capture(addr uint32, n int, cfg bulkCfg, w *os.File, per xdur) (*CaptureReport, error) {
+	t0, resent0 := xnow(), x.Resent.Load()
 	var next atomic.Int64
 	var mu sync.Mutex
 	var holes []Range
@@ -119,7 +118,7 @@ func (x *XL) capture(addr uint32, n int, cfg bulkCfg, w *os.File, per time.Durat
 		cancel()
 	}
 	readWrite := func(a uint32, off, l int) (ok, stop bool) {
-		d, ok, err := x.peek1(a, l, time.Now().Add(per))
+		d, ok, err := x.peek1(a, l, xnow().Add(per))
 		if err != nil {
 			fail(err)
 			return false, true
@@ -172,7 +171,7 @@ func (x *XL) capture(addr uint32, n int, cfg bulkCfg, w *os.File, per time.Durat
 	if err := w.Truncate(int64(n)); err != nil { // a hole at the end leaves no bytes written: the file is still LEN long
 		return nil, err
 	}
-	return &CaptureReport{Dur: time.Since(t0), Resent: x.Resent.Load() - resent0, Holes: mergeHoles(holes)}, nil
+	return &CaptureReport{Dur: xsince(t0), Resent: x.Resent.Load() - resent0, Holes: mergeHoles(holes)}, nil
 }
 
 // mergeHoles sorts the holes and joins touching ones.

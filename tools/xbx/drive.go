@@ -5,9 +5,9 @@ import (
 	"cmp"
 	"image"
 	"image/png"
-	"os"
+
 	"regexp"
-	"strings"
+
 	"sync/atomic"
 )
 
@@ -46,7 +46,7 @@ func shotsDir() (string, error) {
 		}
 		d = pjoin(r, "HaloCeHD", "screenshots")
 	}
-	if err := os.MkdirAll(d, 0o755); err != nil {
+	if err := xmk(d, 0o755); err != nil {
 		return "", err
 	}
 	return d, nil
@@ -59,10 +59,10 @@ var nameBad = regexp.MustCompile(`[^A-Za-z0-9_.-]+`)
 // alone (with .png) when name is given, or out verbatim (creating parent directories as needed).
 func shotPath(ticket, label, name, out string) (string, error) {
 	if out != "" {
-		if fi, err := os.Stat(out); err == nil && fi.IsDir() {
+		if fi, err := xst(out); err == nil && fi.IsDir() {
 			return "", xef("%s is a directory: want a file path", out)
 		}
-		if err := os.MkdirAll(xpdir(out), 0o755); err != nil {
+		if err := xmk(xpdir(out), 0o755); err != nil {
 			return "", err
 		}
 		return out, nil
@@ -73,7 +73,7 @@ func shotPath(ticket, label, name, out string) (string, error) {
 	}
 	if name != "" {
 		name = nameBad.ReplaceAllString(name, "_")
-		if !strings.HasSuffix(strings.ToLower(name), ".png") {
+		if !xsuf(xlow(name), ".png") {
 			name += ".png"
 		}
 		return pjoin(d, name), nil
@@ -100,7 +100,7 @@ func writePNG(path string, w, h int, rgb xbs) error {
 	if err := png.Encode(&b, im); err != nil {
 		return err
 	}
-	err := os.WriteFile(path, b.Bytes(), 0o644)
+	err := xwf(path, b.Bytes(), 0o644)
 	gcAfterWrite("shots")
 	return err
 }

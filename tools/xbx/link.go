@@ -67,7 +67,7 @@ func startRx(conn net.PacketConn) <-chan rxPkt {
 				}
 				continue // Windows reports ICMP port-unreachable here; keep reading
 			}
-			pkt := rxPkt{at: time.Now(), data: append([]byte(nil), buf[:n]...)}
+			pkt := rxPkt{at: xnow(), data: append([]byte(nil), buf[:n]...)}
 			if ua, ok := from.(*net.UDPAddr); ok {
 				pkt.from = ua.IP
 			}

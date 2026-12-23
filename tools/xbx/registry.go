@@ -9,7 +9,6 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"time"
 )
 
 // Shared command/JSON type aliases.
@@ -35,7 +34,7 @@ type Ctx struct {
 	JSON   bool
 	// Timeout 0 = not given: use DefaultTimeout(). Bind is --bind IP, the PC adapter address
 	// (global flag); "" = config.json bind, else the adapter on the console subnet.
-	Timeout  time.Duration
+	Timeout  xdur
 	Bind     string
 	Out, Err io.Writer
 	// Detail is set by the command (one short phrase for the log line); BootNote is set
@@ -101,7 +100,7 @@ func withBootNote(b xbs, note string) xbs {
 		return b
 	}
 	nb, _ := json.Marshal(note)
-	out := strings.TrimRight(string(b[:len(b)-1]), " \t\r\n")
+	out := xtrr(string(b[:len(b)-1]), " \t\r\n")
 	if !xsuf(out, "{") {
 		out += ","
 	}

@@ -1,8 +1,6 @@
 package main
 
-import (
-	"strings"
-)
+import ()
 
 // A toggle is a named switch on the console, defined in data/toggles.tsv (no symbol or value
 // lives in Go code). Columns:
@@ -83,7 +81,7 @@ func findToggle(ts []Toggle, name string) (Toggle, error) {
 	for _, t := range ts {
 		names = append(names, t.Name)
 	}
-	return Toggle{}, xef("no toggle %q in data/toggles.tsv; known: %s", name, strings.Join(names, ", "))
+	return Toggle{}, xef("no toggle %q in data/toggles.tsv; known: %s", name, xjoin(names, ", "))
 }
 
 func (t Toggle) stateWidth() int { return map[string]int{"u8": 1, "u16": 2, "u32": 4}[t.StateType] }

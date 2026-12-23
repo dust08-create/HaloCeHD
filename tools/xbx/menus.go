@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // Menu routes are data (data/menus.tsv): a route is numbered steps, each "when the screen is
@@ -22,7 +21,7 @@ type MenuStep struct {
 	Press  []string
 	After  string
 	Note   string
-	Settle time.Duration // extra pause once the After screen is up (a screen that slides in ignores input for a while)
+	Settle xdur // extra pause once the After screen is up (a screen that slides in ignores input for a while)
 }
 
 func parseMenus(rows []map[string]string) (map[string][]MenuStep, error) {
@@ -39,10 +38,10 @@ func parseMenus(rows []map[string]string) (map[string][]MenuStep, error) {
 			if err != nil || ms < 0 || ms > 20000 {
 				return nil, xef("%s: settle %q: want milliseconds, 0 to 20000", where, r["settle"])
 			}
-			st.Settle = time.Duration(ms) * time.Millisecond
+			st.Settle = xdur(ms) * xms
 		}
 		for _, tok := range strings.Fields(r["press"]) {
-			base, rep, hasRep := strings.Cut(tok, "*")
+			base, rep, hasRep := xcut(tok, "*")
 			k := 1
 			if hasRep {
 				if k, err = strconv.Atoi(rep); err != nil || k < 1 || k > 14 {
@@ -120,9 +119,9 @@ func (s *Session) WalkMenu(pm PadMap, ticket string, steps []MenuStep, look bool
 	if err != nil {
 		return nil, err
 	}
-	wait := time.Duration(in[0]) * time.Millisecond
-	poll := time.Duration(in[1]) * time.Millisecond
-	settle := time.Duration(in[2]) * time.Millisecond
+	wait := xdur(in[0]) * xms
+	poll := xdur(in[1]) * xms
+	settle := xdur(in[2]) * xms
 	gap := in[3]
 	var logs []MenuLog
 	snap := func(label string) string {
@@ -152,7 +151,7 @@ func (s *Session) WalkMenu(pm PadMap, ticket string, steps []MenuStep, look bool
 			if _, err := s.PressSeq(pm, ticket, 0, seq, cfg.PressHold, gap, "", 0); err != nil {
 				return err
 			}
-			time.Sleep(settle)
+			xslp(settle)
 			return nil
 		}
 		if len(seq) > 0 {
@@ -160,7 +159,7 @@ func (s *Session) WalkMenu(pm PadMap, ticket string, steps []MenuStep, look bool
 				return logs, err
 			}
 		}
-		l := MenuLog{Route: st.Route, Step: st.N, Press: strings.Join(st.Press, " "), Before: before}
+		l := MenuLog{Route: st.Route, Step: st.N, Press: xjoin(st.Press, " "), Before: before}
 		if st.After != "" {
 			sc, ok, err := s.WaitScreen(st.After, wait, poll)
 			if err != nil {
@@ -182,7 +181,7 @@ func (s *Session) WalkMenu(pm PadMap, ticket string, steps []MenuStep, look bool
 			}
 		}
 		if st.Settle > 0 {
-			time.Sleep(st.Settle)
+			xslp(st.Settle)
 		}
 		if look {
 			l.Look = snap(xsp("menu_%s_%d", st.Route, st.N))

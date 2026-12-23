@@ -1,10 +1,6 @@
 package main
 
-import (
-	"os"
-	"path/filepath"
-	"strconv"
-)
+import ()
 
 func runCmd(c *Ctx, pos xss, lookEvery int, keep bool, size string, replay bool, tag string, noLink, resume, allowKSwap bool) int {
 	if len(pos) != 1 {
@@ -55,7 +51,7 @@ func runCmd(c *Ctx, pos xss, lookEvery int, keep bool, size string, replay bool,
 
 // runTarget maps a local xbe to h720dev/xbx/<basename>.xbe, enforcing relaunch's 47-char limit.
 func runTarget(local string) (string, error) {
-	base := filepath.Base(local)
+	base := xfb(local)
 	if len(base) <= len(".xbe") || !xsuf(xlow(base), ".xbe") {
 		return "", xef("%s: run takes a local .xbe file", local)
 	}
@@ -69,7 +65,7 @@ func runTarget(local string) (string, error) {
 func localKernelIDW(local string) (uint32, bool) {
 	dir := xpdir(local)
 	for i := 0; i < 4; i++ {
-		if b, err := os.ReadFile(pjoin(dir, "src", "recipe", "kernel.tsv")); err == nil {
+		if b, err := xrf(pjoin(dir, "src", "recipe", "kernel.tsv")); err == nil {
 			var relH, devH string
 			for _, ln := range xsplit(string(b), "\n") {
 				if xpre(ln, "dev_sha256\t") {
@@ -83,7 +79,7 @@ func localKernelIDW(local string) (uint32, bool) {
 				h = relH
 			}
 			if len(h) >= 8 {
-				if v, err := strconv.ParseUint(h[:8], 16, 32); err == nil {
+				if v, err := xpu(h[:8], 16, 32); err == nil {
 					return uint32(v), true
 				}
 				return 0, false
@@ -116,7 +112,7 @@ func runXbe(c *Ctx, local, tag string, noLink, resume, allowKSwap bool) int {
 		return rc
 	}
 	if ftag == "" && tag == "" && !noLink {
-		c.Errorf("xbx: no build tag in %s and no --tag: cannot check the xbx link before running it\n", filepath.Base(local))
+		c.Errorf("xbx: no build tag in %s and no --tag: cannot check the xbx link before running it\n", xfb(local))
 	}
 	return c.withSession(func(s *Session) int {
 		if !allowKSwap {
@@ -125,7 +121,7 @@ func runXbe(c *Ctx, local, tag string, noLink, resume, allowKSwap bool) int {
 					if va, err := tableLookup(t)("ks_idw"); err == nil {
 						if res, err := s.X.Peek(xpr{{Addr: va, Len: 4}}, s.Soon()); err == nil && len(res) == 1 && res[0].Status == 0 && len(res[0].Data) == 4 {
 							if liveIDW := le32(res[0].Data, 0); liveIDW != 0 && liveIDW != wantIDW {
-								return c.Refuse("kernel-mismatch", xsp("refusing to run %s: local kernel.tsv pin 0x%08x != running console ks_idw 0x%08x (rebase onto main or pass --allow-kernel-swap)", filepath.Base(local), wantIDW, liveIDW))
+								return c.Refuse("kernel-mismatch", xsp("refusing to run %s: local kernel.tsv pin 0x%08x != running console ks_idw 0x%08x (rebase onto main or pass --allow-kernel-swap)", xfb(local), wantIDW, liveIDW))
 							}
 						}
 					}
