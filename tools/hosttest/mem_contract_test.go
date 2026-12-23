@@ -403,6 +403,7 @@ int main(void) {
 	/* 7. Regression tests (#1206 Slice 5): CONTINUOUS OOM termination + multi-handle ARENA refcount. */
 	{
 		mem_handle_t hoom, ha1, ha2, ha3;
+		u32 leaks_before = mem_frame_leaks;
 		/* Request CONTINUOUS larger than LOW_DMA capacity with 4 KiB align: must return REFUSED immediately (no infinite loop). */
 		c = mk(11u, MEM_PROFILE_CONTINUOUS, MEM_ZONE_LOW_DMA, MEM_LIFE_MAP, 128u << 10, 256u << 10, 512u << 10, 0u, 100u);
 		c.req.align = 4096u;
@@ -417,7 +418,7 @@ int main(void) {
 		mem_release(&ha3);
 		/* Leave ha2 unreleased across mem_frame_tick(): safety net must sweep it and count mem_frame_leaks == 1. */
 		mem_frame_tick();
-		eq("arena_leak_caught", mem_frame_leaks, 1u);
+		eq("arena_leak_caught", mem_frame_leaks - leaks_before, 1u);
 	}
 
 	/* Clean release -> 0 bytes leaked. */

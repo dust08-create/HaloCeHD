@@ -1,0 +1,243 @@
+{
+  "verdict": "PASS",
+  "build_tag": "cull1206s5cdev",
+  "tested_commit": "11e5eb267c302b10347cd5aba3b309ebe68607a5",
+  "build_sha256": "86aa0d3d03857d404223c63416948377dd0003e5e1110525b773f5d26078edfc",
+  "timestamp_utc": "2026-12-23T20:51:12Z",
+  "ticket": 1206,
+  "thermal": {
+    "cpu_c": 64,
+    "hdd_c": 43,
+    "fan_pct": 54
+  },
+  "visual_shots": [
+    "docs/measure/shot_1206_s5_c40_battle.png"
+  ],
+  "ui_soak": {
+    "boot_id_start": 1416100737,
+    "boot_id_end": 1416100737,
+    "frames_before": 14413,
+    "frames_after": 14536
+  },
+  "scenes": {
+    "b30_warthog": {
+      "map": "b30",
+      "mem_cap_b": 4980736,
+      "mem_used_b": 1873920,
+      "mem_hwm_b": 2226176,
+      "mem_frame_leaks": 0,
+      "sched_pass_count": 5,
+      "sched_plan_seq": 1037,
+      "sched_plan_nodes": 5,
+      "sched_plan_slots": 1,
+      "sched_order_5": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "sched_safe_ticks": 15302,
+      "sched_safe_skips": 0,
+      "sched_stall_actions": [
+        0,
+        0,
+        63,
+        0,
+        0
+      ],
+      "pf_life_valid_entries": 16,
+      "pf_life_owners": [
+        "0xc100",
+        "0xc101",
+        "0xc102",
+        "0xc103"
+      ],
+      "pf_med3_frame_cpu": 15646,
+      "pf_med3_frame_wall": 32720,
+      "pf_med3_nonzero": 23,
+      "pf_mean_frame_cpu": 16034,
+      "pbj_segbad": 0,
+      "occ_restore_drop": 0,
+      "pgraph_intr": 0
+    },
+    "c40_battle": {
+      "map": "c40",
+      "mem_cap_b": 4980736,
+      "mem_used_b": 2226176,
+      "mem_hwm_b": 2226176,
+      "mem_frame_leaks": 0,
+      "sched_pass_count": 5,
+      "sched_plan_seq": 1055,
+      "sched_plan_nodes": 5,
+      "sched_plan_slots": 1,
+      "sched_order_5": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "sched_safe_ticks": 15491,
+      "sched_safe_skips": 0,
+      "sched_stall_actions": [
+        0,
+        0,
+        63,
+        0,
+        0
+      ],
+      "pf_life_valid_entries": 16,
+      "pf_life_owners": [
+        "0xc100",
+        "0xc101",
+        "0xc102",
+        "0xc103"
+      ],
+      "pf_med3_frame_cpu": 19340,
+      "pf_med3_frame_wall": 83012,
+      "pf_med3_nonzero": 27,
+      "pf_mean_frame_cpu": 19046,
+      "pbj_segbad": 0,
+      "occ_restore_drop": 0,
+      "pgraph_intr": 0
+    }
+  },
+  "occ_hyb_tests": {
+    "b30_warthog": {
+      "d_frames": 108,
+      "d_elig": 107,
+      "d_ne": [
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "d_phyb": 107,
+      "d_pt_head": 107,
+      "d_pt_slot": 0,
+      "d_s_arm": 26,
+      "d_ready": 107,
+      "d_late": 0,
+      "d_rdy_later": 0,
+      "d_used": 107,
+      "gspan_frames": 3625,
+      "gspan_cull_gpu_us": 59,
+      "gspan_cull_last_us": 59,
+      "d_slot_hits": 0,
+      "d_slot_misses": 13,
+      "d_late_fb": 0,
+      "sched_stall_actions": [
+        0,
+        0,
+        63,
+        0,
+        0
+      ],
+      "mem_frame_leaks": 0,
+      "occ_restore_drop": 0,
+      "pbj_segbad": 0
+    },
+    "c40_battle": {
+      "d_frames": 39,
+      "d_elig": 39,
+      "d_ne": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "d_phyb": 39,
+      "d_pt_head": 1,
+      "d_pt_slot": 38,
+      "d_s_arm": 77,
+      "d_ready": 0,
+      "d_late": 39,
+      "d_rdy_later": 0,
+      "d_used": 0,
+      "gspan_frames": 3742,
+      "gspan_cull_gpu_us": 120,
+      "gspan_cull_last_us": 120,
+      "d_slot_hits": 38,
+      "d_slot_misses": 0,
+      "d_late_fb": 39,
+      "sched_stall_actions": [
+        0,
+        0,
+        101,
+        0,
+        0
+      ],
+      "mem_frame_leaks": 0,
+      "occ_restore_drop": 0,
+      "pbj_segbad": 0
+    }
+  },
+  "late_fallback_test": {
+    "late_fb_before": 98,
+    "late_fb_after": 123,
+    "h_late_before": 98,
+    "h_late_after": 123,
+    "stall_pipeline_before": 101,
+    "stall_pipeline_after": 126
+  },
+  "coverage": {
+    "sched_passes_registered": 5,
+    "frame_contracts_released_cleanly": 4,
+    "cull_gpu_span_us_b30": 59,
+    "cull_gpu_span_us_c40": 120,
+    "late_fallbacks_verified": 25
+  },
+  "assertions": [
+    {
+      "name": "soak_and_full_run_zero_reboots",
+      "ok": true,
+      "got": "boot_id=1416100737->1416100737 frames=14413->14536",
+      "want": "stable boot_id across soak + b30 + c40"
+    },
+    {
+      "name": "central_scheduler_dag_and_safe_point_live",
+      "ok": true,
+      "got": "passes=5 seq=1055 order=[0, 1, 2, 3, 4] safe=15491",
+      "want": "5 passes, topological order 0<3<4, seq>0, safe_ticks>0"
+    },
+    {
+      "name": "requester_owned_frame_release_zero_leaks_all_4_owners",
+      "ok": true,
+      "got": "leaks=0 b30_life=16 c40_life=16 owners=['0xc100', '0xc101', '0xc102', '0xc103']",
+      "want": "mem_frame_leaks==0 and 16/16 pf_life_ring covering 0xc100..0xc103 on both scenes"
+    },
+    {
+      "name": "pf_med3_rolling_3_frame_median_live",
+      "ok": true,
+      "got": "b30_cpu=15646 c40_cpu=19340 nz=23/27",
+      "want": "pf_med3 populated on both scenes"
+    },
+    {
+      "name": "occ_hyb_multi_slot_and_isolated_pq_cull_gpu_live",
+      "ok": true,
+      "got": "b30(arm=26 slot=0 ready=107 used=107 gpu_us=59) c40(arm=77 slot=38 ready=0 used=0 gpu_us=120)",
+      "want": "multi-slot hits and isolated PQ_CULL_GPU>0 on both scenes"
+    },
+    {
+      "name": "forced_h_late_zero_wait_cpu_fallback_and_stall_drain",
+      "ok": true,
+      "got": "fb=98->123 pipeline=101->126",
+      "want": "late_fallbacks and SCHED_STALL_PIPELINE increment"
+    },
+    {
+      "name": "zero_restore_drops_pbj_segbad_and_pgraph_intr",
+      "ok": true,
+      "got": "drop=0 segbad=0 PGRAPH=0/0/0",
+      "want": "all 0"
+    }
+  ]
+}
