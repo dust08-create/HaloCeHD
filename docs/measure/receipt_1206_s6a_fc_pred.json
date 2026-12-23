@@ -1,0 +1,176 @@
+{
+  "verdict": "PASS",
+  "build_tag": "cull1206s6adev",
+  "tested_commit": "9932981b40846290b8ebe9e8afe2367df2f19f08",
+  "build_sha256": "9f2869d8803df1b9c7dfc675d4007b54b5e41c89a97c5951ab45cce317e21886",
+  "timestamp_utc": "2026-12-23T21:47:52Z",
+  "ticket": 1206,
+  "thermal": {
+    "cpu_c": 65,
+    "hdd_c": 45,
+    "fan_pct": 60
+  },
+  "visual_shots": [
+    "docs/measure/shot_1206_s6a_c40_battle.png"
+  ],
+  "scenes": {
+    "b30_warthog": {
+      "map": "b30",
+      "fc_pred": {
+        "seq": 369,
+        "frame": 369,
+        "valid": 1,
+        "cut": 0,
+        "reserved": 0,
+        "pos": [
+          -66.9942,
+          -21.1649,
+          3.3038
+        ],
+        "vel_pos": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "fwd": [
+          0.8225,
+          -0.5615,
+          0.0903
+        ],
+        "vel_fwd": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "pos_n1": [
+          -66.9942,
+          -21.1649,
+          3.3038
+        ],
+        "pos_n2": [
+          -66.9942,
+          -21.1649,
+          3.3038
+        ],
+        "pos_med": [
+          -66.9942,
+          -21.1649,
+          3.3038
+        ],
+        "fwd_med": [
+          0.8225,
+          -0.5615,
+          0.0903
+        ],
+        "kf_med": 7.6327,
+        "r_med_norm": 85.8901,
+        "all_finite": true
+      },
+      "fc_pred_updates": 176,
+      "fc_pred_cuts": 2,
+      "fc_stale": 0,
+      "seam_pf_on": 1,
+      "g_seam_on": 1,
+      "sched_pass_count": 5,
+      "sched_safe_ticks": 368,
+      "mem_frame_leaks": 0,
+      "occ_restore_drop": 0,
+      "pbj_segbad": 0,
+      "pgraph_intr": 0
+    },
+    "c40_battle": {
+      "map": "c40",
+      "fc_pred": {
+        "seq": 433,
+        "frame": 431,
+        "valid": 1,
+        "cut": 0,
+        "reserved": 0,
+        "pos": [
+          362.2645,
+          -683.7158,
+          74.4505
+        ],
+        "vel_pos": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "fwd": [
+          0.016,
+          0.9999,
+          -0.0013
+        ],
+        "vel_fwd": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "pos_n1": [
+          362.2645,
+          -683.7158,
+          74.4505
+        ],
+        "pos_n2": [
+          362.2645,
+          -683.7158,
+          74.4505
+        ],
+        "pos_med": [
+          362.2645,
+          -683.7158,
+          74.4505
+        ],
+        "fwd_med": [
+          0.016,
+          0.9999,
+          -0.0013
+        ],
+        "kf_med": 3.2967,
+        "r_med_norm": 1048.1119,
+        "all_finite": true
+      },
+      "fc_pred_updates": 238,
+      "fc_pred_cuts": 5,
+      "fc_stale": 0,
+      "seam_pf_on": 1,
+      "g_seam_on": 1,
+      "sched_pass_count": 5,
+      "sched_safe_ticks": 430,
+      "mem_frame_leaks": 0,
+      "occ_restore_drop": 0,
+      "pbj_segbad": 0,
+      "pgraph_intr": 0
+    }
+  },
+  "coverage": {
+    "fc_pred_updates_c40": 238,
+    "fc_pred_cuts_c40": 5
+  },
+  "assertions": [
+    {
+      "name": "zero_reboots_across_ui_b30_c40",
+      "ok": true,
+      "got": "boot_id=3753029465->3753029465",
+      "want": "unchanged boot_id"
+    },
+    {
+      "name": "fc_pred_live_continuous_and_finite_on_both_scenes",
+      "ok": true,
+      "got": "b30(v=1,kf=7.6327,upd=176) c40(v=1,kf=3.2967,upd=238) stale=0/0",
+      "want": "valid=1, cut=0, 0<kf_med<=12, finite, fc_stale=0"
+    },
+    {
+      "name": "fc_pred_cut_guard_and_seam_pf_extrap_rows_live",
+      "ok": true,
+      "got": "cuts=2->5 r_med_norm=85.8901/1048.1119",
+      "want": "cuts increment across b30->c40 transition and world_R_med populated by seam_pf"
+    },
+    {
+      "name": "backbone_invariants_clean",
+      "ok": true,
+      "got": "passes=5 leaks=0 drop=0 segbad=0 PGRAPH=0/0",
+      "want": "all invariants clean"
+    }
+  ]
+}
