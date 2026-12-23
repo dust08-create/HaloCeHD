@@ -24,6 +24,15 @@ hy_gmark:
     popad
     ret
 
+; #1171: fl0_gmark: report right before D3D_PRESENT (slot GM_FL0_SLOT0 + set)
+fl0_gmark:
+    pushad
+    push    gm_ctx
+    call    OCC_fl0_gmark_c
+    add     esp, 4
+    popad
+    ret
+
 ; governor pp_gmark: report right after D3D_PRESENT (slot PP_SLOT0 + set)
 pp_gmark:
     pushad

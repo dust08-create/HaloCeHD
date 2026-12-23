@@ -69,6 +69,7 @@ PBJ_GR u32 pbj_gpos_at(u32 g)
 {
     const u32 *dev = PBJ_DEV;
     u32 lo, hi, r;
+    if (pbc_on >= 4u && pbj_c) pbj_track(dev);          /* #1205: sync wrap state before mapping GET (MRS wraps dev[0] before pbj_getfix) */
     if (g >= dev[4] && g < dev[5]) r = g;
 #ifdef OCC_HYB
     else if ((r = hs_gmap(g)) != 0) { }
@@ -228,5 +229,32 @@ PBJ_GR void pbj_commit(u32 rva)
     struct pbj_cp *c = &pbj_c[pbj_cur];
     pbj_track(dev);
     *(volatile u32 *)(c->end - 4u) = (rva & 0x0FFFFFFFu) | 1u;
+    __asm__ __volatile__("sfence" ::: "memory");        /* #1205: order WC return-JUMP write before PFIFO fetches copy */
     c->rva = rva; c->rlin = rva <= dev[0] ? pbj_lap + (rva - dev[4]) : pbj_lapprev + (rva - dev[4]); c->used = 1;
 }
+
+#ifdef TELEM
+static void occ_hwm_tick(void)
+{
+    u32 i, n;
+    if (occ_hwm_reset) {
+        for (i = 0; i < 14u; i++) occ_hwm[i] = 0;
+        occ_hwm_reset = 0;
+    }
+    if (sc_used > occ_hwm[2]) occ_hwm[2] = sc_used;
+    if (sv_used > occ_hwm[3]) occ_hwm[3] = sv_used;
+    if (tv_used > occ_hwm[5]) occ_hwm[5] = tv_used;
+    if (pbc_used > occ_hwm[8]) occ_hwm[8] = pbc_used;
+    if ((occ_frame_no & 31u) == 0u) {
+        for (i = 0; i < SC_N; i++) if (sc[i].datum && sc[i].nv > occ_hwm[4]) occ_hwm[4] = sc[i].nv;
+        if (occ_rbc) {
+            for (i = 0, n = 0; i < (1u << RB_BITS); i++) if (occ_rbc[i].vb) n++;
+            if (n > occ_hwm[6]) occ_hwm[6] = n;
+        }
+        if (occ_pcache) {
+            for (i = 0, n = 0; i < (1u << PC_BITS); i++) if (occ_pcache[i].part) n++;
+            if (n > occ_hwm[7]) occ_hwm[7] = n;
+        }
+    }
+}
+#endif

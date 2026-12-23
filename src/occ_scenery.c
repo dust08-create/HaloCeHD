@@ -134,6 +134,9 @@ void occ_scen_begin(const float *datum)
     sc_cur_build = sc_cur->need == 1 && sc_cur->sig_pend != 0;          /* signature known: build now */
     if (sc_cur_build) {
         if (sc_used > SC_TRIMAX - 4096u || sv_used > SC_VMAX - SC_OVMAX) {   /* pool full: start over */
+#ifdef TELEM
+            occ_hwm[13]++;
+#endif
             for (i = 0; i < SC_N; i++) { sc[i].ntri = 0; if (sc[i].datum) sc[i].need = 1; }
             sc_used = 0; sv_used = 0;
         }
@@ -249,6 +252,9 @@ void occ_scen_end(void)
     if (sc_cur_build) {
         if (sc_cur_ok && sc_cur_n && sc_cur_sig == e->sig_pend) {
             DBG(12);
+#ifdef TELEM
+            if (sc_cur_nv > occ_hwm[4]) occ_hwm[4] = sc_cur_nv;
+#endif
             e->tri0 = sc_cur_tri0; e->ntri = sc_cur_n; e->v0 = sc_cur_v0; e->nv = sc_cur_nv; e->sig = sc_cur_sig; e->need = 0; occ_st.sc_built++;
         } else { DBG(sc_cur_ok ? 13 : 11); sc_used = sc_cur_tri0; sv_used = sc_cur_v0; e->need = sc_cur_ok ? 1 : 2; e->sig_pend = sc_cur_sig; e->ntri = 0; }
         return;

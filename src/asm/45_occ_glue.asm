@@ -32,6 +32,15 @@ bsp_collect:
     mov     byte [g_occ_early], 0
     ret
 g_occ_early: db 0
+; CALL 0x7AA10 @0x8012C (rasterizer_window_begin dynamic VB/IB counter reset):
+; skipped when gm_wb already ran it before pre-GM_WB occ_fhook for this window (#1171)
+dynbuf_reset_hook:
+    cmp     byte [g_dynbuf_early], 0
+    je      0x07AA10
+    mov     byte [g_dynbuf_early], 0
+    ret
+g_dynbuf_early: db 0
+g_occ_prewb:    db 0
 ; governor M0  meter cross-check, TELEM only and only with OCC_t0d_on bit 64 (src/dev/t0d.c T_M block): the wall-clock
 ; span of occ_fhook (minus Halo's own 0x542F0 collection), occ_cull and occ_pub's restore, to check the per-frame culler
 ; meter pf_us[PQ_CULL] (pf_cull_cyc()) against. Release / playtest: nothing.

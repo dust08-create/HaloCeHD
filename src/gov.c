@@ -134,6 +134,7 @@ u32 gov_ph[GPH_N], gov_ph_new;            /* asm: GPU us per phase of the last s
  * most caught-up marker; the work of phase k starts no earlier than max(g[k-1], c[k] + off). */
 #define GM_N_    26
 u32 gov_gm_g[GM_N_], gov_gm_c[GM_N_], gov_gm_mask;
+u32 gov_gm_lag_us;                        /* NV_PTIMER lag at GM_WB (gpu_exec - cpu_submit, us; gpu_markers.c) */
 u32 gov_gpu_busy_last, gov_gpu_span_last, gov_gpu_meas = 1;
 u32 gov_hy_us, gov_pp_us;                            /* GPU us of the dynamic-resolution upscale (frame-2) */   /* meas: 1 busy (default), 0 span (governor ) */
 /* Busy-model issue time is the phase END marker. Work queued before Halo's
@@ -168,7 +169,8 @@ static void gb_step(u32 g, u32 c, u32 k)
 u32 gov_gpu_busy(void)
 {
     s32 d; u32 k, lm = gov_lm_ok && gov_lm_g < 200000u && gov_lm_c < 200000u, pp;
-    gov_gpu_busy_last = 0; gov_busy_pp = 0; gb_off = 0x7FFFFFFF; gb_prev = 0; gb_busy = 0;
+    gov_gpu_busy_last = 0; gov_busy_pp = 0; gb_prev = 0; gb_busy = 0;
+    gb_off = gov_gm_lag_us ? -(s32)gov_gm_lag_us : 0x7FFFFFFF;
     gov_gi_starve = gov_gi_pace = gov_gi_wg = 0; gov_gi_wk = 0xFFu; gb_lmdone = 0;
     for (k = 0; k < GM_N_; k++) {
         if (gov_gm_g[k] > 200000u || gov_gm_c[k] > 200000u) return 0;

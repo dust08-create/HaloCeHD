@@ -61,7 +61,9 @@ GM_PH      equ 25                             ; fine phases per frame
 ;   0x000..0x3FF  Halo lens flares (slot = flare index, cap cmp ecx,0x400 @0x5FE97) - NEVER use
 ;   0x400..0x44D  GPU phase markers  GM_SLOT0 + set*GM_N + marker (3 sets x 26)   this file
 ;   0x44E..0x450  LM limiter point     LM_SLOT0 + set       49_gpu_markers.asm
-;   0x451..0x4FF  free
+;   0x454..0x456  WB0 first-window start (multi-window / mirror prewin GPU span)  src/gpu_markers.c
+;   0x458..0x45A  FL0 pre-D3D_PRESENT stamp (real FLIP wait = pp_ts - fl0_ts)     src/gpu_markers.c
+;   0x45B..0x4FF  free
 ;   0x500..0x5FF  free               (formerly A4 sky probe SKY_SLOT0, retired by #473)
 ;   0x600..0x62F  GSPAN governor spans   GSPAN_G12_SLOT0 + set*16 + id*2 + end (3 sets x 8 ids x begin/end)  src/gpu_span.c
 ;   0x630..0x63F  free
@@ -277,6 +279,35 @@ gm_wb:
     pop     ecx
     pop     eax
     popfd
+    ; #1171: run CPU occlusion culler (occ_fhook) BEFORE GM_WB / 0x0800E0 so NV2A never starves
+    ; between window_begin's Z-clear and render_sky (overlaps with prior frame/window in flight).
+%ifdef TELEM
+    cmp     dword [OCC_occ_prewb_off], 0
+    jne     .wb_nocull
+%endif
+    cmp     dword [0x2E3198], 0               ; Bink video playing: render_window skips gm_sky
+    jne     .wb_nocull
+    pushfd
+    pushad
+    cld
+    mov     esi, [esp + 40]                   ; entry [esp + 4] = window params (0x96 dwords)
+    test    esi, esi
+    jz      .wb_cdone
+    cmp     word [esi + 2], -1                ; non-3D window: let 0x0800E0 handle reset
+    je      .wb_cdone
+    mov     edi, 0x2FC6C0                     ; mirror 0x0800E0's copy so fc_window / occ_frame see this window
+    mov     ecx, 0x96
+    rep     movsd
+    call    0x07AA10                          ; reset dynamic VB/IB counters early for 0x0542F0 inside occ_fhook
+    mov     byte [g_dynbuf_early], 1          ; 0x08012C dynbuf_reset_hook skips duplicate reset
+    mov     byte [g_occ_prewb], 1
+    XS_BEGIN
+    call    occ_fhook                         ; CPU occluder pass + early BSP1 cull (pure CPU; kicks prior GPU work)
+    XS_END  g_xs_cull
+.wb_cdone:
+    popad
+    popfd
+.wb_nocull:
     push    dword 0x0800E0
     push    dword GM_WB
     jmp     gm_common
@@ -285,9 +316,23 @@ gm_sky:
 %ifdef TELEM
     T0D_PT  OCC_t0d_pt_a                      ; candidate (a), right after window begin
 %endif
+    cmp     byte [g_occ_prewb], 0             ; fallback if pre-GM_WB was skipped (or dev A/B occ_prewb_off=1)
+    jne     .sky_culled
     XS_BEGIN
     call    occ_fhook                         ; CPU occluder pass before the sky
     XS_END  g_xs_cull                         ; (CULL column, not CLR)
+.sky_culled:
+    mov     byte [g_occ_prewb], 0
+    cmp     byte [OCC_g_seam_on], 0           ; SEAM needs g_vsm_win (uploaded by 0x0800E0 -> vsm_hook)
+    je      .sky_noseam
+    pushfd
+    pushad
+    call    occ_xsave
+    call    OCC_seam_frame_begin
+    call    occ_xrest
+    popad
+    popfd
+.sky_noseam:
     call    clr_fix                           ;
 %ifdef DETCTR                                 ; (#796: the colour-clear probe is a --det-ctr build's)
     pushfd                                   ; the fh point must inherit the complete hook context
