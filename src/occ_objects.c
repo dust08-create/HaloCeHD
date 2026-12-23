@@ -189,11 +189,13 @@ struct pinfo { const u8 *part; u32 vphys; float c[3], r; u32 m0, m1; u32 ok; };
 struct pinfo *occ_pcache;              /* #1206 Slice 3: occ_pcache contract (16/40/80 KB, Z_LRU) */
 u32 occ_pc_bits = 10u;
 static mem_handle_t occ_h_pcache;
+static u32 occ_pc_bytes;
 #define pcache occ_pcache
 static void occ_pcache_apply(void)
 {
     u32 n = occ_h_pcache.granted_bytes / (u32)sizeof(struct pinfo);
     occ_pc_bits = n >= 2048u ? 11u : (n >= 1024u ? 10u : (n >= 512u ? 9u : 8u));
+    occ_pc_bytes = occ_h_pcache.granted_bytes;
     occ_pcache = (struct pinfo *)(uintptr_t)occ_h_pcache.base_addr;
     memset(occ_pcache, 0, sizeof(struct pinfo) << occ_pc_bits);
 }
@@ -207,12 +209,19 @@ static void occ_objects_mem_init(void)
     if (occ_h_pcache.id && mem_pending_shrink(&occ_h_pcache)) {
         if (mem_ack_shrink(&occ_h_pcache, (u16)MEM_REPORT_NONE) == (u32)MEM_ST_DEGRADED) occ_pcache_apply();
     }
+    if (occ_pcache && ((u32)(uintptr_t)occ_pcache != occ_h_pcache.base_addr || occ_pc_bytes != occ_h_pcache.granted_bytes)) {
+        occ_pcache_apply();
+    }
     if (!occ_pcache) {
         mem_contract_t c = {
             .req = { 0xC107u, 64u, 16u << 10, 40u << 10, 80u << 10, MEM_FLAG_BACK_Z_LRU | 100u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
             .step_bytes = 8u << 10, .profile = (u8)MEM_PROFILE_STEPPED, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
         };
-        if (mem_acquire(&c, &occ_h_pcache) <= (u32)MEM_ST_DEGRADED && occ_h_pcache.base_addr) occ_pcache_apply();
+        if (mem_acquire(&c, &occ_h_pcache) <= (u32)MEM_ST_DEGRADED && occ_h_pcache.base_addr) {
+            occ_pcache_apply();
+            gov_cache_register(&occ_h_pcache, 0xC107u, GOV_DOM_CPU_CACHE, 100u,
+                               16u << 10, 80u << 10, 8u << 10, (u8)PQ_CULL_PC_MISS);
+        }
     }
 }
 static struct pinfo *part_info(const u8 *part, u32 nn)
@@ -230,23 +239,24 @@ static struct pinfo *part_info(const u8 *part, u32 nn)
     if (!e) e = &pcache[k];                               /* full: overwrite the last probed */
     e->part = part; e->vphys = vphys; e->ok = 0; e->m0 = e->m1 = 0;
     {
+        u32 mt0 = PF_T0(CULL_PC_MISS);
         u32 type = *(const u32 *)(part + 0x54), n = *(const u32 *)(part + 0x58), i;
         const u8 *v;
         float lo[3] = { 1e30f, 1e30f, 1e30f }, hi[3] = { -1e30f, -1e30f, -1e30f }, r2 = 0.0f;
-        if (type != 5 || n == 0 || n > 65535 || (vphys & 0x7FFFFFFFu) >= 0x08000000u || vphys == 0 || nn == 0 || nn > 64) return e;
+        if (type != 5 || n == 0 || n > 65535 || (vphys & 0x7FFFFFFFu) >= 0x08000000u || vphys == 0 || nn == 0 || nn > 64) { PF_T1(CULL_PC_MISS, mt0); return e; }
         v = (const u8 *)(vphys | 0x80000000u);   /* (as occ_vbdesc) */
         for (i = 0; i < n; i++, v += 32) {
             const float *p = (const float *)v;
             u32 a = v[28], b = v[29], j;
             for (j = 0; j < 3; j++) {
-                if (!(p[j] > -1000.0f && p[j] < 1000.0f)) return e;
+                if (!(p[j] > -1000.0f && p[j] < 1000.0f)) { PF_T1(CULL_PC_MISS, mt0); return e; }
                 if (p[j] < lo[j]) lo[j] = p[j];
                 if (p[j] > hi[j]) hi[j] = p[j];
             }
-            if (a % 3 || a / 3 >= nn) return e;
+            if (a % 3 || a / 3 >= nn) { PF_T1(CULL_PC_MISS, mt0); return e; }
             a /= 3; if (a < 32) e->m0 |= 1u << a; else e->m1 |= 1u << (a - 32);
             if (b < 0x80) {                                   /* (signed: -3 = no second node; BAD) */
-                if (b % 3 || b / 3 >= nn) return e;
+                if (b % 3 || b / 3 >= nn) { PF_T1(CULL_PC_MISS, mt0); return e; }
                 b /= 3; if (b < 32) e->m0 |= 1u << b; else e->m1 |= 1u << (b - 32);
             }
         }
@@ -260,6 +270,7 @@ static struct pinfo *part_info(const u8 *part, u32 nn)
         /* one sqrtss (was a 30-step Newton loop, ~30 divss): this runs inside occ_part's xmm save (D-arch-31) */
         e->r = sse_sqrt(r2) * 1.001f + 0.001f;
         e->ok = 1;
+        PF_T1(CULL_PC_MISS, mt0);
     }
     return e;
 }

@@ -36,7 +36,7 @@ static struct scen sc[SC_N] __attribute__((aligned(4)));
 #define DBG(i) ((void)0)                   /* Diagnostics compile to no-ops. */
 float *occ_sctri;                          /* occ_sctri contract (64/240/384 KB, Z_LRU) */
 float *occ_sc_scr;                         /* occ_sctri_scr contract (16/48/64 KB, MEM_LIFE_FRAME ARENA) */
-static u32 sc_trimax, sc_vmax, sc_vert_off, sc_ovmax;
+static u32 sc_trimax, sc_vmax, sc_vert_off, sc_ovmax, sc_tri_bytes, sc_scr_peak;
 static u32 sc_used, sv_used;               /* triangles / vertices allocated in the pool */
 u32 sc_lru_evicts, sc_lru_compacts;        /* RAM LRU stats */
 static mem_handle_t sc_h_tri, sc_h_scr, sc_h_dch;
@@ -63,9 +63,10 @@ static void sc_calc_layout(u32 bytes, u32 *out_tmax, u32 *out_voff, u32 *out_vma
  * instead of wiping all 64 slots; keeps surviving entries monotonic in (tri0, v0) for downward-safe copy. */
 static void sc_lru_compact(u32 target_tri, u32 target_vert, u32 new_voff)
 {
-    u32 i, j, m = 0, ltri = 0, lvert = 0, nt = 0, nv = 0;
+    u32 i, j, m = 0, ltri = 0, lvert = 0, nt = 0, nv = 0, mt0;
     u8 ord[SC_N];
     if (!occ_sctri) return;
+    mt0 = PF_T0(CULL_SC_MISS);
     for (i = 0; i < SC_N; i++) {
         struct scen *e = &sc[i];
         if (!e->datum || !e->ntri || e->need || !sc_same(e, e->datum) || ((((const u8 *)e->datum)[0x64]) & 0x1F) != 6) {
@@ -113,6 +114,7 @@ static void sc_lru_compact(u32 target_tri, u32 target_vert, u32 new_voff)
     sc_vert_off = new_voff;
     sc_used = nt; sv_used = nv;
     sc_lru_compacts++;
+    PF_T1(CULL_SC_MISS, mt0);
 }
 static void occ_scenery_arena_end(void)
 {
@@ -134,7 +136,16 @@ static void occ_scenery_mem_init(void)
         sc_lru_compact(nt, nv, nvoff);
         if (mem_ack_shrink(&sc_h_tri, (u16)MEM_REPORT_NONE) == (u32)MEM_ST_DEGRADED) {
             sc_calc_layout(sc_h_tri.granted_bytes, &sc_trimax, &sc_vert_off, &sc_vmax);
+            sc_tri_bytes = sc_h_tri.granted_bytes;
         }
+    }
+    if (occ_sctri && ((u32)(uintptr_t)occ_sctri != sc_h_tri.base_addr || sc_tri_bytes != sc_h_tri.granted_bytes)) {
+        u32 i;
+        occ_sctri = (float *)(uintptr_t)sc_h_tri.base_addr;
+        sc_tri_bytes = sc_h_tri.granted_bytes;
+        sc_calc_layout(sc_tri_bytes, &sc_trimax, &sc_vert_off, &sc_vmax);
+        for (i = 0; i < SC_N; i++) { sc[i].ntri = 0; sc[i].nv = 0; sc[i].state = SC_ST_EMPTY; if (sc[i].datum) sc[i].need = 1; }
+        sc_used = 0; sv_used = 0;
     }
     if (!occ_sctri) {
         mem_contract_t c = {
@@ -143,8 +154,11 @@ static void occ_scenery_mem_init(void)
         };
         if (mem_acquire(&c, &sc_h_tri) <= (u32)MEM_ST_DEGRADED && sc_h_tri.base_addr) {
             occ_sctri = (float *)(uintptr_t)sc_h_tri.base_addr;
-            sc_calc_layout(sc_h_tri.granted_bytes, &sc_trimax, &sc_vert_off, &sc_vmax);
+            sc_tri_bytes = sc_h_tri.granted_bytes;
+            sc_calc_layout(sc_tri_bytes, &sc_trimax, &sc_vert_off, &sc_vmax);
             sc_used = 0; sv_used = 0;
+            gov_cache_register(&sc_h_tri, 0xC104u, GOV_DOM_CPU_CACHE, 115u,
+                               64u << 10, 384u << 10, 32u << 10, (u8)PQ_CULL_SC_MISS);
         }
     }
     if (!occ_sc_scr) {
@@ -306,7 +320,7 @@ void occ_scen_part(const u32 *ctx, const u8 *part, const u8 *shader)
     vd = (const u8 *)(vphys | 0x80000000u);
     sh_clear();                                                     /* new part: empty map */
     {
-        u32 cnt = prim ? ni + 2 : ni * 3, t;
+        u32 cnt = prim ? ni + 2 : ni * 3, t, mt0 = PF_T0(CULL_SC_MISS);
         for (t = 0; t + 2 < cnt; t += prim ? 1 : 3) {
             u16 a = ix[t], b = ix[t + 1], c = ix[t + 2], ov[3];
             u32 k, j;
@@ -314,8 +328,8 @@ void occ_scen_part(const u32 *ctx, const u8 *part, const u8 *shader)
             const float *w[3];
             if (a == b || b == c || a == c) continue;             /* strip restarts */
             if (prim && (t & 1)) { u16 x = b; b = c; c = x; }      /* odd strip tris: winding (were back-face skipped) */
-            if (a >= n || b >= n || c >= n) { sc_cur_ok = 0; return; }
-            if (sc_used >= SC_TRIMAX) { sc_cur_ok = 0; return; }
+            if (a >= n || b >= n || c >= n) { sc_cur_ok = 0; PF_T1(CULL_SC_MISS, mt0); return; }
+            if (sc_used >= SC_TRIMAX) { sc_cur_ok = 0; PF_T1(CULL_SC_MISS, mt0); return; }
             for (k = 0; k < 3; k++) {                          /* each part vertex once */
                 u16 pv = k == 0 ? a : k == 1 ? b : c;
                 u32 h = ((u32)pv * 2654435761u) >> 20, *mp = SH_MAP;   /* (12 bits) */
@@ -325,8 +339,8 @@ void occ_scen_part(const u32 *ctx, const u8 *part, const u8 *shader)
                     const float *p = (const float *)v, *M;
                     float *wv;
                     u32 nd = v[28];
-                    if (nd % 3 || nd / 3 >= nn || v[29] < 0x80) { sc_cur_ok = 0; return; }   /* rigid only */
-                    if (sc_cur_nv >= SC_OVMAX || sv_used >= SC_VMAX) { sc_cur_ok = 0; return; }
+                    if (nd % 3 || nd / 3 >= nn || v[29] < 0x80) { sc_cur_ok = 0; PF_T1(CULL_SC_MISS, mt0); return; }   /* rigid only */
+                    if (sc_cur_nv >= SC_OVMAX || sv_used >= SC_VMAX) { sc_cur_ok = 0; PF_T1(CULL_SC_MISS, mt0); return; }
                     if (sh_cnt >= SH_N * 3 / 4) { sh_clear(); h = ((u32)pv * 2654435761u) >> 20; }   /* (map full: a new
                                                                * one, later repeats of older vertices duplicate) */
                     M = mats + 13 * (nd / 3);
@@ -353,6 +367,8 @@ void occ_scen_part(const u32 *ctx, const u8 *part, const u8 *shader)
             o[0] = ov[0]; o[1] = ov[1]; o[2] = ov[2];
             sc_used++; sc_cur_n++;
         }
+        if (sc_cur_nv * 24u > sc_scr_peak) sc_scr_peak = sc_cur_nv * 24u;
+        PF_T1(CULL_SC_MISS, mt0);
     }
 }
 

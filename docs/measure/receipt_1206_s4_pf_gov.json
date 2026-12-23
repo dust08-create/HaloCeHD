@@ -1,0 +1,114 @@
+{
+  "verdict": "PASS",
+  "build_tag": "cull1206s4dev",
+  "tested_commit": "13c99c493ac66342cac92f6f0b44e45ef4c7a250",
+  "build_sha256": "f7afef17f8daec0974a936accdbeb60f4285918817c497aafee733017c59a3b7",
+  "timestamp_utc": "2026-12-23T18:25:49Z",
+  "ticket": 1206,
+  "thermal": {
+    "cpu_c": 63,
+    "hdd_c": 43,
+    "fan_pct": 48
+  },
+  "visual_shots": [
+    "docs/measure/shot_1206_s4_c40_battle.png"
+  ],
+  "scenes": {
+    "b30_warthog": {
+      "mem_cap_b": 6029312,
+      "mem_used_b": 2619392,
+      "mem_hwm_b": 2619392,
+      "gov_cache_n": 4,
+      "gov_cache_prio_updates": 6,
+      "gov_cache_grows": 1,
+      "gov_occ_path": 0,
+      "gov_opath_switches": 0,
+      "occ_cht": 8,
+      "gov_cht_changes": 0,
+      "gov_last_bn": 2,
+      "gov_last_cpu": 15263,
+      "gov_last_gpu": 22169,
+      "pf_life_head": 10,
+      "pf_life_valid_entries": 16,
+      "pf_life_owners": [
+        "0xc101",
+        "0xc102",
+        "0xc103"
+      ],
+      "pf_stall_head": 0,
+      "pbc_pool": "0x824a0000",
+      "pbc_pool_sz": 1048576,
+      "pbc_hits": 233199,
+      "pbj_segbad": 0,
+      "occ_restore_drop": 0,
+      "pgraph_intr": 0
+    },
+    "c40_battle": {
+      "mem_cap_b": 6029312,
+      "mem_used_b": 2619392,
+      "mem_hwm_b": 2619392,
+      "gov_cache_n": 4,
+      "gov_cache_prio_updates": 14,
+      "gov_cache_grows": 1,
+      "gov_occ_path": 0,
+      "gov_opath_switches": 0,
+      "occ_cht": 8,
+      "gov_cht_changes": 0,
+      "gov_last_bn": 2,
+      "gov_last_cpu": 19377,
+      "gov_last_gpu": 75193,
+      "pf_life_head": 2,
+      "pf_life_valid_entries": 16,
+      "pf_life_owners": [
+        "0xc101",
+        "0xc102",
+        "0xc103"
+      ],
+      "pf_stall_head": 0,
+      "pbc_pool": "0x824a0000",
+      "pbc_pool_sz": 1048576,
+      "pbc_hits": 238161,
+      "pbj_segbad": 0,
+      "occ_restore_drop": 0,
+      "pgraph_intr": 0
+    }
+  },
+  "cht_pressure_test": {
+    "base_cht": 8,
+    "pressure_cht": 16,
+    "restored_cht": 8,
+    "changes_delta": 2
+  },
+  "coverage": {
+    "gov_caches_registered": 4,
+    "pf_life_samples_valid": 16,
+    "gov_cht_transitions": 2,
+    "gov_exceptions_removed": 4
+  },
+  "assertions": [
+    {
+      "name": "all_4_culler_caches_registered_with_governor",
+      "ok": true,
+      "got": "b30_n=4 c40_n=4 prio_updates=14 grows=1",
+      "want": "gov_cache_n==4 on both scenes"
+    },
+    {
+      "name": "pf_lifetime_ring_live_for_all_3_frame_arena_buffers",
+      "ok": true,
+      "got": "valid=16/16 owners=['0xc101', '0xc102', '0xc103']",
+      "want": "16/16 valid pf_lifetime_sample_t entries covering 0xc101, 0xc102, 0xc103"
+    },
+    {
+      "name": "governor_occ_cht_scales_under_memory_pressure_and_restores",
+      "ok": true,
+      "got": "base=8 -> press=16 -> rest=8 changes=0->2",
+      "want": "8 -> >=16 under mem_inj_mode=1 -> 8 after dwell restore"
+    },
+    {
+      "name": "zero_restore_drops_pbj_segbad_and_pgraph_intr",
+      "ok": true,
+      "got": "drop=0/0 segbad=0/0 PGRAPH_INTR=0/0/0",
+      "want": "all 0"
+    }
+  ]
+}

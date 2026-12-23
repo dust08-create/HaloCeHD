@@ -232,6 +232,9 @@ u32 pf_seam_ovl;
 #ifdef TELEM
 PF_CO u32 pf_cull_cyc(void) { return pf_cyc[PQ_CULL] + pf_rect_cyc(); }   /* (dev readers: t0d, cv0; release reads pf_us[PQ_CULL] only) */
 #endif
+#ifdef DETCTR
+PF_CO u32 pf_cyc_get(u32 q) { return q < (u32)PQ_LIVE ? pf_cyc[q] : 0u; } /* #1206 Slice 4: eliminates direct pf_cyc[] reads in feature files */
+#endif
 
 #ifdef TELEM
 /* ---- the P6 counter lease (#426 S4a; pf.h). The boot pair (62_telem.asm, before this slice) is PMC0 = L2_LINES_IN, PMC1 = BUS_REQ_OUTSTANDING; the burn point reads them via pf_tl_pmc.
@@ -466,6 +469,11 @@ PF_CO static void pf_frame(u32 frame_us, u32 cpu_us, u32 gw_us, u32 active)
         pf_us[PQ_VBL_WAIT] = pf_wdelta(&pf_ps[PQ_VBL_WAIT], &pf_vbl0) / k;           /* (S5c: these two waits are booked straight into their period sums by the asm; this frame's part is the change since the last close) */
         pf_us[PQ_FLARE_WAIT] = pf_wdelta(&pf_ps[PQ_FLARE_WAIT], &pf_fl0) / k;
     }
+    {   /* #1206 Slice 4: single-writer REL cache miss/rebuild sub-meters (inside CULL, not added to REST top) */
+        _Static_assert(PQ_CULL_PBJ_MISS == PQ_CULL_SC_MISS + 3 && PQ_CULL_PBJ_MISS < PF_WROWS,
+                       "pf.c: CULL_*_MISS rows must be contiguous below PF_WROWS");
+        for (i = PQ_CULL_SC_MISS; i <= PQ_CULL_PBJ_MISS; i++) pf_close_row(i, k);
+    }
     if (gov_gi_seq != pf_gseq) {                      /* a new busy-model sample (frame-2): its idle split */
         u32 v[3];
         pf_gseq = gov_gi_seq;
@@ -549,6 +557,8 @@ u32 pf_wait_cyc[PF_WAIT_LOCK + 1u] __attribute__((aligned(4)));
 pf_lifetime_sample_t pf_life_ring[PF_LIFE_RING_N] __attribute__((aligned(4)));
 pf_pass_stall_t pf_stall_ring[PF_STALL_RING_N] __attribute__((aligned(4)));
 u8 pf_life_head, pf_stall_head;
+#pragma GCC push_options
+#pragma GCC target("no-sse,no-mmx")
 
 PF_CO void pf_wait_add(u8 kind, u32 cycles)
 {
@@ -581,3 +591,4 @@ PF_CO u32 pf_stall_record(const pf_pass_stall_t *s)
     pf_stall_head = (u8)((pf_stall_head + 1u) & (PF_STALL_RING_N - 1u));
     return 1u;
 }
+#pragma GCC pop_options

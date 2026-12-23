@@ -81,6 +81,11 @@ enum { PL_NONE, PL_LTRI, PL_RAD, PL_DEC, PL_RES, PL_ODT, PL_GEAA, PL_IP, PL_PTL,
     X(UPSC,      REL,  SPAN,  NONE,      NONE)   /* the dynamic-resolution upscale's CPU (net of waits), us: the last sample in pf_us (a held sample, no reader yet; the page shows the window mean of the GPU_PHASE cpu column pf_wph_cpu[UPSC]) */ \
     X(MK,        REL,  SPAN,  NONE,      NONE)   /* the GPU markers' own CPU, us of the last frame (pf_us, written by gpu_frame) */ \
     X(OVL_FMT,   DEV,  SPAN,  NONE,      NONE)   /* the overlay's TEXT build (pf_ov_build, once a second), us of the last build: pf_us (dev only; on the dev detail line of the page) */ \
+    /* #1206 Slice 4 (D-arch-134, backbone.md S3.3): single-writer REL cache miss/rebuild sub-meters (~0 cyc on hits) driving governor us/KB elastic priority */ \
+    X(CULL_SC_MISS,  REL, SPAN, CULL,    NONE)   /* occ_scenery.c: scenery build + LRU compaction miss cost */ \
+    X(CULL_RBC_MISS, REL, SPAN, CULL,    NONE)   /* occ_level.c: range/chunk AABB miss build cost */ \
+    X(CULL_PC_MISS,  REL, SPAN, CULL,    NONE)   /* occ_objects.c: part-sphere cache miss build cost */ \
+    X(CULL_PBJ_MISS, REL, SPAN, CULL,    NONE)   /* occ_pbj.c: push-buffer index copy miss record cost */ \
     /* the SAMPLE rows (frame-2 read-back, one per gpu_frame sample, not per frame). The per-frame window loop of pf_frame / pf_window ends BELOW GPU_BUSY (PF_WROWS = PQ_GPU_BUSY): they have
      * no per-frame sum, maximum or jitter (S5c: a held sample is not a rate; the jitter of a mixed sample / window mean was never read). pf_window publishes their SAMPLE means over the window
      * (the delta of the sums gpu_frame adds in pf_ps / pf_pn / pf_gph_*, so no reader clears them) in pf_mean and pf_wph_us / pf_wph_cpu, and the sample count in pf_gnw ('-' on the page when

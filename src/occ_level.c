@@ -21,6 +21,7 @@
 u16 *occ_cbuf;
 u32 occ_cbuf_max;
 u16 *occ_sub_ptr;                        /* out of occ_sub */
+static u32 occ_cbuf_peak;                /* #1206 Slice 4: per-frame peak u16 count for pf_lifetime_sample_t */
 static u32 cpos;
 u16 *htab;                                /* virtual-only BSS in 61_stats.asm (htab_buf, range index + 1) */
 static inline u32 hslot(const u16 *p) { return ((u32)p >> 1) * 2654435761u >> (32 - HBITS); }
@@ -94,6 +95,9 @@ static void occ_level_mem_init(void)
     if (occ_h_rbc_aux.id && mem_pending_shrink(&occ_h_rbc_aux)) {
         if (mem_ack_shrink(&occ_h_rbc_aux, (u16)MEM_REPORT_NONE) == (u32)MEM_ST_DEGRADED) occ_level_apply_aux();
     }
+    if (occ_rbc_aux && ((u32)(uintptr_t)occ_rbc_aux != occ_h_rbc_aux.base_addr || occ_rbc_aux_b != occ_h_rbc_aux.granted_bytes)) {
+        occ_level_apply_aux();
+    }
     if (!occ_rbc) {
         mem_contract_t c = {
             .req = { 0xC105u, 64u, 92u << 10, 152u << 10, 152u << 10, 140u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
@@ -106,7 +110,11 @@ static void occ_level_mem_init(void)
             .req = { 0xC106u, 64u, 96u << 10, 384u << 10, 512u << 10, MEM_FLAG_BACK_Z_LRU | 110u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
             .step_bytes = 0u, .profile = (u8)MEM_PROFILE_CONTINUOUS, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
         };
-        if (mem_acquire(&c, &occ_h_rbc_aux) <= (u32)MEM_ST_DEGRADED && occ_h_rbc_aux.base_addr) occ_level_apply_aux();
+        if (mem_acquire(&c, &occ_h_rbc_aux) <= (u32)MEM_ST_DEGRADED && occ_h_rbc_aux.base_addr) {
+            occ_level_apply_aux();
+            gov_cache_register(&occ_h_rbc_aux, 0xC106u, GOV_DOM_CPU_CACHE, 110u,
+                               96u << 10, 512u << 10, 64u << 10, (u8)PQ_CULL_RBC_MISS);
+        }
     }
 }
 static void ch_reset(void) {
@@ -138,7 +146,7 @@ static u8 *range_aux(struct rbox *e, const struct range *g, u32 n, float **chb)
     *chb = 0;
     if (!e || n > 20000u || !occ_ch_pool || !occ_tv_pool) return 0;
     if (!e->ch && ch_sz <= occ_ch_cap) {
-        u32 i, c;
+        u32 i, c, mt0 = PF_T0(CULL_RBC_MISS);
         const u16 *ix = g->idx;
         u8 *p;
         float *bb;
@@ -162,6 +170,7 @@ static u8 *range_aux(struct rbox *e, const struct range *g, u32 n, float **chb)
             if (!ok || !(bb[0] <= bb[1])) { bb[0] = 1.0f; bb[1] = 0.0f; }   /* unusable / empty: always test */
         }
         e->ch = ch_used + 1u; ch_used += ch_sz;
+        PF_T1(CULL_RBC_MISS, mt0);
     }
     if (!e->tv4 && tv_sz <= occ_tv_cap) {
         u32 i, now = occ_frame_no;
@@ -258,27 +267,31 @@ static struct rbox *range_box(const struct range *g)
 {
     const u16 *ix = g->idx;
     u32 i, nt = g->ntri > 20000 ? 20000 : g->ntri, hit, fp;
-    struct rbox *e = range_slot(g, &hit, &fp);
+    struct rbox *e = range_slot(g, &hit, &fp), *ret = 0;
     if (!e) return 0;
     if (hit) return (e->ok & 1u) ? e : 0;
+    u32 mt0 = PF_T0(CULL_RBC_MISS);
     occ_st.rbmiss++;
     e->vb = g->vb; e->ntri = (u16)nt; e->ok = RK_MODE << 1; e->tv4 = 0; e->ch = 0;
     e->i0 = ix[0]; e->i1 = ix[1]; e->i2 = ix[2]; e->fp = fp;
-    if (g->vcount && e->i0 >= g->vcount) { e->vb = 0; return 0; }
+    if (g->vcount && e->i0 >= g->vcount) { e->vb = 0; goto miss_done; }
     {   const float *p = (const float *)(g->vb + (u32)e->i0 * g->stride); e->p0[0] = p[0]; e->p0[1] = p[1]; e->p0[2] = p[2]; }
     e->b[0] = e->b[2] = e->b[4] = 1e30f; e->b[1] = e->b[3] = e->b[5] = -1e30f;
     for (i = 0; i < 3 * nt; i++) {
         const float *p;
-        if (g->vcount && ix[i] >= g->vcount) return 0;
+        if (g->vcount && ix[i] >= g->vcount) goto miss_done;
         p = (const float *)(g->vb + (u32)ix[i] * g->stride);
-        if (!(p[0] > -1e5f && p[0] < 1e5f && p[1] > -1e5f && p[1] < 1e5f && p[2] > -1e5f && p[2] < 1e5f)) return 0;
+        if (!(p[0] > -1e5f && p[0] < 1e5f && p[1] > -1e5f && p[1] < 1e5f && p[2] > -1e5f && p[2] < 1e5f)) goto miss_done;
         e->b[0] = minf(e->b[0], p[0]); e->b[1] = maxf(e->b[1], p[0]);
         e->b[2] = minf(e->b[2], p[1]); e->b[3] = maxf(e->b[3], p[1]);
         e->b[4] = minf(e->b[4], p[2]); e->b[5] = maxf(e->b[5], p[2]);
     }
     e->ok |= 1u;
-    { float *chb; range_aux(e, g, nt, &chb); } /* metadata/snapshot must exist even for a wholly visible range */
-    return e;
+    ret = e;
+miss_done:
+    PF_T1(CULL_RBC_MISS, mt0);
+    if (ret) { float *chb; range_aux(ret, g, nt, &chb); } /* metadata/snapshot must exist even for a wholly visible range */
+    return ret;
 }
 /* 0 = test per triangle, 1 = all hidden, 2 = all certainly visible (the unused screen-rect output is gone) */
 static u32 range_class(const float *b)
@@ -340,7 +353,7 @@ static void cull_early_impl(void)
         /* (T0d M4a upside): per CH_T-triangle group, closed at the next group's start and after the loop:
          * class of its box test, visible triangles, tri_hidden calls (ocs[4]), CPU of tri_hidden + classification,
          * frustum rejects (ocs[5]) */
-        u32 t0u = T0D_UPON, g_vis = 0, g_t = ocs[4], g_c = pf_cyc[PQ_CULL_TRI] + ocs[14], g_f = ocs[5];
+        u32 t0u = T0D_UPON, g_vis = 0, g_t = ocs[4], g_c = pf_cyc_get(PQ_CULL_TRI) + ocs[14], g_f = ocs[5];
 #else
         const u32 t0u = 0;
 #endif
@@ -355,8 +368,8 @@ static void cull_early_impl(void)
             int h;
 #ifdef DETCTR
             if (t0u && i && (i & (CH_T - 1)) == 0) { DEV_SCOPE();
-                t0d_chunk(ccls, vis - g_vis, ocs[4] - g_t, pf_cyc[PQ_CULL_TRI] + ocs[14] - g_c, CH_T, ocs[5] - g_f);
-                g_vis = vis; g_t = ocs[4]; g_c = pf_cyc[PQ_CULL_TRI] + ocs[14]; g_f = ocs[5];
+                t0d_chunk(ccls, vis - g_vis, ocs[4] - g_t, pf_cyc_get(PQ_CULL_TRI) + ocs[14] - g_c, CH_T, ocs[5] - g_f);
+                g_vis = vis; g_t = ocs[4]; g_c = pf_cyc_get(PQ_CULL_TRI) + ocs[14]; g_f = ocs[5];
             }
 #endif
             if (chb && (i & (CH_T - 1)) == 0) {            /* next chunk: classify its box */
@@ -414,7 +427,7 @@ drop:                                                     /* (h 2: already degen
         occ_st.tskip += nskip; occ_st.ptocc += newh;
 range_done:
 #ifdef DETCTR
-        if (t0u && n) t0d_chunk(ccls, vis - g_vis, ocs[4] - g_t, pf_cyc[PQ_CULL_TRI] + ocs[14] - g_c, n - ((n - 1u) & ~(CH_T - 1u)), ocs[5] - g_f);
+        if (t0u && n) t0d_chunk(ccls, vis - g_vis, ocs[4] - g_t, pf_cyc_get(PQ_CULL_TRI) + ocs[14] - g_c, n - ((n - 1u) & ~(CH_T - 1u)), ocs[5] - g_f);
 #endif
         rng[r].cidx = 0; rng[r].cn = 0;
         if (room && hid) {
@@ -433,6 +446,7 @@ range_done:
             cpos = c0;
         }
     }
+    if (cpos > occ_cbuf_peak) occ_cbuf_peak = cpos;
 #ifdef TELEM
     if (cpos > occ_hwm[1]) occ_hwm[1] = cpos;
 #endif

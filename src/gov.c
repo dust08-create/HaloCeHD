@@ -128,6 +128,99 @@ u32 gov_meter[GL_N];                      /* asm: CPU us of the lever's work thi
 #define OCC_PATH_GPU 1u
 #define OCC_PATH_RSV_OFF 2u                /* reserved (r3): never selected */
 u32 gov_occ_path;                         /* = OCC_PATH_CPU */
+/* ---- #1206 Slice 4: Generalized elastic cache priority (us/KB), LR_OPATH dual-path selector & occ_cht lever ---- */
+#define GOV_CACHE_MAX 12u
+struct gov_cache_ent {
+    mem_handle_t *h;
+    u32 owner_id, min_b, max_b, step_b;
+    u8 domain, base_prio, pf_cost_q, eff_prio;
+    u8 dwell, active, grow_reqs, rsv;
+};
+static struct gov_cache_ent gov_caches[GOV_CACHE_MAX] __attribute__((aligned(4)));
+u32 gov_cache_n, gov_cache_grows, gov_cache_prio_updates;
+u32 gov_opath_en = 1u, gov_opath_switches;
+u32 gov_cht_en = 1u, gov_cht_changes;
+static u8 gov_opath_cnt, gov_opath_dwell, gov_cht_dwell;
+extern u32 occ_cht;
+#ifdef OCC_HYB
+extern u32 hyb_on;
+#endif
+#pragma GCC push_options
+#pragma GCC target("no-sse,no-mmx")
+void gov_cache_register(mem_handle_t *h, u32 owner_id, u8 domain, u8 base_prio, u32 min_b, u32 max_b, u32 step_b, u8 pf_cost_q)
+{
+    u32 i;
+    struct gov_cache_ent *e = 0;
+    if (!h || !owner_id || max_b <= min_b || !step_b) return;
+    for (i = 0u; i < gov_cache_n; i++) {
+        if (gov_caches[i].owner_id == owner_id) { e = &gov_caches[i]; break; }
+    }
+    if (!e) {
+        if (gov_cache_n >= GOV_CACHE_MAX) return;
+        e = &gov_caches[gov_cache_n++];
+        e->dwell = 0u; e->grow_reqs = 0u;
+    }
+    e->h = h; e->owner_id = owner_id; e->min_b = min_b; e->max_b = max_b; e->step_b = step_b;
+    e->domain = domain; e->base_prio = base_prio > MEM_PRIO_ELASTIC_MAX ? (u8)MEM_PRIO_ELASTIC_MAX : base_prio;
+    e->pf_cost_q = pf_cost_q; e->eff_prio = e->base_prio; e->active = 1u; e->rsv = 0u;
+}
+#pragma GCC pop_options
+PF_CO static void gov_cache_tick(u32 bn, u32 mem_press)
+{
+    u32 i;
+    for (i = 0u; i < gov_cache_n; i++) {
+        struct gov_cache_ent *e = &gov_caches[i];
+        u32 cost_us, match, w_us, step_kb, boost, prio;
+        if (!e->active || !e->h || !e->h->id) continue;
+        cost_us = (e->pf_cost_q && e->pf_cost_q < (u32)PQ_LIVE) ? pf_mean[e->pf_cost_q] : 0u;
+        match = (bn == GR_CPU) ? (e->domain == GOV_DOM_CPU_CACHE || e->domain == GOV_DOM_IO_LRU)
+                               : (e->domain == GOV_DOM_GPU_RT || e->domain == GOV_DOM_DMA_STREAM);
+        w_us = match ? cost_us : (cost_us >> 2);
+        step_kb = e->step_b >= 1024u ? (e->step_b >> 10) : 1u;
+        boost = (w_us * 4u) / step_kb;
+        if (boost > 120u) boost = 120u;
+        prio = (u32)e->base_prio + boost;
+        if (prio > MEM_PRIO_ELASTIC_MAX) prio = MEM_PRIO_ELASTIC_MAX;
+        if ((u8)prio != e->eff_prio) {
+            mem_set_priority(e->h, (u8)prio);
+            e->eff_prio = (u8)prio;
+            gov_cache_prio_updates++;
+        }
+        if (e->dwell) { e->dwell--; continue; }
+        if (w_us >= 150u && !mem_press && e->h->granted_bytes + e->step_b <= e->max_b) {
+            u32 st = mem_resize(e->h, e->h->granted_bytes + e->step_b);
+            if (st == (u32)MEM_ST_GRANTED) { e->dwell = 3u; e->grow_reqs++; gov_cache_grows++; }
+            else if (st == (u32)MEM_ST_BLOCKED || st == (u32)MEM_ST_REFUSED) e->dwell = 4u;
+        }
+    }
+}
+PF_CO static void gov_occ_cht_tick(u32 mem_press)
+{
+    if (!gov_cht_en) return;
+    if (gov_cht_dwell) { gov_cht_dwell--; return; }
+    if (mem_press && occ_cht < 32u) {
+        occ_cht = occ_cht < 16u ? 16u : 32u;
+        gov_cht_dwell = 4u; gov_cht_changes++;
+    } else if (!mem_press && occ_cht > 8u) {
+        occ_cht = occ_cht > 16u ? 16u : 8u;
+        gov_cht_dwell = 4u; gov_cht_changes++;
+    }
+}
+PF_CO static void gov_opath_tick(u32 bn, u32 over, u32 under, u32 gpu, u32 target_us)
+{
+    u32 gpu_avail = (gov_opath_en == 2u) ? 1u : 0u, want;
+#ifdef OCC_HYB
+    if (hyb_on != 0u) gpu_avail = 1u;
+#endif
+    if (!gov_opath_en || !gpu_avail) { gov_occ_path = OCC_PATH_CPU; gov_opath_cnt = 0u; return; }
+    if (gov_opath_dwell) { gov_opath_dwell--; return; }
+    want = (bn == GR_CPU && over && pf_mean[PQ_CULL] >= 800u && (!gpu || (gpu + 1500u) * 100u <= target_us * 92u))
+         ? OCC_PATH_GPU
+         : ((bn == GR_GPU && over) || under || pf_mean[PQ_CULL] < 400u) ? OCC_PATH_CPU : gov_occ_path;
+    if (want != gov_occ_path) {
+        if (++gov_opath_cnt >= 2u) { gov_occ_path = want; gov_opath_cnt = 0u; gov_opath_dwell = 4u; gov_opath_switches++; }
+    } else gov_opath_cnt = 0u;
+}
 u32 gov_ph[GPH_N], gov_ph_new;            /* asm: GPU us per phase of the last sample frame */
 /* governor GPU BUSY from the phase markers (asm gpu_frame fills, frame-2): g = GPU us, c = CPU us of each marker,
  * relative to window begin. The GPU waits for the CPU when it is starved; off = min(g - c) = the latency at the
@@ -1325,7 +1418,13 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
     gv_reach(cpu, gov_gpu_lim ? (gov_gpu_med ? gov_gpu_med : gpu) : 0u, target_us, over);   /* the best reachable limit (GPU side: only with
                                                          * GPU-limit evidence, on the median of 3), out-of-reach hysteresis */
     gov_last_cpu = cpu; gov_last_gpu = gpu; gov_last_lim = lim; gov_last_target = target_us; gov_last_bn = bn;
-    gov_plan_sync(target_us, bn, mem_pressure_active());
+    {
+        u32 mp = mem_pressure_active();
+        gov_plan_sync(target_us, bn, mp);
+        gov_cache_tick(bn, mp);
+        gov_occ_cht_tick(mp);
+        gov_opath_tick(bn, over, under, gpu, target_us);
+    }
     /* hybrid hook: ADAPTIVE QUALITY off, CPU-bound and over while SEAM draws = a window for the S-HYB path (no visual change) */
     gov_seam_hyw = gov_pf_n - gov_seam_fn <= 2u && !(gov_allow & GOV_AQ) && bn == GR_CPU && over;
     gov_seam_path = seam_hyb_path(!!(gov_allow & GOV_AQ), over, under, cpu, gpu, target_us, gw_nlast) ? SEAM_PATH_HYB : SEAM_PATH_CPU;
@@ -1563,6 +1662,9 @@ void gov_reset(void)
     for (i = 0; i < CL_N; i++) { gov_cl_lv[i] = 0; gov_cl_est[i] = 0; }
     gov_meter[GL_SEAM] = 0;
     gov_seam_hyw = gov_seam_hyf = 0; gov_seam_path = SEAM_PATH_CPU; gov_seam_fn = 0;
+    gov_occ_path = OCC_PATH_CPU; gov_opath_cnt = 0u; gov_opath_dwell = 0u;
+    occ_cht = 8u; gov_cht_dwell = 0u;
+    for (i = 0u; i < gov_cache_n; i++) gov_caches[i].dwell = 0u;
     cm_ptl = 0; gw_cptl = 0; for (i = 0; i < 6u; i++) { cm_tl[i] = cm_ai[i] = 0; tl_prev[i] = tkd_full[i] + att_full[i]; ai_prev[i] = aip_full[i]; }
     gov_declined = 0;
     pf_clear(); lr_cur = -1;                                             /* the attribution window restarts with the governor's */
