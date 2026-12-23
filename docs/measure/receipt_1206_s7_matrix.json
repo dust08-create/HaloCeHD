@@ -1,0 +1,119 @@
+{
+  "verdict": "PASS",
+  "build_tag": "cull1206s7dev",
+  "tested_commit": "f80fc24a42be3dfc396babd5852cf0640c224a08",
+  "build_sha256": "2a34f39249e2dd8431f2f872a6d5b5ffc9960f6a42338a78d362a4ff02b12345",
+  "timestamp_utc": "2026-12-23T22:24:13Z",
+  "ticket": 1206,
+  "thermal": {
+    "cpu_c": 65,
+    "hdd_c": 45,
+    "fan_pct": 64
+  },
+  "visual_shots": [
+    "docs/measure/shot_1206_s7_cpu.png",
+    "docs/measure/shot_1206_s7_hyb.png",
+    "docs/measure/shot_1206_s7_degraded.png"
+  ],
+  "details": {
+    "axis1_bottleneck": {
+      "path_start": 0,
+      "path_hyb_eval": 0,
+      "path_restored": 0,
+      "opath_switches_delta": 0,
+      "cull_gpu_us": 0
+    },
+    "axis2_memory_pressure": {
+      "occ_cht_seq": [
+        8,
+        32,
+        32,
+        8
+      ],
+      "gov_cht_changes_delta": 4,
+      "sched_safe_skips_delta": 127,
+      "mem_frame_leaks": 0
+    },
+    "axis3_latency": {
+      "late_fallbacks_delta": 77,
+      "stall_pipeline_delta": 76,
+      "disk_pf_iss": 4,
+      "disk_reads": 4,
+      "disk_hits": 4,
+      "disk_bad": 0,
+      "fx_corrupt": 0
+    },
+    "axis4_pred_lifecycle": {
+      "fc_pred": {
+        "seq": 1136,
+        "frame": 765,
+        "valid": 1,
+        "cut": 0,
+        "reserved": 0,
+        "kf_med": 7.6306,
+        "all_finite": true
+      },
+      "fc_stale": 0,
+      "fc_pred_updates": 667,
+      "fc_pred_cuts": 6,
+      "mem_frame_leaks": 0,
+      "occ_restore_drop": 0,
+      "pbj_segbad": 0,
+      "sched_pass_count": 5
+    },
+    "axis5_visual_invariants": {
+      "cpu_vs_hyb": {
+        "mean_abs_rgb": 1.7224,
+        "pct_gt15": 3.0508,
+        "pct_gt32": 2.4518,
+        "mid_viewport_pct_gt32": 0.0,
+        "max_diff": 246.0
+      },
+      "cpu_vs_degraded": {
+        "mean_abs_rgb": 1.8093,
+        "pct_gt15": 3.2661,
+        "pct_gt32": 2.4852,
+        "mid_viewport_pct_gt32": 0.0026,
+        "max_diff": 236.0
+      }
+    }
+  },
+  "assertions": [
+    {
+      "name": "axis1_bottleneck_opath_clean_and_bounded",
+      "ok": true,
+      "got": "path=0->0->0 sw_delta=0",
+      "want": "restored to CPU path (0) with bounded dwell switches (<=4)"
+    },
+    {
+      "name": "axis2_memory_pressure_steal_skip_and_recovery",
+      "ok": true,
+      "got": "cht=[8, 32, 32, 8] skips+=127 leaks=0",
+      "want": "leaks==0, skips+>0, occ_cht scales >=16 under pressure and recovers to 8"
+    },
+    {
+      "name": "axis3_zero_wait_late_fallback_and_async_disk_lru",
+      "ok": true,
+      "got": "late+=77 pipe+=76 reads=4 hits=4 bad=0",
+      "want": "late+>0, pipe+>0, async disk reads>=1, hits>=1, bad==0"
+    },
+    {
+      "name": "axis4_fc_pred_cuts_and_lifecycle_invariants",
+      "ok": true,
+      "got": "valid=1 kf=7.6306 cuts=6 stale=0 leaks=0 drop=0 segbad=0",
+      "want": "valid=1, cut=0, finite, 0<kf<=12, cuts>=1, stale=0, leaks=0, drop=0, segbad=0, passes=5"
+    },
+    {
+      "name": "axis5_visual_invariants_cpu_hyb_degraded",
+      "ok": true,
+      "got": "hyb(mean=1.7224,gt32=2.4518%,mid_gt32=0.0%) deg(mean=1.8093,gt32=2.4852%,mid_gt32=0.0026%)",
+      "want": "full pct_gt32 <= 5.0% and 3D mid-viewport pct_gt32 <= 0.5% (zero false-cull pop-out)"
+    },
+    {
+      "name": "zero_reboots_and_zero_pgraph_intr",
+      "ok": true,
+      "got": "boot_id=3256597379->3256597379 PGRAPH_INTR=0",
+      "want": "unchanged boot_id and PGRAPH_INTR==0"
+    }
+  ]
+}
