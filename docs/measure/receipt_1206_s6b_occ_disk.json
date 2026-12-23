@@ -1,0 +1,126 @@
+{
+  "verdict": "PASS",
+  "build_tag": "cull1206s6bdev",
+  "tested_commit": "4b71cc45795270426f0f9424172541a4e2c7e18c",
+  "build_sha256": "4f028b131a14c145d3bac3fd142465e439f5d8e057e11d7ae5320625a170aaca",
+  "timestamp_utc": "2026-12-23T22:09:23Z",
+  "ticket": 1206,
+  "thermal": {
+    "cpu_c": 65,
+    "hdd_c": 45,
+    "fan_pct": 62
+  },
+  "visual_shots": [
+    "docs/measure/shot_1206_s6b_b30_warthog.png"
+  ],
+  "phases": {
+    "b30_write": {
+      "hits": 0,
+      "misses": 0,
+      "reads": 0,
+      "writes": 1,
+      "bad": 0,
+      "pf_iss": 0,
+      "gen": 1,
+      "bytes": 4608,
+      "fc_pred_updates": 227,
+      "fc_stale": 0,
+      "mem_frame_leaks": 0,
+      "occ_restore_drop": 0,
+      "pbj_segbad": 0,
+      "sched_pass_count": 5,
+      "sched_safe_ticks": 583,
+      "fz_state": 4,
+      "fx_corrupt": 0
+    },
+    "c40_switch": {
+      "hits": 0,
+      "misses": 0,
+      "reads": 0,
+      "writes": 2,
+      "bad": 0,
+      "pf_iss": 0,
+      "gen": 1,
+      "bytes": 4608,
+      "fc_pred_updates": 295,
+      "fc_stale": 0,
+      "mem_frame_leaks": 0,
+      "occ_restore_drop": 0,
+      "pbj_segbad": 0,
+      "sched_pass_count": 5,
+      "sched_safe_ticks": 717,
+      "fz_state": 4,
+      "fx_corrupt": 0
+    },
+    "b30_reload_async": {
+      "hits": 3,
+      "misses": 0,
+      "reads": 3,
+      "writes": 2,
+      "bad": 0,
+      "pf_iss": 3,
+      "gen": 1,
+      "bytes": 4608,
+      "fc_pred_updates": 442,
+      "fc_stale": 0,
+      "mem_frame_leaks": 0,
+      "occ_restore_drop": 0,
+      "pbj_segbad": 0,
+      "sched_pass_count": 5,
+      "sched_safe_ticks": 1011,
+      "fz_state": 4,
+      "fx_corrupt": 0
+    },
+    "oom_guard": {
+      "hits": 3,
+      "misses": 0,
+      "reads": 3,
+      "writes": 2,
+      "bad": 0,
+      "pf_iss": 3,
+      "gen": 1,
+      "bytes": 4608,
+      "fc_pred_updates": 501,
+      "fc_stale": 0,
+      "mem_frame_leaks": 0,
+      "occ_restore_drop": 0,
+      "pbj_segbad": 0,
+      "sched_pass_count": 5,
+      "sched_safe_ticks": 1081,
+      "fz_state": 4,
+      "fx_corrupt": 0
+    }
+  },
+  "coverage": {
+    "b30_occ_bytes": 4608,
+    "b30_async_reads": 3,
+    "b30_async_hits": 3,
+    "b30_pf_issued": 3
+  },
+  "assertions": [
+    {
+      "name": "zero_reboots_across_ui_b30_c40_b30",
+      "ok": true,
+      "got": "boot_id=1675471375->1675471375",
+      "want": "unchanged boot_id"
+    },
+    {
+      "name": "b30_occ_committed_under_1344kb_cap",
+      "ok": true,
+      "got": "gen=1 writes=1 bytes=4608 bad=0",
+      "want": "gen>=1, writes>=1, 2048<bytes<=1376256, bad=0"
+    },
+    {
+      "name": "b30_reload_async_fc_pred_prefetch_hits",
+      "ok": true,
+      "got": "gen=1 pf_iss=3 reads=3 hits=3 bad=0",
+      "want": "gen>=1, pf_iss>=1, reads>=1, hits>=1, bad=0"
+    },
+    {
+      "name": "invariants_clean_no_leaks_no_corruption",
+      "ok": true,
+      "got": "leaks=0 drop=0 segbad=0 corrupt=0 stale=0 PGRAPH=0",
+      "want": "all 0"
+    }
+  ]
+}
