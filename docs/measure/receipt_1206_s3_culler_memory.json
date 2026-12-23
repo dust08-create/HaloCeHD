@@ -1,0 +1,123 @@
+{
+  "verdict": "PASS",
+  "build_tag": "cull1206s3dev",
+  "tested_commit": "eb1ba65df9a2aa67af00aa5d0a5b2683ebc648f4",
+  "build_sha256": "ed0cf0f4d9f5debde1862fe659fac2c1362e4b16a4bd73c2141f3bbe036cc2e8",
+  "timestamp_utc": "2026-12-23T17:55:12Z",
+  "ticket": 1206,
+  "thermal": {
+    "cpu_c": 62,
+    "hdd_c": 43,
+    "fan_pct": 48
+  },
+  "visual_shots": [
+    "docs/measure/shot_1206_s3_c40_battle.png"
+  ],
+  "scenes": {
+    "b30_warthog": {
+      "mem_cap_b": 6029312,
+      "mem_used_b": 2553856,
+      "mem_hwm_b": 2553856,
+      "mem_deg": 0,
+      "mem_ref": 0,
+      "occ_zb": "0x84e31000",
+      "occ_sctri": "0x84e75000",
+      "occ_rbc": "0x84e43000",
+      "occ_vt_tab": "0x84e61000",
+      "occ_pcache": "0x84e69000",
+      "pbc_pool": "0x824a0000",
+      "pbc_pool_sz": 1048576,
+      "pbc_used": 196548,
+      "pbc_hits": 24837,
+      "pbc_full": 0,
+      "pbj_flushes": 0,
+      "pbj_segbad": 0,
+      "occ_restore_drop": 0,
+      "occ_frame_no": 969,
+      "sc_lru_evicts": 0,
+      "sc_lru_compacts": 0,
+      "hwm_log_n": 2461,
+      "hwm_cbuf_u16": 14349,
+      "hwm_sc_tris": 5915,
+      "hwm_sc_verts": 3779,
+      "hwm_sc_ov": 230,
+      "hwm_rbc_aux_b": 84696,
+      "hwm_rbc_slots": 36,
+      "hwm_pcache_slots": 79,
+      "hwm_pbj_b": 196548,
+      "hwm_log_full": 0,
+      "hwm_cbuf_full": 0,
+      "hwm_tv_resets": 0,
+      "hwm_sc_resets": 0,
+      "pgraph_intr": 0
+    },
+    "c40_battle": {
+      "mem_cap_b": 6029312,
+      "mem_used_b": 2553856,
+      "mem_hwm_b": 2553856,
+      "mem_deg": 0,
+      "mem_ref": 0,
+      "occ_zb": "0x84e31000",
+      "occ_sctri": "0x84e75000",
+      "occ_rbc": "0x84e43000",
+      "occ_vt_tab": "0x84e61000",
+      "occ_pcache": "0x84e69000",
+      "pbc_pool": "0x824a0000",
+      "pbc_pool_sz": 1048576,
+      "pbc_used": 126868,
+      "pbc_hits": 28916,
+      "pbc_full": 0,
+      "pbj_flushes": 0,
+      "pbj_segbad": 0,
+      "occ_restore_drop": 0,
+      "occ_frame_no": 1019,
+      "sc_lru_evicts": 0,
+      "sc_lru_compacts": 0,
+      "hwm_log_n": 2461,
+      "hwm_cbuf_u16": 14349,
+      "hwm_sc_tris": 6575,
+      "hwm_sc_verts": 5063,
+      "hwm_sc_ov": 428,
+      "hwm_rbc_aux_b": 124560,
+      "hwm_rbc_slots": 71,
+      "hwm_pcache_slots": 127,
+      "hwm_pbj_b": 196548,
+      "hwm_log_full": 0,
+      "hwm_cbuf_full": 0,
+      "hwm_tv_resets": 0,
+      "hwm_sc_resets": 0,
+      "pgraph_intr": 0
+    }
+  },
+  "coverage": {
+    "culler_contracts_live": 10,
+    "mem_exceptions_removed": 15,
+    "mem_drill_checks_passed": 16
+  },
+  "assertions": [
+    {
+      "name": "all_culler_contracts_acquired_and_active",
+      "ok": true,
+      "got": "ptrs_ok=True vt_off_ok=True b30_used=2553856B c40_used=2553856B delta=0B hwm=2553856B cap=6029312B",
+      "want": "all 6 persistent/map pointers non-zero, vt_off==122880, delta in {0, 278528B} (exact 272KB frame arena), steady HWM across map load"
+    },
+    {
+      "name": "occ_pbj_low_dma_and_zero_pgraph_race",
+      "ok": true,
+      "got": "pbc_pool=0x824a0000 sz=1048576B hits=28916 segbad=0 PGRAPH_INTR=0/0",
+      "want": "0x80000000<=pbc_pool<0x84000000 sz>=512KB hits>0 segbad==0 PGRAPH_INTR==0"
+    },
+    {
+      "name": "frame_arena_ordering_zero_restore_drops",
+      "ok": true,
+      "got": "drop=0/0 log_full=0/0 cbuf_full=0 log_n=2461 cbuf=14349",
+      "want": "occ_restore_drop==0 log_full==0 cbuf_full==0"
+    },
+    {
+      "name": "mem_drill_16_of_16_zero_leak_alongside_live_culler",
+      "ok": true,
+      "got": "runs=1 ok=16 bad=0 leaked=0B rep_used=0 last_fail=0",
+      "want": "runs>=1 ok=16 bad=0 leaked=0B rep_used=0"
+    }
+  ]
+}
