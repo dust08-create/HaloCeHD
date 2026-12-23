@@ -134,7 +134,11 @@ u32 GC_FAST ui_opts_save(u32 w)
         if (foc && foc == W32(w, 0x34) && g_sv_ui && g_sv_ui->drv < SVS_NPART) sv_ui_import_req(g_sv_ui->drv);
         return 0;
     }
-    if (pg >= 0) return ui_opts_walk(w, pg, 1);
+    if (pg >= 0) {
+        u32 ok = ui_opts_walk(w, pg, 1);
+        if (ok && pg == 8) kern_thermal_apply();
+        return ok;
+    }
     return 0;
 }
 

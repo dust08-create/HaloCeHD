@@ -135,8 +135,10 @@ void ProveWritePartition(ULONG Number, ULONGLONG Start, ULONGLONG Length);
 // A title is loaded from Path (null: none): the partition of that path is the one level 2 may write besides X, Y and Z (the probe kernel only).
 #if H720_PROBE1
 void SetGamePartition(const char *Path);
+UCHAR ReadSmartTempIfIdle(UCHAR *OutTempC); // 1=ok, 2=unsupported, 3=err/timeout, 4=busy
 #else
 static inline void SetGamePartition(const char *) {}
+static inline UCHAR ReadSmartTempIfIdle(UCHAR *) { return 2; }
 #endif
 
 // The DVD drive (dvd_drive.cpp, spec/stock/04 §3), with the virtual disc driver's needs (storage/virtual_disc.cpp).

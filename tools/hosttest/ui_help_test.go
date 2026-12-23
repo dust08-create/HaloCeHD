@@ -87,6 +87,12 @@ var uiHelpText = []struct{ name, text string }{
 	{"H_ACT_SVRST", "Relaunch Halo CE HD now to swap in\r\nimported saves."},
 	{"H_ACT_SVCNF", "OVERWRITES HALO CE HD SAVES.\r\nPress A to start import. Stay in menu until done."},
 	{"H_ACT_SVCAN", "Cancel and return to SAVE IMPORT.\r\nNo saves will be changed."},
+	{"H_LK8", "Custom fan speed floor and CPU, board and\r\nhard drive temperature targets (OXOS)."},
+	{"H_FN0", "Stock Xbox SMC automatic fan control\r\n(temperature targets are not applied)."},
+	{"H_FN1", "Minimum fan speed floor. Fan ramps up to 100%\r\nif CPU, board or HDD exceeds its target."},
+	{"H_TC0", "Target CPU temperature. Fan ramps smoothly to\r\n100% above target (default 60C)."},
+	{"H_TB0", "Target motherboard/ambient temperature. Fan\r\nramps to 100% above target (default 55C)."},
+	{"H_TH0", "Target hard drive temperature via ATA SMART.\r\nFan ramps to 100% above target (default 50C)."},
 }
 
 func TestUIHelpBlob(t *testing.T) {

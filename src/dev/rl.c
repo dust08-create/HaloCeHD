@@ -62,6 +62,7 @@ u32 wd_hb_prev_ring[8];                          /* oldest-first interrupted EIP
 u32 wd_hb_prev_valid;                            /* 1 if rl_boot took a latched H7HB record */
 u32 wd_hb_armed;                                 /* 1 if ordinal 449 resolved and WD_HB_MODE_RECOVER armed */
 volatile u32 wd_hb_drill_ms;                     /* PC poke (>12000): IRQ-enabled hang drill in rl_service */
+u32 rl_thermal_ptr;                              /* ordinal 452 oxos_thermal pointer for xbx status --temp */
 #ifdef H7_DBG_ANY
 u32 g_h7_t2_init_st;                             /* 0=uninit, 1=ready, 2=alloc_fail, 3=arena_fail */
 #ifdef H7_DBG_NV2A
@@ -325,6 +326,7 @@ void rl_boot(void)
             wd_rb_boot_enter(wdrb_arm, WD_FLAG_ARMED);
       }
     }
+    rl_thermal_ptr = kx_has(452u) ? (u32)kx_export(452u) : 0u;
     rl_register_game_ctx();
     rl_mask_in = mask;
     h7_crumb_push(rl_now_ms(), (u16)RL_CRUMB_BOOT, (u16)rl_stk_st, rl_stk_in[1], rl_boot_ldp);

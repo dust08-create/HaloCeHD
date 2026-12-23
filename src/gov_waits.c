@@ -55,8 +55,8 @@ void wl_begin(u32 k)
         u32 ret_eip = stk[1], a1 = stk[2], a2 = stk[3];
         const volatile u32 *dev = *(const volatile u32 *const volatile *)0x192390u;
         u32 dev_put = 0u, dev_last = 0u, notif_val = 0u;
-        u32 pf_put = *(const volatile u32 *)0xFD003240u;
-        u32 pf_get = *(const volatile u32 *)0xFD003244u;
+        u32 pf_put = *(const volatile u32 *)0xFD003240u; /* mmio-safe: Tier-2 H7_DBG_FLIGHT */
+        u32 pf_get = *(const volatile u32 *)0xFD003244u; /* mmio-safe: Tier-2 H7_DBG_FLIGHT */
         if (dev) {
             const volatile u32 *np = (const volatile u32 *)dev[0x3F0u / 4u];
             dev_put = dev[0];
