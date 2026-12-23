@@ -146,40 +146,40 @@ func bbMemDiffFindings(diff string, files sxStrMap) (out sxFindings) {
 }
 
 type bbMemContract struct {
-	client, file, profile, evidence, approval string
-	minKB, targetKB, maxKB                    int
+	client, file, profile, backing, evidence, approval string
+	minKB, targetKB, maxKB, diskMaxKB                  int
 }
 
 func parseBBMemContracts(text string) (map[string]bbMemContract, sxFindings) {
-	out := map[string]bbMemContract{}
+	out, atoi := map[string]bbMemContract{}, func(s string) int {
+		if n, err := strconv.Atoi(xtr(s)); err == nil {
+			return n
+		}
+		return -1
+	}
 	var bad sxFindings
 	for _, ln := range dataLines(text, xtr, false) {
-		f := strings.Split(ln.text, "\t")
-		msg, fix := "", ""
-		if len(f) != 8 {
-			msg, fix = "not 8-col TSV: "+ln.text, "need client,file,profile,min_kb,target_kb,max_kb,hw_evidence,owner_approval"
+		f, msg, fix := strings.Split(ln.text, "\t"), "", ""
+		if len(f) != 10 {
+			msg, fix = "not 10-col TSV: "+ln.text, "need client,file,profile,min_kb,target_kb,max_kb,backing,disk_max_kb,hw_evidence,owner_approval"
 		} else {
-			mn, e1 := strconv.Atoi(xtr(f[3]))
-			tg, e2 := strconv.Atoi(xtr(f[4]))
-			mx, e3 := strconv.Atoi(xtr(f[5]))
-			c := bbMemContract{xtr(f[0]), xtr(f[1]), xtr(f[2]), xtr(f[6]), xtr(f[7]), mn, tg, mx}
+			mn, tg, mx, dk := atoi(f[3]), atoi(f[4]), atoi(f[5]), atoi(f[7])
+			c := bbMemContract{xtr(f[0]), xtr(f[1]), xtr(f[2]), xtr(f[6]), xtr(f[8]), xtr(f[9]), mn, tg, mx, dk}
 			switch {
-			case c.client == "" || c.file == "" || !bbMemProfiles[c.profile] || e1 != nil || e2 != nil || e3 != nil || mn < 0 || mn > tg || tg > mx || mx <= 0:
-				msg, fix = "invalid contract bounds/profile: "+ln.text, "set valid profile and 0<=min_kb<=target_kb<=max_kb (max_kb>0)"
-			case c.profile == "FIXED" && (mn != tg || tg != mx):
-				msg, fix = "FIXED needs min==target==max: "+c.client, "set min==target==max or use an elastic profile"
-			case c.profile != "FIXED" && mn == mx:
-				msg, fix = "elastic "+c.profile+" needs min<max: "+c.client, "measure elastic range (min<max) or use FIXED"
+			case c.client == "" || c.file == "" || !bbMemProfiles[c.profile] || mn < 0 || mn > tg || tg > mx || mx <= 0 || dk < 0 || c.backing != "NONE" && c.backing != "Z_LRU":
+				msg, fix = "invalid contract bounds/profile/backing: "+ln.text, "set valid profile, backing (NONE|Z_LRU), 0<=min<=target<=max (max>0), disk_max_kb>=0"
+			case c.profile == "FIXED" && (mn != tg || tg != mx) || c.profile != "FIXED" && mn == mx:
+				msg, fix = "invalid profile range: "+c.client, "FIXED needs min==target==max; elastic needs min<max"
+			case c.backing == "Z_LRU" && (dk == 0 || c.profile == "FIXED" || c.profile == "ARENA") || c.backing == "NONE" && dk != 0:
+				msg, fix = "invalid backing "+c.backing+": "+c.client, "Z_LRU needs STEPPED/CONTINUOUS and disk_max_kb>0; NONE needs disk_max_kb=0"
 			case bbMemBadEvRe.MatchString(c.evidence) || !bbMemDigitRe.MatchString(c.evidence) || bbMemBadEvRe.MatchString(c.approval):
-				msg, fix = "missing HW evidence or approval ref: "+c.client, "record measured HW/profiler numbers and owner approval"
+				msg, fix = "missing HW evidence/approval: "+c.client, "record measured HW numbers and owner approval"
 			default:
 				out[c.client] = c
 				continue
 			}
 		}
-		fnd := *hwFail(memContracts, "bb-memory", msg, fix)
-		fnd.Line = ln.no
-		bad = append(bad, fnd)
+		bad = append(bad, Finding{File: memContracts, Line: ln.no, Rule: "bb-memory", Msg: msg, Fix: fix})
 	}
 	return out, bad
 }
@@ -205,7 +205,7 @@ func judgeBBMemContracts(contractFiles sxSet, base, head map[string]bbMemContrac
 			h := head[k]
 			if b, ok := base[k]; !ok || b != h {
 				if !approved[strings.ToLower(k)] && !approved["all"] {
-					out = append(out, *hwFail(memContracts, "bb-memory", xsp("OWNER APPROVAL REQUIRED: %s (%s %s %d..%d..%d KB)", k, h.file, h.profile, h.minKB, h.targetKB, h.maxKB), "review HW peak, profiler cost & elastic range with owner; owner posts 'mem-contract-ok "+k+"'"))
+					out = append(out, *hwFail(memContracts, "bb-memory", xsp("OWNER APPROVAL REQUIRED: %s (%s %s %d..%d..%d %s/%dKB)", k, h.file, h.profile, h.minKB, h.targetKB, h.maxKB, h.backing, h.diskMaxKB), "owner posts 'mem-contract-ok "+k+"'"))
 				}
 			}
 		}
@@ -317,14 +317,15 @@ func checkBBMemory(ctx xctx, e *Env) (sxFindings, error) {
 	list, bad := parseBBMemList(listText)
 	headCt, ctBad := parseBBMemContracts(ctText)
 	sites, ctFiles, declFindings := bbMemCountSites(files)
-	var baseCt map[string]bbMemContract // nil outside merge-base diff
-	var approvals string
+	baseCt, approvals := map[string]bbMemContract(nil), ""
 	if e.MergeBase != "" {
 		declFindings = append(declFindings, bbMemDiffFindings(gitDiff(ctx, e.Root, e.MergeBase, e.Head, "-U0", "src/"), files)...)
-		bRaw, ap := func() ([]byte, []byte) { b, _ := e.Git(ctx, "show", e.MergeBase+":"+memContracts); _, a := ownerTexts(ctx, e, runTicket(ctx, e)); return b, a }()
+		bRaw, _ := e.Git(ctx, "show", e.MergeBase+":"+memContracts)
+		_, ap := ownerTexts(ctx, e, runTicket(ctx, e))
 		baseCt, _ = parseBBMemContracts(string(bRaw))
 		approvals = string(ap)
 	}
-	extra := append(append(bad, ctBad...), append(declFindings, judgeBBMemContracts(ctFiles, baseCt, headCt, approvals)...)...)
-	return judgeBBMemory(sites, list, extra), nil
+	bad = append(bad, ctBad...)
+	bad = append(bad, declFindings...)
+	return judgeBBMemory(sites, list, append(bad, judgeBBMemContracts(ctFiles, baseCt, headCt, approvals)...)), nil
 }

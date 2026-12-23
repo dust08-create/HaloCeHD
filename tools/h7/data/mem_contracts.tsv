@@ -1,6 +1,6 @@
 # Hardware-measured memory manager client contracts (#477, #1153).
 # Every feature migrating onto src/memory.c MUST measure real hardware usage & profiler cost
 # (zero unmeasured governor assumptions; any scaling heuristic must cite measured HW proof),
-# design FIXED vs elastic {min,target,max}, record its row here, and obtain owner approval
-# (`mem-contract-ok <client>` comment on the ticket).
-# client	file	profile	min_kb	target_kb	max_kb	hw_evidence	owner_approval
+# design FIXED vs elastic {min,target,max} and disk backing (NONE|Z_LRU + disk_max_kb),
+# record its row here, and obtain owner approval (`mem-contract-ok <client>` on the ticket).
+# client	file	profile	min_kb	target_kb	max_kb	backing	disk_max_kb	hw_evidence	owner_approval

@@ -1,0 +1,32 @@
+{
+  "verdict": "PASS",
+  "build_tag": "mem1206s2bdev",
+  "tested_commit": "c610d3f8e6da6fc0c28dd1292be60b4ec675e2a5",
+  "build_sha256": "",
+  "timestamp_utc": "2026-12-23T16:57:31Z",
+  "ticket": 1206,
+  "thermal": {
+    "cpu_c": 63,
+    "hdd_c": 41,
+    "fan_pct": 46
+  },
+  "coverage": {
+    "mem_drill_checks_passed": 16,
+    "hosttest_disk_backing_tiebreak_pass": 1,
+    "h7_bb_memory_10col_pass": 1
+  },
+  "assertions": [
+    {
+      "name": "mem_drill_16_of_16_zero_leaks_incl_zlru_policy",
+      "ok": true,
+      "got": "runs=1 ok=16 bad=0 leaked=0B last_fail=0",
+      "want": "runs>=1 ok=16 bad=0 leaked=0B last_fail=0"
+    },
+    {
+      "name": "report_slot_and_arena_clean",
+      "ok": true,
+      "got": "rep_used=0 used=0B chunks=4 PGRAPH_INTR=0 cpu=63C fan=46%",
+      "want": "rep_used=0 used=0B chunks>=2 PGRAPH_INTR==0"
+    }
+  ]
+}
