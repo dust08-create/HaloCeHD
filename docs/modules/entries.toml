@@ -16,6 +16,8 @@ memory = ["kern_boot", # asm label call from 10_core_hooks.asm kernel_init (#770
   "smc_reset_polled", # the polled SMC reset (kern.c, was asm; #802): the ui module's EXIT GAME and the dev telemetry's PC command 5 (`xbx reboot`) call it
   "dv_pool_alloc","dv_contig_alloc", "dv_contig_free",
   "dv_avail_sample", # called by dev/telem.c and dev/xl/xl.c, both included into occ.c (unity build)
+  "mem_acquire", "mem_resize", "mem_release", "mem_arena_sweep", "mem_frame_tick",
+  "mem_stat_current", "mem_pressure_active", "mem_arena_free_bytes", "mem_arena_free_min_bytes",
 ]
 governor = ["rate_apply", "rate_key", "rate_label", "rate_move", "gov_glue_tick", "gov_glue_stats_tier", "gov_glue_popts"]
 frame = ["fc_players", "fc_window"]

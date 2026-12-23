@@ -10,11 +10,11 @@ Count exactly what the dev and playtest builds add over a release build (`dv_mem
 
 ## Owns
 
-`src/fb_pool.c`, `src/gpu_arena.c`, `src/dev/dv_mem.c`, `src/asm/51_fb_pool.asm` (aliases and stubs only) and their blocks/headers (`ar_s`, `ar_h`, the MEM v0 header sets).
+`src/memory.h`, `src/memory.c`, `src/mem_contract.h`, `src/fb_pool.c`, `src/gpu_arena.c`, `src/dev/dv_mem.c`, `src/asm/51_fb_pool.asm` (aliases and stubs only) and their blocks/headers (`ar_s`, `ar_h`, the MEM v0 header sets).
 Arena targets use globals 0x2E35BC..0x2E35EC; allocation uses the stock contiguous-memory path at 0x184C00 (`ar_rt`, arena file header).
 Frame-buffer allocation sites 0x188B45/0x188C37/0x188D0F use the reserved pool (`fb_pool_alloc`, patch table). The pool is C (`src/fb_pool.c`, #397): `fb_pool_alloc` / `fb_pool_free` are stdcall and the patch table calls them directly (D-arch-121); the asm callers (`aa1x_alloc`, `resolve_alloc`, `hybrid_alloc`, `shot_gpu_copy`, the culler's `occ_collect`) reach them through `equ` aliases in `src/asm/51_fb_pool.asm` until they are ported; `gpu_surf.c` calls them as plain C.
 
-Files: `src/mem_contract.h`, `src/fb_pool.c`, `src/asm/51_fb_pool.asm`, `src/gpu_arena.c`, `src/dev/dv_mem.c`. (`src/kern.c` and `src/kio.h` moved to L0 [boot](boot.md) in `#477` Phase B1 per [backbone.md](backbone.md) §3.1.)
+Files: `src/mem_contract.h`, `src/memory.h`, `src/memory.c`, `src/fb_pool.c`, `src/asm/51_fb_pool.asm`, `src/gpu_arena.c`, `src/dev/dv_mem.c`. (`src/kern.c` and `src/kio.h` moved to L0 [boot](boot.md) in `#477` Phase B1 per [backbone.md](backbone.md) §3.1.)
 
 ## Does NOT own
 
@@ -28,6 +28,7 @@ SEAM keeps its own budgeted arena and streaming cache (`se_budget`, `src/seam_mo
 `ar_place` validates slot ranges and overlapping lifetimes; `ar_hdr` overlays a compatible header.
 MEM v0: `mm_window` (from `gm_wb`, 40_gpu_timing.asm) counts windows and their kind; `mm_q_live` reports whether the quarter holds a live mirror; `mm_batch_get` / `mm_put` grant and return the per-window shadow atlas (client: `src/shd_batch.c`); `mm_frame` (Present, TELEM) runs the I1..I4 checks.
 `kernel_init` invokes `fb_pool_init` (C, `src/fb_pool.c`).
+L1 runtime (`src/memory.h`, `src/memory.c`): `mem_acquire`, `mem_resize`, `mem_release`, `mem_arena_sweep`, `mem_frame_tick` (called from `present_pacing.c` post-Present safe point), `mem_stat_current` (unifies `memory.c` + `gpu_arena.c`), `mem_pressure_active` (read by `gov.c:gov_plan_sync` and `sched.c:sched_stall_choose`), and DPC-safe atomic `mem_arena_free_bytes` / `mem_arena_free_min_bytes` (folded into `dv_mem.c:dv_avail_sample` and `pf_ov.c` `FREE` display so idle greedy arena capacity never inflates reported RAM usage).
 
 ## Budgets
 
@@ -71,6 +72,8 @@ Per-frame GPU work: arena window ripple regeneration is required when aliases ov
 ## Design
 
 `src/mem_contract.h` (#477 Phase B3a) is the standalone, header-only universal contract surface from [backbone.md](backbone.md) §3.2: `mem_lifetime_t` (perm/map/frame/dev), `mem_class_t` (CPU/GPU-contig/GPU-tiled/arena), `mem_status_t` (granted/degraded/blocked/refused), `mem_oom_policy_t`, and the pinned-layout `mem_req_t` (elastic `{min, target, max}` or static `min == target == max`), `mem_handle_t`, and `mem_stats_t`, plus fail-closed `mem_req_valid()`. It has no Halo/`occ.c` dependencies, is not yet wired into release code (0 B release/playtest/dev), and is host-tested by `tools/hosttest/mem_contract_test.go`. Wiring clients onto it is later Phase B3/C2 work; the current implementation below is unchanged.
+
+`src/memory.h` and `src/memory.c` (#477 runtime core) implement the L1 greedy UMA memory manager over `src/mem_contract.h`: four allocation profiles (`MEM_PROFILE_FIXED`, `MEM_PROFILE_STEPPED`, `MEM_PROFILE_CONTINUOUS`, `MEM_PROFILE_ARENA`), two UMA zones (`MEM_ZONE_LOW_DMA` `< 0x03FFB000` WC for NV2A DMA; `MEM_ZONE_GENERAL` cached + top-down `MEM_LIFE_FRAME` bump arena), post-boot `mem_arena_sweep()` with automatic idle-chunk trim back to the kernel while legacy `mem_exceptions.tsv` callers remain unmigrated, unified `mem_stat_current()` + `mem_pressure_active()`, arena-aware `FREE` reporting in `dv_avail_sample()` / `pf_ov.c`, and `#ifdef TELEM` fault-injection / zero-leak drill pokes (`mem_inj_mode`, `mem_drill_req`). Individual feature migrations follow in separate hardware-measured contract PRs (`tools/h7/data/mem_contracts.tsv` + owner `mem-contract-ok`).
 
 Current implementation is the S2 arena, default off (`arena_on=0`), plus MEM v0 for the shadow batch. One 16-KiB-aligned contiguous block spans a video-mode lifetime; slot offsets are page aligned. Content aliases only when phase masks do not overlap (`AR_ALIGN`, `ar_place`). Header objects survive while backing contents have phase-specific validity (`ar_h`, `ar_s`). Every reader must see a write in the same valid lifetime; aliased arena reuse (e.g., quarter-res span shared between shadows and mirror/camo) requires a completed barrier / non-overlapping `scheduler` slot assignment before reuse (`#6` / `task-355`). **Live-loop seam (`task-353`):** `gov_plan_sync()` reads real `mem_stats_t` (`refused_count`/`degraded_count` delta, `avail <= capacity_bytes >> 3`) plus live shadow-batch pressure via `gov_mem_report()` instead of hardcoded `0`.
 

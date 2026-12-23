@@ -1323,7 +1323,7 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
     gv_reach(cpu, gov_gpu_lim ? (gov_gpu_med ? gov_gpu_med : gpu) : 0u, target_us, over);   /* the best reachable limit (GPU side: only with
                                                          * GPU-limit evidence, on the median of 3), out-of-reach hysteresis */
     gov_last_cpu = cpu; gov_last_gpu = gpu; gov_last_lim = lim; gov_last_target = target_us; gov_last_bn = bn;
-    gov_plan_sync(target_us, bn, 0);   /* (no GEAA memory-pressure shed since #1093) */
+    gov_plan_sync(target_us, bn, mem_pressure_active());
     /* hybrid hook: ADAPTIVE QUALITY off, CPU-bound and over while SEAM draws = a window for the S-HYB path (no visual change) */
     gov_seam_hyw = gov_pf_n - gov_seam_fn <= 2u && !(gov_allow & GOV_AQ) && bn == GR_CPU && over;
     gov_seam_path = seam_hyb_path(!!(gov_allow & GOV_AQ), over, under, cpu, gpu, target_us, gw_nlast) ? SEAM_PATH_HYB : SEAM_PATH_CPU;

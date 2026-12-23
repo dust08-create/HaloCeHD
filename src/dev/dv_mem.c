@@ -35,11 +35,14 @@ u32 dv_avail_min = 0xFFFFFFFFu, dv_avail_now, dv_avail_n, dv_avail_tot;
 void dv_avail_sample(void)
 {
     u32 mm[9], i;
+    u32 now_pg, min_pg;
     for (i = 0; i < 9u; i++) mm[i] = 0;
     mm[0] = 36u;
     if (((s32 (WS_STDCALL *)(u32 *))kx_export(181))(mm) < 0 || !mm[1]) return;   /* MmQueryStatistics: mm[1] total pages, mm[2] available pages */
-    dv_avail_tot = mm[1]; dv_avail_now = mm[2]; dv_avail_n++;
-    if (mm[2] < dv_avail_min) dv_avail_min = mm[2];
+    now_pg = mm[2] + (mem_arena_free_bytes() >> 12);
+    min_pg = mm[2] + (mem_arena_free_min_bytes() >> 12);
+    dv_avail_tot = mm[1]; dv_avail_now = now_pg; dv_avail_n++;
+    if (min_pg < dv_avail_min) dv_avail_min = min_pg;
 }
 /* The cap: book sz bytes if dv_mem + sz stays within DV_CAP - dv_img, else count a refusal. A compare-exchange loop: the receive DPC allocates too. */
 static u32 dv_take(u32 sz)

@@ -126,7 +126,7 @@ sched_stall_action_t sched_stall_choose(const pf_pass_stall_t *stall)
 	if (stall->wait_kind == (uint8_t)PF_WAIT_VSYNC ||
 	    stall->stall_src == (uint8_t)PF_STALL_PRESENT)
 		return SCHED_STALL_NONE;
-	if (sched_valid_flag && sched_active_plan.oom_skip_opt != 0u &&
+	if (sched_valid_flag && (sched_active_plan.oom_skip_opt != 0u || mem_pressure_active() != 0u) &&
 	    sched_active_plan.budget_us != 0u &&
 	    stall->stall_us >= sched_active_plan.budget_us)
 		return SCHED_STALL_SKIP;

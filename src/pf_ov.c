@@ -252,7 +252,7 @@ static u16 *ov_n_l1(u16 *d, u32 lv)                     /* line 1: FPS only at t
     if (vs > 2u || ph[1] >= 1080u) vs = 0u;                 /* as vsync_apply: any other value and 1080I are always ON */
     d = pf_put(d, vs == 1u ? "  VSYNC SOFT" : vs == 2u ? "  VSYNC ADAPTIVE" : "  VSYNC ON");
     d = pf_put(d, "  OUT "); d = ov_dec(d, ph[0]); *d++ = 'x'; d = ov_dec(d, ph[1]);
-    { u32 tp = OV_A32(OVS_MMSTATS)[1], u = OV_USED_ALL - OV_DEV_PG; d = pf_put(d, "  FREE "); d = ov_mb(d, tp > u ? tp - u : 0u); d = ov_sl(d, "/", tp >> 8); d = pf_put(d, "MB"); }   /* top FREE = total - (ALL - DEV): what the shipped game would have free */
+    { u32 tp = OV_A32(OVS_MMSTATS)[1], af = mem_arena_free_bytes() >> 12, u = OV_USED_ALL > af + OV_DEV_PG ? OV_USED_ALL - af - OV_DEV_PG : 0u; d = pf_put(d, "  FREE "); d = ov_mb(d, tp > u ? tp - u : 0u); d = ov_sl(d, "/", tp >> 8); d = pf_put(d, "MB"); }   /* top FREE = total - (ALL - ARENA_FREE - DEV) */
     if (g_thermal_ptr) {
         const volatile u8 *th = (const volatile u8 *)g_thermal_ptr;
         if (*(const volatile u32 *)th == 0x31543748u && (*(const volatile u32 *)(th + 0x2Cu) & 1u)) {
@@ -308,7 +308,7 @@ static u16 *ov_d_state(u16 *d)                            /* --dbg-stats: FRAME,
     const u32 *mm = OV_A32(OVS_MMSTATS);
     d = ov_lab(d, "DBG FRAME ", OV_W(FRAME_WALL));
     d = ov_tag_tears(d);
-    d = pf_put(d, "  FREE "); d = ov_mb(d, mm[2]);   /* available pages -> MB.x */
+    d = pf_put(d, "  FREE "); d = ov_mb(d, mm[2] + (mem_arena_free_bytes() >> 12));   /* kernel + arena free pages -> MB.x */
     d = ov_sl(d, "/", mm[1] >> 8); d = pf_put(d, "MB");    /* total pages -> MB */
     if (OV_U8(OVS_IP_EN)) d = ov_sl(d, "  IPK ", OV_U32(OVS_IPK));
     *d++ = 0;

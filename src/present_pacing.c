@@ -215,6 +215,7 @@ void pp_resolve_latch_c(void)             /* stats: resolves / hybrid this frame
     H7_FLIGHT_LOG(H7_FLIGHT_CAT_FRAME, 3u, g_resolve_frame_n, g_res_cur, pf_now());
     g_resolve_last_n = g_resolve_frame_n;
     g_resolve_frame_n = 0;
+    mem_frame_tick();
 }
 s32 pp_res_take_c(u32 boot_pp0)           /* a pending mode switch: return mode (>= 0), or -1 if none / no boot_pp */
 {

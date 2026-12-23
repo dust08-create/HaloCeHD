@@ -329,7 +329,7 @@ static void mem_stat_refresh(void)
     if (mem_stat_snap.used_bytes > mem_stat_snap.high_water_bytes)
         mem_stat_snap.high_water_bytes = mem_stat_snap.used_bytes;
 }
-const mem_stats_t *mem_stat_current(void) { return &mem_stat_snap; }
+const mem_stats_t *gpu_arena_stat_current(void) { return &mem_stat_snap; }
 /* Transient aliasing (backbone.md S3.2): two phase masks may share bytes only when both are non-empty and disjoint;
  * an empty mask fails closed, so scheduler/shadow clients never alias on an undeclared lifetime. */
 u32 mem_alias_compatible(uint16_t mask_a, uint16_t mask_b)
