@@ -1,0 +1,79 @@
+{
+  "verdict": "PASS",
+  "build_tag": "vsynccli1053dev",
+  "tested_commit": "e3b24058f9868c69fb8d63db6acb80372d0cacc4",
+  "build_sha256": "a254bdaa7c77c79e140444a9921d407ce594508e1d16490aadcdec41c0fae470",
+  "release_delta_bytes": 0,
+  "timestamp_utc": "2026-12-23T05:04:57Z",
+  "ticket": 1053,
+  "coverage": {
+    "vsync_mode_transitions": 4,
+    "cr0_wp_code_patches_exercised": 2,
+    "presents_advanced": 39
+  },
+  "transitions": [
+    {
+      "mode": "ON_init",
+      "set_vsync": 0,
+      "imm_0x185544": "0x304",
+      "pp_flip_arg": "0x304",
+      "g_tl_bp": 1343643666,
+      "presents": 925,
+      "cpu_c": 62,
+      "fan_pct": 76
+    },
+    {
+      "mode": "ADAPTIVE",
+      "set_vsync": 2,
+      "imm_0x185544": "0x300",
+      "pp_flip_arg": "0x300",
+      "g_tl_bp": 2870321481,
+      "presents": 938,
+      "cpu_c": 62,
+      "fan_pct": 76
+    },
+    {
+      "mode": "ON_back",
+      "set_vsync": 0,
+      "imm_0x185544": "0x304",
+      "pp_flip_arg": "0x304",
+      "g_tl_bp": 79626680,
+      "presents": 951,
+      "cpu_c": 62,
+      "fan_pct": 76
+    },
+    {
+      "mode": "SOFT",
+      "set_vsync": 1,
+      "imm_0x185544": "0x304",
+      "pp_flip_arg": "0x304",
+      "g_tl_bp": 1539555518,
+      "presents": 964,
+      "cpu_c": 62,
+      "fan_pct": 76
+    }
+  ],
+  "assertions": [
+    {
+      "name": "vsync_apply_cr0_wp_patch_transitions_0x304_to_0x300_to_0x304",
+      "ok": true,
+      "got": "0x185544 sequence=['0x304', '0x300', '0x304', '0x304']",
+      "want": "ON=0x304 -> ADAPTIVE=0x300 -> ON=0x304"
+    },
+    {
+      "name": "telem_frame_start_and_presents_advance_after_cli_close",
+      "ok": true,
+      "got": "presents=[925, 938, 951, 964] distinct_tl_bp=4/4",
+      "want": "strictly advancing presents and g_tl_bp across all 4 transitions"
+    },
+    {
+      "name": "720p_visual_shot_captured",
+      "ok": true,
+      "got": "shot=docs/measure/shot_1053_vsync_cli.png bytes=363203",
+      "want": "non-empty PNG captured on 720p c40_battle"
+    }
+  ],
+  "visual_shots": [
+    "docs/measure/shot_1053_vsync_cli.png"
+  ]
+}
