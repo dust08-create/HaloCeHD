@@ -1,7 +1,11 @@
 package main
 
 import (
+	"bytes"
+	"debug/elf"
 	"maps"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -31,6 +35,8 @@ var (
 	bbMemClasses  = setOf("alloc", "bss", "pair")
 	bbMemProfiles = setOf("FIXED", "STEPPED", "CONTINUOUS", "ARENA")
 	bbMemBssRe    = sxRe(`\bstatic\b[^;=\n]*\b[A-Za-z_][A-Za-z0-9_]*\s*\[\s*(\d+)[uUlL]*\s*\]`)
+	bbMemDefRe    = sxRe(`(?m)^\s*#\s*define\s+([A-Za-z_][A-Za-z0-9_]*)\s+\(?\s*(0x[0-9a-fA-F]+|\d+)(?:\s*([*]|<<)\s*(0x[0-9a-fA-F]+|\d+))?\s*\)?`)
+	bbMemGlobRe   = sxRe(`(?m)^(static\s+)?(?:(?:unsigned|signed|long|short|struct|union|enum|volatile)\s+)*[A-Za-z_][A-Za-z0-9_]*\s+\*?[A-Za-z_][A-Za-z0-9_]*\s*\[\s*([A-Za-z0-9_]+)[uUlL]*\s*\]`)
 	bbMemDeclRe   = sxRe(`\bmem_contract_t\b[^;]*;`)
 	bbMemReqRe    = sxRe(`\b(?:mem_contract_t|mem_req_t)\b|\bmem_(?:acquire|req)\s*\(`)
 	bbMemProfRe   = sxRe(`\bMEM_(?:PROFILE|PROF)_(FIXED|STEPPED|CONTINUOUS|ARENA)\b`)
@@ -48,6 +54,7 @@ func init() {
 		ID:     "bb-memory",
 		Short:  "backbone memory walls, 4-profile mem_contract_t declarations, and acquire/release pairing",
 		Rule:   "#1153, backbone.md §3.2, §6.3",
+		Needs:  "build",
 		Inputs: sxStrs{"src/**/*.c", "src/**/*.h", "src/**/*.asm", "src/**/*.inc", memExceptions, memContracts},
 		Run:    checkBBMemory,
 	})
@@ -322,6 +329,126 @@ func judgeBBMemory(sites, list sxIntMap, extra sxFindings) sxFindings {
 		"remove new raw allocator, oversized static BSS, or unpaired acquire call")
 }
 
+func bbMemScanGlobals(files sxStrMap, sites sxIntMap) {
+	defs, pInt := sxIntMap{}, func(s string) (int, bool) { v, e := strconv.ParseInt(s, 0, 64); return int(v), e == nil }
+	for _, src := range files {
+		for _, m := range bbMemDefRe.FindAllStringSubmatch(bbMemMaskC(src), -1) {
+			if a, ok := pInt(m[2]); ok {
+				if b, ok2 := pInt(m[4]); ok2 && m[3] == "*" {
+					a *= b
+				} else if ok2 && m[3] == "<<" {
+					a <<= b
+				}
+				defs[m[1]] = a
+			}
+		}
+	}
+	for rel, src := range files {
+		if bbMemSkip(rel) || (!sxHasSuffix(rel, ".c") && !sxHasSuffix(rel, ".h")) {
+			continue
+		}
+		for _, m := range bbMemGlobRe.FindAllStringSubmatch(bbMemMaskC(src), -1) {
+			if _, dec := strconv.Atoi(m[2]); hp(m[0], "extern ") || hp(m[0], "typedef ") || sxContains(m[0], "const ") || (m[1] != "" && dec == nil) {
+				continue
+			}
+			sz, ok := pInt(m[2])
+			if !ok {
+				sz, ok = defs[m[2]]
+			}
+			b := sxContains(m[0], "char") || sxContains(m[0], "u8") || sxContains(m[0], "uint8_t") || sxContains(m[0], "int8_t")
+			if ok && (b && sz >= 4096 || !b && sz >= 1024) {
+				sites[rel]++
+			}
+		}
+	}
+}
+
+func bbMemScanELFFile(ef *elf.File, label string, files sxStrMap, sites, list sxIntMap) (out sxFindings) {
+	sorted := slices.Sorted(maps.Keys(files))
+	syms, _ := ef.Symbols()
+	cur := ""
+	for _, s := range syms {
+		typ := elf.ST_TYPE(s.Info)
+		if typ == elf.STT_FILE {
+			cur = filepath.ToSlash(s.Name)
+			if i := strings.Index(cur, "src/"); i >= 0 {
+				cur = cur[i:]
+			} else if _, ok := files["src/"+cur]; ok {
+				cur = "src/" + cur
+			}
+			continue
+		}
+		if s.Size < 4096 || s.Name == "" || (typ != elf.STT_OBJECT && typ != elf.STT_NOTYPE) {
+			continue
+		}
+		secName := "COMMON"
+		if s.Section != elf.SHN_COMMON {
+			if int(s.Section) >= len(ef.Sections) {
+				continue
+			}
+			sec := ef.Sections[s.Section]
+			if sec.Type != elf.SHT_NOBITS && (sec.Type != elf.SHT_PROGBITS || sec.Flags&elf.SHF_WRITE == 0 || hp(sec.Name, ".rodata")) {
+				continue
+			}
+			secName = sec.Name
+		}
+		src := cur
+		if src == "" || elf.ST_BIND(s.Info) != elf.STB_LOCAL || src == "src/occ.c" {
+			defRe := sxRe(`\b` + regexp.QuoteMeta(s.Name) + `\s*(?:\[|=|;)`)
+			for _, rel := range sorted {
+				if sxHasSuffix(rel, ".c") && rel != "src/occ.c" && defRe.MatchString(bbMemMaskC(files[rel])) {
+					src = rel
+					break
+				}
+			}
+		}
+		if src == "" {
+			src = label
+		}
+		if !bbMemSkip(src) {
+			if list[src] > 0 {
+				if sites != nil && sites[src] == 0 {
+					sites[src] = 1
+				}
+			} else if list[s.Name] == 0 {
+				out = append(out, *hwFail(src, "bb-memory", xsp("ELF %s symbol %s is %d B (>= 4096 B)", secName, s.Name, s.Size), "move into src/memory.c via mem_acquire()"))
+			}
+		}
+	}
+	return out
+}
+
+func bbMemScanELF(root string, files sxStrMap, sites, list sxIntMap) (out sxFindings) {
+	for _, pat := range []string{"build/*.elf", "build/*/*.elf", "builds/*.elf"} {
+		ms, _ := filepath.Glob(filepath.Join(root, pat))
+		for _, p := range ms {
+			base := filepath.Base(p)
+			if sxHasSuffix(base, "dev.elf") || sxHasSuffix(base, "p.elf") {
+				continue
+			}
+			if ef, err := elf.Open(p); err == nil {
+				out = append(out, bbMemScanELFFile(ef, filepath.ToSlash(p), files, sites, list)...)
+				ef.Close()
+			}
+		}
+	}
+	return out
+}
+
+func bbMemTouchedFindings(changed []string, baseList, headList sxIntMap, approvals string) (out sxFindings) {
+	for _, p := range slices.Sorted(slices.Values(changed)) {
+		p = filepath.ToSlash(xtr(p))
+		if !sxHasSuffix(p, ".c") || bbMemSkip(p) || baseList[p] <= 0 || headList[p] <= 0 {
+			continue
+		}
+		if sxContains(approvals, "waive bb-memory/"+p) || sxContains(approvals, "mem-exception-keep "+p) {
+			continue
+		}
+		out = append(out, *hwFail(p, "bb-memory", xsp("touched %s still has %d mem_exceptions.tsv site(s)", p, headList[p]), "migrate into src/memory.c (mem_acquire()) or add grant: waive bb-memory/"+p))
+	}
+	return out
+}
+
 func checkBBMemory(ctx xctx, e *Env) (sxFindings, error) {
 	files, listText, ctText, err := bbLoadSrc(ctx, e, memExceptions, memContracts, ".c", ".h", ".asm", ".inc")
 	if err != nil {
@@ -330,6 +457,17 @@ func checkBBMemory(ctx xctx, e *Env) (sxFindings, error) {
 	list, bad := parseBBMemList(listText)
 	headCt, ctBad := parseBBMemContracts(ctText)
 	sites, ctFiles, declFindings := bbMemCountSites(files)
+	bbMemScanGlobals(files, sites)
+	if st := e.stage.Load(); st != nil {
+		if fb := st.head("release"); fb != nil && len(fb.A.Elf) > 0 {
+			if ef, err := elf.NewFile(bytes.NewReader(fb.A.Elf)); err == nil {
+				declFindings = append(declFindings, bbMemScanELFFile(ef, "release/occ.elf", files, sites, list)...)
+				ef.Close()
+			}
+		}
+	} else {
+		declFindings = append(declFindings, bbMemScanELF(e.Root, files, sites, list)...)
+	}
 	baseCt, approvals := map[string]bbMemContract(nil), ""
 	if e.MergeBase != "" {
 		declFindings = append(declFindings, bbMemDiffFindings(gitDiff(ctx, e.Root, e.MergeBase, e.Head, "-U0", "src/"), files)...)
@@ -337,6 +475,10 @@ func checkBBMemory(ctx xctx, e *Env) (sxFindings, error) {
 		_, ap := ownerTexts(ctx, e, runTicket(ctx, e))
 		baseCt, _ = parseBBMemContracts(string(bRaw))
 		approvals = string(ap)
+		bEx, _ := e.Git(ctx, "show", e.MergeBase+":"+memExceptions)
+		ch, _ := e.Git(ctx, "diff", "--name-only", e.MergeBase+".."+e.Head, "--", "src/")
+		baseList, _ := parseBBMemList(string(bEx))
+		declFindings = append(declFindings, bbMemTouchedFindings(strings.Fields(string(ch)), baseList, list, approvals)...)
 	}
 	bad = append(bad, ctBad...)
 	bad = append(bad, declFindings...)

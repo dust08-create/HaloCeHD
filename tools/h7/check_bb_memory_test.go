@@ -1,6 +1,13 @@
 package main
 
-import "testing"
+import (
+	"bytes"
+	"debug/elf"
+	"encoding/binary"
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func TestBBMemoryScanner(t *testing.T) {
 	files := map[string]string{
@@ -73,5 +80,81 @@ func TestBBMemoryScanner(t *testing.T) {
 	approved := judgeBBMemContracts(sxSet{"src/good_feat.c": true, "src/good_disk.c": true}, map[string]bbMemContract{}, headCt, "mem-contract-ok good_feat\nmem-contract-ok good_disk\n")
 	if len(approved) != 0 {
 		t.Fatalf("expected 0 findings with owner mem-contract-ok approval, got %v", approved)
+	}
+}
+
+func TestBBMemStaticGlobalAndMacroArrays(t *testing.T) {
+	files := sxStrMap{
+		"src/gp.h":     "#define GP_MAX_SLOTS 1024\n#define BUF_SZ (4*1024)\n",
+		"src/gp.c":     "struct gp_slot gp_slots[GP_MAX_SLOTS];\nstatic uint8_t buf[BUF_SZ];\nchar ok[128];\nextern char ex[8192];\nconst char ro[8192];\n",
+		"src/memory.c": "char pool[8192];\n",
+		"src/dev/dv.c": "char dv[8192];\n",
+	}
+	sites := sxIntMap{}
+	bbMemScanGlobals(files, sites)
+	if sites["src/gp.c"] != 2 || sites["src/memory.c"] != 0 || sites["src/dev/dv.c"] != 0 {
+		t.Fatalf("got %v", sites)
+	}
+}
+
+func TestBBMemELFBssDataCheck(t *testing.T) {
+	dir := t.TempDir()
+	if got := bbMemScanELF(dir, nil, nil, nil); len(got) != 0 {
+		t.Fatalf("expected graceful skip, got %v", got)
+	}
+	shstr, strs, syms := []byte("\x00.shstrtab\x00.strtab\x00.symtab\x00.bss\x00.data\x00.rodata\x00"), []byte{0}, []elf.Sym32{{}}
+	add := func(n string, sz uint32, b elf.SymBind, tp elf.SymType, sh uint16) {
+		syms = append(syms, elf.Sym32{Name: uint32(len(strs)), Size: sz, Info: elf.ST_INFO(b, tp), Shndx: sh})
+		strs = append(strs, append([]byte(n), 0)...)
+	}
+	add("src/bad.c", 0, elf.STB_LOCAL, elf.STT_FILE, uint16(elf.SHN_ABS))
+	add("big_bss", 4096, elf.STB_LOCAL, elf.STT_OBJECT, 4)
+	add("big_data", 8192, elf.STB_LOCAL, elf.STT_OBJECT, 5)
+	add("big_comm", 4096, elf.STB_GLOBAL, elf.STT_OBJECT, uint16(elf.SHN_COMMON))
+	add("big_ro", 8192, elf.STB_LOCAL, elf.STT_OBJECT, 6)
+	add("small", 4095, elf.STB_LOCAL, elf.STT_OBJECT, 4)
+	add("src/memory.c", 0, elf.STB_LOCAL, elf.STT_FILE, uint16(elf.SHN_ABS))
+	add("pool", 65536, elf.STB_LOCAL, elf.STT_OBJECT, 4)
+	add("src/dev/dv.c", 0, elf.STB_LOCAL, elf.STT_FILE, uint16(elf.SHN_ABS))
+	add("dv", 8192, elf.STB_LOCAL, elf.STT_OBJECT, 4)
+	add("src/playtest/pt.c", 0, elf.STB_LOCAL, elf.STT_FILE, uint16(elf.SHN_ABS))
+	add("pt", 8192, elf.STB_LOCAL, elf.STT_OBJECT, 4)
+	add("src/occ.c", 0, elf.STB_LOCAL, elf.STT_FILE, uint16(elf.SHN_ABS))
+	add("occ_buf", 4096, elf.STB_LOCAL, elf.STT_OBJECT, 4)
+	var b bytes.Buffer
+	o1, o2, o3 := uint32(52), uint32(52+len(shstr)), uint32(52+len(shstr)+len(strs))
+	binary.Write(&b, binary.LittleEndian, elf.Header32{Ident: [16]byte{0x7f, 'E', 'L', 'F', 1, 1, 1}, Type: uint16(elf.ET_EXEC), Machine: uint16(elf.EM_386), Version: 1, Shoff: o3 + uint32(len(syms)*16), Ehsize: 52, Shentsize: 40, Shnum: 7, Shstrndx: 1})
+	b.Write(shstr)
+	b.Write(strs)
+	binary.Write(&b, binary.LittleEndian, syms)
+	binary.Write(&b, binary.LittleEndian, []elf.Section32{
+		{},
+		{Name: 1, Type: uint32(elf.SHT_STRTAB), Off: o1, Size: uint32(len(shstr))},
+		{Name: 11, Type: uint32(elf.SHT_STRTAB), Off: o2, Size: uint32(len(strs))},
+		{Name: 19, Type: uint32(elf.SHT_SYMTAB), Off: o3, Size: uint32(len(syms) * 16), Link: 2, Entsize: 16},
+		{Name: 27, Type: uint32(elf.SHT_NOBITS), Flags: uint32(elf.SHF_WRITE | elf.SHF_ALLOC), Size: 8192},
+		{Name: 32, Type: uint32(elf.SHT_PROGBITS), Flags: uint32(elf.SHF_WRITE | elf.SHF_ALLOC), Off: o1},
+		{Name: 38, Type: uint32(elf.SHT_PROGBITS), Flags: uint32(elf.SHF_ALLOC), Off: o1},
+	})
+	_ = os.MkdirAll(filepath.Join(dir, "build"), 0o755)
+	_ = os.WriteFile(filepath.Join(dir, "build", "release.elf"), b.Bytes(), 0o644)
+	if got := bbMemScanELF(dir, sxStrMap{"src/bad.c": "char big_comm[4096];"}, sxIntMap{}, sxIntMap{"src/occ.c": 1}); len(got) != 3 {
+		t.Fatalf("want 3 ELF findings, got %d: %v", len(got), got)
+	}
+}
+
+func TestBBMemTouchedFileRatchet(t *testing.T) {
+	base, head := sxIntMap{"src/occ.c": 3, "src/tick.c": 2}, sxIntMap{"src/occ.c": 3, "src/tick.c": 2}
+	if got := bbMemTouchedFindings([]string{"src/occ.c"}, base, head, ""); len(got) != 1 {
+		t.Fatalf("want 1 fail, got %v", got)
+	}
+	if got := bbMemTouchedFindings([]string{"src/occ.c"}, base, sxIntMap{"src/tick.c": 2}, ""); len(got) != 0 {
+		t.Fatalf("migrated should pass: %v", got)
+	}
+	if got := bbMemTouchedFindings([]string{"src/occ.c"}, base, head, "waive bb-memory/src/occ.c"); len(got) != 0 {
+		t.Fatalf("waive grant should pass: %v", got)
+	}
+	if got := bbMemTouchedFindings([]string{"src/occ.c"}, base, head, "mem-exception-keep src/occ.c"); len(got) != 0 {
+		t.Fatalf("keep grant should pass: %v", got)
 	}
 }
