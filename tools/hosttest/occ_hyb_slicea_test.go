@@ -14,7 +14,6 @@ import (
 const (
 	hsN                 = 4
 	hyMargin            = uint32(512)
-	memStealDwellFrames = uint32(90)
 	occHybDepthBytes    = uint32(144 * 1024)
 	occHybPushMinBytes  = uint32(64 * 1024)
 	occHybPushMaxBytes  = uint32(128 * 1024)
@@ -44,7 +43,6 @@ type simHyb struct {
 	depthAlloc bool
 	pushAlloc  bool
 	pushBytes  uint32
-	cpuDwell   uint32
 	pressure   bool
 }
 
@@ -190,21 +188,28 @@ func TestOccHybL1ContractLifecycleNV2ASafeRelease(t *testing.T) {
 		t.Fatalf("expected depth released once all fences and dummy-draw brackets are idle")
 	}
 
-	// Dwell release check: stays allocated below MEM_STEAL_DWELL_FRAMES, releases at 90.
-	h.depthAlloc = true
+	// #1206 Slice C: 0-frame dwell. Off the GPU path with every fence idle, the very first hyb_frame release call frees both
+	// buffers; no 90-frame hold. tryRelease itself is the only gate (fences / body-in-use / z-rlin).
+	h.depthAlloc, h.pushAlloc, h.pushBytes = true, true, occHybPushMinBytes
 	h.pressure = false
-	for i := uint32(1); i < memStealDwellFrames; i++ {
-		h.cpuDwell++
+	h.bodyInUse, h.zRlinValid = false, false
+	h.zFenceLanded = [2]bool{true, true}
+	h.tryRelease(true) // frame 0 off the GPU path
+	if h.depthAlloc || h.pushAlloc {
+		t.Fatalf("expected immediate release on first idle off-GPU frame: depth=%v push=%v", h.depthAlloc, h.pushAlloc)
 	}
-	if h.cpuDwell >= memStealDwellFrames {
-		t.Fatalf("expected dwell < %d", memStealDwellFrames)
+
+	// ...but a still-pending fence keeps the depth pinned (no premature free), then frees the frame it lands.
+	h.depthAlloc = true
+	h.zFenceLanded = [2]bool{false, true}
+	h.tryRelease(true)
+	if !h.depthAlloc {
+		t.Fatalf("depth released with fence[0] unlanded")
 	}
-	h.cpuDwell++
-	if h.cpuDwell >= memStealDwellFrames {
-		h.tryRelease(true)
-	}
+	h.zFenceLanded[0] = true
+	h.tryRelease(true)
 	if h.depthAlloc {
-		t.Fatalf("expected depth released after %d CPU dwell frames", memStealDwellFrames)
+		t.Fatalf("expected depth released the frame the last fence landed")
 	}
 }
 

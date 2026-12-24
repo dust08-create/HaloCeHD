@@ -161,15 +161,19 @@ static void occ_scenery_mem_init(void)
                                64u << 10, 384u << 10, 32u << 10, PQ_CULL_SC_MISS);
         }
     }
-    if (!occ_sc_scr) {
-        mem_contract_t c = {
-            .req = { 0xC103u, 64u, 16u << 10, 48u << 10, 64u << 10, 0u, (u8)MEM_LIFE_FRAME, (u8)MEM_CLASS_ARENA, (u8)MEM_OOM_DEGRADE, 0 },
-            .step_bytes = 0u, .profile = (u8)MEM_PROFILE_ARENA, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
-        };
-        if (mem_acquire(&c, &sc_h_scr) <= (u32)MEM_ST_DEGRADED && sc_h_scr.base_addr) {
-            occ_sc_scr = (float *)(uintptr_t)sc_h_scr.base_addr;
-            sc_ovmax = sc_h_scr.granted_bytes / 24u;
-        }
+    /* occ_sc_scr (frame scratch) is NOT acquired here any more (#1206 Slice C): sc_scr_ensure() takes it lazily, only on a cache-build miss or a CPU raster */
+}
+/* #1206 Slice C: lazy per-frame scratch (16/48/64 KB MEM_LIFE_FRAME ARENA, same contract as before). Steady-state GPU frames (0 misses, raster skipped) never call it = 0 B. */
+static void sc_scr_ensure(void)
+{
+    mem_contract_t c = {
+        .req = { 0xC103u, 64u, 16u << 10, 48u << 10, 64u << 10, 0u, (u8)MEM_LIFE_FRAME, (u8)MEM_CLASS_ARENA, (u8)MEM_OOM_DEGRADE, 0 },
+        .step_bytes = 0u, .profile = (u8)MEM_PROFILE_ARENA, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
+    };
+    if (occ_sc_scr) return;
+    if (mem_acquire(&c, &sc_h_scr) <= (u32)MEM_ST_DEGRADED && sc_h_scr.base_addr) {
+        occ_sc_scr = (float *)(uintptr_t)sc_h_scr.base_addr;
+        sc_ovmax = sc_h_scr.granted_bytes / 24u;
     }
 }
 
@@ -238,7 +242,7 @@ void occ_scen_begin(const float *datum)
     g_sem_datum = datum;
     sc_cur = 0;
     DBG(0);
-    if (!datum || !occ_sctri || !occ_sc_scr) { DBG(1); return; }
+    if (!datum || !occ_sctri) { DBG(1); return; }
     if ((((const u8 *)datum)[0x64] & 0x1F) != 6) { DBG(2); return; }  /* scenery only */
     if (!(datum[0x5C / 4] >= SC_MINR && datum[0x5C / 4] < 1000.0f)) { DBG(3); return; }
     DBG(4);
@@ -260,6 +264,7 @@ void occ_scen_begin(const float *datum)
     sc_cur_sig = 0; sc_cur_n = 0; sc_cur_ok = 1;
     if (sc_cur->need == 2) { sc_cur = 0; return; }                      /* (not usable: non-rigid etc.) */
     sc_cur_build = sc_cur->need == 1 && sc_cur->sig_pend != 0;          /* signature known: build now */
+    if (sc_cur_build) { sc_scr_ensure(); if (!occ_sc_scr) sc_cur_build = 0; }   /* #1206 Slice C: scratch only on an actual cache miss */
     if (sc_cur_build) {
         u32 tri_guard = SC_TRIMAX > 2048u ? SC_TRIMAX - 2048u : 0u;
         u32 v_guard = SC_VMAX > SC_OVMAX ? SC_VMAX - SC_OVMAX : 0u;
@@ -406,7 +411,7 @@ void occ_scen_raster(void)
 #ifdef OCC_HYB
     if (hyb_used && hyb_scn_used) { occ_hiz_build(); return; }   /* #1206 Slice B: the GPU pass already drew these occluders (same set, same camera) */
 #endif
-    if (!occ_sctri || !occ_sc_scr) { occ_hiz_build(); return; }   /* (always enabled; independent of governor pressure) */
+    if (!occ_sctri) { occ_hiz_build(); return; }   /* (always enabled; independent of governor pressure) */
     for (i = 0; i < SC_N; i++) {
         struct scen *e = &sc[i];
         float v[3], z;
@@ -425,6 +430,7 @@ void occ_scen_raster(void)
         while (j >= 0 && key[j] > kk) { key[j + 1] = key[j]; order[j + 1] = order[j]; j--; }
         key[j + 1] = kk; order[j + 1] = oo;
     }
+    if (m) { sc_scr_ensure(); if (!occ_sc_scr) { occ_hiz_build(); return; } }   /* #1206 Slice C: CPU raster needs the scratch; GPU-drawn frames returned above with 0 B */
     ts_save = occ_twosided; occ_twosided = 1;        /* back faces culled here in world space (cached
                                                       * order follows the vertex normal), tris < 1 texel skipped */
     occ_tiny_min = 2.0f;
@@ -433,6 +439,7 @@ void occ_scen_raster(void)
         const u16 *t = SC_IDX + 3u * e->tri0;
         const float *wv = SC_VERT + 3u * e->v0;
         float *sv = SC_SCR;
+        if (e->nv > sc_ovmax) continue;                  /* built when a larger scratch was granted */
         if (e->ntri > budget) break;
         budget -= e->ntri;
         occ_st.sc_obj++; occ_st.sc_tris += e->ntri;

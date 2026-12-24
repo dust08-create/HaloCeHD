@@ -114,7 +114,6 @@ static mem_handle_t hy_depth_h, hy_body_h;
 static u32 hyb_bbytes;               /* actual granted size of occ_hyb_push (64..128 KB) */
 static u32 hy_z_fence[2];            /* last submitted fence per depth surface k=0,1 (0 = landed/idle) */
 static u32 hy_z_rlin, hy_z_rlin_valid; /* push-buffer linear pos after latest armed slot dummy draw */
-static u32 hy_cpu_dwell;             /* consecutive CPU-path frames for MEM_STEAL_DWELL_FRAMES release */
 
 static const mem_contract_t hy_depth_contract = {
 	.req = {
@@ -755,12 +754,11 @@ void hyb_e(u32 count, u32 gcal)
 
 	/* (a) 4-slot scheduler injection: try earliest armed slot first (0:gm_lgt, 1:gm_trs, 2:gm_post, 3:hyb_present) */
 	if ((hyb_fl & HF_SLOT) && hy_slot_k == k && hy_slot_e) {
-		u32 sid, tried = 0u, matched = 0u, gb = 0u, ge = 0u, g_armed = 0u, body_end = 0u;
+		u32 sid, gb = 0u, ge = 0u, g_armed = 0u, body_end = 0u;
 		hy_poll_idle();
 		for (sid = 0u; sid < HS_N; sid++) {
 			u32 f = 0u;
 			if (!hs_tab[sid].va || hs_tab[sid].frame + 1u != occ_frame_no || hs_tab[sid].used) continue;
-			tried = 1u;
 			if (hs_tab[sid].gen != gown_gen_all || hy_slot_front != (front > 0.0f ? 1u : 0u)) {
 				HY_ST_INC(H_S_STALE);
 				continue;
@@ -795,12 +793,11 @@ void hyb_e(u32 count, u32 gcal)
 			hy_z_fence[k] = hy_slot_e;
 			e = hy_slot_e; pt |= HC_SLOT; hp.e_slot = e; hp.g0 = HY_PTIMER; hp.scn_ok = hy_scn_ok;
 			if (f == 2u) { HY_ST_INC(H_S_LOST); hy_code(HC_LOST); }
-			else { if (hy_slot_hits < 4u) hy_slot_hits++; matched = 1u; }
+			else { if (hy_slot_hits < 4u) hy_slot_hits++; }
 			HY_ST_ADD(H_TRIS, hy_ntri);
 			HY_ST_ADD(H_RANGES, hy_n);
 			break;
 		}
-		if (tried) sched_occ_slot_record(matched);
 	}
 
 	/* (b) HEAD of N+1 unless slot committed */
@@ -822,7 +819,6 @@ void hyb_e(u32 count, u32 gcal)
 #endif
 	hy_ds_frame = occ_frame_no;
 	gov_occ_path = OCC_PATH_GPU;
-	hy_cpu_dwell = 0u;
 	hy_sub_cyc = PF_CLOSE(CULL_HYB, t0);
 	HY_ST_ADD(H_SUB_US, hy_us(hy_sub_cyc));
 }
@@ -845,7 +841,7 @@ static void hyb_slot_arm_id(u32 sid)
 	if (hyb_on != 3u && mem_pressure_active()) return;
 	if (hyb_on == 2u) {
 		if (gov_opath_en) {
-			active_gpu = (gov_occ_path == OCC_PATH_GPU) && sched_slot_is_enabled(SCHED_SLOT_N_PLUS_1_OCC);
+			active_gpu = (gov_occ_path == OCC_PATH_GPU);
 		} else {
 			active_gpu = (hy_last_path != 0u) || (hy_probe >= 31u);
 		}
@@ -1063,7 +1059,10 @@ u32 hyb_collect(void)
 	if (!hy_cam_match(&hy_ecam)) { HY_ST_INC(H_CAMMIS); return 0; }
 	if (HY_FORCE_LATE() || !(e = hy_which())) {
 		hp.late = 1; HY_ST_INC(H_LATE); hy_code(HC_LATE);
-		(void)sched_occ_slot_late(occ_frame_no, 0xC101u);
+		{
+			pf_pass_stall_t st = { 0xC101u, 0xC100u, 0u, 0u, 1u, (u8)PF_WAIT_GPU_FENCE, (u8)PF_STALL_GPU, 0u };
+			(void)pf_stall_record(&st);
+		}
 		return 0; /* never wait: CPU raster runs now */
 	}
 	HY_ST_INC(H_READY); hy_code(HC_READY);
@@ -1135,10 +1134,7 @@ void hyb_frame(void)
 	gspan_frame(hy_gcal); /* idempotent readback of PQ_CULL_GPU even when SEAM is off */
 	if (hy_e_fno != occ_frame_no) {
 		HY_RING_PUSH(0);
-		if (hyb_va || hyb_bva) {
-			if (hy_cpu_dwell < MEM_STEAL_DWELL_FRAMES) hy_cpu_dwell++;
-			if (mem_pressure_active() || hy_cpu_dwell >= MEM_STEAL_DWELL_FRAMES) hy_try_release(1u);
-		}
+		if (hyb_va || hyb_bva) hy_try_release(1u); /* menu / ineligible: off the GPU path, 0-frame dwell */
 		return;
 	}
 	if (hp.on && (e = hy_which())) hy_lat(e);
@@ -1166,14 +1162,14 @@ void hyb_frame(void)
 	HY_ST_SET(H_EST_HYB, hy_est_hyb);
 	HY_RING_PUSH(hp.code);
 
-	/* L1 release policy: release WC body & depth once idle on CPU dwell, memory pressure, or shrink request */
-	if (!hp.on && ((hyb_on == 2u && gov_opath_en && gov_occ_path == OCC_PATH_CPU) || hy_last_path == 0u || hy_lock)) {
-		if (hy_cpu_dwell < MEM_STEAL_DWELL_FRAMES) hy_cpu_dwell++;
-	} else if (hp.on) {
-		hy_cpu_dwell = 0u;
-	}
+	/* L1 release policy (0-frame dwell): depth/push hold no cross-frame state and mem_acquire/release are in-memory span ops,
+	 * so the moment we are off the GPU path hy_try_release() (which itself waits for hy_z_fence[0..1], hy_body_inuse and
+	 * hy_z_rlin_valid to idle) hands the buffers back. A single late-fence fallback frame (hp.on, GPU path) stays pinned. */
 	if (hyb_va || hyb_bva) {
-		want_rel = (hyb_on != 3u && (mem_pressure_active() || hy_cpu_dwell >= MEM_STEAL_DWELL_FRAMES))
+		want_rel = (hyb_on == 2u && gov_opath_en && gov_occ_path == OCC_PATH_CPU)
+		        || hy_lock
+		        || (!hp.on && hy_last_path == 0u)
+		        || (hyb_on != 3u && mem_pressure_active())
 		        || (hyb_bva && mem_pending_shrink(&hy_body_h))
 		        || (hyb_va && mem_pending_shrink(&hy_depth_h));
 		if (want_rel) hy_try_release(1u);
