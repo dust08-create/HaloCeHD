@@ -57,6 +57,7 @@
 #define GOR_HYB      24u                  /* (TELEM, occ_hyb.c): culler hybrid depth pass (head / slot bracket) and the D-STALL bind */
 #define GOR_EASKIN   23u                  /* (TELEM, ea_skin.c): edge AA on / off + the blend / alpha test re-send around a wrapped part draw */
 #include "hal/gown_ids.h"                 /* GOR_SCIS 25 (hal/scis), class GO_SCIS 0x400 (one definition for both layers) */
+#define GOR_FLR      27u                  /* #1213 (src/flare.c): batched NV2A lens-flare visibility queries */
 #define GOR_MASK     0xFFFFu              /* gown_ring[][0] = region | classes << 16 */
 #define GO_SURF      0x01u                /* state classes (re-armed at gown_end: GO_SURF, GO_DEFER; the rest name what the region */
 #define GO_DEFER     0x02u                /* touched and who re-sends it: gpu_ctx_restore / D3D's own restore 0x184FE0 / nothing */
