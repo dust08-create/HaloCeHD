@@ -43,8 +43,8 @@ struct gp_raw_slot {
 
 #endif /* GP_SLOT_TYPES_DEFINED */
 
-extern struct gp_slot       gp_slots[GP_MAX_SLOTS];
-extern struct gp_frame_snap gp_fsnap[GP_FSNAP_MAX];
+extern struct gp_slot       *gp_slots;
+extern struct gp_frame_snap *gp_fsnap;
 extern u32                  pbj_rgn[GP_MAX_ACTIVE][3];
 struct gp_gate_s { u8 active, in_preempt; };
 extern volatile struct gp_gate_s gp_gate;

@@ -1,4 +1,5 @@
 #include "gpu_preempt.h"
+#include "memory.h"
 
 /* GP_PACK_BEGIN */
 #ifndef GP_SLOT_TYPES_DEFINED
@@ -108,17 +109,34 @@ static void gp_unpack_slot(struct gp_raw_slot *d, const struct gp_slot *s)
 }
 /* GP_PACK_END */
 
-struct gp_slot       gp_slots[GP_MAX_SLOTS];
-struct gp_frame_snap gp_fsnap[GP_FSNAP_MAX];
+struct gp_slot       *gp_slots;
+struct gp_frame_snap *gp_fsnap;
+static mem_handle_t  gp_mem_h;
 u32                  pbj_rgn[GP_MAX_ACTIVE][3]; /* { phys|0x80000000 start, end, ret_va } */
 static u32           gp_rgn_lin[GP_MAX_ACTIVE];
 static u32           gp_wr, gp_fsnap_wr, gp_vs_ceil = 136u;
 static u32           gp_fsnap_fno[GP_FSNAP_MAX];
 
+static const mem_contract_t gp_mem_contract = {
+    .req = { 0xC110u, 64u, 5120u, 5120u, 5120u, 0u, (u8)MEM_LIFE_PERM, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_REFUSE, 0 },
+    .step_bytes = 0u, .profile = (u8)MEM_PROFILE_FIXED, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
+};
+
 _Static_assert(sizeof(struct gp_slot) == 32u, "gp_slot must be 32 B");
 _Static_assert(sizeof(struct gp_frame_snap) == 128u, "gp_frame_snap must be 128 B");
-_Static_assert(sizeof(gp_slots) + sizeof(gp_fsnap) + sizeof(pbj_rgn) + sizeof(gp_rgn_lin) <= 6144u,
-               "gpu_preempt BSS must stay <= 6 KB");
+_Static_assert(GP_MAX_SLOTS * sizeof(struct gp_slot) + GP_FSNAP_MAX * sizeof(struct gp_frame_snap) == 5120u,
+               "gpu_preempt pool must match 5120 B mem_contract");
+_Static_assert(sizeof(pbj_rgn) + sizeof(gp_rgn_lin) + sizeof(gp_fsnap_fno) <= 256u,
+               "gpu_preempt residual BSS must stay <= 256 B");
+
+static void gp_ensure_mem(void)
+{
+    if (gp_slots) return;
+    (void)mem_acquire(&gp_mem_contract, &gp_mem_h);
+    if (!gp_mem_h.base_addr) __builtin_trap();
+    gp_slots = (struct gp_slot *)(uintptr_t)gp_mem_h.base_addr;
+    gp_fsnap = (struct gp_frame_snap *)(gp_slots + GP_MAX_SLOTS);
+}
 
 #ifdef TELEM
 u32 gp_snap_fail[12];
@@ -128,7 +146,7 @@ static u32 gp_head_va, gp_head_fno;
 #define GP_SF(k) ((void)0)
 #endif
 
-void gp_set_vs_ceil(u32 vs_top_slot) { gp_vs_ceil = vs_top_slot; }
+void gp_set_vs_ceil(u32 vs_top_slot) { gp_ensure_mem(); gp_vs_ceil = vs_top_slot; }
 
 u32 gp_glin(void)
 {
@@ -183,6 +201,7 @@ u32 gp_plin(void) { const u32 *dev = PBJ_DEV; return pbj_lin(dev, dev[0]); }
 void gp_reset_slots(void)
 {
     u32 k;
+    gp_ensure_mem();
     for (k = 0u; k < GP_MAX_SLOTS; k++) gp_slots[k].va = 0u;
     for (k = 0u; k < GP_FSNAP_MAX; k++) gp_fsnap_fno[k] = 0u;
     gp_fsnap_wr = 0u;
@@ -434,6 +453,7 @@ PBJ_GR u32 hs_gmap(u32 g)
 GO_GR u32 hs_slotword(u32 p)
 {
     u32 k;
+    if (!gp_slots) return 0u;
     for (k = 0u; k < GP_MAX_SLOTS; k++)
         if (gp_slots[k].va == p &&
             (u16)((u16)occ_frame_no - (u16)(gp_slots[k].meta & 0xFFFFu)) <= 2u)
