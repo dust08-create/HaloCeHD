@@ -113,7 +113,7 @@ static void occ_level_mem_init(void)
         if (mem_acquire(&c, &occ_h_rbc_aux) <= (u32)MEM_ST_DEGRADED && occ_h_rbc_aux.base_addr) {
             occ_level_apply_aux();
             gov_cache_register(&occ_h_rbc_aux, 0xC106u, GOV_DOM_CPU_CACHE, 110u,
-                               96u << 10, 512u << 10, 64u << 10, (u8)PQ_CULL_RBC_MISS);
+                               96u << 10, 512u << 10, 64u << 10, PQ_CULL_RBC_MISS);
         }
     }
 }

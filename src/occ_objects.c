@@ -220,7 +220,7 @@ static void occ_objects_mem_init(void)
         if (mem_acquire(&c, &occ_h_pcache) <= (u32)MEM_ST_DEGRADED && occ_h_pcache.base_addr) {
             occ_pcache_apply();
             gov_cache_register(&occ_h_pcache, 0xC107u, GOV_DOM_CPU_CACHE, 100u,
-                               16u << 10, 80u << 10, 8u << 10, (u8)PQ_CULL_PC_MISS);
+                               16u << 10, 80u << 10, 8u << 10, PQ_CULL_PC_MISS);
         }
     }
 }

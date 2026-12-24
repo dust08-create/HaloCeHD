@@ -126,3 +126,9 @@ To feed the generalized `governor` → `memory` `us/KB` priority system (`D-arch
 | `PQ_CULL_DEPTH` | `CULL` | `occ_draw.c` / `occ_scenery.c` | CPU `occ_zb` BSP+scenery raster cost (compared against `occ_hyb` GPU cost for `LR_OPATH`) |
 
 Slice 4 also removes the 4 direct `pf_cyc[PQ_CULL_TRI]` reads in `src/occ_level.c` (`gov_exceptions.tsv` `4 -> 0`) and wires `pf_lifetime_sample_t` (for `MEM_LIFE_FRAME` peaks) and `pf_pass_stall_t` (for `occ_hyb` late fences).
+
+## Watertight Wait & GPU Phase Accounting (`#1225`)
+
+- **CPU→GPU lens-flare spin hook (`ld_flare`, `rel32 0x0604DB:0x063460:ld_flare`):** Wraps Halo's sole `D3DDevice_GetVisibilityTestResult` (`0x1810F0`) spin-wait in `flare_visibility_update` (`0x060460`) via `WL_FLARE` (`src/asm/47_waits_limiter.asm`, `src/gov_waits.c`). Books into `g_gw_gpu` (`PQ_GPU_WAITED` / `WAIT GPU`), `pf_cyc[PQ_FLARE_WAIT]` (closed per-frame in `pf_frame`), `g_wait_all`, and `g_wait_run` so GPU visibility spins never inflate `REND` or `FRAME_CPU`.
+- **Clean CPU `IDLE` vs `WAIT GPU` split (`src/pf_ov.c`):** `IDLE` on Detailed L2 is strictly intentional `PACE_WAIT + VBL_WAIT` slack; `FLARE_WAIT` displays as `(FLARE X.X)` inside `WAIT GPU` (and is not double-counted in `pf_ov_snapshot`).
+- **Pre-window mirror pass (`PQ_GPU_MIRR`) & Detailed sub-sections:** `src/gpu_markers.c` publishes `gov_prewin_us` into `PQ_GPU_MIRR` (`MIRR`) so 2-window planar mirror frames reconcile with `GPU_BUSY`. Detailed L3 exposes `LIT (LGT SHD DEC)`, `MIRR`, `CULL` (with zero-decay in `pf_wsamples`), and worst `STARVE` phase (`pf_gi_wk` bucket name when `>= 0.5 ms`).

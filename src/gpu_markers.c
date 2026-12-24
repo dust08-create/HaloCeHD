@@ -544,7 +544,7 @@ void GM_ATTR gpu_frame_c(const struct gm_ctx *c)
             us = gns_us_c(c, c->gt_ts[0] - c->gt_tsa[0]);
             if (us < 200000u) {
                 *c->gov_lm_g = us;
-                if (*c->set_pstats != 0u) {
+                {
                     u32 idle_us = gns_us_c(c, c->gt_tsa[gm_pres] - c->gt_ts[0]);
                     if (idle_us < 200000u) {
                         *c->g_lm_us = idle_us;
@@ -581,7 +581,9 @@ void GM_ATTR gpu_frame_c(const struct gm_ctx *c)
         c->pf_gph_cpu[i] += (dt - dw) / tpu;
     }
 
-    if (*c->set_pstats != 0u) {
+    /* #1225: always subtract upscale, GPU culler, and limiter PACE overlap from raw phase deltas
+     * so Detailed (lv=2) and release builds report clean HUD/phase timings (never hiding PACE inside HUD). */
+    {
         u32 wb_ts = c->gt_tsa[0];
         c->pf_gph_us[gm_ph + 0u] += *c->gov_hy_us;
         c->pf_gph_us[gm_ph + 1u] += *c->g_lm_us;
@@ -602,6 +604,8 @@ void GM_ATTR gpu_frame_c(const struct gm_ctx *c)
                 c->pf_gph_us[i] -= sub_us;
             }
         }
+    }
+    if (*c->set_pstats != 0u) {
         c->pf_gph_cpu[gm_ph + 2u] += gm_xchg_zero(c->g_xs_cull) / tpu;
         {
             u32 upsc_us = gm_xchg_zero(c->g_xs_upsc) / tpu;
@@ -627,6 +631,8 @@ void GM_ATTR gpu_frame_c(const struct gm_ctx *c)
 
     if (gov_prewin_us != 0u && *c->gov_gpu_busy_last != 0u)
         *c->gov_gpu_busy_last += gov_prewin_us;
+    pf_ps[PQ_GPU_MIRR] += gov_prewin_us;
+    pf_pn[PQ_GPU_MIRR]++;
     us = gns_us_c(c, c->gt_tsa[gm_pres] - c->gt_tsa[0]) + gov_prewin_us;
     *c->gov_gpu_span_last = us;
     if (*c->set_pstats != 0u)

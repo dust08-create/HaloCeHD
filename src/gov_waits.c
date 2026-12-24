@@ -26,10 +26,10 @@ static __attribute__((noinline)) u32 wl_now(void) { return pf_now(); }
  * In the dev flavours the dev CPU inside the wait (a measured DPC interrupting it, already
  * booked by dev_end) is removed first, as DEV_WAIT_BEGIN/END did. The sites are
  * nonrecursive (the asm dev cells already were), so the stamps are per-kind globals. */
-enum { WL_GW, WL_W3, WL_W10, WL_VBL, WL_LIM, WL_PACE };
-static u32 wl_t0[6], wl_s0;                /* wl_s0: pf_cyc[PACE_WAIT] at the limiter entry */
+enum { WL_GW, WL_W3, WL_W10, WL_FLARE, WL_VBL, WL_LIM, WL_PACE };
+static u32 wl_t0[7], wl_s0;                /* wl_s0: pf_cyc[PACE_WAIT] at the limiter entry */
 #if defined(TELEM) || defined(PLAYTEST)
-static u32 wl_dev0[6];
+static u32 wl_dev0[7];
 #endif
 static u8 wl_w10_on;                       /* the MakeRequestedSpace no-fence spin is running */
 
@@ -92,7 +92,7 @@ u32 wl_end(u32 k, u32 *wait_all, u32 *wait_run, u32 *extra)
     { u32 dv = dev_total - wl_dev0[k]; dt = dt > dv ? dt - dv : 0u; }
 #endif
     book = dt;
-    if (k <= WL_W10) {                     /* a CPU wait on the GPU (BlockOnTime / W3 / W10) */
+    if (k <= WL_FLARE) {                   /* a CPU wait on the GPU (BlockOnTime / W3 / W10 / FLARE) */
 #ifdef H7_DBG_FLIGHT
         if (k == WL_GW) {
             H7_FLIGHT_LOG(H7_FLIGHT_CAT_WAIT, 0x12u, g_h7_bot_last[0], dt, wl_now());
@@ -101,6 +101,7 @@ u32 wl_end(u32 k, u32 *wait_all, u32 *wait_run, u32 *extra)
 #endif
         if (k == WL_W3) g_gw_w3 += dt;
         if (k == WL_W10) g_gw_w10 += dt;
+        if (k == WL_FLARE) PF_ADD(FLARE_WAIT, dt);
         g_ld_gpu += dt;
         *extra += dt;                      /* the governor's gw (never reset) */
     } else if (k == WL_VBL) {

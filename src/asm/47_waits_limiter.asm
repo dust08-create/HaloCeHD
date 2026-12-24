@@ -13,9 +13,10 @@
 %define WL_GW 0
 %define WL_W3 1
 %define WL_W10 2
-%define WL_VBL 3
-%define WL_LIM 4
-%define WL_PACE 5
+%define WL_FLARE 3
+%define WL_VBL 4
+%define WL_LIM 5
+%define WL_PACE 6
 %macro WL_BEGIN 1
     push    byte %1
     call    OCC_wl_begin
@@ -92,6 +93,16 @@ w10_end:
     mov     ecx, esi                            ; displaced
     call    0x188030
     jmp     0x188560
+
+; FLARE (#1225): Halo's lens-flare visibility-result spin 0x63460 (CALL @0x604DA from flare_visibility_update 0x60460;
+; ESI = slot [cdecl callee-saved], returns EAX = passed pixels). Books as WL_FLARE -> g_gw_gpu (WAIT GPU) + PQ_FLARE_WAIT + g_wait_all/run.
+ld_flare:
+    WL_BEGIN WL_FLARE
+    call    0x063460
+    push    eax
+    WL_END  WL_FLARE, g_gw_gpu
+    pop     eax
+    ret
 
 ld_vbl:
     push    eax
