@@ -94,31 +94,25 @@ func (c *Ctx) gcPC(dry bool, kind string) int {
 	}
 	if kind != "" {
 		var names xss
-		found := false
 		for _, r := range rules {
-			names, found = append(names, r.Kind), found || r.Kind == kind
+			names = append(names, r.Kind)
 		}
-		if !found {
+		if !slices.Contains(names, kind) {
 			return c.Refuse("bad-kind", xsp("no output kind %q (have: %s)", kind, xjoin(names, ", ")))
 		}
 	}
 	now := xnow()
 	rs := gcAll(rules, kind, dry, now)
-	if !dry {
-		kinds := make(xss, len(rs))
-		for i, r := range rs {
-			kinds[i] = r.Kind
-		}
-		gcMark(kinds, now)
-	}
 	verb := "freed"
 	if dry {
 		verb = "would free"
 	}
 	var b xsb
+	var kinds xss
 	var failed int
 	var before, freed int64
 	for _, r := range rs {
+		kinds = append(kinds, r.Kind)
 		failed, before, freed = failed+r.Failed, before+r.BytesBefore, freed+r.BytesFreed
 		xfp(&b, "%-7s before %9s (%d items)   %s %9s (%d items)   after %9s   %s\n", r.Kind, humanSize(r.BytesBefore), r.UnitsBefore, verb, humanSize(r.BytesFreed), r.UnitsFreed, humanSize(r.BytesAfter), r.Dir)
 		for _, n := range r.Notes {
@@ -133,6 +127,9 @@ func (c *Ctx) gcPC(dry bool, kind string) int {
 				xfp(&b, "        %s\n", n)
 			}
 		}
+	}
+	if !dry {
+		gcMark(kinds, now)
 	}
 	if len(rs) == 0 {
 		b.WriteString("no output folder to clean\n")

@@ -5,7 +5,6 @@ package main
 import (
 	"errors"
 	"flag"
-	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -25,15 +24,11 @@ func realMain(args []string, out, errw io.Writer) int {
 		xfp(errw, "xbx: ticket %q must be digits, e.g. --ticket 625\n", c.Ticket)
 		return ExitRefused
 	}
-	if len(rest) == 0 || rest[0] == "--help" || rest[0] == "-h" {
+	if len(rest) == 0 || rest[0] == "--help" || rest[0] == "-h" || len(rest) == 1 && rest[0] == "help" {
 		printSurface(out)
 		return ExitOK
 	}
 	if rest[0] == "help" {
-		if len(rest) == 1 {
-			printSurface(out)
-			return ExitOK
-		}
 		if rest[1] == "play" {
 			return printPlay(out, errw)
 		}
@@ -42,13 +37,6 @@ func realMain(args []string, out, errw io.Writer) int {
 	cmd, args2 := resolve(rest)
 	if cmd == nil {
 		return unknown(out, errw, rest)
-	}
-	if cmd.Removed && !(len(args2) > 0 && (args2[0] == "--help" || args2[0] == "-h")) {
-		code := c.Refuse("unavailable", removedMsg)
-		if e := appendLog(nowEntry(c.Ticket, cmd.Name, code, 0, "unavailable")); e != nil {
-			xfp(errw, "xbx: warning: %v\n", e)
-		}
-		return code
 	}
 	fs := flag.NewFlagSet(cmd.Name, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -180,10 +168,10 @@ func printCmdHelp(w io.Writer, cmd *Cmd, fs *flag.FlagSet) {
 	n := 0
 	fs.VisitAll(func(*flag.Flag) { n++ })
 	if n > 0 {
-		fmt.Fprintln(w, "\nFlags:")
+		xfp(w, "\nFlags:\n")
 		fs.SetOutput(w)
 		fs.PrintDefaults()
 		fs.SetOutput(io.Discard)
 	}
-	fmt.Fprintln(w, "\nGlobal flags: --ticket N, --json, --timeout D, --bind IP (the PC adapter address). Exit codes: 0 ok, 1 failed, 2 refused (nothing sent), 3 console down.")
+	xfp(w, "\nGlobal flags: --ticket N, --json, --timeout D, --bind IP (the PC adapter address). Exit codes: 0 ok, 1 failed, 2 refused (nothing sent), 3 console down.\n")
 }

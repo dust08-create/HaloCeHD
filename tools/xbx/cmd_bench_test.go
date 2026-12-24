@@ -330,7 +330,7 @@ func TestBenchSingleAndRAMCap(t *testing.T) {
 	bf.env.prints(1, "RAM EXCEEDED", "bench", "--scenes", "a30_sun", "--samples", "1", "--frames", "8", "--ram-cap-mb", "118")
 }
 
-// Auto head_sha (git rev-parse --short HEAD when --head-sha is empty, silent "" outside
+// Auto head_sha (git rev-parse HEAD when --head-sha is empty, silent "" outside
 // git) and --save-receipt writing the JSON receipt under $H7_STATE/receipts/<sha>.json.
 func TestBenchAutoHeadSHAAndSaveReceipt(t *testing.T) {
 	if sha := benchGitSHA(); strings.ContainsAny(sha, " \t\r\n") {

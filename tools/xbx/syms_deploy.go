@@ -26,7 +26,7 @@ func xbeTag(p string) string {
 // next to the local file first, then in builds/. It reports whether a copy was made; a build without symbol files
 // is not an error here (put of an xbe that is not one of ours).
 func keepDeploySyms(localDir, fileTag string, extra ...string) bool {
-	if fileTag == "" || !validTag.MatchString(fileTag) {
+	if !validTag.MatchString(fileTag) {
 		return false
 	}
 	var dirs []string
@@ -42,7 +42,7 @@ func keepDeploySyms(localDir, fileTag string, extra ...string) bool {
 		}
 		var tags []string
 		for _, t := range extra {
-			if t != "" && t != fileTag && validTag.MatchString(t) {
+			if t != fileTag && validTag.MatchString(t) {
 				tags = append(tags, t)
 			}
 		}
@@ -54,7 +54,7 @@ func keepDeploySyms(localDir, fileTag string, extra ...string) bool {
 // buildHasLink looks for the link symbol in the build's symbol files (durable copy, builds/, the FTP build).
 // known is false when the build has no symbol file to look in.
 func buildHasLink(fileTag string) (has, known bool) {
-	if fileTag == "" || !validTag.MatchString(fileTag) {
+	if !validTag.MatchString(fileTag) {
 		return false, false
 	}
 	bd, err := buildsDir()

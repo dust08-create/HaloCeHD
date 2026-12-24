@@ -3,7 +3,10 @@ package main
 import (
 	"bytes"
 	"encoding/binary"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -115,5 +118,98 @@ func TestCovBranchDiffAndBlocks(t *testing.T) {
 	}
 	if rc := realMain([]string{"bench", "extra"}, &bytes.Buffer{}, &bytes.Buffer{}); rc != ExitRefused {
 		t.Fatalf("pos arg rc = %d", rc)
+	}
+}
+
+// #1234: a full 40-char HEAD names receipts/<first 8>.json (h7 merge's lookup) while the
+// JSON keeps the full head_sha.
+func TestBenchFullSHAShortReceiptName(t *testing.T) {
+	const full = "0123456789abcdef0123456789abcdef01234567"
+	old := benchGitSHA
+	benchGitSHA = func() string { return full }
+	t.Cleanup(func() { benchGitSHA = old })
+	if got := benchSHA(""); len(got) != 40 {
+		t.Fatalf("benchSHA = %q", got)
+	}
+	state := t.TempDir()
+	t.Setenv("H7_STATE", state)
+	p, err := saveBenchReceipt(full, M{"head_sha": full})
+	if want := filepath.Join(state, "receipts", "01234567.json"); err != nil || p != want {
+		t.Fatalf("receipt path %q %v, want %q", p, err, want)
+	}
+	if b, err := os.ReadFile(p); err != nil || !strings.Contains(string(b), full) {
+		t.Fatalf("receipt body lost the full head_sha: %s %v", b, err)
+	}
+}
+
+// #1234: only non-dev src/*.c lines survive, minus dev-only TELEM/DETCTR blocks.
+func TestParseCovDiffFilters(t *testing.T) {
+	file := func(p, body string) string {
+		return "diff --git a/" + p + " b/" + p + "\n--- a/" + p + "\n+++ b/" + p + "\n@@ -0,0 +1,9 @@\n" + body
+	}
+	diff := file("tools/hosttest/x.go", "+\tx()\n") + file("docs/a.md", "+text\n") +
+		file("src/dev/d.c", "+\td();\n") + file("src/playtest/p.c", "+\tp();\n") +
+		file("src/asm/a.asm", "+\tmov eax, 1\n") + file("src/recipe/r.tsv", "+a\tb\n") + file("src/h.h", "+\th();\n") +
+		file("src/real.c", "+\ta();\n+#ifdef TELEM\n+\tt();\n+#if X\n+\tu();\n+#endif\n+#endif\n+\tb();\n+#ifndef DETCTR\n") +
+		file("src/features/f.c", "+#if defined(DETCTR)\n+\td();\n+#else\n+\te();\n+#endif\n")
+	got := parseCovDiff(diff)
+	want := map[string]bool{"src/real.c:1": true, "src/real.c:8": true, "src/features/f.c:4": true}
+	if len(got) != len(want) {
+		t.Fatalf("parseCovDiff = %v, want %v", got, want)
+	}
+	for k := range want {
+		if !got[k] {
+			t.Fatalf("parseCovDiff = %v, missing %s", got, k)
+		}
+	}
+}
+
+// #1234: covInstrLines finds call sites of __sanitizer_cov_trace_pc in a minimal ELF32.
+func TestCovInstrLinesELF(t *testing.T) {
+	var b bytes.Buffer
+	w := func(v ...any) {
+		for _, x := range v {
+			binary.Write(&b, binary.LittleEndian, x)
+		}
+	}
+	text := append([]byte{0xE8, 0x0B, 0, 0, 0}, bytes.Repeat([]byte{0x90}, 27)...)
+	shstr, str := "\x00.text\x00.symtab\x00.strtab\x00.shstrtab\x00", "\x00__sanitizer_cov_trace_pc\x00"
+	w([]byte{0x7f, 'E', 'L', 'F', 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0}, uint16(2), uint16(3), uint32(1), uint32(0), uint32(0), uint32(176),
+		uint32(0), uint16(52), uint16(0), uint16(0), uint16(40), uint16(5), uint16(4))
+	w(text, make([]byte, 16), uint32(1), uint32(0x1010), uint32(0), uint8(0x12), uint8(0), uint16(1), []byte(str), []byte(shstr), make([]byte, 176-142-len(shstr)))
+	sh := func(v ...uint32) { w(v) }
+	sh(0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+	sh(1, 1, 6, 0x1000, 52, 32, 0, 0, 4, 0)
+	sh(7, 2, 0, 0, 84, 32, 3, 1, 4, 16)
+	sh(15, 3, 0, 0, 116, uint32(len(str)), 0, 0, 1, 0)
+	sh(23, 3, 0, 0, 142, uint32(len(shstr)), 0, 0, 1, 0)
+	p := filepath.Join(t.TempDir(), "t.elf")
+	if err := os.WriteFile(p, b.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// No DWARF: covInstrLines MUST fail closed (never return empty map, nil).
+	if _, err := covInstrLines(p); err == nil {
+		t.Fatal("ELF with no DWARF lines accepted")
+	}
+	// Missing symbol / uninstrumented ELF: fail closed.
+	p2 := filepath.Join(t.TempDir(), "nosym.elf")
+	raw := bytes.ReplaceAll(b.Bytes(), []byte("__sanitizer_cov_trace_pc"), []byte("__other_symbol_name_here"))
+	if err := os.WriteFile(p2, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := covInstrLines(p2); err == nil || !strings.Contains(err.Error(), "no __sanitizer_cov_trace_pc") {
+		t.Fatalf("uninstrumented ELF err = %v", err)
+	}
+	if _, err := covInstrLines(filepath.Join(t.TempDir(), "none.elf")); err == nil {
+		t.Fatal("missing ELF accepted")
+	}
+	// covFilterInstr: prunes decl lines in instrumented file, refuses uninstrumented file.
+	ch := xmb{"src/a.c:1": true, "src/a.c:2": true}
+	inst := xmb{"src/a.c:2": true}
+	if err := covFilterInstr(ch, inst, "x.elf"); err != nil || len(ch) != 1 || !ch["src/a.c:2"] {
+		t.Fatalf("covFilterInstr = %v, %v", ch, err)
+	}
+	if err := covFilterInstr(xmb{"src/b.c:5": true}, inst, "x.elf"); err == nil {
+		t.Fatal("uninstrumented file in diff accepted")
 	}
 }

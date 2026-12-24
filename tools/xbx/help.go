@@ -1,8 +1,6 @@
 package main
 
-import (
-	"io"
-)
+import "io"
 
 // xbx help: the whole tool surface on one screen, grouped, and `xbx help play`: the play card.
 

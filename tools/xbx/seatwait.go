@@ -3,7 +3,6 @@ package main
 import (
 	"os"
 	"path/filepath"
-	"sort"
 	"strconv"
 )
 
@@ -63,7 +62,6 @@ func (e seatEnv) waiters() []waiter {
 		}
 		out = append(out, waiter{Req: req, Ticket: parts[1], PID: pid, Path: p})
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
 	return out
 }
 
@@ -128,7 +126,7 @@ func (e seatEnv) TakeWait(want Lock, book BookFunc, wait xdur, progress func(msg
 	defer func() { xrm(w.Path) }()
 	life := want.Expires - want.Taken
 	deadline := xnow().Add(wait)
-	lastNote := xtm{}
+	var lastNote xtm
 	busy := 0
 	for {
 		touchWaiter(w)

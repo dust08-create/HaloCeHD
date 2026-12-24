@@ -1,6 +1,9 @@
 package main
 
-import "sort"
+import (
+	"maps"
+	"slices"
+)
 
 func init() {
 	register(&Cmd{
@@ -20,13 +23,7 @@ Exit codes: 0 ok; 1 failed.`,
 					return c.FailErr(err)
 				}
 				if c.Ticket != "" {
-					kept := entries[:0:0]
-					for _, e := range entries {
-						if e.Ticket == c.Ticket {
-							kept = append(kept, e)
-						}
-					}
-					entries = kept
+					entries = slices.DeleteFunc(entries, func(e logEntry) bool { return e.Ticket != c.Ticket })
 				}
 				if *sum {
 					type tot struct {
@@ -53,10 +50,9 @@ Exit codes: 0 ok; 1 failed.`,
 						}
 					}
 					var list []*tot
-					for _, v := range m {
-						list = append(list, v)
+					for _, k := range slices.Sorted(maps.Keys(m)) {
+						list = append(list, m[k])
 					}
-					sort.Slice(list, func(i, j int) bool { return list[i].Ticket < list[j].Ticket })
 					var b xsb
 					xfp(&b, "%-8s %9s %9s %12s\n", "ticket", "commands", "wall_s", "console_min")
 					for _, t := range list {

@@ -130,7 +130,7 @@ func (e seatEnv) claim(raw xbs) (tmp string, ok bool, err error) {
 	tmp = xsp("%s.claim.%d.%d", e.path(), os.Getpid(), xnow().UnixNano())
 	if err := xrn(e.path(), tmp); err != nil {
 		if xis(err, fs.ErrNotExist) {
-			return "", false, nil
+			err = nil
 		}
 		return "", false, err
 	}
@@ -144,14 +144,10 @@ func (e seatEnv) claim(raw xbs) (tmp string, ok bool, err error) {
 
 // restore puts a claimed file back as the lock, unless a new lock has appeared meanwhile.
 func (e seatEnv) restore(tmp string) {
-	if os.Link(tmp, e.path()) == nil {
-		xrm(tmp)
-		return
+	if os.Link(tmp, e.path()) != nil && !exists(e.path()) {
+		xrn(tmp, e.path())
 	}
-	if !exists(e.path()) && xrn(tmp, e.path()) == nil {
-		return
-	}
-	xrm(tmp) // a new lock already stands; the displaced one is dropped
+	xrm(tmp) // a new lock already stands: the displaced one is dropped
 }
 
 type takeResult struct {
@@ -300,7 +296,7 @@ func (e seatEnv) Release(holder, ticket string, force bool, book BookFunc) (rele
 // consoleSeconds sums seat.time log lines per ticket. A hold booked twice (same id=) counts once.
 func consoleSeconds(entries []logEntry) map[string]int64 {
 	sum := map[string]int64{}
-	seen := map[string]bool{}
+	seen := xmb{}
 	for _, en := range entries {
 		if en.Cmd != seatTimeCmd {
 			continue

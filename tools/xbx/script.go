@@ -32,7 +32,7 @@ func tokenize(s string) (xss, error) {
 	var cur strings.Builder
 	in := false
 	var q rune
-	for _, r := range s {
+	for _, r := range s + " " { // the sentinel space flushes the last word
 		switch {
 		case q != 0:
 			if r == q {
@@ -54,9 +54,6 @@ func tokenize(s string) (xss, error) {
 	}
 	if q != 0 {
 		return nil, xef("unterminated quote in %q", s)
-	}
-	if in || cur.Len() > 0 {
-		out = append(out, cur.String())
 	}
 	return out, nil
 }
@@ -171,6 +168,13 @@ func (c *Ctx) sub(args xss) (code int, res M, errText string) {
 	return code, res, et
 }
 
+// shotField is result.shot[k] of a sub-command's JSON, or nil.
+func shotField(res M, k string) any {
+	r, _ := res["result"].(M)
+	s, _ := r["shot"].(M)
+	return s[k]
+}
+
 // lookNamed takes a picture and names the file <run>_sNN_fFRAME.png.
 func (c *Ctx) lookNamed(run string, step int, size string) (path string, frame uint32, code int, errText string) {
 	if size == "" {
@@ -182,13 +186,8 @@ func (c *Ctx) lookNamed(run string, step int, size string) (path string, frame u
 		return "", 0, code, et
 	}
 	p, _ := res["path"].(string)
-	if r, ok := res["result"].(M); ok {
-		if sh, ok := r["shot"].(M); ok {
-			if f, ok := sh["frame"].(float64); ok {
-				frame = uint32(f)
-			}
-		}
-	}
+	f, _ := shotField(res, "frame").(float64)
+	frame = uint32(f)
 	if p != "" && frame != 0 {
 		np := xtsuf(p, ".png") + xsp("_f%d.png", frame)
 		if xrn(p, np) == nil {
@@ -257,13 +256,9 @@ func (c *Ctx) runScript(path string, lines []ScriptLine, o runOpts) RunSummary {
 		default:
 			code, res, et := c.sub(a)
 			sl.Code, sl.Detail = code, et
-			if r, ok := res["result"].(M); ok {
-				if sh, ok := r["shot"].(M); ok {
-					if p, _ := sh["path"].(string); p != "" {
-						sl.Look = p
-						sum.Looks = append(sum.Looks, p)
-					}
-				}
+			if p, _ := shotField(res, "path").(string); p != "" {
+				sl.Look = p
+				sum.Looks = append(sum.Looks, p)
 			}
 		}
 		sl.MS = ms(xsince(t1))

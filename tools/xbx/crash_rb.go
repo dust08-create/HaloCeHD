@@ -1,8 +1,6 @@
 package main
 
-import (
-	"hash/crc32"
-)
+import "hash/crc32"
 
 // crash_rb: pure decode of the #763 recovery block (H7RB) and shell cells (#987 S1). RB is
 // 16 B in the kernel's STICKY slack: 'H7RB', fails, cause|stage<<16, healthy (1). rl_stk_in[4]
@@ -131,6 +129,8 @@ type CrashDump struct {
 	Watchdog [3]uint32  `json:"wd_last_kick_deadline_period_ms"`
 }
 
+var regNames = xsplit("eax|ebx|ecx|edx|esi|edi|ebp|esp|eip|eflags", "|")
+
 func decodeCrashDump(b xbs) (d CrashDump, err error) {
 	if len(b) < crashSize {
 		return d, xef("crash dump: %d bytes, want at least %d", len(b), crashSize)
@@ -176,12 +176,11 @@ func decodeCrashDump(b xbs) (d CrashDump, err error) {
 func (d CrashDump) text() string {
 	s := xsp("H7CR crash record: trigger %d vector %d err 0x%x boot %d uptime %d ms tag %q flags 0x%x\n",
 		d.Trigger, d.Vector, d.ErrCode, d.BootID, d.UptimeMS, d.BuildTag, d.Flags)
-	names := xsplit("eax|ebx|ecx|edx|esi|edi|ebp|esp|eip|eflags", "|")
 	for i, v := range d.Regs {
 		if i > 0 {
 			s += " "
 		}
-		s += xsp("%s %08x", names[i], v)
+		s += xsp("%s %08x", regNames[i], v)
 	}
 	c := d.CR
 	g := d.Segs

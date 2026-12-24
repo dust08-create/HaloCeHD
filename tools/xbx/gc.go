@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"crypto/sha256"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -20,7 +21,7 @@ type gcRule struct {
 	Age                                                  xdur
 	Keep                                                 int
 	After                                                xss
-	Deployed, Fresh                                      map[string]bool
+	Deployed, Fresh                                      xmb
 }
 
 // gcRename is xrn; a test replaces it to make a rename fail.
@@ -39,8 +40,10 @@ func hasKeepDir(p string) bool {
 	return found
 }
 
+var symExts = xss{".nm", ".map"}
+
 func keepBuildSyms(dir string, u gcUnit) error {
-	for _, ext := range [2]string{".nm", ".map"} {
+	for _, ext := range symExts {
 		i := slices.IndexFunc(u.Paths, func(p string) bool { return xfb(p) == u.Name+ext })
 		dst := pjoin(dir, u.Name, u.Name+ext)
 		if i < 0 || exists(dst) {
@@ -56,7 +59,7 @@ func keepBuildSyms(dir string, u gcUnit) error {
 	return nil
 }
 
-func addConsoleTags(p map[string]bool) {
+func addConsoleTags(p xmb) {
 	for _, ct := range loadConsoleTags() {
 		p[ct.Tag], p[ct.FileTag] = true, true
 	}
@@ -70,8 +73,8 @@ func readImageMap(dir, name string) map[string]imageEntry {
 }
 
 // gcDeployedTags: every tag this tool ever put on the console (xbx_images.json, console tags).
-func gcDeployedTags() map[string]bool {
-	p := map[string]bool{}
+func gcDeployedTags() xmb {
+	p := xmb{}
 	if a, err := agentDir(); err == nil {
 		for _, e := range readImageMap(a, "xbx_images.json") {
 			p[e.Tag] = true
@@ -149,7 +152,7 @@ func parseGCRow(r map[string]string) (gcRule, error) {
 			g.After = append(g.After, a)
 		}
 	}
-	if !slices.Contains([]string{"files", "dirs", "rotate", "tags", "tagdirs"}, g.Mode) {
+	if !slices.Contains(xss{"files", "dirs", "rotate", "tags", "tagdirs"}, g.Mode) {
 		return g, xef("data/gc.tsv %s: mode %q: want files, dirs, rotate, tags or tagdirs", g.Kind, g.Mode)
 	}
 	if g.Kind == "" || g.Folder == "" || g.Pattern == "" {
@@ -168,7 +171,7 @@ func gcResolve(folder string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		return pjoin(r, "HaloCeHD", map[string]string{"shots:": "screenshots", "builds:": "builds"}[folder]), nil
+		return pjoin(r, "HaloCeHD", xtsuf(xrall(folder, "shots:", "screenshots"), ":")), nil
 	case xpre(folder, "agent:"):
 		a, err := agentDir()
 		if err != nil {
@@ -308,7 +311,7 @@ func flavour(tag string) string {
 
 // ---- plan ----
 
-func gcPlan(rule gcRule, units []gcUnit, now xtm, protected map[string]bool) (del []gcUnit) {
+func gcPlan(rule gcRule, units []gcUnit, now xtm, protected xmb) (del []gcUnit) {
 	if rule.Mode == "tags" {
 		seen := map[string]int{}
 		for _, u := range units {
@@ -320,7 +323,7 @@ func gcPlan(rule gcRule, units []gcUnit, now xtm, protected map[string]bool) (de
 		}
 		return del
 	}
-	total := int64(0)
+	var total int64
 	for _, u := range units {
 		total += u.Size
 	}
@@ -340,8 +343,8 @@ func gcPlan(rule gcRule, units []gcUnit, now xtm, protected map[string]bool) (de
 
 // gcProtectedTags: tags that must survive. The proven (good) set, and the newest few images this
 // tool put on the console (agent/xbx_images.json), which are the dev / test / good boot files.
-func gcProtectedTags() map[string]bool {
-	p := map[string]bool{}
+func gcProtectedTags() xmb {
+	p := xmb{}
 	a, err := agentDir()
 	if err != nil {
 		return p
@@ -349,10 +352,7 @@ func gcProtectedTags() map[string]bool {
 	for _, e := range readImageMap(a, "xbx_proven.json") {
 		p[e.Tag] = true
 	}
-	var imgs []imageEntry
-	for _, e := range readImageMap(a, "xbx_images.json") {
-		imgs = append(imgs, e)
-	}
+	imgs := slices.Collect(maps.Values(readImageMap(a, "xbx_images.json")))
 	slices.SortFunc(imgs, func(a, b imageEntry) int { return cmp.Compare(b.At, a.At) })
 	for _, e := range imgs[:min(3, len(imgs))] {
 		p[e.Tag] = true
@@ -384,7 +384,7 @@ func noteConsoleTag(slot, tag, fileTag string) {
 	}
 }
 
-func gcRunRule(rule gcRule, roots xss, now xtm, protected map[string]bool, dry bool) GCResult {
+func gcRunRule(rule gcRule, roots xss, now xtm, protected xmb, dry bool) GCResult {
 	res := GCResult{Kind: rule.Kind, Dir: rule.Dir}
 	if rule.Mode == "rotate" {
 		return gcRotate(rule, roots, dry, res)
@@ -489,7 +489,7 @@ func gcRotate(rule gcRule, roots xss, dry bool, res GCResult) GCResult {
 }
 
 func gcAll(rules []gcRule, only string, dry bool, now xtm) (out []GCResult) {
-	roots, prot, deployed, fresh := gcRoots(), gcProtectedTags(), gcDeployedTags(), map[string]bool{}
+	roots, prot, deployed, fresh := gcRoots(), gcProtectedTags(), gcDeployedTags(), xmb{}
 	for _, r := range rules {
 		if only != "" && r.Kind != only {
 			continue
@@ -529,7 +529,7 @@ func staleSyms(buildsDir, symsRoot string) (stale xss) {
 			continue
 		}
 		tag := e.Name()
-		for _, ext := range [2]string{".nm", ".map"} {
+		for _, ext := range symExts {
 			bp, kp := pjoin(buildsDir, tag+ext), pjoin(symsRoot, tag, tag+ext)
 			b, err1 := xst(bp)
 			k, err2 := xst(kp)

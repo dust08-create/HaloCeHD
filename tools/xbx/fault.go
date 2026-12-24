@@ -20,14 +20,11 @@ var (
 var errFault = errors.New("fault injection: stopped on purpose (run the same command again to resume)")
 
 func parseFault(s string) error {
-	faultCRC, faultAbort = false, 0
-	switch {
-	case s == "":
+	faultCRC, faultAbort = s == "crc", 0
+	if s == "" || faultCRC {
 		return nil
-	case s == "crc":
-		faultCRC = true
-		return nil
-	case xpre(s, "abort="):
+	}
+	if xpre(s, "abort=") {
 		n, err := strconv.Atoi(s[len("abort="):])
 		if err != nil || n < 1 {
 			return xef("--fault %q: want abort=N with N blocks, 1 or more", s)

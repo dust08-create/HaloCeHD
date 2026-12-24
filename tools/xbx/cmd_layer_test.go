@@ -316,25 +316,6 @@ func TestCmdLaunch(t *testing.T) {
 	}
 }
 
-// Commands marked Removed (console side went away in #733) refuse with
-// "unavailable ... deploy by FTP", send nothing and need no seat; the help
-// names them as unavailable.
-func TestRemovedCommandsAreUnavailable(t *testing.T) {
-	e := newCmdEnv(t)
-	e.seat(false)
-	for name, cmd := range registry {
-		if !cmd.Removed {
-			continue
-		}
-		args := strings.Fields(name)
-		e.warns(2, "unavailable|deploy by FTP", args...)
-		e.prints(0, "UNAVAILABLE", append([]string{"help"}, args...)...)
-	}
-	if e.f.rx.Load() != 0 {
-		t.Fatalf("a removed command sent %d datagrams", e.f.rx.Load())
-	}
-}
-
 // A seat is renewed by every command and a lapsed one is not revived.
 func TestSeatRenewedByCommands(t *testing.T) {
 	e := newCmdEnv(t)

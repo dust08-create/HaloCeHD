@@ -1,10 +1,10 @@
 package main
 
 import (
+	"cmp"
 	"os"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 )
 
@@ -83,10 +83,7 @@ func errSavesProtected(n string) error {
 
 // mirrorNames is the top level of the PC mirror of the stock install (Halo 720p/), lower case.
 func mirrorNames() xmb {
-	m := xmb{}
-	for _, n := range rootStock {
-		m[n] = true
-	}
+	m := setOf(rootStock...)
 	if r, err := projectRoot(); err == nil {
 		if es, err := os.ReadDir(pjoin(r, "Halo 720p")); err == nil {
 			for _, e := range es {
@@ -175,11 +172,8 @@ func putFolders() string {
 // byAge sorts entries oldest first: by write time (an empty time first), then by name (the console's
 // numbered names sort in the order they were written).
 func byAge(es []LsEntry) {
-	sort.SliceStable(es, func(i, j int) bool {
-		if es[i].MTime != es[j].MTime {
-			return es[i].MTime < es[j].MTime
-		}
-		return es[i].Path < es[j].Path
+	slices.SortStableFunc(es, func(a, b LsEntry) int {
+		return cmp.Or(cmp.Compare(a.MTime, b.MTime), cmp.Compare(a.Path, b.Path))
 	})
 }
 

@@ -34,10 +34,7 @@ Exit codes: 0 back and drawing; 1 failed/tag mismatch; 2 refused; 3 no hello.`,
 				if len(pos) > 1 {
 					return c.Refuse("bad-target", "relaunch takes at most one xbe name")
 				}
-				xbe := ""
-				if len(pos) == 1 {
-					xbe = pos[0]
-				}
+				xbe := xjoin(pos, "")
 				ftag := xbeTag(xbe)
 				stag := "" // the tag whose symbols describe the target: --tag first (xbx install puts default.xbe, whose build is named by its tag), then the file name
 				if xbe != "" {

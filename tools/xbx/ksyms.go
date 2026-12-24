@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"os"
 
 	"regexp"
@@ -28,9 +29,7 @@ func parseKernelMap(sc *bufio.Scanner) []Sym {
 	for sc.Scan() {
 		line := sc.Text()
 		if m := kmapSecRe.FindStringSubmatch(line); m != nil {
-			if _, seen := class[xlow(m[1])]; !seen {
-				class[xlow(m[1])] = xlow(m[2])
-			}
+			class[xlow(m[1])] = cmp.Or(class[xlow(m[1])], xlow(m[2]))
 			continue
 		}
 		m := kmapPubRe.FindStringSubmatch(line)
@@ -47,12 +46,7 @@ func parseKernelMap(sc *bufio.Scanner) []Sym {
 }
 
 // firstTab is the first table that exists (the build's, else the kernel's).
-func firstTab(a, b *SymTab) *SymTab {
-	if a != nil {
-		return a
-	}
-	return b
-}
+var firstTab = cmp.Or[*SymTab]
 
 // kernelStoreDir is h7's local store of kernels and their maps (the same folder as tools/h7/kernel.go).
 func kernelStoreDir() string {
@@ -90,7 +84,8 @@ func pinnedKernelSHA() string {
 // else the pin's. why says which and what happened.
 func kernelMapFor(dir, pin string, idw uint32, hasIdw bool) (path, sha, why string, err error) {
 	if dir == "" {
-		return "", "", "", xef("no h7 kernel store folder (LOCALAPPDATA is not set)")
+		err = xef("no h7 kernel store folder (LOCALAPPDATA is not set)")
+		return
 	}
 	note := "no ks_idw given (xbx peek ks_idw, then --idw 0x...): "
 	if hasIdw {
@@ -109,16 +104,20 @@ func kernelMapFor(dir, pin string, idw uint32, hasIdw bool) (path, sha, why stri
 			return xfj(dir, n), xtsuf(n, ".map"), xsp("the store entry matching ks_idw 0x%s", pre), nil
 		}
 		if len(names) > 1 {
-			return "", "", "", xef("ks_idw 0x%s matches %d maps in %s (%s): remove the wrong ones", pre, len(names), dir, xjoin(names, ", "))
+			err = xef("ks_idw 0x%s matches %d maps in %s (%s): remove the wrong ones", pre, len(names), dir, xjoin(names, ", "))
+			return
 		}
-		return "", "", "", xef("the map for ks_idw 0x%s is not stored in %s: run `h7 kernel FILE --map MAP` with that kernel (the pin is not used when --idw names another kernel)", pre, dir)
+		err = xef("the map for ks_idw 0x%s is not stored in %s: run `h7 kernel FILE --map MAP` with that kernel (the pin is not used when --idw names another kernel)", pre, dir)
+		return
 	}
 	if pin == "" {
-		return "", "", "", xef("%sand no kernel is pinned (src/recipe/kernel.tsv not found from here)", note)
+		err = xef("%sand no kernel is pinned (src/recipe/kernel.tsv not found from here)", note)
+		return
 	}
 	p := xfj(dir, pin+".map")
 	if !exists(p) {
-		return "", "", "", xef("%sand the pinned kernel (sha256 %s) has no map in %s: run `h7 kernel FILE --map MAP` once with the kernel file and its linker map (local only)", note, pin[:8], dir)
+		err = xef("%sand the pinned kernel (sha256 %s) has no map in %s: run `h7 kernel FILE --map MAP` once with the kernel file and its linker map (local only)", note, pin[:8], dir)
+		return
 	}
 	return p, pin, note + "using the pinned kernel", nil
 }

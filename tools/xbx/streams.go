@@ -1,12 +1,9 @@
 package main
 
 import (
-	"fmt"
 	"math"
-	"sort"
+	"slices"
 	"strconv"
-
-	"time"
 )
 
 // The console's stream registry (src/dev/xl/xs.c, #633): ops "sinfo" and "spull". A stream is a
@@ -62,12 +59,12 @@ func (f StreamField) Count() int {
 }
 
 func (f StreamField) TypeName() string {
-	n := map[int]string{xtU8: "u8", xtU16: "u16", xtU32: "u32", xtS32: "s32", xtF32: "f32", xtStr: "text"}[f.Type]
-	if n == "" {
-		n = xsp("type%d", f.Type)
-	}
+	n := map[int]string{xtU8: "u8", xtU16: "u16", xtU32: "u32", xtS32: "s32", xtF32: "f32"}[f.Type]
 	if f.Type == xtStr {
 		return xsp("text[%d]", f.Size)
+	}
+	if n == "" {
+		n = xsp("type%d", f.Type)
 	}
 	if c := f.Count(); c > 1 {
 		return xsp("%s[%d]", n, c)
@@ -180,7 +177,7 @@ func FormatValue(v any) string {
 		}
 		return xjoin(parts, ",")
 	}
-	return fmt.Sprint(v)
+	return xsp("%v", v)
 }
 
 // Row decodes every field of a record into cells, in schema order.
@@ -198,7 +195,7 @@ const (
 
 // StreamInfoAt fetches stream idx with its whole schema (long schemas come in pieces) and the
 // number of streams the console has. An index past the end is (zero, n, nil).
-func (x *XL) StreamInfoAt(idx int, deadline time.Time) (StreamInfo, int, error) {
+func (x *XL) StreamInfoAt(idx int, deadline xtm) (StreamInfo, int, error) {
 	var si StreamInfo
 	nstreams := 0
 	first, nf := 0, 1
@@ -228,7 +225,7 @@ func (x *XL) StreamInfoAt(idx int, deadline time.Time) (StreamInfo, int, error) 
 			return si, 0, xef("sinfo of stream %q sent no fields from %d of %d", si.Name, first, nf)
 		}
 		o := sinfoHead
-		for i := 0; i < cnt; i++ {
+		for i := range cnt {
 			if o+5 > len(p) || o+5+int(p[o+4]) > len(p) {
 				return si, 0, xef("sinfo of stream %q is cut off in field %d", si.Name, first+i)
 			}
@@ -241,7 +238,7 @@ func (x *XL) StreamInfoAt(idx int, deadline time.Time) (StreamInfo, int, error) 
 }
 
 // Streams fetches every stream with its schema.
-func (x *XL) Streams(deadline time.Time) ([]StreamInfo, error) {
+func (x *XL) Streams(deadline xtm) ([]StreamInfo, error) {
 	var out []StreamInfo
 	for i, n := 0, 1; i < n; i++ {
 		si, cnt, err := x.StreamInfoAt(i, deadline)
@@ -271,7 +268,7 @@ type PullRes struct {
 }
 
 // Pull reads up to maxb batches of stream si from cursor (a snapshot ignores both).
-func (x *XL) Pull(si StreamInfo, maxb int, cursor uint32, deadline time.Time) (PullRes, error) {
+func (x *XL) Pull(si StreamInfo, maxb int, cursor uint32, deadline xtm) (PullRes, error) {
 	var r PullRes
 	res, err := x.callNamed("spull", le.AppendUint32(le.AppendUint16(le.AppendUint16(nil, uint16(si.Idx)), uint16(maxb)), cursor), deadline)
 	if err != nil {
@@ -294,7 +291,7 @@ func (x *XL) Pull(si StreamInfo, maxb int, cursor uint32, deadline time.Time) (P
 	if r.Count*r.RecSize != len(p)-spullHead {
 		return r, xef("spull reply: %d records of %d bytes do not fill %d bytes", r.Count, r.RecSize, len(p)-spullHead)
 	}
-	r.Recs = append([]byte(nil), p[spullHead:]...)
+	r.Recs = slices.Clone(p[spullHead:])
 	return r, nil
 }
 
@@ -310,7 +307,7 @@ type RingPull struct {
 // PullRing reads a ring stream from cursor up to the console's head (the ring as it stands),
 // maxb batches per request. It stops when the cursor reaches the head or the console stops
 // advancing it (a batch that was being written; the next call picks it up).
-func (x *XL) PullRing(si StreamInfo, cursor uint32, maxb int, deadline time.Time) (RingPull, error) {
+func (x *XL) PullRing(si StreamInfo, cursor uint32, maxb int, deadline xtm) (RingPull, error) {
 	out := RingPull{Next: cursor}
 	for {
 		r, err := x.Pull(si, maxb, out.Next, deadline)
@@ -320,7 +317,7 @@ func (x *XL) PullRing(si StreamInfo, cursor uint32, maxb int, deadline time.Time
 		out.Requests++
 		out.Head = r.Head
 		out.Lost += r.Lost
-		for i := 0; i < r.Count; i++ {
+		for i := range r.Count {
 			out.Recs = append(out.Recs, r.Recs[i*r.RecSize:(i+1)*r.RecSize])
 		}
 		if r.Next == out.Next {
@@ -347,16 +344,16 @@ func column(s StreamInfo, recs [][]byte, name string) []float64 {
 }
 
 // statOf: count, min, mean, median, 99th percentile and max of v.
-func statOf(v []float64) (n int, min, mean, p50, p99, max float64) {
+func statOf(v []float64) (n int, lo, mean, p50, p99, hi float64) {
 	if len(v) == 0 {
 		return
 	}
 	c := append([]float64(nil), v...)
-	sort.Float64s(c)
+	slices.Sort(c)
 	var sum float64
 	for _, x := range c {
 		sum += x
 	}
-	at := func(q float64) float64 { return c[int(math.Min(float64(len(c)-1), math.Floor(q*float64(len(c)))))] }
+	at := func(q float64) float64 { return c[min(len(c)-1, int(q*float64(len(c))))] }
 	return len(c), c[0], sum / float64(len(c)), at(0.5), at(0.99), c[len(c)-1]
 }

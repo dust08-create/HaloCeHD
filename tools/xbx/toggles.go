@@ -1,6 +1,6 @@
 package main
 
-import ()
+import "cmp"
 
 // A toggle is a named switch on the console, defined in data/toggles.tsv (no symbol or value
 // lives in Go code). Columns:
@@ -27,7 +27,7 @@ func parseToggles(rows []map[string]string) ([]Toggle, error) {
 	var out []Toggle
 	seen := map[string]bool{}
 	for i, r := range rows {
-		t := Toggle{r["name"], r["symbol"], r["type"], r["state"], r["state_type"], r["mode"], r["boot"], r["note"], nil, nil}
+		t := Toggle{r["name"], r["symbol"], r["type"], cmp.Or(r["state"], r["symbol"]), cmp.Or(r["state_type"], r["type"]), r["mode"], cmp.Or(r["boot"], "off"), r["note"], nil, nil}
 		where := xsp("data/toggles.tsv row %d (%q)", i+1, t.Name)
 		if t.Name == "" || t.Symbol == "" {
 			return nil, xef("%s: name and symbol are required", where)
@@ -43,20 +43,11 @@ func parseToggles(rows []map[string]string) ([]Toggle, error) {
 		if t.Off, err = parseValue(t.Type + ":" + r["off"]); err != nil {
 			return nil, xef("%s: off: %v", where, err)
 		}
-		if t.State == "" {
-			t.State = t.Symbol
-		}
-		if t.StateType == "" {
-			t.StateType = t.Type
-		}
 		if !setOf("u8", "u16", "u32")[t.StateType] {
 			return nil, xef("%s: state_type %q: want u8, u16 or u32", where, t.StateType)
 		}
 		if !setOf("level", "edge", "pulse")[t.Mode] {
 			return nil, xef("%s: mode %q: want level, edge or pulse", where, t.Mode)
-		}
-		if t.Boot == "" {
-			t.Boot = "off"
 		}
 		out = append(out, t)
 	}
@@ -72,13 +63,11 @@ func loadToggles() ([]Toggle, error) {
 }
 
 func findToggle(ts []Toggle, name string) (Toggle, error) {
+	var names []string
 	for _, t := range ts {
 		if t.Name == name {
 			return t, nil
 		}
-	}
-	var names []string
-	for _, t := range ts {
 		names = append(names, t.Name)
 	}
 	return Toggle{}, xef("no toggle %q in data/toggles.tsv; known: %s", name, xjoin(names, ", "))

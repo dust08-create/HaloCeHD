@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"flag"
-	"fmt"
 	"os"
 	"time"
 )
@@ -69,7 +68,7 @@ Exit codes: 0 taken; 1 failed; 2 refused.`,
 					xfp(os.Stderr, "xbx: note: --wait is in seconds and capped at %d; repeat the command to keep your place in the queue\n", seatWaitMax)
 				}
 				if *wait > 0 {
-					res, err = env.TakeWait(want, env.bookSeat, waitCap(*wait), func(m string) { fmt.Fprintln(os.Stderr, "xbx: "+m) })
+					res, err = env.TakeWait(want, env.bookSeat, waitCap(*wait), func(m string) { xfp(os.Stderr, "xbx: %s\n", m) })
 				} else {
 					res, err = env.Take(want, env.bookSeat)
 				}

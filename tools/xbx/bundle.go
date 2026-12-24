@@ -48,8 +48,7 @@ func checkRemoteName(n string) error {
 			return xef("%q: a part may not start with a dot", n)
 		}
 	}
-	for i := 0; i < len(n); i++ {
-		c := n[i]
+	for _, c := range xbs(n) {
 		if c < 0x20 || c > 0x7E || strings.IndexByte(`:*?"<>|\`, c) >= 0 {
 			return xef("%q: character %q is not allowed on the console", n, c)
 		}
@@ -150,12 +149,11 @@ func newBundle(files []PutFile) (*bundleSrc, error) {
 			b.segs = append(b.segs, bseg{off: b.total, n: f.Size, file: i})
 			b.total += f.Size
 		}
-		tail := make(xbs, pad4(int(f.Size)), pad4(int(f.Size))+4)
 		crc := f.CRC
 		if faultCRC && i == 0 {
 			crc ^= 0x1 // --fault crc: the console must refuse this stream
 		}
-		add(appendU32(tail, crc))
+		add(appendU32(make(xbs, pad4(int(f.Size))), crc))
 	}
 	e := make(xbs, 16)
 	copy(e, bundleMagicE)
@@ -276,13 +274,13 @@ func (s *bundleSink) Write(p xbs) error {
 		case 4:
 			return nil // the block's zero tail after END
 		case 2:
-			m := int(min(int64(len(p)), s.left))
+			m := min(int64(len(p)), s.left)
 			if _, err := s.f.Write(p[:m]); err != nil {
 				return err
 			}
 			s.crc = crc32.Update(s.crc, crc32.IEEETable, p[:m])
-			s.left -= int64(m)
-			s.Bytes += int64(m)
+			s.left -= m
+			s.Bytes += m
 			p = p[m:]
 			if s.left == 0 {
 				s.setPhase(3, pad4(int(s.size))+4)
@@ -345,12 +343,11 @@ func (s *bundleSink) step() error {
 			s.Abort()
 			return xef("crc of %s differs (console %08x, received %08x): file dropped", s.name, want, s.crc)
 		}
-		part := s.f.Name()
-		if err := s.f.Close(); err != nil {
-			s.f = nil
+		part, err := s.f.Name(), s.f.Close()
+		s.f = nil
+		if err != nil {
 			return err
 		}
-		s.f = nil
 		if err := xrn(part, s.local); err != nil {
 			return err
 		}
