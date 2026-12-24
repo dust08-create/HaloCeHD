@@ -84,11 +84,12 @@ static __attribute__((noinline)) u32 gov_sub(u32 a, u32 b) { return a > b ? a - 
 #define GW_US    500000u
 #define GPH_N    25                       /* = GM_PH (asm) */
 #define PHB(m)   (1u << (m))
+#define GM_FLR_  5
 #define GM_LGT_  6
 #define GM_DC1_  7
 #define GM_DC2_  9
 #define GM_SPL_  10
-#define GM_OBJ_  3                        /* (GM_SHD 8 = environment_shadows_begin 0x758E0: NOT the object shadows) */
+#define GM_OBJ_  3                        /* (GM_FLR 5 holds render_object_shadows 0x5B710; GM_SHD 8 = environment_shadows_begin lightmap pass) */
 
 struct glever {
     u8 kind, res, vcost, max;
@@ -105,7 +106,7 @@ static struct glever gl[GL_N] __attribute__((aligned(4))) = {
     { GK_NONE, 0,              0, 0, 0,                       2000000u, 2000000u, 0, 0, 0, 0 },  /* GL_SPEC: reserved */
     { GK_GPU, GR_CPU | GR_GPU, 1, 4, PHB(GM_DC1_) | PHB(GM_DC2_), 2000000u, 2000000u, 0, 0, 0, 0 },
     { GK_RES, GR_GPU,          2, 0, 0,                       0, 0, 0, 0, 0, 0 },           /* max = gov_res_steps */
-    { GK_GPU, GR_CPU | GR_GPU, 1, 4, PHB(GM_OBJ_),            2000000u, 2000000u, 0, 0, 0, 0 },   /* governor object shadows draw inside render_objects (OBJ) */
+    { GK_GPU, GR_CPU | GR_GPU, 1, 4, PHB(GM_OBJ_) | PHB(GM_FLR_), 2000000u, 2000000u, 0, 0, 0, 0 },   /* #1225: model LOD (GM_OBJ) + object shadows (render_object_shadows inside GM_FLR) */
     { GK_NONE, 0,              0, 0, 0,                       2000000u, 2000000u, 0, 0, 0, 0 },  /* GL_SEAM: reserved (#1093) */
 };
 u32 gov_lv[GL_N];                         /* current step per lever (asm reads) */
@@ -468,7 +469,7 @@ const struct lreg lr_tab[LR_N] __attribute__((aligned(4))) = {
     { LR_FGL,   GL_RAD,  LR_GPU | LR_CPU, 0,      LV_LOD,  PQ_NONE,  PQ_NONE,     0, PHB(GM_LGT_) | PHB(GM_SPL_) },
     { LR_FGL,   GL_DEC,  LR_GPU | LR_CPU, 0,      LV_LOD,  PQ_NONE,  PQ_NONE,     0, PHB(GM_DC1_) | PHB(GM_DC2_) },
     { LR_FGL,   GL_RES,  LR_GPU,          0,      LV_SEEN, PQ_NONE,  PQ_GPU_BUSY, 0, 0x01FFFFFFu },                 /* every phase (pixel share) */
-    { LR_FGL,   GL_SHD,  LR_GPU | LR_CPU, 0,      LV_LOD,  PQ_NONE,  PQ_NONE,     0, PHB(GM_OBJ_) },                /* object detail + object shadow LOD (both inside render_objects / GM_OBJ) */
+    { LR_FGL,   GL_SHD,  LR_GPU | LR_CPU, 0,      LV_LOD,  PQ_NONE,  PQ_NONE,     0, PHB(GM_OBJ_) | PHB(GM_FLR_) }, /* #1225: object detail (GM_OBJ) + object shadow pass (0x5B710 in GM_FLR) */
     { LR_FGL,   GL_SEAM, LR_CPU | LR_GPU | LR_MEM, 0, LV_LOD, PQ_SEAM, PQ_SEAM_GPU, 0, PHB(GM_POST_) },             /* GEAA: isolated CPU + GPU span */
     { LR_FCL,   CL_IP,   LR_CPU,          0,      LV_SEEN, PQ_IP,    PQ_NONE,     0, 0 },
     { LR_FCL,   CL_PTL,  LR_CPU | LR_GPU, 0,      LV_LOD,  PQ_FXF,   PQ_NONE,     0, PHB(GM_FXP_) },
