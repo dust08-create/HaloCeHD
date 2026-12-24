@@ -877,3 +877,114 @@ func TestBenchLikeForLikeAndPerfGate(t *testing.T) {
 		t.Fatalf("empty cpu/gpu must be omitted: %s %v", b, err)
 	}
 }
+
+func decodeTestQueue(q []byte) []qEntry {
+	if len(q) < 4 {
+		return nil
+	}
+	n, off := int(binary.LittleEndian.Uint16(q[:2])), 4
+	out := make([]qEntry, 0, n)
+	for range n {
+		if off+18 > len(q) {
+			break
+		}
+		dlen := int(binary.LittleEndian.Uint16(q[off+16 : off+18]))
+		if off+18+dlen > len(q) {
+			break
+		}
+		out = append(out, qEntry{
+			Frame: le32(q, off), ID: le32(q, off+4), Kind: q[off+8], Fl: q[off+9],
+			A: binary.LittleEndian.Uint16(q[off+10 : off+12]), B: le32(q, off+12),
+			D: append(xbs(nil), q[off+18:off+18+dlen]...),
+		})
+		off += 18 + dlen
+	}
+	return out
+}
+
+func captureMotionBatches(bf *benchFake) *[][]qEntry {
+	var batches [][]qEntry
+	queueOp := byte(len(fakeOps) + 1)
+	orig := bf.env.f.extra
+	bf.env.f.extra = func(f *fakeXL, op byte, session, seq uint32, q []byte, reply func(byte, []byte) []byte) ([][]byte, bool) {
+		if op == queueOp {
+			var pads []qEntry
+			for _, e := range decodeTestQueue(q) {
+				if e.Kind == qkPad && (e.Fl&qfMask != 0 || e.Fl&qfClearMask != 0) {
+					pads = append(pads, e)
+				}
+			}
+			if len(pads) > 0 {
+				batches = append(batches, pads)
+			}
+		}
+		return orig(f, op, session, seq, q, reply)
+	}
+	return &batches
+}
+
+func TestBenchMotionScriptedAndDisable(t *testing.T) {
+	bf := newBenchFake(t)
+	batches := captureMotionBatches(bf)
+
+	code, out, errs := bf.env.run("bench", "--scenes", "a30_sun", "--samples", "1", "--frames", "12", "--json")
+	if code != ExitOK {
+		t.Fatalf("motion bench failed: exit %d\nstdout: %s\nstderr: %s", code, out, errs)
+	}
+	var got struct {
+		MotionProfile string   `json:"motion_profile"`
+		MotionPhases  []string `json:"motion_phases"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("bad json: %v\n%s", err, out)
+	}
+	wantPhases := []string{"fwd", "back", "strafe_l", "strafe_r", "pan_slow", "pan_fast"}
+	if got.MotionProfile != benchMotionProfile || !reflect.DeepEqual(got.MotionPhases, wantPhases) {
+		t.Fatalf("motion receipt fields = (%q, %v), want (%q, %v)", got.MotionProfile, got.MotionPhases, benchMotionProfile, wantPhases)
+	}
+	if len(*batches) != 1 || len((*batches)[0]) != 7 {
+		t.Fatalf("expected 1 motion batch of 7 entries, got %d batches (%v)", len(*batches), *batches)
+	}
+	b0 := (*batches)[0]
+	wantRaw := [6][3]int16{
+		{0, 32767, 0}, {0, -32767, 0}, {-32767, 0, 0},
+		{32767, 0, 0}, {0, 0, int16(math.Round(0.35 * 32767))}, {0, 0, -32767},
+	}
+	for i := range 6 {
+		e := b0[i]
+		if e.Frame != uint32(1+i*2) || e.Fl != qfRel|qfMask || e.A != 0 || e.B != 2 || len(e.D) != 18 {
+			t.Fatalf("phase %d bad entry: %+v", i, e)
+		}
+		lx := int16(binary.LittleEndian.Uint16(e.D[10:12]))
+		ly := int16(binary.LittleEndian.Uint16(e.D[12:14]))
+		rx := int16(binary.LittleEndian.Uint16(e.D[14:16]))
+		if [3]int16{lx, ly, rx} != wantRaw[i] {
+			t.Fatalf("phase %d sticks = %v, want %v", i, [3]int16{lx, ly, rx}, wantRaw[i])
+		}
+	}
+	if rel := b0[6]; rel.Frame != 13 || rel.Fl != qfRel|qfRelease|qfClearMask || rel.A != 0 {
+		t.Fatalf("release entry = %+v, want Frame=13 Fl=qfRel|qfRelease|qfClearMask A=0", rel)
+	}
+
+	*batches = nil
+	code, out, errs = bf.env.run("bench", "--scenes", "a30_sun", "--samples", "1", "--frames", "12", "--motion=false", "--json")
+	if code != ExitOK {
+		t.Fatalf("static bench failed: exit %d\nstdout: %s\nstderr: %s", code, out, errs)
+	}
+	if len(*batches) != 0 {
+		t.Fatalf("--motion=false queued %d motion batches, want 0", len(*batches))
+	}
+	if strings.Contains(out, "motion_profile") || strings.Contains(out, "motion_phases") {
+		t.Fatalf("--motion=false must omit motion fields, got:\n%s", out)
+	}
+
+	*batches = nil
+	bf.availMin = 40000
+	code, _, _ = bf.env.run("bench", "--scenes", "a30_sun", "--samples", "1", "--frames", "12", "--json")
+	if code == ExitOK {
+		t.Fatal("expected error exit on impossible availMin")
+	}
+	if len(*batches) != 2 || len((*batches)[1]) != 1 || (*batches)[1][0].Frame != 1 || (*batches)[1][0].Fl != qfRel|qfRelease|qfClearMask {
+		t.Fatalf("expected immediate Frame=1 qfClearMask release on error, got %+v", *batches)
+	}
+}

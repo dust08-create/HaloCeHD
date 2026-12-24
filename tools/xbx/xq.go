@@ -22,9 +22,10 @@ const (
 
 // Entry flags.
 const (
-	qfRel     = 1 // frame is relative to the console's Present counter now
-	qfMask    = 2 // PAD: also set the port's fake-pad mask bit (the console has no real pad)
-	qfRelease = 4 // PAD: release the port now
+	qfRel       = 1 // frame is relative to the console's Present counter now
+	qfMask      = 2 // PAD: also set the port's fake-pad mask bit (the console has no real pad)
+	qfRelease   = 4 // PAD: release the port now
+	qfClearMask = 8 // PAD with qfRelease: also clear port's fake-pad mask bit
 )
 
 // Shot sizes (the entry's a field).
@@ -74,21 +75,20 @@ type QueueAck struct {
 }
 
 // Queue puts up to 16 entries into the console's table. The console refuses a full table whole.
-func (x *XL) Queue(es []qEntry, deadline xtm) (QueueAck, error) {
-	var a QueueAck
+func (x *XL) Queue(es []qEntry, deadline xtm) (a QueueAck, err error) {
 	if len(es) == 0 || len(es) > 16 {
 		return a, xef("queue: %d entries (1 to 16 per datagram)", len(es))
 	}
 	res, err := x.callNamed("queue", encodeQueue(es), deadline)
 	if err != nil {
-		return a, err
+		return
 	}
 	if len(res.Payload) >= 4 && le32(res.Payload, 0) == qeFull {
 		return a, xef("the console's frame queue is full (64 entries waiting): wait, or flush it")
 	}
 	p, err := check(res.Op, res)
 	if err != nil {
-		return a, err
+		return
 	}
 	if len(p) < 16 {
 		return a, xef("queue reply of %d bytes is too short", len(p))

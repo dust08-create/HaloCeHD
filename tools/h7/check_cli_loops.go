@@ -23,7 +23,7 @@ var (
 var cliLoopAllow = map[string]bool{
 	"src/kern.c:110": true, "src/kern.c:263": true, "src/dev/swap_hw.c:182": true, "src/ui_inject.c:343": true,
 	"src/asm/30_res_modes.asm:372": true, "src/asm/30_res_modes.asm:374": true,
-	"src/asm/32_res_switch.asm:131": true,
+	"src/asm/32_res_switch.asm:131":   true,
 	"oxos/kernel/src/arch/entry.S:34": true, "oxos/kernel/src/arch/kernel_from_disk.S:80": true,
 	"oxos/kernel/src/arch/quick_reboot.S:7": true, "oxos/kernel/src/core/bugcheck.cpp:26": true,
 	"oxos/kernel/src/core/exceptions.cpp:269": true, "oxos/kernel/src/core/interrupts.cpp:46": true,
