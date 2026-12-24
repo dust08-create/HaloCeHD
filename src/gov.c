@@ -214,21 +214,28 @@ PF_CO static void gov_occ_cht_tick(u32 mem_press)
         gov_cht_dwell = 4u; gov_cht_changes++;
     }
 }
+#ifdef OCC_HYB
+u32 hyb_locked(void);
+#endif
 PF_CO static void gov_opath_tick(u32 bn, u32 over, u32 under, u32 gpu, u32 target_us)
 {
-    u32 gpu_avail = (gov_opath_en == 2u) ? 1u : 0u, want, cull_cpu, cull_gpu;
+    u32 gpu_avail = (gov_opath_en == 2u) ? 1u : 0u, locked = 0u, want, cull_cpu, cull_gpu, cap_hi, cap_lo;
 #ifdef OCC_HYB
     if (hyb_on != 0u) gpu_avail = 1u;
+    locked = hyb_locked();
 #endif
     if (!gov_opath_en || !gpu_avail) { gov_occ_path = OCC_PATH_CPU; gov_opath_cnt = 0u; return; }
+    if (locked && gov_occ_path == OCC_PATH_GPU) { gov_occ_path = OCC_PATH_CPU; gov_opath_cnt = 0u; gov_opath_dwell = 4u; gov_opath_switches++; return; }
     if (gov_opath_dwell) { gov_opath_dwell--; return; }
     cull_cpu = pf_med3[PQ_CULL] ? pf_med3[PQ_CULL] : pf_mean[PQ_CULL];
     cull_gpu = pf_med3[PQ_CULL_GPU] ? pf_med3[PQ_CULL_GPU] : (pf_mean[PQ_CULL_GPU] ? pf_mean[PQ_CULL_GPU] : 250u);   /* unmeasured: real hardware CULL_GPU is 101..172 us */
     (void)under;
-    if (gov_occ_path == OCC_PATH_GPU)   /* sticky: leave the GPU path only on pressure, a GPU-bound over-budget frame, or GPU busy > 95% of target */
-        want = (mem_pressure_active() || (bn == GR_GPU && over) || (gpu && gpu * 100u > target_us * 95u)) ? OCC_PATH_CPU : OCC_PATH_GPU;
+    cap_hi = (bn == GR_CPU) ? 90u : 82u;
+    cap_lo = (bn == GR_CPU) ? 88u : 80u;
+    if (gov_occ_path == OCC_PATH_GPU)   /* sticky: leave GPU path on pressure, late-fence lockout, GPU-bound over, or GPU headroom cliff */
+        want = (mem_pressure_active() || locked || (bn == GR_GPU && over) || (gpu && gpu * 100u > target_us * cap_hi)) ? OCC_PATH_CPU : OCC_PATH_GPU;
     else
-        want = (!mem_pressure_active() && cull_cpu >= 600u && !(bn == GR_GPU && over) && (!gpu || (gpu + cull_gpu) * 100u <= target_us * 92u)) ? OCC_PATH_GPU : OCC_PATH_CPU;
+        want = (!mem_pressure_active() && !locked && cull_cpu >= 600u && !(bn == GR_GPU && over) && (!gpu || (gpu + cull_gpu) * 100u <= target_us * cap_lo)) ? OCC_PATH_GPU : OCC_PATH_CPU;
     if (want != gov_occ_path) {
         if (++gov_opath_cnt >= 2u) { gov_occ_path = want; gov_opath_cnt = 0u; gov_opath_dwell = 4u; gov_opath_switches++; }
     } else gov_opath_cnt = 0u;

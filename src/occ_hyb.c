@@ -471,12 +471,14 @@ static u32 hy_elig(u32 count)
 
 extern u32 gov_occ_path, gov_opath_en;
 
+u32 hyb_locked(void) { return hy_lock != 0u; }
+
 static u32 hy_select(void)
 {
 	u32 p;
 	if (hyb_on == 1u || hyb_on == 3u) return 1;
-	if (hyb_on == 2u && gov_opath_en) return gov_occ_path == OCC_PATH_GPU ? 1u : 0u;
 	if (hy_lock) { hy_lock--; return 0; }
+	if (hyb_on == 2u && gov_opath_en) return gov_occ_path == OCC_PATH_GPU ? 1u : 0u;
 	if (!hy_est_cpu) p = 0;
 	else if (!hy_est_hyb) p = 1;
 	else p = hy_est_cpu > hy_est_hyb + hyb_gain;
