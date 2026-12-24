@@ -304,7 +304,9 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 									if tsc := le32(b, 0); tsc > 900 && tsc <= 4000 {
 										if pmAddr, err := lookup("g_slow_pm"); err == nil {
 											pm := min(max((tsc*1000+366)/733, 1000), 4000)
-											_ = s.X.poke1(pmAddr, []byte{byte(pm), byte(pm >> 8), byte(pm >> 16), byte(pm >> 24)}, "g_slow_pm stock-cpu", s.Soon())
+											if err := s.X.poke1(pmAddr, []byte{byte(pm), byte(pm >> 8), byte(pm >> 16), byte(pm >> 24)}, "g_slow_pm stock-cpu", s.Soon()); err != nil {
+												return xef("stock-cpu g_slow_pm poke failed: %v", err)
+											}
 										}
 									}
 								}
@@ -1032,10 +1034,14 @@ func covAddr2line(elf string, pcs xus) (xmb, error) {
 			progs = append(progs, filepath.Join(d, "i686-elf-addr2line.exe"), filepath.Join(d, "i686-elf-addr2line"))
 		}
 	}
-	addDir(os.Getenv("H720_TOOLCHAIN"))
+	if tc := os.Getenv("H720_TOOLCHAIN"); tc != "" {
+		addDir(tc)
+		addDir(filepath.Join(tc, "bin"))
+	}
 	if exe, err := os.Executable(); err == nil {
 		addDir(filepath.Dir(exe))
 	}
+	addDir(filepath.Join("toolchain", "bin"))
 	addDir(filepath.Join("..", "toolchain", "bin"))
 	addDir(filepath.Join("..", "..", "toolchain", "bin"))
 	progs = append(progs, "i686-elf-addr2line", "i686-w64-mingw32-addr2line", "addr2line")

@@ -259,8 +259,12 @@ func validateHWReceipt(receiptPath string, in hwProofInput, requireCrash bool) (
 			"regenerate the xbx receipt JSON with valid JSON fields (verdict, commit/tree/build_tag)")
 	}
 	verdict := strings.ToUpper(firstNonEmpty(r.Verdict, r.Status))
-	if verdict == "" && r.OK != nil && *r.OK {
-		verdict = "PASS"
+	if verdict == "" && r.OK != nil {
+		if *r.OK {
+			verdict = "PASS"
+		} else {
+			verdict = "FAIL"
+		}
 	}
 	if verdict != "PASS" {
 		if verdict == "" {
@@ -510,7 +514,16 @@ func checkHWProof(ctx xctx, e *Env) (sxFindings, error) {
 			if b, err := e.Read(ctx, p); err == nil {
 				return b, nil
 			}
-			return os.ReadFile(filepath.Join(e.Root, filepath.FromSlash(p)))
+			clean := path.Clean(strings.ReplaceAll(strings.TrimSpace(p), "\\", "/"))
+			if clean == "." || strings.HasPrefix(clean, "/") || strings.HasPrefix(clean, "..") || strings.Contains(clean, "/..") {
+				return nil, xef("refusing non-repo-relative path %q", p)
+			}
+			full := filepath.Join(e.Root, filepath.FromSlash(clean))
+			rel, err := filepath.Rel(e.Root, full)
+			if err != nil || filepath.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+				return nil, xef("refusing path outside repo root: %q", p)
+			}
+			return os.ReadFile(full)
 		},
 	}
 	return judgeHWProof(in), nil

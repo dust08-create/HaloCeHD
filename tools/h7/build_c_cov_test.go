@@ -48,21 +48,31 @@ func TestCovBranchBlocksWhy(t *testing.T) {
 
 func TestFilterOccCovAsm(t *testing.T) {
 	asm := "" +
-		"\t.file 1 \"src/occ.c\"\n" +
-		"\t.file 2 \"src\" \"occ_hyb.c\"\n" +
-		"\t.file 3 \"src/dev/telem.c\"\n" +
+		"\t.file 1 \"C:\\\\My Repo\\\\src\\\\occ.c\"\n" +
+		"\t.file 2 \"C:/Users/My Repo/src\" \"occ_hyb.c\" md5 0x0123456789abcdef\n" +
+		"\t.file 3 \"src\\\\dev\\\\telem.c\"\n" +
+		"\t.file 4 \"pf.c\" md5 0xfedcba9876543210\n" +
 		"\t.loc 1 10 0\n" +
 		"\tcall\t__sanitizer_cov_trace_pc\n" +
 		"\tmovl\t$1, %eax\n" +
 		"\t.loc 2 42 0\n" +
 		"\tcall\t__sanitizer_cov_trace_pc\n" +
-		"\taddl\t$2, %eax\n" +
+		"\t.size\tfn_a, .-fn_a\n" +
+		"\tcall\t__sanitizer_cov_trace_pc\n" +
 		"\t.loc 3 99 0\n" +
 		"\tcall\t__sanitizer_cov_trace_pc\n" +
+		"\t.loc 4 12 0\n" +
+		"\tcall\t__sanitizer_cov_trace_pc\n" +
 		"\tret\n"
-	got := filterOccCovAsm(asm, map[string]bool{"src/occ_hyb.c": true})
-	if want := 1; len(got) == 0 || countSubstr(got, "__sanitizer_cov_trace_pc") != want {
-		t.Fatalf("expected exactly %d cov call kept for src/occ_hyb.c, got:\n%s", want, got)
+	got, err := filterOccCovAsm(asm, map[string]bool{"src/occ_hyb.c": true, "src/pf.c": true})
+	if err != nil {
+		t.Fatalf("filterOccCovAsm unexpected error: %v", err)
+	}
+	if want := 2; countSubstr(got, "__sanitizer_cov_trace_pc") != want {
+		t.Fatalf("expected exactly %d cov calls kept, got:\n%s", want, got)
+	}
+	if _, err := filterOccCovAsm(asm, map[string]bool{"src/nonexistent.c": true}); err == nil {
+		t.Fatal("expected error when zero trace-pc sites match requested file")
 	}
 	r := &Recipe{Flavours: []Flavour{{OccWhen: "-", OccPrio: 0, OccOff: 0x13680}}}
 	if off := r.occOff([]string{"TELEM", "DEV_COV_BRANCH"}); off != 0xA000 {
