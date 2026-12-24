@@ -60,7 +60,7 @@ static void test_case(struct gp_raw_slot in) {
         out.strm0_off != in.strm0_off || out.ps_texmodes != in.ps_texmodes ||
         out.rs_poff_scale != in.rs_poff_scale || out.rs_poff_bias != in.rs_poff_bias ||
         out.frame16 != in.frame16 || out.gen8 != in.gen8 ||
-        out.used != !!in.used || out.fidx != (in.fidx & 1u) || out.tag != (in.tag & 0x3Fu)) {
+        out.used != !!in.used || out.fidx != (in.fidx & 3u) || out.tag != (in.tag & 0x1Fu)) {
         fprintf(stderr, "round-trip mismatch!\n");
         exit(2);
     }
@@ -76,7 +76,7 @@ int main(void) {
         .rs_ff = 0x900u, .rs_cwrite = 0x01010101u, .rs_zfunc = 0x203u, .rs_cull = 0x901u,
         .vs_start = 120u, .strm0_stride = 56u, .strm0_off = 0x01234560u,
         .ps_texmodes = 0x00008421u, .rs_poff_scale = 0x3F800000u, .rs_poff_bias = 0x40000000u,
-        .frame16 = 0xBEEFu, .gen8 = 0x5Au, .used = 0, .fidx = 1u, .tag = 37u
+        .frame16 = 0xBEEFu, .gen8 = 0x5Au, .used = 0, .fidx = 3u, .tag = 21u
     };
     test_case(a);
 
@@ -86,7 +86,7 @@ int main(void) {
         .rs_ff = 0x901u, .rs_cwrite = 0x00010001u, .rs_zfunc = 0x207u, .rs_cull = 0u,
         .vs_start = 0u, .strm0_stride = 252u, .strm0_off = 0x03FFFFFCu,
         .ps_texmodes = 0u, .rs_poff_scale = 0u, .rs_poff_bias = 0u,
-        .frame16 = 0x0001u, .gen8 = 0xFFu, .used = 1u, .fidx = 0u, .tag = 63u
+        .frame16 = 0x0001u, .gen8 = 0xFFu, .used = 1u, .fidx = 2u, .tag = 31u
     };
     test_case(b);
 

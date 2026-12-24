@@ -361,6 +361,7 @@ static u32 hy_body_alloc(void)
 static u32 hy_body_idle_k(u32 k)
 {
 	u32 bk = hy_bk(k), lo, hi;
+	if (hy_z_fence[k] && !hy_landed(hy_z_fence[k])) return 0u;
 	if (!hy_body_inuse[bk]) return 1u;
 	if (hy_body_fence[bk] && !hy_landed(hy_body_fence[bk])) return 0u;
 	if ((s32)(hs_glin() - hy_body_rlin[bk]) < 0) return 0u;
@@ -801,7 +802,7 @@ void hyb_e(u32 count, u32 gcal)
 		hy_poll_idle();
 		if (hy_body_alloc() && hy_body_idle_k(k)) {
 			u32 bva = hy_bva_of(k), bk = hy_bk(k);
-			if (gp_claim(occ_frame_no - 1u, hyb_margin, &sid) && (se = gown_report(HY_SLOT0 + 2u + k)) != 0u) {
+			if (gp_claim(occ_frame_no - 2u, hyb_margin, &sid) && (se = gown_report(HY_SLOT0 + 2u + k)) != 0u) {
 				u32 t1 = pf_now(), want_ps = gp_slot_ps_has(sid);
 				gb = gspan_slot_ent(GSPAN_G12(1), 0u);
 				ge = gspan_slot_ent(GSPAN_G12(1), 1u);
@@ -813,7 +814,7 @@ void hyb_e(u32 count, u32 gcal)
 					u32 tries;
 					for (tries = 0u; tries < 4u; tries++) {
 						u32 f;
-						if (tries > 0u && !gp_claim_ps(occ_frame_no - 1u, hyb_margin, (s32)want_ps, &sid)) break;
+						if (tries > 0u && !gp_claim_ps(occ_frame_no - 2u, hyb_margin, (s32)want_ps, &sid)) break;
 						bend = gp_emit_epilogue(tail, sid);
 						gown_begin(GOR_HYB);
 						f = gp_commit(sid, bva, (u32)bend, HYB_CONFIRM_MIN);
@@ -867,9 +868,9 @@ void hyb_e(u32 count, u32 gcal)
 	HY_ST_ADD(H_SUB_US, hy_us(hy_sub_cyc));
 }
 
-/* (a) #1171 Slice 2: 64-slot gpu_preempt arming (macro 0..15 + mid-OBJ 18 + mid-BSP1 19 + mid-WLDN 20 + mid-TRS 21) */
+/* (a) #1171 Slice 2: 64-slot gpu_preempt arming (~30/frame so BOTH Frame N-1 & N stay resident for inflight=2 TB) */
 static u32 hy_obj_n, hy_obj_sid, hy_obj_cd, hy_obj_stride = 2u;
-static u32 hy_bsp1_stride = 2u, hy_wldn_cap = 14u, hy_wldn_tag = 20u, hy_wldn_cur_st = 1u;
+static u32 hy_bsp1_stride = 2u, hy_wldn_cap = 6u, hy_wldn_tag = 20u, hy_wldn_cur_st = 1u;
 
 void hyb_slot_arm_id(u32 tag)
 {
@@ -877,7 +878,7 @@ void hyb_slot_arm_id(u32 tag)
 	if (!hyb_on || !HY_SLOT_EN()) return;
 	if (hy_slot_fno != occ_frame_no) {
 		if (hy_obj_n) {
-			u32 st = hy_obj_n / 14u;
+			u32 st = hy_obj_n / 7u;
 			hy_obj_stride = st < 1u ? 1u : (st > 16u ? 16u : st);
 		}
 		hy_obj_n = 0u; hy_obj_sid = 0u; hy_obj_cd = hy_obj_stride;
@@ -887,27 +888,27 @@ void hyb_slot_arm_id(u32 tag)
 		hy_wldn_cd = 0u;
 	}
 	if (tag == 1u) {
-		hy_wldn_n = 0u; hy_wldn_sid = 0u; hy_wldn_cap = 14u; hy_wldn_tag = 19u;
+		hy_wldn_n = 0u; hy_wldn_sid = 0u; hy_wldn_cap = 6u; hy_wldn_tag = 19u;
 		hy_wldn_cur_st = hy_bsp1_stride; hy_wldn_cd = hy_bsp1_stride; hy_wldn_on = 1u;
 	} else if ((tag == 2u || tag == 4u) && hy_wldn_on && hy_wldn_tag == 19u) {
 		if (hy_wldn_n) {
-			u32 st = hy_wldn_n / 12u;
+			u32 st = hy_wldn_n / 5u;
 			hy_bsp1_stride = st < 1u ? 1u : (st > 16u ? 16u : st);
 		}
 		hy_wldn_on = 0u; hy_wldn_cd = 0u;
 	}
 	if (tag == 4u) {
-		hy_wldn_n = 0u; hy_wldn_sid = 0u; hy_wldn_cap = 14u; hy_wldn_tag = 20u;
+		hy_wldn_n = 0u; hy_wldn_sid = 0u; hy_wldn_cap = 6u; hy_wldn_tag = 20u;
 		hy_wldn_cur_st = hy_wldn_stride; hy_wldn_cd = hy_wldn_stride; hy_wldn_on = 1u;
 	} else if (tag >= 14u && tag <= 15u && hy_wldn_on && hy_wldn_tag == 20u) {
 		if (hy_wldn_n) {
-			u32 st = hy_wldn_n / 12u;
+			u32 st = hy_wldn_n / 5u;
 			hy_wldn_stride = st < 1u ? 1u : (st > 16u ? 16u : st);
 		}
 		hy_wldn_on = 0u; hy_wldn_cd = 0u;
 	}
 	if (tag == 14u && hy_trs_last_n) {
-		u32 st = hy_trs_last_n / 8u;
+		u32 st = hy_trs_last_n / 4u;
 		hy_trs_stride = st < 1u ? 1u : (st > 16u ? 16u : st);
 		hy_trs_last_n = 0u;
 	}
@@ -925,7 +926,7 @@ void hyb_obj_tick(void)
 {
 	if (!hyb_on || !HY_SLOT_EN()) return;
 	hy_obj_n++;
-	if (hy_obj_sid >= 16u) return;
+	if (hy_obj_sid >= 8u) return;
 	if (hy_obj_cd > 1u) { hy_obj_cd--; return; }
 	hy_obj_sid++;
 	hyb_slot_arm_id(18u);
@@ -947,7 +948,7 @@ void hyb_trs_tick(u32 fxn)
 	hy_trs_last_n = fxn;
 	if (!fxn || (fxn % hy_trs_stride)) return;
 	idx = fxn / hy_trs_stride;
-	if (idx >= 1u && idx <= 8u) hyb_slot_arm_id(21u); /* up to 8 adaptive mid-TRS slots */
+	if (idx >= 1u && idx <= 4u) hyb_slot_arm_id(21u); /* up to 4 adaptive mid-TRS slots */
 }
 
 /* D-STALL + pre-Present slot S15 (31_present_pacing.asm) */

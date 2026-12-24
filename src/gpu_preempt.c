@@ -43,7 +43,7 @@ static u32 gp_pack_slot(struct gp_slot *dst, const struct gp_raw_slot *s)
     if ((s->rs_zfunc & ~7u) != 0x200u) return 0u;
     if (s->vs_start >= 136u) return 0u;
     if ((s->strm0_stride & 3u) || (s->strm0_stride >> 2) > 63u) return 0u;
-    if (s->fidx > 1u) return 0u;
+    if (s->fidx >= GP_FSNAP_MAX) return 0u;
 
     ff = (s->rs_ff == 0x901u) ? 1u : 0u;
     cw = ((s->rs_cwrite & 0x00000001u) ? 1u : 0u)
@@ -71,8 +71,8 @@ static u32 gp_pack_slot(struct gp_slot *dst, const struct gp_raw_slot *s)
     dst->meta        = (s->frame16 & 0xFFFFu)
                      | ((s->gen8 & 0xFFu) << 16)
                      | ((s->used != 0u) ? (1u << 24) : 0u)
-                     | ((s->fidx & 1u) << 25)
-                     | ((s->tag & 0x3Fu) << 26);
+                     | ((s->fidx & 3u) << 25)
+                     | ((s->tag & 0x1Fu) << 27);
     return 1u;
 }
 
@@ -103,8 +103,8 @@ static void gp_unpack_slot(struct gp_raw_slot *d, const struct gp_slot *s)
     d->frame16       = m & 0xFFFFu;
     d->gen8          = (m >> 16) & 0xFFu;
     d->used          = (m >> 24) & 1u;
-    d->fidx          = (m >> 25) & 1u;
-    d->tag           = (m >> 26) & 0x3Fu;
+    d->fidx          = (m >> 25) & 3u;
+    d->tag           = (m >> 27) & 0x1Fu;
 }
 /* GP_PACK_END */
 
@@ -112,7 +112,8 @@ struct gp_slot       gp_slots[GP_MAX_SLOTS];
 struct gp_frame_snap gp_fsnap[GP_FSNAP_MAX];
 u32                  pbj_rgn[GP_MAX_ACTIVE][3]; /* { phys|0x80000000 start, end, ret_va } */
 static u32           gp_rgn_lin[GP_MAX_ACTIVE];
-static u32           gp_wr, gp_fsnap_frame, gp_fsnap_n, gp_vs_ceil = 136u;
+static u32           gp_wr, gp_fsnap_wr, gp_vs_ceil = 136u;
+static u32           gp_fsnap_fno[GP_FSNAP_MAX];
 
 _Static_assert(sizeof(struct gp_slot) == 32u, "gp_slot must be 32 B");
 _Static_assert(sizeof(struct gp_frame_snap) == 128u, "gp_frame_snap must be 128 B");
@@ -195,21 +196,24 @@ void gp_reset_slots(void)
 {
     u32 k;
     for (k = 0u; k < GP_MAX_SLOTS; k++) gp_slots[k].va = 0u;
-    gp_fsnap_n = 0u;
+    for (k = 0u; k < GP_FSNAP_MAX; k++) gp_fsnap_fno[k] = 0u;
+    gp_fsnap_wr = 0u;
 }
 
 static u32 gp_fsnap_dedup(const struct gp_frame_snap *cand, u32 *out_fidx)
 {
     u32 i, j;
-    if (gp_fsnap_frame != occ_frame_no) { gp_fsnap_frame = occ_frame_no; gp_fsnap_n = 0u; }
-    for (i = 0u; i < gp_fsnap_n; i++) {
-        const u32 *a = (const u32 *)&gp_fsnap[i], *b = (const u32 *)cand;
+    for (i = 0u; i < GP_FSNAP_MAX; i++) {
+        const u32 *a, *b;
+        if (gp_fsnap_fno[i] != occ_frame_no) continue;
+        a = (const u32 *)&gp_fsnap[i]; b = (const u32 *)cand;
         for (j = 0u; j < (u32)(sizeof(*cand) / 4u); j++) if (a[j] != b[j]) break;
         if (j == (u32)(sizeof(*cand) / 4u)) { *out_fidx = i; return 1u; }
     }
-    if (gp_fsnap_n >= GP_FSNAP_MAX) return 0u;
-    gp_fsnap[gp_fsnap_n] = *cand;
-    *out_fidx = gp_fsnap_n++;
+    i = gp_fsnap_wr++ & (GP_FSNAP_MAX - 1u);
+    gp_fsnap[i] = *cand;
+    gp_fsnap_fno[i] = occ_frame_no;
+    *out_fidx = i;
     return 1u;
 }
 
@@ -304,7 +308,7 @@ u32 gp_arm(u32 tag)
     raw.frame16       = occ_frame_no & 0xFFFFu;
     raw.gen8          = gown_gen_all & 0xFFu;
     raw.used          = 0u;
-    raw.tag           = tag & 0x3Fu;
+    raw.tag           = tag & 0x1Fu;
 
     va = dev[0];
     if (va < dev[4] || va + 8u > dev[1] || va + 8u > dev[5]) { GP_SF(11); return GP_SID_NONE; }
@@ -328,16 +332,24 @@ u32 gp_claim_ps(u32 min_frame, u32 margin, s32 want_ps, u32 *out_sid)
     const u32 *dev = PBJ_DEV;
     u32 ring = dev[0x3E8u / 4u] ? dev[0x3E8u / 4u] : (dev[5] - dev[4]);
     u32 glin = gp_glin(), put_lin = pbj_lin(dev, dev[0]), i;
+    u32 best_sid = GP_SID_NONE, best_dist = 0xFFFFFFFFu;
 
     if (gp_rgn_find_free(glin) >= GP_MAX_ACTIVE) return 0u;
     for (i = 0u; i < GP_MAX_SLOTS; i++) {
         u32 sid = (gp_wr + i) & (GP_MAX_SLOTS - 1u);
         u32 f16 = gp_slots[sid].meta & 0xFFFFu;
-        if (f16 != (gp_fsnap_frame & 0xFFFFu)) continue;
+        u32 fidx = (gp_slots[sid].meta >> 25) & 3u;
+        u32 fno = gp_fsnap_fno[fidx];
+        u32 dist;
+        if (!fno || (fno & 0xFFFFu) != f16) continue;
         if ((s16)(f16 - (min_frame & 0xFFFFu)) < 0) continue;
         if (want_ps >= 0 && gp_slot_ps_has(sid) != (u32)want_ps) continue;
         if (!gp_can_fill_at(sid, margin, put_lin, glin, ring)) continue;
-        if (out_sid) *out_sid = sid;
+        dist = gp_slots[sid].lin - glin;
+        if (dist < best_dist) { best_dist = dist; best_sid = sid; }
+    }
+    if (best_sid != GP_SID_NONE) {
+        if (out_sid) *out_sid = best_sid;
         return 1u;
     }
     return 0u;
@@ -351,7 +363,7 @@ u32 gp_claim(u32 min_frame, u32 margin, u32 *out_sid)
 __attribute__((optimize("O2"))) u32 *gp_emit_epilogue(u32 *p, u32 sid)
 {
     const struct gp_slot *s = &gp_slots[sid & (GP_MAX_SLOTS - 1u)];
-    const struct gp_frame_snap *fs = &gp_fsnap[(s->meta >> 25) & 1u];
+    const struct gp_frame_snap *fs = &gp_fsnap[(s->meta >> 25) & 3u];
     struct gp_raw_slot r;
     u32 i, vx, vw, vy, vh;
 

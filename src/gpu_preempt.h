@@ -3,7 +3,7 @@
 
 #define GP_MAX_SLOTS    64u
 #define GP_MAX_ACTIVE   4u
-#define GP_FSNAP_MAX    2u
+#define GP_FSNAP_MAX    4u
 #define GP_SAFE_MARGIN  1024u /* >= 2x NV2A CACHE1 (512 B) + prefetch; guarded by GP_CONFIRM_MIN */
 #define GP_CONFIRM_MIN  256u  /* post-sfence DMA_GET confirmation threshold */
 #define GP_TAIL_DW      96u   /* reserved words at body tail for NV097 epilogue + JUMP */
@@ -30,7 +30,7 @@ struct gp_slot { /* 32 B exact: bit-packed per-slot record */
     u32 ps_texmodes; /* NV097_SET_SHADER_STAGE_PROGRAM (0x1E70) */
     u32 strm0_off;
     u32 poff_scale, poff_bias;
-    u32 meta;        /* [15:0] frame16, [23:16] gen8, [24] used, [25] fidx, [31:26] tag */
+    u32 meta;        /* [15:0] frame16, [23:16] gen8, [24] used, [26:25] fidx, [31:27] tag */
 };
 
 struct gp_raw_slot {
