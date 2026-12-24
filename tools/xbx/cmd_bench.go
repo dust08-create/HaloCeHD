@@ -165,12 +165,16 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 					if err != nil {
 						return c.RefuseErr("bad-file", err)
 					}
-					inst, err := covInstrLines(*covElf)
-					if err != nil {
-						return c.RefuseErr("bad-file", err)
-					}
 					covChanged = parseCovDiff(string(b))
-					maps.DeleteFunc(covChanged, func(l string, _ bool) bool { return !inst[l] })
+					if len(covChanged) > 0 {
+						inst, err := covInstrLines(*covElf)
+						if err != nil {
+							return c.RefuseErr("bad-file", err)
+						}
+						if err = covFilterInstr(covChanged, inst, *covElf); err != nil {
+							return c.RefuseErr("bad-file", err)
+						}
+					}
 				}
 				if *headSHA = benchSHA(*headSHA); *saveReceipt && *headSHA == "" {
 					return usage("--save-receipt requires a head_sha (give --head-sha)")
@@ -261,7 +265,11 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 						if err != nil {
 							return err
 						}
-						tbl, err := s.X.peekMust(addr, 8+4*int(min(le32(hdr, 0), covN)), s.Soon(), msg)
+						n := le32(hdr, 0)
+						if n > covN {
+							return xef("dv_cov_tbl n=%d exceeds DV_COV_N=%d (running build not the coverage build?)", n, covN)
+						}
+						tbl, err := s.X.peekMust(addr, 8+4*int(n), s.Soon(), msg)
 						if err != nil {
 							return err
 						}
@@ -918,7 +926,7 @@ func parseCovTable(tbl xbs) (pcs xus, overflow uint32, err error) {
 
 var covHunkRe = regexp.MustCompile(`^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@`)
 var covDevRe = regexp.MustCompile(`^#\s*(ifdef|if\s+defined)\W*(TELEM|DETCTR)\b`)
-var covIfRe = regexp.MustCompile(`^#\s*(if|endif|else)`)
+var covIfRe = regexp.MustCompile(`^#\s*(if|endif|else|elif)`)
 
 // covDev tracks the #if depth of a dev-only (TELEM/DETCTR) block seen in a diff.
 func covDev(d int, s string) int {
@@ -977,7 +985,8 @@ func covExecutableLine(s string) bool {
 }
 
 // covInstrLines maps every `call __sanitizer_cov_trace_pc` site in the ELF to its
-// source line: the only lines that own a basic block.
+// source line: the only lines that own a basic block. Fails closed if the ELF has
+// no coverage call sites or resolves to zero DWARF lines.
 func covInstrLines(path string) (xmb, error) {
 	f, err := elf.Open(path)
 	if err != nil {
@@ -994,15 +1003,47 @@ func covInstrLines(path string) (xmb, error) {
 			continue
 		}
 		for _, sec := range f.Sections {
+			if sec.Flags&elf.SHF_EXECINSTR == 0 || sec.Type == elf.SHT_NOBITS {
+				continue
+			}
 			d, _ := sec.Data()
-			for i := 0; sec.Flags&elf.SHF_EXECINSTR != 0 && i+5 <= len(d); i++ {
+			for i := 0; i+5 <= len(d); i++ {
 				if pc := uint32(sec.Addr) + uint32(i); d[i] == 0xE8 && pc+5+le32(d, i+1) == uint32(s.Value) {
 					pcs = append(pcs, pc)
 				}
 			}
 		}
+		break
 	}
-	return covAddr2line(path, pcs)
+	if len(pcs) == 0 {
+		return nil, xef("%s has no __sanitizer_cov_trace_pc call sites (not a --cov-branch ELF?)", path)
+	}
+	inst, err := covAddr2line(path, pcs)
+	if err != nil {
+		return nil, err
+	}
+	if len(inst) == 0 {
+		return nil, xef("%s has no DWARF line info for %d coverage call sites", path, len(pcs))
+	}
+	return inst, nil
+}
+
+// covFilterInstr prunes non-instrumented lines from changed, failing closed if any
+// changed file has zero instrumented lines in inst (e.g. mismatched --cov-files ELF).
+func covFilterInstr(changed, inst xmb, elfPath string) error {
+	files := xmb{}
+	for k := range inst {
+		if f, _, ok := strings.Cut(k, ":"); ok {
+			files[f] = true
+		}
+	}
+	for k := range changed {
+		if f, _, ok := strings.Cut(k, ":"); ok && !files[f] {
+			return xef("%s has no coverage instrumentation for %s", elfPath, f)
+		}
+	}
+	maps.DeleteFunc(changed, func(l string, _ bool) bool { return !inst[l] })
+	return nil
 }
 
 func normalizeCovPath(p string) string {

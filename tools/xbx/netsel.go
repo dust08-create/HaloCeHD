@@ -64,7 +64,7 @@ func selectLink(ads []Adapter, console net.IP, bind string) (Link, error) {
 	console = console.To4()
 	b := net.ParseIP(bind).To4()
 	for _, a := range ads {
-		if bind != "" && a.IP.Equal(b) || bind == "" && (&net.IPNet{IP: a.IP.Mask(a.Mask), Mask: a.Mask}).Contains(console) {
+		if bind != "" && b != nil && a.IP.Equal(b) || bind == "" && (&net.IPNet{IP: a.IP.Mask(a.Mask), Mask: a.Mask}).Contains(console) {
 			return Link{a.Name, a.IP, directedBroadcast(a.IP, a.Mask)}, nil
 		}
 	}

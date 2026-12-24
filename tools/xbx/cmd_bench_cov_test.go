@@ -187,11 +187,29 @@ func TestCovInstrLinesELF(t *testing.T) {
 	if err := os.WriteFile(p, b.Bytes(), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// No DWARF: the call site resolves to no line, so the set is empty (or addr2line is absent).
-	if m, err := covInstrLines(p); err == nil && len(m) != 0 {
-		t.Fatalf("covInstrLines = %v", m)
+	// No DWARF: covInstrLines MUST fail closed (never return empty map, nil).
+	if _, err := covInstrLines(p); err == nil {
+		t.Fatal("ELF with no DWARF lines accepted")
+	}
+	// Missing symbol / uninstrumented ELF: fail closed.
+	p2 := filepath.Join(t.TempDir(), "nosym.elf")
+	raw := bytes.ReplaceAll(b.Bytes(), []byte("__sanitizer_cov_trace_pc"), []byte("__other_symbol_name_here"))
+	if err := os.WriteFile(p2, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := covInstrLines(p2); err == nil || !strings.Contains(err.Error(), "no __sanitizer_cov_trace_pc") {
+		t.Fatalf("uninstrumented ELF err = %v", err)
 	}
 	if _, err := covInstrLines(filepath.Join(t.TempDir(), "none.elf")); err == nil {
 		t.Fatal("missing ELF accepted")
+	}
+	// covFilterInstr: prunes decl lines in instrumented file, refuses uninstrumented file.
+	ch := xmb{"src/a.c:1": true, "src/a.c:2": true}
+	inst := xmb{"src/a.c:2": true}
+	if err := covFilterInstr(ch, inst, "x.elf"); err != nil || len(ch) != 1 || !ch["src/a.c:2"] {
+		t.Fatalf("covFilterInstr = %v, %v", ch, err)
+	}
+	if err := covFilterInstr(xmb{"src/b.c:5": true}, inst, "x.elf"); err == nil {
+		t.Fatal("uninstrumented file in diff accepted")
 	}
 }
