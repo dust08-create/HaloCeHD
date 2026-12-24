@@ -84,11 +84,12 @@ static __attribute__((noinline)) u32 gov_sub(u32 a, u32 b) { return a > b ? a - 
 #define GW_US    500000u
 #define GPH_N    25                       /* = GM_PH (asm) */
 #define PHB(m)   (1u << (m))
+#define GM_FLR_  5
 #define GM_LGT_  6
 #define GM_DC1_  7
 #define GM_DC2_  9
 #define GM_SPL_  10
-#define GM_OBJ_  3                        /* (GM_SHD 8 = environment_shadows_begin 0x758E0: NOT the object shadows) */
+#define GM_OBJ_  3                        /* (GM_FLR 5 holds render_object_shadows 0x5B710; GM_SHD 8 = environment_shadows_begin lightmap pass) */
 
 struct glever {
     u8 kind, res, vcost, max;
@@ -105,7 +106,7 @@ static struct glever gl[GL_N] __attribute__((aligned(4))) = {
     { GK_NONE, 0,              0, 0, 0,                       2000000u, 2000000u, 0, 0, 0, 0 },  /* GL_SPEC: reserved */
     { GK_GPU, GR_CPU | GR_GPU, 1, 4, PHB(GM_DC1_) | PHB(GM_DC2_), 2000000u, 2000000u, 0, 0, 0, 0 },
     { GK_RES, GR_GPU,          2, 0, 0,                       0, 0, 0, 0, 0, 0 },           /* max = gov_res_steps */
-    { GK_GPU, GR_CPU | GR_GPU, 1, 4, PHB(GM_OBJ_),            2000000u, 2000000u, 0, 0, 0, 0 },   /* governor object shadows draw inside render_objects (OBJ) */
+    { GK_GPU, GR_CPU | GR_GPU, 1, 4, PHB(GM_OBJ_) | PHB(GM_FLR_), 2000000u, 2000000u, 0, 0, 0, 0 },   /* #1225: model LOD (GM_OBJ) + object shadows (render_object_shadows inside GM_FLR) */
     { GK_NONE, 0,              0, 0, 0,                       2000000u, 2000000u, 0, 0, 0, 0 },  /* GL_SEAM: reserved (#1093) */
 };
 u32 gov_lv[GL_N];                         /* current step per lever (asm reads) */
@@ -468,7 +469,7 @@ const struct lreg lr_tab[LR_N] __attribute__((aligned(4))) = {
     { LR_FGL,   GL_RAD,  LR_GPU | LR_CPU, 0,      LV_LOD,  PQ_NONE,  PQ_NONE,     0, PHB(GM_LGT_) | PHB(GM_SPL_) },
     { LR_FGL,   GL_DEC,  LR_GPU | LR_CPU, 0,      LV_LOD,  PQ_NONE,  PQ_NONE,     0, PHB(GM_DC1_) | PHB(GM_DC2_) },
     { LR_FGL,   GL_RES,  LR_GPU,          0,      LV_SEEN, PQ_NONE,  PQ_GPU_BUSY, 0, 0x01FFFFFFu },                 /* every phase (pixel share) */
-    { LR_FGL,   GL_SHD,  LR_GPU | LR_CPU, 0,      LV_LOD,  PQ_NONE,  PQ_NONE,     0, PHB(GM_OBJ_) },                /* object detail (+ shadow LOD) */
+    { LR_FGL,   GL_SHD,  LR_GPU | LR_CPU, 0,      LV_LOD,  PQ_NONE,  PQ_NONE,     0, PHB(GM_OBJ_) | PHB(GM_FLR_) }, /* #1225: object detail (GM_OBJ) + object shadow pass (0x5B710 in GM_FLR) */
     { LR_FGL,   GL_SEAM, LR_CPU | LR_GPU | LR_MEM, 0, LV_LOD, PQ_SEAM, PQ_SEAM_GPU, 0, PHB(GM_POST_) },             /* GEAA: isolated CPU + GPU span */
     { LR_FCL,   CL_IP,   LR_CPU,          0,      LV_SEEN, PQ_IP,    PQ_NONE,     0, 0 },
     { LR_FCL,   CL_PTL,  LR_CPU | LR_GPU, 0,      LV_LOD,  PQ_FXF,   PQ_NONE,     0, PHB(GM_FXP_) },
@@ -519,12 +520,33 @@ u32 gov_jg_lever = 0xFFu, gov_jg_own, gov_jg_band, gov_jg_vd = LJ_DEAD, gov_jg_l
                                           * baseline us, band us, verdict, limit before, frame noise us) */
 u32 gov_last_lr = 0xFFu;                  /* registry id of the last step / give-back (readout) */
 s32 gov_jg_gain;                          /* ... its measured relief per step (own measure, or the bound total when dead) */
-PF_CO static u32 lr_own(u32 id, u32 r, u32 *jit)   /* the lever's own measure on resource r (us; GPU: phases of the last window with samples) */
+PF_CO static u32 lr_own_ok(u32 id, u32 r)          /* #1225: true only when lr_own(id, r) read a fresh sample this window */
 {
-    u32 i, s = 0, j = 0, m = r == GR_CPU ? 0u : (gph_have ? lr_tab[id].ph : 0u), q = lr_tab[id].q;
-    if (r == GR_CPU && q) { s = pf_mean[q]; j = pf_jit[q]; }       /* the lever's quantity (PQ_NONE: the CPU part is REST, the remainder, not a meter) */
-    for (i = 0; m; i++, m >>= 1)
-        if (m & 1u) { s += gph_avg[i]; j += gph_jit[i]; }
+    if (r == GR_CPU) return lr_tab[id].q ? 1u : (pf_gnw != 0u);
+    if (lr_tab[id].q_gpu) return lr_tab[id].q_gpu == PQ_GPU_BUSY ? (pf_gi_n != 0u) : (pf_gnw != 0u);
+    return gph_fresh != 0u;
+}
+PF_CO static u32 lr_own(u32 id, u32 r, u32 *jit)   /* the lever's own measure on resource r (us; isolated q / q_gpu or phase sums, #1225) */
+{
+    u32 i, s = 0, j = 0, m = lr_tab[id].ph, q = lr_tab[id].q, qg = lr_tab[id].q_gpu;
+    if (r == GR_CPU) {
+        if (q) { *jit = pf_jit[q]; return pf_mean[q]; }
+        if (pf_gnw) {
+            for (i = 0; m; i++, m >>= 1)
+                if (m & 1u) s += pf_wph_cpu[i];
+        }
+        *jit = s / 6u;
+        return s;
+    }
+    if (qg) {
+        s = pf_mean[qg];
+        *jit = (qg == PQ_GPU_BUSY) ? gv_ljit : (s / 6u);
+        return s;
+    }
+    if (gph_have) {
+        for (i = 0; m; i++, m >>= 1)
+            if (m & 1u) { s += gph_avg[i]; j += gph_jit[i]; }
+    }
     *jit = j; return s;
 }
 PF_CO static __attribute__((noinline)) void lr_start(u32 id, u32 cpu, u32 gpu, u32 k)   /* a shed step (k steps) was applied at this window close: the baseline */
@@ -533,7 +555,7 @@ PF_CO static __attribute__((noinline)) void lr_start(u32 id, u32 cpu, u32 gpu, u
     if (id >= LR_N) return;
     lr_cur = (s32)id; gov_last_lr = id; lr_bn = gov_last_bn; lr_k = k ? k : 1u; lr_b0[0] = cpu; lr_b0[1] = gpu; lr_nstart++;
     o = lr_own(id, lr_bn, &j);
-    lr_b0[2] = o >= GJ_LIVE && (lr_bn == GR_CPU || gph_fresh) ? o : 0u;
+    lr_b0[2] = o >= GJ_LIVE && lr_own_ok(id, lr_bn) ? o : 0u;
     lr_bd = lr_band(o, j);
     lr_lim0 = gov_last_lim; b = gv_ljit * 5u / 2u; lr_nz0 = b > gov_last_lim * 3u / 100u ? b : gov_last_lim * 3u / 100u; lr_se0 = gw_se;
 }
@@ -559,7 +581,7 @@ PF_CO static void lr_judge(u32 cpu, u32 gpu, u32 lim)    /* the window after it 
     o = lr_own(lr_vid, lr_bn, &j);
     nz = (u32)gov_noise(lr_se0, gw_se); if (nz < lr_nz0) nz = lr_nz0;
     v[0] = (s32)lr_b0[0] - (s32)cpu; v[1] = gpu && lr_b0[1] ? (s32)lr_b0[1] - (s32)gpu : 0;
-    if (lr_b0[2] && (lr_bn == GR_CPU || gph_fresh)) { v[2] = (s32)lr_b0[2] - (s32)o; lr_vd = v[2] > (s32)lr_bd && lim <= lr_lim0 + nz ? LJ_GAIN : LJ_NONE; }
+    if (lr_b0[2] && lr_own_ok(lr_vid, lr_bn)) { v[2] = (s32)lr_b0[2] - (s32)o; lr_vd = v[2] > (s32)lr_bd && lim <= lr_lim0 + nz ? LJ_GAIN : LJ_NONE; }
     else { v[2] = v[lr_bn - 1u]; lr_vd = LJ_DEAD; }
     v[2] /= (s32)lr_k;
     gov_jg_lever = lr_vid; gov_jg_own = lr_b0[2]; gov_jg_band = lr_bd; gov_jg_vd = lr_vd; gov_jg_gain = v[2]; gov_jg_lim = lr_lim0; gov_jg_nz = nz;

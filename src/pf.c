@@ -199,7 +199,7 @@ u32 pf_gph_us[PF_GPH_N] __attribute__((aligned(4))), pf_gph_cpu[PF_GPH_N] __attr
  * the sample counts (pf_pn). Nobody clears the sums for it (the old page's formatter did, and then reset pf_gsnap; the old page is gone, #367). pf_gnw = samples of the window (0: '-'). */
 #define PF_WROWS PQ_GPU_BUSY                         /* the per-frame window loops (pf_frame, pf_window, pf_clear) run over the rows BELOW the sample rows: ids 1 .. PF_WROWS - 1 */
 u32 pf_wph_us[PF_GPH_N] __attribute__((aligned(4))), pf_wph_cpu[PF_GPH_N] __attribute__((aligned(4))), pf_gnw;
-struct pf_gsn { u32 us[PF_GPH_N], cpu[PF_GPH_N], span, per, ovlg, cg, sg, nb, np, no, ncg, nsg; } pf_gsnap __attribute__((aligned(4)));   /* the sums and counts at the previous window close */
+struct pf_gsn { u32 us[PF_GPH_N], cpu[PF_GPH_N], span, per, ovlg, cg, sg, mr, nb, np, no, ncg, nsg, nmr; } pf_gsnap __attribute__((aligned(4)));   /* the sums and counts at the previous window close */
 /* GPU idle by cause (gov.c gov_gpu_busy writes gov_gi_* per sample frame; pf_frame sums them per window into the GPU_STARVE / PACE / FLIP rows) */
 #define PF_GI_STARVE 0
 #define PF_GI_PACE   1
@@ -394,7 +394,7 @@ PF_CO static void pf_overhead(u32 k)
     pf_us[PQ_PFOVH] = n * pf_stamp_cy / k;
 }
 #endif
-static u32 pf_vbl0, pf_fl0;                          /* the VBL_WAIT / FLARE_WAIT sums at the last frame close */
+static u32 pf_vbl0;                                  /* the VBL_WAIT sum at the last frame close */
 static u32 pf_wdelta(const u32 *sum, u32 *prev)       /* the cycles added since the last close: the old page's formatter clears the sum (it fell by less than half the range), a wrap is modular */
 {
     u32 c = *sum, d = (c < *prev && *prev - c < 0x80000000u) ? c : c - *prev;
@@ -469,8 +469,8 @@ PF_CO static void pf_frame(u32 frame_us, u32 cpu_us, u32 gw_us, u32 active)
         pf_close_ps(PQ_PACE_WAIT, k);
         pf_close_ps(PQ_OVL_CPU, k);
         pf_us[PQ_TEAR] = pf_cnt[PQ_TEAR]; pf_ps[PQ_TEAR] += pf_cnt[PQ_TEAR]; pf_cnt[PQ_TEAR] = 0;
-        pf_us[PQ_VBL_WAIT] = pf_wdelta(&pf_ps[PQ_VBL_WAIT], &pf_vbl0) / k;           /* (S5c: these two waits are booked straight into their period sums by the asm; this frame's part is the change since the last close) */
-        pf_us[PQ_FLARE_WAIT] = pf_wdelta(&pf_ps[PQ_FLARE_WAIT], &pf_fl0) / k;
+        pf_us[PQ_VBL_WAIT] = pf_wdelta(&pf_ps[PQ_VBL_WAIT], &pf_vbl0) / k;           /* (S5c: VBL_WAIT is booked straight into its period sum; this frame's part is the change since the last close) */
+        pf_close_row(PQ_FLARE_WAIT, k);                                              /* #1225: booked per frame into pf_cyc[PQ_FLARE_WAIT] by ld_flare -> wl_end */
     }
     {   /* #1206 Slice 4: single-writer REL cache miss/rebuild sub-meters (inside CULL, not added to REST top) */
         _Static_assert(PQ_CULL_PBJ_MISS == PQ_CULL_SC_MISS + 3 && PQ_CULL_PBJ_MISS < PF_WROWS,
@@ -487,8 +487,10 @@ PF_CO static void pf_frame(u32 frame_us, u32 cpu_us, u32 gw_us, u32 active)
         pf_us[PQ_GPU_BUSY] = gov_gpu_busy_last;
         pf_r3_push(PQ_GPU_BUSY, gov_gpu_busy_last);
         if (active && frame_us <= 250000u && gov_gpu_busy_last > 1u) {
+            u32 wg = gov_gi_wg, wk = gov_gi_wk;
+            if (gov_inter_us > wg) { wg = gov_inter_us; wk = 0xFEu; } /* #1225: inter-frame pre-GM_WB CPU gap */
             for (i = 0; i < 3u; i++) { pf_gs[i] += v[i]; if (v[i] > pf_gm[i]) pf_gm[i] = v[i]; }
-            if (gov_gi_wg > pf_gwg) { pf_gwg = gov_gi_wg; pf_gwk = gov_gi_wk; }
+            if (wg > pf_gwg) { pf_gwg = wg; pf_gwk = wk; }
             pf_gb += gov_gpu_busy_last; pf_gp += gov_busy_pp; pf_gn++;
         }
     }
@@ -500,20 +502,23 @@ PF_CO static void pf_frame(u32 frame_us, u32 cpu_us, u32 gw_us, u32 active)
 PF_CO static void pf_wsamples(void)
 {
     u32 i, dn, dnp, dno, ds, dp, dg;
-    u32 dnc, dns, dcg, dsg;
+    u32 dnc, dns, dnm, dcg, dsg, dmr;
     struct pf_gsn *s = &pf_gsnap;
     if (pf_pn[PQ_GPU_BUSY] < s->nb) s->nb = s->span = 0;       /* (cleared: the old page's formatter) */
     if (pf_pn[PQ_GPU_PERIOD] < s->np) s->np = s->per = 0;
     if (pf_pn[PQ_OVL_GPU] < s->no) s->no = s->ovlg = 0;
     if (pf_pn[PQ_CULL_GPU] < s->ncg) s->ncg = s->cg = 0;
     if (pf_pn[PQ_SEAM_GPU] < s->nsg) s->nsg = s->sg = 0;
+    if (pf_pn[PQ_GPU_MIRR] < s->nmr) s->nmr = s->mr = 0;
     dn = pf_pn[PQ_GPU_BUSY] - s->nb; dnp = pf_pn[PQ_GPU_PERIOD] - s->np; dno = pf_pn[PQ_OVL_GPU] - s->no;
     ds = pf_ps[PQ_GPU_SPAN] - s->span; dp = pf_ps[PQ_GPU_PERIOD] - s->per; dg = pf_ps[PQ_OVL_GPU] - s->ovlg;
-    dnc = pf_pn[PQ_CULL_GPU] - s->ncg; dns = pf_pn[PQ_SEAM_GPU] - s->nsg;
-    dcg = pf_ps[PQ_CULL_GPU] - s->cg; dsg = pf_ps[PQ_SEAM_GPU] - s->sg;
+    dnc = pf_pn[PQ_CULL_GPU] - s->ncg; dns = pf_pn[PQ_SEAM_GPU] - s->nsg; dnm = pf_pn[PQ_GPU_MIRR] - s->nmr;
+    dcg = pf_ps[PQ_CULL_GPU] - s->cg; dsg = pf_ps[PQ_SEAM_GPU] - s->sg; dmr = pf_ps[PQ_GPU_MIRR] - s->mr;
     pf_gnw = dn;
     pf_mean[PQ_GPU_SPAN] = dn ? ds / dn : 0u; pf_mean[PQ_GPU_PERIOD] = dnp ? dp / dnp : 0u; pf_mean[PQ_OVL_GPU] = dno ? dg / dno : 0u;
-    pf_mean[PQ_CULL_GPU] = dnc ? dcg / dnc : 0u; pf_mean[PQ_SEAM_GPU] = dns ? dsg / dns : 0u;
+    pf_mean[PQ_CULL_GPU] = dnc ? dcg / dnc : 0u; pf_mean[PQ_SEAM_GPU] = dns ? dsg / dns : 0u; pf_mean[PQ_GPU_MIRR] = dnm ? dmr / dnm : 0u;
+    if (!dnc) { pf_us[PQ_CULL_GPU] = 0u; pf_r3_push(PQ_CULL_GPU, 0u); pf_r3_push(PQ_CULL_GPU, 0u); pf_r3_push(PQ_CULL_GPU, 0u); }
+    if (!dns) { pf_us[PQ_SEAM_GPU] = 0u; pf_r3_push(PQ_SEAM_GPU, 0u); pf_r3_push(PQ_SEAM_GPU, 0u); pf_r3_push(PQ_SEAM_GPU, 0u); }
     for (i = 0; i < PF_GPH_N; i++) {
         u32 u = pf_gph_us[i], c = pf_gph_cpu[i];
         pf_wph_us[i] = dn ? (u < s->us[i] ? u : u - s->us[i]) / dn : 0u;
@@ -522,8 +527,8 @@ PF_CO static void pf_wsamples(void)
     }
     s->nb = pf_pn[PQ_GPU_BUSY]; s->np = pf_pn[PQ_GPU_PERIOD]; s->no = pf_pn[PQ_OVL_GPU];
     s->span = pf_ps[PQ_GPU_SPAN]; s->per = pf_ps[PQ_GPU_PERIOD]; s->ovlg = pf_ps[PQ_OVL_GPU];
-    s->ncg = pf_pn[PQ_CULL_GPU]; s->nsg = pf_pn[PQ_SEAM_GPU];
-    s->cg = pf_ps[PQ_CULL_GPU]; s->sg = pf_ps[PQ_SEAM_GPU];
+    s->ncg = pf_pn[PQ_CULL_GPU]; s->nsg = pf_pn[PQ_SEAM_GPU]; s->nmr = pf_pn[PQ_GPU_MIRR];
+    s->cg = pf_ps[PQ_CULL_GPU]; s->sg = pf_ps[PQ_SEAM_GPU]; s->mr = pf_ps[PQ_GPU_MIRR];
 }
 /* the governor's window closed (gov_frame_core): publish its means / maxima */
 PF_CO static void pf_window(void)

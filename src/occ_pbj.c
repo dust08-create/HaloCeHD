@@ -152,7 +152,7 @@ PBJ_GR static int pbj_init(void)
             pbc_pool = pbj_h_pool.base_addr;
             pbc_pool_sz = pbj_h_pool.granted_bytes;
             gov_cache_register(&pbj_h_pool, 0xC108u, GOV_DOM_DMA_STREAM, 130u,
-                               512u << 10, 1536u << 10, 128u << 10, (u8)PQ_CULL_PBJ_MISS);
+                               512u << 10, 1536u << 10, 128u << 10, PQ_CULL_PBJ_MISS);
         }
         if (!pbc_t || !pbj_c) {
             u32 sz_t = PBC_N * (u32)sizeof(struct pbc_e), sz_c = PBJ_C * (u32)sizeof(struct pbj_cp);

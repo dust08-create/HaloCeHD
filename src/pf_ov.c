@@ -277,28 +277,57 @@ static u16 *ov_buckets(u16 *d, const char *tick)          /* the CPU work bucket
     }
     return d;
 }
-static u16 *ov_n_l2(u16 *d)                               /* CPU: the total, the work buckets (they sum to it), then the CPU's waiting: on the GPU, and IDLE = the governor's slack (pace + vsync + flare) */
+static u16 *ov_n_l2(u16 *d)                               /* CPU: total, work buckets, WAIT GPU (incl. FLARE sub-wait), and IDLE = intentional pacing/vsync slack (#1225) */
 {
     d = ov_lab(d, "CPU ", OV_W(FRAME_CPU)); d = pf_put(d, " =");
     d = ov_buckets(d, " TICK ");
     d = ov_lab(d, " | WAIT GPU ", OV_W(GPU_WAITED));
-    d = ov_wms(pf_put(d, " IDLE "), OV_W(PACE_WAIT) + OV_W(VBL_WAIT) + OV_W(FLARE_WAIT));
+    if (OV_W(FLARE_WAIT) >= 50u) { d = ov_lab(d, " (FLARE ", OV_W(FLARE_WAIT)); *d++ = ')'; }
+    d = ov_wms(pf_put(d, " IDLE "), OV_W(PACE_WAIT) + OV_W(VBL_WAIT));
     *d++ = 0;
     return d;
 }
-static u16 *ov_n_l3(u16 *d)                               /* GPU: the busy total (EST when it is the estimate), the phases, then the GPU's not-working time: STARVE (waiting on the CPU), PACE, FLIP */
+static const char *ov_starve_ph(u32 wk)                     /* #1225: coarse phase bucket name of worst GPU starve gap (pf_gi_wk) */
+{
+    if (wk == 0xFEu) return "INTER";
+    if (wk == 0xFFu) return "LIM";
+    if (wk < 3u) return "PRE";
+    if (wk == 3u) return "OBJ";
+    if (wk == 4u) return "WLD1";
+    if (wk < 11u) return "LIT";
+    if (wk < 17u) return "WLDN";
+    if (wk < 22u) return "FX";
+    if (wk < 24u) return "GLOW";
+    if (wk == 24u) return "HUD";
+    return 0;
+}
+static u16 *ov_starve_tag(u16 *d)
+{
+    const char *nm;
+    if (pf_win && pf_gnw && OV_W(GPU_STARVE) >= 500u && (nm = ov_starve_ph(pf_gi_wk)) != 0) {
+        d = pf_put(d, " ("); d = pf_put(d, nm); *d++ = ')';
+    }
+    return d;
+}
+static u16 *ov_n_l3(u16 *d)                               /* GPU: busy total, phases + LIT(LGT/SHD/LMAP/DEC) + MIRR + CULL + PRESENT | STARVE PACE FLIP (#1225) */
 {
     const u32 *a = pf_wph_us;
     d = pf_put(d, OV_EST ? "GPU EST " : "GPU "); d = ov_gms(d, OV_W(GPU_BUSY)); d = pf_put(d, " =");
-    d = ov_ph_head(d, a, " PRE "); d = ov_ph(d, a, " HUD ", 24, 1);
-    if (pf_med3[PQ_CULL_GPU] || pf_mean[PQ_CULL_GPU]) { d = pf_put(d, " CULL "); d = ov_gms(d, pf_med3[PQ_CULL_GPU] ? pf_med3[PQ_CULL_GPU] : pf_mean[PQ_CULL_GPU]); }
-    /* PRESENT = the upscale (GPU_PHASE UPSC: the HY timestamp pair) + Present-side busy (pf_gpp: the PP pair minus the overlay, gov_busy_pp). Attribution per path:
-     * normal (the upscale runs in the HUD hook, before the PRESENT stamp): the phases gave up the upscale (49_gpu_markers.asm OVLAP) and the PP window starts after it: counted once.
-     * late_upscale (split screen / MSAA), hy_rtt_present (no HUD hook), no-HUD-hook paths: the upscale runs after the PRESENT stamp: no phase gave it up and the PP window already contains it:
-     * counted TWICE here (open, #386: needs the HY start in C). Not an equality with GPU_BUSY: the phases are raw timestamp deltas that include the GPU's starve gaps, gb_busy (gov.c gb_step) leaves them out,
-     * and the phase columns and pf_gpp average over different sample populations (pf_wsamples vs pf_frame). The line is a breakdown to read, not a sum to check. */
+    d = ov_ph(d, a, " PRE ", 0, 3); d = ov_ph(d, a, " OBJ ", 3, 1); d = ov_ph(d, a, " WLD1 ", 4, 1);
+    d = ov_ph(d, a, " LIT ", 5, 6);
+    if (a[5] + a[6] + a[7] + a[8] + a[9] + a[10] >= 50u) {
+        d = pf_put(d, " (LGT "); d = ov_gms(d, a[6] + a[10]);
+        d = pf_put(d, " SHD "); d = ov_gms(d, a[5]);
+        d = pf_put(d, " LMAP "); d = ov_gms(d, a[8]);
+        d = pf_put(d, " DEC "); d = ov_gms(d, a[7] + a[9]); *d++ = ')';
+    }
+    d = ov_ph(d, a, " WLDN ", 11, 6); d = ov_ph(d, a, " FX ", 17, 5); d = ov_ph(d, a, " GLOW ", 22, 2);
+    d = ov_ph(d, a, " HUD ", 24, 1);
+    if (pf_mean[PQ_GPU_MIRR] >= 50u) { d = pf_put(d, " MIRR "); d = ov_gms(d, pf_mean[PQ_GPU_MIRR]); }
+    if (pf_mean[PQ_CULL_GPU]) { d = pf_put(d, " CULL "); d = ov_gms(d, pf_mean[PQ_CULL_GPU]); }
     d = pf_put(d, " PRESENT "); d = ov_gms(d, a[OV_PH] + pf_gpp);
-    d = ov_glab(d, " | STARVE ", OV_W(GPU_STARVE)); d = ov_glab(d, " PACE ", OV_W(GPU_PACE)); d = ov_glab(d, " FLIP ", OV_W(GPU_FLIP));
+    d = ov_glab(d, " | STARVE ", OV_W(GPU_STARVE)); d = ov_starve_tag(d);
+    d = ov_glab(d, " PACE ", OV_W(GPU_PACE)); d = ov_glab(d, " FLIP ", OV_W(GPU_FLIP));
     *d++ = 0;
     return d;
 }
@@ -321,6 +350,7 @@ static u16 *ov_d_load(u16 *d)                               /* CPU and GPU again
     d = pf_put(d, "CPU "); d = ov_wms(d, OV_W(FRAME_CPU)); *d++ = ' '; d = ov_pct(d, OV_W(FRAME_CPU), fr, 1u);
     d = pf_put(d, OV_EST ? "  GPU EST " : "  GPU "); d = ov_gms(d, OV_W(GPU_BUSY)); *d++ = ' '; d = ov_pct(d, OV_W(GPU_BUSY), fr, pf_gnw);
     d = ov_lab(d, "  WAIT GPU ", OV_W(GPU_WAITED));
+    if (OV_W(FLARE_WAIT) >= 50u) { d = ov_lab(d, " (FLARE ", OV_W(FLARE_WAIT)); *d++ = ')'; }
     d = ov_lab(d, "  PACE ", OV_W(PACE_WAIT));
     d = pf_put(d, gov_last_bn == 2u ? "  BOUND GPU" : "  BOUND CPU");
     *d++ = 0;
@@ -342,12 +372,14 @@ static u16 *ov_phs(u16 *d, const u32 *a, const char *nm)  /* the columns of the 
 static u16 *ov_d_gpu(u16 *d)                               /* the GPU phases (GM_* of 40_gpu_timing.asm: PRE = CLR SKY PREP, GLOW with SCOPE) */
 {
     d = ov_phs(d, pf_wph_us, "GPU PRE ");
+    if (pf_mean[PQ_GPU_MIRR] >= 50u) { d = pf_put(d, " MIRR "); d = ov_gms(d, pf_mean[PQ_GPU_MIRR]); }
+    if (pf_mean[PQ_CULL_GPU]) { d = pf_put(d, " CULL "); d = ov_gms(d, pf_mean[PQ_CULL_GPU]); }
     *d++ = 0;
     return d;
 }
 static u16 *ov_d_idle(u16 *d)                               /* the GPU idle split, the real clocks, the overlay's own cost (and the dev CPU ledger) */
 {
-    d = ov_glab(d, "IDLE STARVE ", OV_W(GPU_STARVE)); d = ov_glab(d, " PACE ", OV_W(GPU_PACE)); d = ov_glab(d, " FLIP ", OV_W(GPU_FLIP));
+    d = ov_glab(d, "IDLE STARVE ", OV_W(GPU_STARVE)); d = ov_starve_tag(d); d = ov_glab(d, " PACE ", OV_W(GPU_PACE)); d = ov_glab(d, " FLIP ", OV_W(GPU_FLIP));
     d = pf_put(d, "  NV2A "); d = ov_dec(d, ov_nv2a_mhz());              /* NV2A core PLL, CPU (TSC) */
     d = pf_put(d, " CPU "); d = ov_dec(d, OV_U32(OVS_TSC_US)); d = pf_put(d, " MHZ");
     d = ov_lab(d, "  OVL CPU ", OV_W(OVL_CPU)); d = ov_glab(d, " GPU ", OV_W(OVL_GPU));
@@ -405,11 +437,11 @@ static u16 *ov_n_detail(u16 *d)                           /* dev detail lines: t
     d = pf_put(d, "LIT "); { u32 i; for (i = 0; i < 6u; i++) d = ov_gms(pf_put(d, ov_fine[i]), pf_wph_us[5u + i]); } *d++ = 0;
     d = pf_put(d, "WLDN "); { u32 i; for (i = 0; i < 6u; i++) d = ov_gms(pf_put(d, ov_fine[6u + i]), pf_wph_us[11u + i]); } *d++ = 0;
     d = pf_put(d, "FX "); { u32 i; for (i = 0; i < 5u; i++) d = ov_gms(pf_put(d, ov_fine[12u + i]), pf_wph_us[17u + i]); } *d++ = 0;
-    /* #6 shadow pass visibility: phase 8 ENVSHD (environment/BSP) vs character/object shadows */
-    d = pf_put(d, "SHD ENVSHD "); d = ov_gms(d, pf_wph_us[8u]);
+    /* #6/#1225 shadow pass visibility: phase 5 OBJSHD (render_object_shadows 0x5B710 + flare tests) vs phase 8 LMAP (environment_shadows_begin) */
+    d = pf_put(d, "SHD OBJ "); d = ov_gms(d, pf_wph_us[5u]);
+    d = pf_put(d, "  LMAP "); d = ov_gms(d, pf_wph_us[8u]);
     d = ov_sl(d, "  CUL ", occ_last.shdocc);
     d = ov_sl(d, "  LOD ", occ_last.shdlod);
-    d = pf_put(d, "  (OBJ SHD: NOT SPLIT)");
     *d++ = 0;
     d = ov_phs(d, pf_wph_cpu, "CPU PH PRE "); *d++ = 0;                /* (the CPU the render submission spent in each GPU phase: the old CPU line; its CULL column was the XS bracket, which read high: CULL is line 4) */
     d = ov_seam_line(d);
@@ -517,9 +549,9 @@ static u16 *ov_dev_net(u16 *d)                            /* DEV level, telem: t
 #endif
 static void ov_new_reset(void)                            /* the asm-owned cells nothing shows any more: reset here so they stay bounded; the sample sums stay (window deltas, pf_wsamples) */
 {
-    OV_U32(OVS_LD_GPU) = 0; OV_U32(OVS_LD_FRAME) = 0; OV_U32(OVS_LD_N) = 0; OV_U32(OVS_GT_FRAMES) = 0;   /* (the VBL_WAIT / FLARE_WAIT sums are cleared below) */
+    OV_U32(OVS_LD_GPU) = 0; OV_U32(OVS_LD_FRAME) = 0; OV_U32(OVS_LD_N) = 0; OV_U32(OVS_GT_FRAMES) = 0;   /* (the VBL_WAIT sum is cleared below; FLARE_WAIT closes per-frame via pf_cyc) */
     pf_ps[PQ_PACE_WAIT] = 0; pf_ps[PQ_OVL_CPU] = 0;
-    OV_U32(OVS_LD_VBL) = 0; pf_ps[PQ_FLARE_WAIT] = 0; pf_vbl0 = 0; pf_fl0 = 0;   /* (the VSYNC / FLARE sums too, with their frame-close snapshots: a switch to the old page must not show the sums of the whole NEW stretch; pf_wdelta reads a cleared sum with a zero snapshot as 0 change) */
+    OV_U32(OVS_LD_VBL) = 0; pf_vbl0 = 0;   /* (the VSYNC sum with its frame-close snapshot; FLARE_WAIT closes per-frame via pf_cyc) */
     OV_U32(OVS_OC_N) = 0; OV_A32(OVS_OC_SUM)[0] = 0; OV_A32(OVS_OC_SUM)[1] = 0; OV_A32(OVS_OC_SUM)[2] = 0; OV_A32(OVS_OC_SUM)[3] = 0;
 #if defined(TELEM) || defined(PLAYTEST)
     OV_U32(OVS_LD_DEV_PREV) = dev_total;
@@ -655,8 +687,7 @@ u32 pf_ov_snapshot(pf_ov_state_t *out)
     if (!out) return 0u;
     fr = pf_mean[PQ_FRAME_WALL];
     cpu = pf_mean[PQ_FRAME_CPU];
-    wait = pf_sat_add(pf_sat_add(pf_mean[PQ_GPU_WAITED], pf_mean[PQ_PACE_WAIT]),
-                      pf_sat_add(pf_mean[PQ_VBL_WAIT], pf_mean[PQ_FLARE_WAIT]));
+    wait = pf_sat_add(pf_sat_add(pf_mean[PQ_GPU_WAITED], pf_mean[PQ_PACE_WAIT]), pf_mean[PQ_VBL_WAIT]); /* #1225: FLARE_WAIT is inside GPU_WAITED */
     if (cpu > fr) cpu = fr;
     if (wait > fr) wait = fr;
     out->frame_id = pf_win;

@@ -27,8 +27,12 @@ typedef short s16;
 #include "helpers.h"
 #include "memory.h"                      /* L1 memory manager runtime contract (#477) */
 #include "stock/stock.h"                 /* STK_MAP_TYPE (occ_on_tick) */
+#ifdef TELEM
 #include "dev/dbg_flight.h"              /* #1021: Tier-2 flight macros (0 B unless -DH7_DBG_FLIGHT) */
 #include "dev/dbg_nv2a.h"                /* #1022: Tier-2 NV2A macros (0 B unless -DH7_DBG_NV2A) */
+#else
+#define H7_FLIGHT_LOG(cat, ev, a0, a1, tsc) ((void)0) /* #1021: no dev/ include outside TELEM */
+#endif
 #ifdef TELEM
 #define OCC_HYB                  /* culler hybrid V1 (src/dev/occ_hyb.c), dev flavours only (release / playtest: none) */
 #endif

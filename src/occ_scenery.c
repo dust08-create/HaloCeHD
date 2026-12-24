@@ -158,7 +158,7 @@ static void occ_scenery_mem_init(void)
             sc_calc_layout(sc_tri_bytes, &sc_trimax, &sc_vert_off, &sc_vmax);
             sc_used = 0; sv_used = 0;
             gov_cache_register(&sc_h_tri, 0xC104u, GOV_DOM_CPU_CACHE, 115u,
-                               64u << 10, 384u << 10, 32u << 10, (u8)PQ_CULL_SC_MISS);
+                               64u << 10, 384u << 10, 32u << 10, PQ_CULL_SC_MISS);
         }
     }
     if (!occ_sc_scr) {
