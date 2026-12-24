@@ -2,6 +2,8 @@ package main
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -323,5 +325,51 @@ func TestBranchWaivesFrom(t *testing.T) {
 	}
 	if !reApproveLine.MatchString("branch-waive src/occ_hyb.c:412") || !reApproveLine.MatchString("branch-waive *") {
 		t.Fatal("reApproveLine must recognize branch-waive")
+	}
+}
+
+func TestJudgeHWProof_AcceptsXbxBenchJSON(t *testing.T) {
+	xbxJSON := `{"ok":true,"head_sha":"662084aa11223344556677889900aabbccddeeff","head":{"build_tag":"s1225ddev","cpu_ms":10.5},"hit_blocks":["src/occ_hyb.c:12"],"missed_blocks":[]}`
+	in := branchCovInput("Closes #1227\nCaller: src/occ_hyb.c:hyb_e\nHW-Receipt: .tmp/bench.json\nVisual-Shot: https://example.invalid/s.png\n",
+		[]string{"src/occ_hyb.c"}, nil, map[string]string{".tmp/bench.json": xbxJSON})
+	if fs := judgeHWProof(in); len(fs) != 0 {
+		t.Fatalf("xbx bench JSON with ok:true, head object, and head_sha must pass hw-proof, got %+v", fs)
+	}
+	failJSON := `{"ok":false,"head_sha":"662084aa"}`
+	in2 := branchCovInput("Closes #1227\nCaller: src/occ_hyb.c:hyb_e\nHW-Receipt: .tmp/fail.json\nVisual-Shot: https://example.invalid/s.png\n",
+		[]string{"src/occ_hyb.c"}, nil, map[string]string{".tmp/fail.json": failJSON})
+	if fs := judgeHWProof(in2); !hasRule(fs, "hw-proof/receipt") {
+		t.Fatalf("ok:false receipt must fail hw-proof/receipt, got %+v", fs)
+	}
+}
+
+func TestParseAsmFileDirectiveEdgeCases(t *testing.T) {
+	for _, bad := range []string{".file", `.file 1 "unterminated`, `.file 1 notquoted`} {
+		if _, _, ok := parseAsmFileDirective(bad); ok {
+			t.Fatalf("expected parseAsmFileDirective(%q) false", bad)
+		}
+	}
+}
+
+func TestCheckHWProof_DiskFallback(t *testing.T) {
+	dir := t.TempDir()
+	tmp := filepath.Join(dir, ".tmp")
+	if err := os.MkdirAll(tmp, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tmp, "ok.json"), []byte(`{"ok":true,"build_tag":"t1dev"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("H7_PR_BODY", "Caller: src/dev/x.c:f\nHW-Receipt: .tmp/ok.json\n")
+	t.Setenv("H7_BUILD_TAG", "t1dev")
+	e := &Env{Root: dir, Changes: []Change{{Status: 'M', Path: "src/dev/x.c"}}}
+	fs, err := checkHWProof(t.Context(), e)
+	if err != nil || len(fs) != 0 {
+		t.Fatalf("expected disk fallback PASS, got err=%v fs=%+v", err, fs)
+	}
+	t.Setenv("H7_PR_BODY", "Caller: src/dev/x.c:f\nHW-Receipt: ..\\escape.json\n")
+	fs, err = checkHWProof(t.Context(), e)
+	if err != nil || !hasRule(fs, "hw-proof/receipt") {
+		t.Fatalf("expected traversal rejection, got err=%v fs=%+v", err, fs)
 	}
 }

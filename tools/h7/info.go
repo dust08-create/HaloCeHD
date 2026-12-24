@@ -286,6 +286,9 @@ func (r *Recipe) occOff(defines []string) int64 {
 			best, off = f.OccPrio, f.OccOff
 		}
 	}
+	if slices.Contains(defines, "DEV_COV_BRANCH") && off > 0xA000 {
+		return 0xA000
+	}
 	return off
 }
 

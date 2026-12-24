@@ -5,8 +5,10 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -78,7 +80,9 @@ func genPath(dir, name string) string { return filepath.ToSlash(filepath.Join(di
 // covBranchFlags instrument one object for #1099 slice 2a branch coverage:
 // trace-pc call sites plus -g1 line tables in occ.elf (0 B in occ.bin) so xbx
 // can addr2line the PCs dv_cov_tbl records. DEV_COV_BRANCH arms src/dev/cov_pc.c.
-var covBranchFlags = []string{"-fsanitize-coverage=trace-pc", "-g1", "-DDEV_COV_BRANCH"}
+// -fno-optimize-sibling-calls (#1227) is mandatory: a tail-call `jmp __sanitizer_cov_trace_pc`
+// would make dv_cov_record read the CALLER's return address and NOP out the caller's `call <func>`.
+var covBranchFlags = []string{"-fsanitize-coverage=trace-pc", "-fno-optimize-sibling-calls", "-g1", "-DDEV_COV_BRANCH"}
 
 // covPlan validates covFiles against the layer sources and splits it into the
 // layer paths to instrument individually and whether the occ unity TU must be
@@ -102,8 +106,8 @@ func covPlan(covFiles []string, layerPaths []string, defines []string) (layerCov
 	}
 	layerCov = map[string]bool{}
 	for _, f := range covFiles {
-		f = strings.ReplaceAll(strings.TrimSpace(f), "\\", "/")
-		if f == "" || !strings.HasSuffix(f, ".c") || strings.HasPrefix(f, "/") || strings.Contains(f, "..") {
+		f = path.Clean(strings.ReplaceAll(strings.TrimSpace(f), "\\", "/"))
+		if f == "" || f == "." || !strings.HasSuffix(f, ".c") || strings.HasPrefix(f, "/") || strings.HasPrefix(f, "..") || strings.Contains(f, "/..") {
 			return nil, false, xef("branch coverage: %q is not a repo-relative .c path", f)
 		}
 		if layers[f] {
@@ -113,6 +117,69 @@ func covPlan(covFiles []string, layerPaths []string, defines []string) (layerCov
 		}
 	}
 	return layerCov, occCov, nil
+}
+
+// parseAsmFileDirective parses `.file <id> "<p>" ["<name>"] [md5 ...]` with proper C-string unquoting (#1227).
+func parseAsmFileDirective(tr string) (id, filePath string, ok bool) {
+	rest := strings.TrimSpace(strings.TrimPrefix(tr, ".file"))
+	sp := strings.IndexAny(rest, " \t")
+	if sp <= 0 {
+		return "", "", false
+	}
+	id, rest = rest[:sp], strings.TrimSpace(rest[sp:])
+	var qs []string
+	for len(qs) < 2 && strings.HasPrefix(rest, `"`) {
+		q, err := strconv.QuotedPrefix(rest)
+		if err != nil {
+			return "", "", false
+		}
+		uq, err := strconv.Unquote(q)
+		if err != nil {
+			uq = q[1 : len(q)-1]
+		}
+		qs, rest = append(qs, uq), strings.TrimSpace(rest[len(q):])
+	}
+	if len(qs) == 0 {
+		return "", "", false
+	}
+	return id, path.Clean(strings.ReplaceAll(strings.Join(qs, "/"), "\\", "/")), true
+}
+
+func filterOccCovAsm(asm string, want map[string]bool) (string, error) {
+	var out strings.Builder
+	out.Grow(len(asm))
+	wantID, curWant, kept := map[string]bool{}, false, 0
+	for line := range strings.SplitSeq(asm, "\n") {
+		tr := strings.TrimSpace(line)
+		f := strings.Fields(tr)
+		switch {
+		case len(f) >= 3 && f[0] == ".file":
+			if id, p, ok := parseAsmFileDirective(tr); ok {
+				for w := range want {
+					w = path.Clean(strings.ReplaceAll(w, "\\", "/"))
+					base := strings.TrimPrefix(w, "src/")
+					if p == w || strings.HasSuffix(p, "/"+w) || p == base || strings.HasSuffix(p, "/"+base) {
+						wantID[id] = true
+					}
+				}
+			}
+		case len(f) >= 2 && f[0] == ".loc":
+			curWant = wantID[f[1]]
+		case strings.HasPrefix(tr, ".section") || strings.HasPrefix(tr, ".size"):
+			curWant = false
+		case strings.HasPrefix(tr, "call") && strings.Contains(tr, "__sanitizer_cov_trace_pc"):
+			if !curWant {
+				continue
+			}
+			kept++
+		}
+		out.WriteString(line)
+		out.WriteByte('\n')
+	}
+	if len(want) > 0 && (len(wantID) == 0 || kept == 0) {
+		return "", xef("branch coverage: filterOccCovAsm kept %d trace-pc sites (%d matched .file IDs) for %v", kept, len(wantID), want)
+	}
+	return out.String(), nil
 }
 
 // build compiles and links the C module into gdir; the returned size is its virtual (RAM) size including the
@@ -156,10 +223,14 @@ func (c *cmodSpec) build(ctx context.Context, gdir string, maxSize int64) (int64
 		link = append(link, bo)
 		cc = append(cc, xsp("-DBOOT_VA=0x%x", c.bootVA))
 	}
+	occAsm := ""
 	if occCov {
 		cc = append(cc, covBranchFlags...)
+		occAsm = genPath(gdir, "occ.s")
+		cc = append(cc, "-I", gdir, "-MD", "-MF", o+".d", "-S", c.root+"/"+r.occSource(), "-o", occAsm)
+	} else {
+		cc = append(cc, "-I", gdir, "-MD", "-MF", o+".d", "-c", c.root+"/"+r.occSource(), "-o", o) // -MD: the files it opens (#749, the folders check)
 	}
-	cc = append(cc, "-I", gdir, "-MD", "-MF", o+".d", "-c", c.root+"/"+r.occSource(), "-o", o) // -MD: the files it opens (#749, the folders check)
 
 	// occ.c and every layer source compile at the same time; the archive and the link keep the recipe's order.
 	extra := [][]string{cc}
@@ -172,6 +243,29 @@ func (c *cmodSpec) build(ctx context.Context, gdir string, maxSize int64) (int64
 	lib, feats, _, err := compileLayersCov(ctx, r, c.tc, c.root, gdir, cflags, c.defines, true, nil, layerCov, extra...)
 	if err != nil {
 		return 0, err
+	}
+	if occAsm != "" {
+		raw, err := os.ReadFile(occAsm)
+		if err != nil {
+			return 0, err
+		}
+		want := map[string]bool{}
+		for _, f := range c.covFiles {
+			f = path.Clean(strings.ReplaceAll(strings.TrimSpace(f), "\\", "/"))
+			if !layerCov[f] {
+				want[f] = true
+			}
+		}
+		filtered, err := filterOccCovAsm(string(raw), want)
+		if err != nil {
+			return 0, err
+		}
+		if err := os.WriteFile(occAsm, []byte(filtered), 0o644); err != nil {
+			return 0, err
+		}
+		if _, err := runTool(ctx, "", c.tc.cc, "-m32", "-c", occAsm, "-o", o); err != nil {
+			return 0, err
+		}
 	}
 	link = append(link, feats...)
 	ldCmd := append([]string{c.tc.prog("ld"), "-m", "elf_i386", "-T", ld, "-o", elf, o}, append(link, lib)...)

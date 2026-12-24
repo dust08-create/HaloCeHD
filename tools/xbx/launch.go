@@ -1,41 +1,12 @@
 package main
 
-import (
-	"path"
-)
-
-// Relaunch, boot wait, health hold and the record of builds that ran healthy.
+import "path"
 
 // BootResult is a console that came back with a new boot.
 type BootResult struct {
 	Hello  HelloInfo
-	Took   xdur // from the request to the hello of the new boot id
-	Frames xdur // from the request to the first proof of frames (Present counter advancing); 0 = not measured (launch)
-}
-
-// Launch asks for the cold boot (file "": xl reboot, mode 0: the game thread's SMC reset; the modchip
-// then boots dev.xbe) or, with a file name, for the console's launch op of that file (test.xbe: a trial boot), and waits for the hello of the new boot. wantTag != "" also demands that
-// build tag: a console that comes up as another build is an error.
-// It reports done only after the relaunched console has said hello.
-func (s *Session) Launch(wantTag, file string) (*BootResult, error) {
-	if err := s.requireSlotFree(); err != nil {
-		return nil, err
-	}
-	if st, _, err := s.X.Status(s.Soon()); err == nil {
-		rememberLevel(st.Map)
-	}
-	old := s.Hello.Boot
-	t0 := xnow()
-	var rerr error
-	if file == "" {
-		rerr = s.X.Reboot(s.Soon())
-	} else {
-		rerr = s.X.LaunchFile(file, s.Soon())
-	}
-	if rerr != nil {
-		return nil, rerr
-	}
-	return s.waitBoot(old, wantTag, t0, nil)
+	Took   xdur // from request to hello of new boot id
+	Frames xdur // from request to first Present advance
 }
 
 func stepDeadline(end xtm) xtm {
@@ -100,9 +71,8 @@ func (s *Session) Relaunch(xbe, wantTag string, mask, drill uint32) (*BootResult
 	if err != nil {
 		return nil, err
 	}
-	sym := tableLookup(t)
+	sym, rlSyms := tableLookup(t), xss{"rl_name", "rl_mask", "rl_drill", "rl_req", "rl_st"}
 	var addr [5]uint32
-	rlSyms := xss{"rl_name", "rl_mask", "rl_drill", "rl_req", "rl_st"}
 	for i, n := range rlSyms {
 		if addr[i], err = sym(n); err != nil {
 			return nil, xef("%w (relaunch needs the dev build with src/dev/rl.c)", err)
@@ -110,15 +80,11 @@ func (s *Session) Relaunch(xbe, wantTag string, mask, drill uint32) (*BootResult
 	}
 	name := make(xbs, relaunchNameMax)
 	copy(name, xbe)
-	reqs := xpw{
-		{Addr: addr[0], Data: name},
-		{Addr: addr[1], Data: appendU32(nil, mask)},
-		{Addr: addr[2], Data: appendU32(nil, drill)},
-		{Addr: addr[3], Data: appendU32(nil, 1)},
-	}
-	old := s.Hello.Boot
-	t0 := xnow()
-	sts, err := s.X.Poke(reqs, s.Soon())
+	old, t0 := s.Hello.Boot, xnow()
+	sts, err := s.X.Poke(xpw{
+		{Addr: addr[0], Data: name}, {Addr: addr[1], Data: appendU32(nil, mask)},
+		{Addr: addr[2], Data: appendU32(nil, drill)}, {Addr: addr[3], Data: appendU32(nil, 1)},
+	}, s.Soon())
 	if err != nil {
 		return nil, err
 	}
@@ -129,11 +95,8 @@ func (s *Session) Relaunch(xbe, wantTag string, mask, drill uint32) (*BootResult
 	}
 	stuck := func() error {
 		res, err := s.X.Peek(xpr{{Addr: addr[4], Len: 4}, {Addr: addr[4] + 4, Len: 4}}, s.Soon())
-		if err != nil || len(res) != 2 || len(res[0].Data) < 4 || len(res[1].Data) < 4 {
-			return nil
-		}
-		st, e := le32(res[0].Data, 0), le32(res[1].Data, 0)
-		if st == 2 {
+		if err == nil && len(res) == 2 && len(res[0].Data) >= 4 && len(res[1].Data) >= 4 && le32(res[0].Data, 0) == 2 {
+			e := le32(res[1].Data, 0)
 			return xef("the console refused the relaunch (rl_st=2, rl_err=%d: %s)", e, relaunchErrText(e))
 		}
 		return nil
@@ -179,27 +142,25 @@ func (s *Session) waitFrames(res *BootResult, t0 xtm) error {
 	return xef("boot id %08x said hello %.1f s after the request but its Present counter did not advance within %v: the game is not drawing (hung while loading?): %w", res.Hello.Boot, res.Took.Seconds(), limit, errTimeout)
 }
 
-const relaunchNameMax = 48
+const (
+	relaunchNameMax = 48
+	noHelloHint     = "the console may be locked (the owner resets it) or sitting at the dashboard (the xbe did not load: the owner launches it)"
+)
 
-// framesLimit, when set (tests), replaces deploy_boot_s as the wait for the Present counter to advance.
-var framesLimit xdur
-
-// framesPoll is the pause between the status reads that prove the Present counter advances; tests shorten it.
-var framesPoll = 250 * xms
-
-var relaunchErrs = xss{
-	1:  "bad request value",
-	2:  "HalReturnToFirmware's stock bytes were not saved",
-	3:  "the profiler's IDT hook is in: poke prof_req=u32:2 first",
-	4:  "the slow-disk hook is in: turn ds_req off first",
-	5:  "no image name",
-	6:  "no LaunchDataPage memory (dev region cap?)",
-	7:  "no STICKY carrier",
-	8:  "the D: link cannot be read (no game root)",
-	9:  "no name and the running image is not under the game root",
-	10: "empty or bad name",
-	11: "path too long for the launch page",
-}
+var (
+	framesLimit       xdur
+	framesPoll        = 250 * xms
+	stuckEvery        = 2 * xsec
+	slotProbeWait     = 2 * xsec
+	relaunchLocalDirs = xss{"builds"}
+	relaunchErrs      = xss{
+		1: "bad request value", 2: "HalReturnToFirmware's stock bytes were not saved",
+		3: "the profiler's IDT hook is in: poke prof_req=u32:2 first", 4: "the slow-disk hook is in: turn ds_req off first",
+		5: "no image name", 6: "no LaunchDataPage memory (dev region cap?)", 7: "no STICKY carrier",
+		8: "the D: link cannot be read (no game root)", 9: "no name and the running image is not under the game root",
+		10: "empty or bad name", 11: "path too long for the launch page",
+	}
+)
 
 func relaunchErrText(e uint32) string {
 	if int(e) < len(relaunchErrs) && relaunchErrs[e] != "" {
@@ -208,18 +169,8 @@ func relaunchErrText(e uint32) string {
 	return "unknown"
 }
 
-// requireSlotFree refuses a reboot or launch while an xw job holds the console's job slot (a put or
-// get in flight would be cut off, a half-written .tmp left). It asks with a harmless df job: busy
-// after a short wait is a refusal; a console without the job op is not checked.
-// stuckEvery is how often a waiting relaunch asks the console whether it refused; tests shorten it.
-var stuckEvery = 2 * xsec
-
-// slotProbeWait is how long the df probe waits for a busy slot; tests shorten it.
-var slotProbeWait = 2 * xsec
-
 func (s *Session) requireSlotFree() error {
-	op, err := s.X.op("job")
-	if err != nil || op == 0 {
+	if op, err := s.X.op("job"); err != nil || op == 0 {
 		return nil
 	}
 	if _, err := s.X.RunJob(jobDf, 0, 0, nil, s.Bulk, xnow().Add(slotProbeWait)); xis(err, errBusySlot) {
@@ -227,11 +178,6 @@ func (s *Session) requireSlotFree() error {
 	}
 	return nil
 }
-
-const noHelloHint = "the console may be locked (the owner resets it) or sitting at the dashboard (the xbe did not load: the owner launches it)"
-
-// relaunchLocalDirs are the folders searched for a local build of the same file name (builds/ of the repo).
-var relaunchLocalDirs = xss{"builds"}
 
 // checkRelaunchTarget refuses a relaunch before anything is poked when the xbe is not on the console (a missing file lands the console
 // on the dashboard), or when its size or crc32 differs from a local build of the same name (a stale upload). A name starting with a

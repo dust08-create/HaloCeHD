@@ -9,7 +9,6 @@ import (
 	"maps"
 	"os"
 	"os/exec"
-
 	"regexp"
 	"slices"
 	"strconv"
@@ -39,6 +38,8 @@ type BenchEnv struct {
 	AA     *uint32 `json:"set_aa,omitempty"`
 	GovEn  *uint32 `json:"g_gov_en,omitempty"`
 	PStats *uint32 `json:"set_pstats,omitempty"`
+	SlowPM *uint32 `json:"g_slow_pm,omitempty"`
+	TscUS  *uint32 `json:"g_tsc_per_us,omitempty"`
 }
 
 // BenchSceneDelta records per-scene deltas against a baseline build or receipt.
@@ -131,6 +132,7 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 			covDiff := fs.String("cov-branch-diff", "", "git diff -U0 for missed_blocks")
 			expectRes := fs.String("expect-res", defaultExpectRes, "expected WxH")
 			allowRes := fs.Bool("allow-res", false, "skip res check")
+			stockCPU := fs.Bool("stock-cpu", true, "simulate stock 733 MHz CPU via g_slow_pm when console CPU > 900 MHz")
 			baselineReceipt := fs.String("baseline-receipt", "", "baseline receipt JSON")
 			noPerfFail := fs.Bool("no-perf-fail", false, "ignore perf regression")
 			return func(c *Ctx, pos xss) int {
@@ -142,6 +144,8 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 					return usage("--samples and --frames must be >= 1, --ram-cap-mb > 0")
 				case (*baseXBE == "") != (*headXBE == ""):
 					return usage("give both --base and --head for A/B mode, or neither")
+				case *covDiff != "" && *covElf == "":
+					return usage("--cov-branch-diff needs --cov-branch-elf (the dev occ.elf that maps PCs to lines)")
 				}
 				wantW, wantH, err := parseExpectRes(*expectRes)
 				if err != nil && !*allowRes {
@@ -154,9 +158,6 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 				if len(funcs) > 0 && *headXBE == "" {
 					return usage("--cover-funcs/--cover-file need A/B mode: only an uploaded --head can be armed")
 				}
-				if *covDiff != "" && *covElf == "" {
-					return usage("--cov-branch-diff needs --cov-branch-elf (the dev occ.elf that maps PCs to lines)")
-				}
 				var covChanged xmb
 				if *covDiff != "" {
 					b, err := xrf(*covDiff)
@@ -165,8 +166,7 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 					}
 					covChanged = parseCovDiff(string(b))
 				}
-				*headSHA = benchSHA(*headSHA)
-				if *saveReceipt && *headSHA == "" {
+				if *headSHA = benchSHA(*headSHA); *saveReceipt && *headSHA == "" {
 					return usage("--save-receipt requires a head_sha (give --head-sha)")
 				}
 				rows, err := loadScenes()
@@ -175,15 +175,13 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 				}
 				var targets []benchTarget
 				for _, raw := range xsplit(*scenesFlag, ",") {
-					name := xtrim(raw)
-					if name == "" {
-						continue
+					if name := xtrim(raw); name != "" {
+						lvl, d, code, msg := resolveScene(rows, name, "", "")
+						if code != "" {
+							return c.Refuse(code, msg)
+						}
+						targets = append(targets, benchTarget{name, lvl, d})
 					}
-					lvl, d, code, msg := resolveScene(rows, name, "", "")
-					if code != "" {
-						return c.Refuse(code, msg)
-					}
-					targets = append(targets, benchTarget{name, lvl, d})
 				}
 				if len(targets) == 0 {
 					return usage("give at least one scene in --scenes")
@@ -266,14 +264,11 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 							return err
 						}
 						pcs, overflow, err := parseCovTable(tbl)
-						if err != nil {
-							return err
-						}
 						for _, pc := range pcs {
 							covPCs[pc] = true
 						}
 						covOverflow = max(covOverflow, overflow)
-						return nil
+						return err
 					}
 					runPass := func(acc []sceneAcc, envOut **BenchEnv) error {
 						infos, err := s.X.Streams(s.Soon())
@@ -288,19 +283,23 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 						if err != nil {
 							return err
 						}
+						lookup := tableLookup(t)
 						var ramAddrs [5]uint32
 						for i, name := range xsplit("dv_avail_tot,dv_avail_min,dv_avail_now,dv_mem,dv_img", ",") {
-							if ramAddrs[i], err = tableLookup(t)(name); err != nil {
+							if ramAddrs[i], err = lookup(name); err != nil {
 								return err
 							}
 						}
-						if envOut != nil && *envOut == nil {
-							*envOut = s.readBenchEnv(tableLookup(t))
-						}
-						addMed := func(dst *[]float64, v []float64) {
-							if len(v) > 0 {
-								slices.Sort(v)
-								*dst = append(*dst, pct(v, 50))
+						if tscAddr, e1 := lookup("g_tsc_per_us"); *stockCPU && e1 == nil {
+							if pmAddr, e2 := lookup("g_slow_pm"); e2 == nil {
+								if b, ok, err := s.X.peek1(tscAddr, 4, s.Soon()); err == nil && ok && len(b) == 4 {
+									if tsc := le32(b, 0); tsc > 900 && tsc <= 4000 {
+										pm := min(max((tsc*1000+366)/733, 1000), 4000)
+										if err := s.X.poke1(pmAddr, appendU32(nil, pm), "g_slow_pm stock-cpu", s.Soon()); err != nil {
+											return xef("stock-cpu g_slow_pm poke failed: %v", err)
+										}
+									}
+								}
 							}
 						}
 						for i, tg := range targets {
@@ -308,14 +307,23 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 							if err != nil {
 								return err
 							}
+							if envOut != nil && *envOut == nil {
+								*envOut = s.readBenchEnv(lookup)
+							}
 							a := &acc[i]
 							a.frames, a.cpu, a.gpu, a.peakMB = append(a.frames, fms...), append(a.cpu, cms...), append(a.gpu, gms...), max(a.peakMB, peakMB)
 							if freeMB > 0 && (a.freeMB == 0 || freeMB < a.freeMB) {
 								a.freeMB = freeMB
 							}
-							addMed(&a.meds, fms)
-							addMed(&a.cpuMeds, cms)
-							addMed(&a.gpuMeds, gms)
+							for _, pair := range [3]struct {
+								dst *[]float64
+								v   []float64
+							}{{&a.meds, fms}, {&a.cpuMeds, cms}, {&a.gpuMeds, gms}} {
+								if len(pair.v) > 0 {
+									slices.Sort(pair.v)
+									*pair.dst = append(*pair.dst, pct(pair.v, 50))
+								}
+							}
 						}
 						return nil
 					}
@@ -324,10 +332,8 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 					emit := func(detail string, base *BenchBuild, head BenchBuild, extra M, cmpBase *BenchBuild, baseErr error) int {
 						c.Detail = detail
 						gateOK, gateNote := true, ""
-						if !*allowRes {
-							if err := checkBenchRes(head.Env, wantW, wantH); err != nil {
-								gateOK, extra["res_error"], gateNote = false, err.Error(), gateNote+err.Error()+"\n"
-							}
+						if err := checkBenchRes(head.Env, wantW, wantH); !*allowRes && err != nil {
+							gateOK, extra["res_error"], gateNote = false, err.Error(), gateNote+err.Error()+"\n"
 						}
 						if baseErr != nil {
 							gateOK, extra["baseline_error"], gateNote = false, baseErr.Error(), gateNote+baseErr.Error()+"\n"
@@ -343,9 +349,10 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 						maps.Copy(m, extra)
 						note, rerr := "", error(nil)
 						if *saveReceipt {
-							var p string
-							if p, rerr = saveBenchReceipt(*headSHA, m); rerr == nil {
+							if p, err := saveBenchReceipt(*headSHA, m); err == nil {
 								m["receipt_path"], note = p, "receipt saved: "+p+"\n"
+							} else {
+								rerr = err
 							}
 						}
 						c.Emit(m, formatBench(base, head, *samples, *frames, *ramCap)+gateNote+cover+note)
@@ -357,8 +364,6 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 						}
 						return ExitOK
 					}
-					// addCov folds the branch-coverage receipt fields into extra
-					// (no-op without --cov-branch-elf).
 					addCov := func(extra M) error {
 						if *covElf == "" {
 							return nil
@@ -369,8 +374,7 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 							return err
 						}
 						hit, missed := covBlocks(covChanged, hitLines)
-						extra["hit_blocks"], extra["missed_blocks"] = hit, missed
-						extra["cov_overflow"], extra["cov_table_hits"] = covOverflow, len(pcs)
+						extra["hit_blocks"], extra["missed_blocks"], extra["cov_overflow"], extra["cov_table_hits"] = hit, missed, covOverflow, len(pcs)
 						cover += xsp("branch coverage: %d hit blocks, %d missed, overflow %d, %d table hits\n", len(hit), len(missed), covOverflow, len(pcs))
 						if len(missed) > 0 {
 							cover += "missed_blocks: " + xjoin(missed, ",") + "\n"
@@ -390,20 +394,18 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 						}
 						r := summarizeBench(s.Hello.Tag, targets, headAcc, *ramCap)
 						r.Env = headEnv
-						extra := M{
-							"mode": "single", "build_tag": r.Tag, "median_ms": r.MedianMS, "p95_ms": r.P95MS,
-							"noise_ms": r.NoiseMS, "peak_ram_mb": r.PeakRAMMB, "scenes": r.Scenes,
-						}
+						extra := M{"mode": "single", "build_tag": r.Tag, "median_ms": r.MedianMS, "p95_ms": r.P95MS, "noise_ms": r.NoiseMS, "peak_ram_mb": r.PeakRAMMB, "scenes": r.Scenes}
 						if headEnv != nil {
 							extra["env"] = headEnv
 						}
-						addTriple := func(p string, med, p95, n float64) {
-							if med > 0 {
-								extra[p+"_ms"], extra[p+"_p95_ms"], extra[p+"_noise_ms"] = med, p95, n
+						for _, t := range [2]struct {
+							p string
+							v [3]float64
+						}{{"cpu", [3]float64{r.CPUMedianMS, r.CPUP95MS, r.CPUNoiseMS}}, {"gpu", [3]float64{r.GPUMedianMS, r.GPUP95MS, r.GPUNoiseMS}}} {
+							if t.v[0] > 0 {
+								extra[t.p+"_ms"], extra[t.p+"_p95_ms"], extra[t.p+"_noise_ms"] = t.v[0], t.v[1], t.v[2]
 							}
 						}
-						addTriple("cpu", r.CPUMedianMS, r.CPUP95MS, r.CPUNoiseMS)
-						addTriple("gpu", r.GPUMedianMS, r.GPUP95MS, r.GPUNoiseMS)
 						if r.FreeRAMMB > 0 {
 							extra["free_ram_mb"] = r.FreeRAMMB
 						}
@@ -417,14 +419,11 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 						return emit(xsp("med=%.2fms cpu=%.2fms p95=%.2fms ram=%.1fMB", r.MedianMS, r.CPUMedianMS, r.P95MS, r.PeakRAMMB), nil, r, extra, br, berr)
 					}
 					baseAcc := make([]sceneAcc, len(targets))
-					accs := [2][]sceneAcc{baseAcc, headAcc}
-					tags := [2]*string{&baseTag, &headTag}
+					accs, tags := [2][]sceneAcc{baseAcc, headAcc}, [2]*string{&baseTag, &headTag}
 					for i := range *samples {
 						for j := range rems {
-							k := j ^ i&1 // ABBA: odd passes run head first to cancel linear drift
+							k := j ^ i&1
 							r, err := s.Relaunch(rems[k], "", 0, 0)
-							// Relaunch returns at the first hello, before the main menu widget
-							// spawns (#963): wait for it before the first scene load.
 							if err == nil {
 								err = s.waitMenuUp()
 							}
@@ -436,8 +435,6 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 								err = runPass(accs[k], [2]**BenchEnv{&baseEnv, &headEnv}[k])
 							}
 							if err == nil && arm != nil && k == 1 {
-								// Read dv_hit back after a head pass: armed names that ran join
-								// ran (the union over passes: every relaunch reloads the armed file).
 								if tbl, e := s.X.peekMust(arm.TableVA, 4+len(arm.VAs)*hitEnt, s.Soon(), xsp("dv_hit peek failed at %#x", arm.TableVA)); e != nil {
 									err = e
 								} else {
@@ -452,34 +449,32 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 							}
 						}
 					}
-					baseRes := summarizeBench(baseTag, targets, baseAcc, *ramCap)
-					headRes := summarizeBench(headTag, targets, headAcc, *ramCap)
+					baseRes, headRes := summarizeBench(baseTag, targets, baseAcc, *ramCap), summarizeBench(headTag, targets, headAcc, *ramCap)
 					baseRes.Env, headRes.Env = baseEnv, headEnv
 					dMS := headRes.MedianMS - baseRes.MedianMS
 					extra := M{"mode": "ab", "base": baseRes, "head": headRes, "delta_ms": dMS, "delta_ram_mb": headRes.PeakRAMMB - baseRes.PeakRAMMB}
-					addDelta := func(k string, b, h float64) {
-						if b > 0 && h > 0 {
-							extra[k] = h - b
+					for _, d := range [3]struct {
+						k    string
+						b, h float64
+					}{{"delta_cpu_ms", baseRes.CPUMedianMS, headRes.CPUMedianMS}, {"delta_gpu_ms", baseRes.GPUMedianMS, headRes.GPUMedianMS}, {"delta_free_ram_mb", baseRes.FreeRAMMB, headRes.FreeRAMMB}} {
+						if d.b > 0 && d.h > 0 {
+							extra[d.k] = d.h - d.b
 						}
 					}
-					addDelta("delta_cpu_ms", baseRes.CPUMedianMS, headRes.CPUMedianMS)
-					addDelta("delta_gpu_ms", baseRes.GPUMedianMS, headRes.GPUMedianMS)
-					addDelta("delta_free_ram_mb", baseRes.FreeRAMMB, headRes.FreeRAMMB)
 					if (baseRes.Env == nil) != (headRes.Env == nil) {
 						return emit("env lock failed", &baseRes, headRes, extra, nil, xef("A/B environment lock failed: env missing on one build"))
 					}
 					if arm != nil {
 						hit, missed := arm.split(ran)
-						extra["hit_funcs"] = hit
-						cover = xsp("coverage: %d hit, %d missed, %d unarmed\n", len(hit), len(missed), len(arm.Unarmed))
-						addList := func(k string, l xss) {
-							if len(l) > 0 {
-								extra[k] = l
-								cover += k + ": " + xjoin(l, ",") + "\n"
+						extra["hit_funcs"], cover = hit, xsp("coverage: %d hit, %d missed, %d unarmed\n", len(hit), len(missed), len(arm.Unarmed))
+						for _, l := range [2]struct {
+							k string
+							v xss
+						}{{"missed_funcs", missed}, {"unarmed_funcs", arm.Unarmed}} {
+							if len(l.v) > 0 {
+								extra[l.k], cover = l.v, cover+l.k+": "+xjoin(l.v, ",")+"\n"
 							}
 						}
-						addList("missed_funcs", missed)
-						addList("unarmed_funcs", arm.Unarmed)
 					}
 					if err := addCov(extra); err != nil {
 						return c.Fatal(s, err)
@@ -600,27 +595,24 @@ func summarizeBench(tag string, targets []benchTarget, acc []sceneAcc, ramCap fl
 		}
 		return pct(v, 50), pct(v, 95), n
 	}
-	addPos := func(dst *[]float64, v float64) {
-		if v > 0 {
-			*dst = append(*dst, v)
-		}
-	}
 	for i, tg := range targets {
 		a := acc[i]
-		sc := BenchScene{Scene: tg.name, Level: tg.level, Frames: len(a.frames)}
+		sc := BenchScene{Scene: tg.name, Level: tg.level, Frames: len(a.frames), PeakRAMMB: a.peakMB, FreeRAMMB: a.freeMB}
 		sc.MedianMS, sc.P95MS, sc.NoiseMS = stat(a.frames, a.meds)
 		sc.CPUMedianMS, sc.CPUP95MS, sc.CPUNoiseMS = stat(a.cpu, a.cpuMeds)
 		sc.GPUMedianMS, sc.GPUP95MS, sc.GPUNoiseMS = stat(a.gpu, a.gpuMeds)
-		sc.PeakRAMMB, sc.FreeRAMMB = a.peakMB, a.freeMB
-		out.Scenes[i] = sc
-		allMeds = append(allMeds, sc.MedianMS)
-		addPos(&cpuMeds, sc.CPUMedianMS)
-		addPos(&gpuMeds, sc.GPUMedianMS)
+		out.Scenes[i], allMeds = sc, append(allMeds, sc.MedianMS)
+		if sc.CPUMedianMS > 0 {
+			cpuMeds = append(cpuMeds, sc.CPUMedianMS)
+		}
+		if sc.GPUMedianMS > 0 {
+			gpuMeds = append(gpuMeds, sc.GPUMedianMS)
+		}
 		if sc.FreeRAMMB > 0 && (out.FreeRAMMB == 0 || sc.FreeRAMMB < out.FreeRAMMB) {
 			out.FreeRAMMB = sc.FreeRAMMB
 		}
-		out.P95MS, out.CPUP95MS, out.NoiseMS, out.CPUNoiseMS, out.PeakRAMMB = max(out.P95MS, sc.P95MS), max(out.CPUP95MS, sc.CPUP95MS), max(out.NoiseMS, sc.NoiseMS), max(out.CPUNoiseMS, sc.CPUNoiseMS), max(out.PeakRAMMB, sc.PeakRAMMB)
-		out.GPUP95MS, out.GPUNoiseMS = max(out.GPUP95MS, sc.GPUP95MS), max(out.GPUNoiseMS, sc.GPUNoiseMS)
+		out.P95MS, out.CPUP95MS, out.GPUP95MS = max(out.P95MS, sc.P95MS), max(out.CPUP95MS, sc.CPUP95MS), max(out.GPUP95MS, sc.GPUP95MS)
+		out.NoiseMS, out.CPUNoiseMS, out.GPUNoiseMS, out.PeakRAMMB = max(out.NoiseMS, sc.NoiseMS), max(out.CPUNoiseMS, sc.CPUNoiseMS), max(out.GPUNoiseMS, sc.GPUNoiseMS), max(out.PeakRAMMB, sc.PeakRAMMB)
 	}
 	out.MedianMS, _, _ = stat(allMeds, nil)
 	out.CPUMedianMS, _, _ = stat(cpuMeds, nil)
@@ -960,18 +952,9 @@ func parseCovDiff(diff string) xmb {
 // covExecutableLine reports whether a source line can own a basic block.
 func covExecutableLine(s string) bool {
 	t := xtrim(xtrr(s, " \t\r\n{};"))
-	switch {
-	case t == "", t == "else", t == "do":
-		return false
-	case xpre(t, "//"), xpre(t, "/*"), xpre(t, "*"), xpre(t, "#"):
-		return false
-	}
-	return true
+	return t != "" && t != "else" && t != "do" && !xpre(t, "//") && !xpre(t, "/*") && !xpre(t, "*") && !xpre(t, "#")
 }
 
-// normalizeCovPath makes an addr2line path repo-relative so it can meet the
-// diff's paths: the build compiles root+"/src/..." (root may be absolute or
-// Windows), the diff says "src/...".
 func normalizeCovPath(p string) string {
 	p = xrall(p, "\\", "/")
 	for _, root := range xsplit("src/,tools/,oxos/,loader/,re/", ",") {
@@ -984,24 +967,16 @@ func normalizeCovPath(p string) string {
 
 var covLineRe = regexp.MustCompile(`^(.+):(\d+)(?: \(discriminator \d+\))?$`)
 
-// parseAddr2line returns the "path:line" set from `addr2line -a -f -i`
-// output: an address line, then function / file:line pairs (extra pairs for
-// inlined frames, which is how a changed line in an inlined helper counts).
 func parseAddr2line(out string) xmb {
 	lines := xmb{}
 	for _, l := range xsplit(xrall(out, "\r\n", "\n"), "\n") {
-		l = xtrim(l)
-		m := covLineRe.FindStringSubmatch(l)
-		if m == nil || m[1] == "??" {
-			continue
+		if m := covLineRe.FindStringSubmatch(xtrim(l)); m != nil && m[1] != "??" {
+			lines[xsp("%s:%s", normalizeCovPath(m[1]), m[2])] = true
 		}
-		lines[xsp("%s:%s", normalizeCovPath(m[1]), m[2])] = true
 	}
 	return lines
 }
 
-// covAddr2line resolves hit PCs to source lines against the dev occ.elf.
-// The mingw-prefixed name is tried second: the PM toolchain is Windows.
 func covAddr2line(elf string, pcs xus) (xmb, error) {
 	if len(pcs) == 0 {
 		return xmb{}, nil
@@ -1010,29 +985,32 @@ func covAddr2line(elf string, pcs xus) (xmb, error) {
 	for _, pc := range pcs {
 		xfp(&in, "%#x\n", pc)
 	}
+	dirs := xss{pjoin("toolchain", "bin"), pjoin("..", "toolchain", "bin"), pjoin("..", "..", "toolchain", "bin")}
+	if exe, err := os.Executable(); err == nil {
+		dirs = append(xss{xpdir(exe)}, dirs...)
+	}
+	if tc := xenv("H720_TOOLCHAIN"); tc != "" {
+		dirs = append(xss{tc, pjoin(tc, "bin")}, dirs...)
+	}
+	var progs xss
+	for _, d := range dirs {
+		progs = append(progs, pjoin(d, "i686-elf-addr2line.exe"), pjoin(d, "i686-elf-addr2line"))
+	}
 	var lastErr error
-	for _, prog := range []string{"i686-w64-mingw32-addr2line", "addr2line"} {
+	for _, prog := range append(progs, "i686-elf-addr2line", "i686-w64-mingw32-addr2line", "addr2line") {
 		cmd := exec.Command(prog, "-a", "-f", "-i", "-e", elf)
 		cmd.Stdin = strings.NewReader(in.String())
-		out, err := cmd.Output()
-		if err == nil {
+		if out, err := cmd.Output(); err == nil {
 			return parseAddr2line(string(out)), nil
+		} else {
+			lastErr = err
 		}
-		lastErr = err
 	}
 	return nil, xef("addr2line -e %s failed: %v", elf, lastErr)
 }
 
 func isCodeSym(s Sym) bool {
-	switch s.Src {
-	case "nm":
-		return strings.ContainsAny(s.Kind, "TtWw")
-	case "map":
-		return s.Kind == "label"
-	case "names":
-		return s.Kind == "func"
-	}
-	return false
+	return (s.Src == "nm" && strings.ContainsAny(s.Kind, "TtWw")) || (s.Src == "map" && s.Kind == "label") || (s.Src == "names" && s.Kind == "func")
 }
 
 type XSection struct {
@@ -1101,6 +1079,7 @@ func (e *BenchEnv) slots() []benchEnvSlot {
 		{"g_res_physW", 4, &e.PhysW}, {"g_res_physH", 4, &e.PhysH}, {"g_res_ms", 4, &e.MS},
 		{"OCC_set_fps", 1, &e.FPS}, {"OCC_set_msaa_sp", 1, &e.AA},
 		{"OCC_g_gov_en", 1, &e.GovEn}, {"OCC_set_pstats", 1, &e.PStats},
+		{"g_slow_pm", 4, &e.SlowPM}, {"g_tsc_per_us", 4, &e.TscUS},
 	}
 }
 
@@ -1165,14 +1144,11 @@ func diffBenchEnv(base, head *BenchEnv) xss {
 
 func loadBaselineReceipt(path string) (*BenchBuild, string, error) {
 	if path == "" {
-		if st := xenv("H7_STATE"); st != "" {
-			if cand := pjoin(st, "receipts", "main.json"); exists(cand) {
-				path = cand
-			}
+		if st := xenv("H7_STATE"); st != "" && exists(pjoin(st, "receipts", "main.json")) {
+			path = pjoin(st, "receipts", "main.json")
+		} else {
+			return nil, "", nil
 		}
-	}
-	if path == "" {
-		return nil, "", nil
 	}
 	b, err := xrf(path)
 	if err != nil {

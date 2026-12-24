@@ -75,32 +75,17 @@ type prComment struct {
 	CreatedAt time.Time
 }
 
-// hasReviewOKLine is true when any line in body (trimmed, case-insensitive) is exactly "REVIEW: OK".
 func hasReviewOKLine(body string) bool {
-	for line := range S.SplitSeq(normNL(body), "\n") {
-		if S.EqualFold(S.TrimSpace(line), "REVIEW: OK") {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(S.Split(normNL(body), "\n"), func(l string) bool { return S.EqualFold(S.TrimSpace(l), "REVIEW: OK") })
 }
 
-// prReviewOK is true when an APPROVED review, or a non-blocking review/comment with a standalone
-// "REVIEW: OK" line, is stamped at or after since (the head's commit time). CHANGES_REQUESTED and
-// DISMISSED reviews are ignored.
 func prReviewOK(reviews []prReview, comments []prComment, since time.Time) bool {
-	for _, r := range reviews {
+	return slices.ContainsFunc(reviews, func(r prReview) bool {
 		st := S.ToUpper(r.State)
-		if !r.SubmittedAt.Before(since) && (st == "APPROVED" || st != "CHANGES_REQUESTED" && st != "DISMISSED" && hasReviewOKLine(r.Body)) {
-			return true
-		}
-	}
-	for _, c := range comments {
-		if !c.CreatedAt.Before(since) && hasReviewOKLine(c.Body) {
-			return true
-		}
-	}
-	return false
+		return !r.SubmittedAt.Before(since) && (st == "APPROVED" || (st != "CHANGES_REQUESTED" && st != "DISMISSED" && hasReviewOKLine(r.Body)))
+	}) || slices.ContainsFunc(comments, func(c prComment) bool {
+		return !c.CreatedAt.Before(since) && hasReviewOKLine(c.Body)
+	})
 }
 
 // prReviewed reads the branch's PR reviews and comments through the run seam (gh in production, a table
@@ -169,12 +154,10 @@ type hwReceipt struct {
 
 func toolWaived(approvals []byte, ticket, tool string) bool {
 	want, wantT := S.ToLower(tool), "#"+S.ToLower(ticket)
-	for l := range S.SplitSeq(normNL(string(approvals)), "\n") {
-		if f := S.Fields(S.ToLower(l)); len(f) > 0 && f[0] == "tool-waive" && (len(f) == 1 || f[1] == want || (ticket != "" && f[1] == wantT)) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(S.Split(normNL(string(approvals)), "\n"), func(l string) bool {
+		f := S.Fields(S.ToLower(l))
+		return len(f) > 0 && f[0] == "tool-waive" && (len(f) == 1 || f[1] == want || (ticket != "" && f[1] == wantT))
+	})
 }
 
 func workloadTool(pkg string) string {
@@ -188,28 +171,21 @@ func workloadTool(pkg string) string {
 }
 
 func hwWaived(ctx context.Context, repo, ticket string, prefixes ...string) bool {
-	grants, approvals := ownerTexts(ctx, &Env{Root: repo}, ticket)
-	return hwWaivedFrom(grants, approvals, ticket, prefixes...)
+	g, a := ownerTexts(ctx, &Env{Root: repo}, ticket)
+	return hwWaivedFrom(g, a, ticket, prefixes...)
 }
 
-// hwWaivedFrom is hwWaived over owner texts already read.
 func hwWaivedFrom(grants, approvals []byte, ticket string, prefixes ...string) bool {
-	for l := range S.SplitSeq(normNL(string(approvals)), "\n") {
+	if slices.ContainsFunc(S.Split(normNL(string(approvals)), "\n"), func(l string) bool {
 		s := S.ToLower(S.TrimSpace(l))
-		for _, p := range prefixes {
-			if S.HasPrefix(s, p) {
-				return true
-			}
-		}
+		return slices.ContainsFunc(prefixes, func(p string) bool { return S.HasPrefix(s, p) })
+	}) {
+		return true
 	}
-	if slices.Contains(prefixes, "hw-waive") {
-		for l := range S.SplitSeq(normNL(string(grants)), "\n") {
-			if f := S.Split(S.TrimSpace(l), "\t"); len(f) >= 3 && f[1] == ticket && (S.HasPrefix(f[2], "hw/") || S.HasPrefix(f[2], "xbe/bench")) {
-				return true
-			}
-		}
-	}
-	return false
+	return slices.Contains(prefixes, "hw-waive") && slices.ContainsFunc(S.Split(normNL(string(grants)), "\n"), func(l string) bool {
+		f := S.Split(S.TrimSpace(l), "\t")
+		return len(f) >= 3 && f[1] == ticket && (S.HasPrefix(f[2], "hw/") || S.HasPrefix(f[2], "xbe/bench"))
+	})
 }
 
 func hwReg(label, what string, dMS, noise, dRAM float64) string {
@@ -222,19 +198,25 @@ func hwReg(label, what string, dMS, noise, dRAM float64) string {
 	return ""
 }
 
-func readHWReceipt(g string) (r hwReceipt, path string, err error) {
-	path = P.Join(stateDir(), "receipts", short(g)+".json")
+func readReceiptJSON[T any](prefix, g string) (r T, path string, err error) {
+	path = P.Join(stateDir(), "receipts", prefix+short(g)+".json")
 	b, err := os.ReadFile(path)
 	if err != nil && short(g) != g {
-		b, err = os.ReadFile(P.Join(stateDir(), "receipts", g+".json"))
+		if b2, err2 := os.ReadFile(P.Join(stateDir(), "receipts", prefix+g+".json")); err2 == nil {
+			b, err = b2, nil
+		}
 	}
 	return r, path, errors.Join(err, json.Unmarshal(b, &r))
 }
 
-func hwMatchesHead(r *hwReceipt, g string) bool {
-	return r.HeadSHA != "" && (r.HeadSHA == g || r.HeadSHA == short(g))
+func readHWReceipt(g string) (hwReceipt, string, error) { return readReceiptJSON[hwReceipt]("", g) }
+func readToolReceipt(tool, g string) (toolReceipt, string, error) {
+	return readReceiptJSON[toolReceipt]("tool_ab_"+tool+"_", g)
 }
-
+func shaMatch(got, want string) bool {
+	return want != "" && got != "" && (got == want || got == short(want))
+}
+func hwMatchesHead(r *hwReceipt, g string) bool { return shaMatch(r.HeadSHA, g) }
 func hwHeadScenes(r *hwReceipt) ([]hwScene, float64) {
 	if r.Head != nil {
 		return r.Head.Scenes, max(r.PeakRAMMB, r.Head.PeakRAMMB)
@@ -367,16 +349,6 @@ type toolReceipt struct {
 	HeadRSSKB  float64 `json:"head_rss_kb,omitempty"`
 	DeltaRSSKB float64 `json:"delta_rss_kb"`
 	NoiseRSSKB float64 `json:"noise_rss_kb"`
-}
-
-func readToolReceipt(tool, g string) (r toolReceipt, path string, err error) {
-	path = P.Join(stateDir(), "receipts", "tool_ab_"+tool+"_"+short(g)+".json")
-	b, err := os.ReadFile(path)
-	if err != nil && short(g) != g {
-		path = P.Join(stateDir(), "receipts", "tool_ab_"+tool+"_"+g+".json")
-		b, err = os.ReadFile(path)
-	}
-	return r, path, errors.Join(err, json.Unmarshal(b, &r))
 }
 
 func toolArgvHash(w string, args ...string) string {
@@ -540,14 +512,11 @@ func covBlocksWhy(r *hwReceipt) string {
 }
 
 func checkHWReceipt(ctx context.Context, repo, ticket, g string, rep *Report) string {
-	relChanged := rep.ReleaseChanged || kernelTSVChanged(ctx, repo, rep.MergeBase, g)
-	for _, c := range rep.Checks {
-		for _, l := range c.Info {
-			if c.ID == "release" && c.Verdict == VPass && S.HasPrefix(l, "release: ") && !S.HasPrefix(l, "release: identical to main") {
-				relChanged = true
-			}
-		}
-	}
+	relChanged := rep.ReleaseChanged || kernelTSVChanged(ctx, repo, rep.MergeBase, g) || slices.ContainsFunc(rep.Checks, func(c CheckResult) bool {
+		return c.ID == "release" && c.Verdict == VPass && slices.ContainsFunc(c.Info, func(l string) bool {
+			return S.HasPrefix(l, "release: ") && !S.HasPrefix(l, "release: identical to main")
+		})
+	})
 	if !relChanged {
 		return ""
 	}
@@ -560,12 +529,13 @@ func checkHWReceipt(ctx context.Context, repo, ticket, g string, rep *Report) st
 	case !hwMatchesHead(&r, g):
 		return xsp("stale hardware receipt %s (head_sha=%q, want %s); rerun xbx --ticket %s bench --json on this commit", path, r.HeadSHA, g, ticket)
 	}
+	waived := func(p ...string) bool { return hwWaived(ctx, repo, ticket, p...) }
 	if capErr, reg, _ := hwInspect(&r, readValues()); capErr != "" {
 		return capErr
-	} else if hb := rep.HWBank; reg != "" && !(hb != nil && hb.Result.Verdict == "PASS") && !hwWaived(ctx, repo, ticket, "hw-waive") { // #1222: a PASSed hw/bank settled the trade (CPU, GPU, RAM, stall guard)
+	} else if hb := rep.HWBank; reg != "" && !(hb != nil && hb.Result.Verdict == "PASS") && !waived("hw-waive") {
 		return xsp("hardware receipt rejected: %s (add owner 'hw-waive' comment on #%s to waive)", reg, ticket)
 	}
-	changed := []string(nil)
+	var changed []string
 	if rep.ChangedFuncs != nil {
 		changed = *rep.ChangedFuncs
 	} else {
@@ -574,14 +544,13 @@ func checkHWReceipt(ctx context.Context, repo, ticket, g string, rep *Report) st
 	miss := slices.Concat(r.MissedFuncs, changed)
 	slices.Sort(miss)
 	miss = slices.DeleteFunc(slices.Compact(miss), func(f string) bool { return slices.Contains(r.HitFuncs, f) })
-	if len(miss) > 0 && !hwWaived(ctx, repo, ticket, "hw-waive", "cover-waive") {
-		return xsp("hardware receipt missing C execution coverage for [%s]; run xbx --ticket %s bench --base <base.xbe> --head <head.xbe> --cover-funcs %s --json (or owner 'hw-waive'/'cover-waive' on #%s)",
-			S.Join(miss, ", "), ticket, S.Join(miss, ","), ticket)
+	if len(miss) > 0 && !waived("hw-waive", "cover-waive") {
+		return xsp("hardware receipt missing C execution coverage for [%s]; run xbx --ticket %s bench --base <base.xbe> --head <head.xbe> --cover-funcs %s --json (or owner 'hw-waive'/'cover-waive' on #%s)", S.Join(miss, ", "), ticket, S.Join(miss, ","), ticket)
 	}
-	if why := covBlocksWhy(&r); why != "" && !hwWaived(ctx, repo, ticket, "hw-waive", "cover-waive") {
+	if why := covBlocksWhy(&r); why != "" && !waived("hw-waive", "cover-waive") {
 		return why + xsp(" on #%s", ticket)
 	}
-	rep.NoRAMBank = hwWaived(ctx, repo, ticket, "no-ram-bank")
+	rep.NoRAMBank = waived("no-ram-bank")
 	return ""
 }
 
@@ -594,7 +563,7 @@ func checkToolReceipts(ctx context.Context, repo, ticket, g string, rep *Report)
 		switch {
 		case err != nil:
 			why = xsp("tool %s changed: missing/unreadable ab-tool receipt (%v); run h7 ab-tool --tool %s --workload %s ... -> %s", tool, err, tool, wl[0], path)
-		case rep.MergeBase == "" || g == "" || (r.BaseSHA != rep.MergeBase && r.BaseSHA != short(rep.MergeBase)) || (r.HeadSHA != g && r.HeadSHA != short(g)):
+		case !shaMatch(r.BaseSHA, rep.MergeBase) || !shaMatch(r.HeadSHA, g):
 			why = xsp("stale tool receipt %s (base_sha=%q want %s, head_sha=%q want %s); rerun h7 ab-tool --tool %s", path, r.BaseSHA, short(rep.MergeBase), r.HeadSHA, short(g), tool)
 		case !toolReceiptOK(&r, tool, rep.MergeBase, g, wl[0], toolArgvHash(wl[0], wl[1:]...)):
 			why = xsp("invalid tool receipt %s (ok=%t exit_match=%t samples=%d tool=%q workload=%q); rerun h7 ab-tool --tool %s", path, r.OK, r.ExitMatch, r.Samples, r.Tool, r.Workload, tool)
@@ -611,10 +580,9 @@ func checkToolReceipts(ctx context.Context, repo, ticket, g string, rep *Report)
 				_, appr = ownerTexts(ctx, &Env{Root: repo}, ticket)
 				loaded = true
 			}
-			if toolWaived(appr, ticket, tool) {
-				continue
+			if !toolWaived(appr, ticket, tool) {
+				return why + xsp(" (or owner 'tool-waive %s' on #%s)", tool, ticket)
 			}
-			return why + xsp(" (or owner 'tool-waive %s' on #%s)", tool, ticket)
 		}
 	}
 	return ""
@@ -703,7 +671,7 @@ func writeValues(rep *Report) {
 			}
 		}
 		applyBanks(v, rep, setMin)
-		if r, _, err := readHWReceipt(rep.Head); err == nil && r.OK && hwMatchesHead(&r, rep.Head) { // "" never matches
+		if r, _, err := readHWReceipt(rep.Head); err == nil && r.OK && hwMatchesHead(&r, rep.Head) {
 			scenes, _ := hwHeadScenes(&r)
 			baseBy := map[string]hwScene{}
 			if r.Base != nil {
@@ -798,6 +766,12 @@ func (m *merger) do(ctx context.Context) int {
 			detail = " (" + detail + ")"
 		}
 		return refuse("no independent review on the PR for #%s at or after the head's commit time (%s)%s: an APPROVED PR review, or a PR review or comment with a standalone REVIEW: OK line, comes first", T, since, detail)
+	}
+	if os.Getenv("H7_PR_BODY") == "" {
+		if prBody, err := gh("pr", "view", B, "--json", "body", "-q", ".body"); err == nil && S.TrimSpace(prBody) != "" {
+			os.Setenv("H7_PR_BODY", prBody)
+			defer os.Unsetenv("H7_PR_BODY")
+		}
 	}
 	if code, err := m.gate(ctx, m.c, W, T); err != nil || code != ExitPass {
 		say("the gate did not PASS (exit %d %v); not merged, branch kept (conflicts: h7 merge-check --apply in %s)", code, err, W)

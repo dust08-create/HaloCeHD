@@ -149,6 +149,9 @@ func resolve(a *buildArgs, r *Recipe, root, flavour, tag string) (*spec, error) 
 		}
 	}
 	sp := &spec{r: r, tc: tc, root: root, fl: fl, on: on, tag: tag, opt: opt, ownerTest: a.ownerTest, dbgStats: a.dbgStats, detCtr: a.detCtr, dbg: dbg, covFiles: covFiles, defines: append(r.cDefines(fl, on, env), dbg...), asm: r.asmDefines(fl, on, env)}
+	if len(covFiles) > 0 {
+		sp.defines = append(sp.defines, "DEV_COV_BRANCH")
+	}
 	if !a.noKernel {
 		if sp.kern, err = loadKernelPin(root); err != nil {
 			return nil, err
@@ -587,6 +590,9 @@ func (sp *spec) buildOne(ctx context.Context, a *buildArgs, w io.Writer) error {
 	out := absSlash(cmp.Or(a.out, sp.root+"/builds/"+sp.tag+".xbe"))
 	stem := strings.TrimSuffix(out, filepath.Ext(out))
 	finals := []string{stem + ".map", stem + ".syms", stem + ".nm", stem + ".json", out}
+	if len(sp.covFiles) > 0 {
+		finals = append(finals, stem+".elf")
+	}
 	if !a.force {
 		var hit []string
 		for _, f := range finals {
@@ -630,7 +636,11 @@ func (sp *spec) buildOne(ctx context.Context, a *buildArgs, w io.Writer) error {
 		}
 	}
 	outSHA := sha256hex(arts.Xbe)
-	if err := install([][]byte{arts.Map, arts.Syms, arts.Nm, []byte(prettyJSON(sp.manifest(a, g, dirty, tools, baseSHA, outSHA, out, arts)) + "\n"), arts.Xbe}, finals); err != nil {
+	blobs := [][]byte{arts.Map, arts.Syms, arts.Nm, []byte(prettyJSON(sp.manifest(a, g, dirty, tools, baseSHA, outSHA, out, arts)) + "\n"), arts.Xbe}
+	if len(sp.covFiles) > 0 {
+		blobs = append(blobs, arts.Elf)
+	}
+	if err := install(blobs, finals); err != nil {
 		return err
 	}
 	off := sp.r.occOff(sp.defines)
