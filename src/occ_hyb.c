@@ -77,7 +77,7 @@ enum { HC_HEAD = 1u, HC_SLOT = 2u, HC_READY = 4u, HC_LATE = 8u, HC_LOST = 0x10u,
 
 u32 hyb_on = 2u; /* #1206 Slice A: default 2 (governor auto-select) in all flavours; TELEM pokes 0/1/2/3 */
 u32 hyb_fl = HF_DSTALL | HF_ERODE | HF_SLOT | HF_SLOTALL; /* #1171 Slice 2: 16 zero-cost NOP-JUMP slots armed every eligible frame */
-u32 hyb_margin = 2048u, hyb_gain = 100u;
+u32 hyb_margin = GP_SAFE_MARGIN, hyb_gain = 100u;
 u32 hyb_used;    /* this window's occ_zb came from the GPU (occ_draw mode 0 skips) */
 u32 hyb_scn_used; /* ... and that GPU depth holds the scenery occluders too (occ_scen_raster only builds the hi-Z) */
 u32 hyb_va, hyb_bva; /* depth 0+1 (144 KB cached) / slot body (64..128 KB WC < 64 MiB); 0 = released */
@@ -795,6 +795,7 @@ void hyb_e(u32 count, u32 gcal)
 
 	/* (a) #1171 Slice 2: 64-slot gpu_preempt build-first zero-cost NOP-JUMP injection */
 	hy_slot_hit_sid = 0xFFu;
+	hy_z_rlin_valid = 0u;
 	if (HY_SLOT_EN() && hy_vs_ensure_top() && hy_slot_mask) {
 		u32 sid = GP_SID_NONE, gb, ge, se, *tail, *bend;
 		hy_poll_idle();
@@ -812,8 +813,7 @@ void hyb_e(u32 count, u32 gcal)
 					u32 tries;
 					for (tries = 0u; tries < 4u; tries++) {
 						u32 f;
-						if (tries > 0u && !gp_claim(occ_frame_no - 1u, hyb_margin, &sid)) break;
-						if (gp_slot_ps_has(sid) != want_ps) { gp_slots[sid].meta |= GP_META_USED_BIT; continue; }
+						if (tries > 0u && !gp_claim_ps(occ_frame_no - 1u, hyb_margin, (s32)want_ps, &sid)) break;
 						bend = gp_emit_epilogue(tail, sid);
 						gown_begin(GOR_HYB);
 						f = gp_commit(sid, bva, (u32)bend, HYB_CONFIRM_MIN);
@@ -867,27 +867,48 @@ void hyb_e(u32 count, u32 gcal)
 	HY_ST_ADD(H_SUB_US, hy_us(hy_sub_cyc));
 }
 
-/* (a) #1171 Slice 2: 64-slot gpu_preempt arming (macro phases tag 0..15 + dense mid-WLDN 20 + mid-TRS 21) */
+/* (a) #1171 Slice 2: 64-slot gpu_preempt arming (macro 0..15 + mid-OBJ 18 + mid-BSP1 19 + mid-WLDN 20 + mid-TRS 21) */
+static u32 hy_obj_n, hy_obj_sid, hy_obj_cd, hy_obj_stride = 2u;
+static u32 hy_bsp1_stride = 2u, hy_wldn_cap = 14u, hy_wldn_tag = 20u, hy_wldn_cur_st = 1u;
+
 void hyb_slot_arm_id(u32 tag)
 {
 	CV_SCOPE(CV_HYB);
 	if (!hyb_on || !HY_SLOT_EN()) return;
 	if (hy_slot_fno != occ_frame_no) {
+		if (hy_obj_n) {
+			u32 st = hy_obj_n / 14u;
+			hy_obj_stride = st < 1u ? 1u : (st > 16u ? 16u : st);
+		}
+		hy_obj_n = 0u; hy_obj_sid = 0u; hy_obj_cd = hy_obj_stride;
 		hy_slot_mask = 0u;
 		hy_slot_fno = occ_frame_no;
 		hy_wldn_on = 0u;
 		hy_wldn_cd = 0u;
 	}
+	if (tag == 1u) {
+		hy_wldn_n = 0u; hy_wldn_sid = 0u; hy_wldn_cap = 14u; hy_wldn_tag = 19u;
+		hy_wldn_cur_st = hy_bsp1_stride; hy_wldn_cd = hy_bsp1_stride; hy_wldn_on = 1u;
+	} else if ((tag == 2u || tag == 4u) && hy_wldn_on && hy_wldn_tag == 19u) {
+		if (hy_wldn_n) {
+			u32 st = hy_wldn_n / 12u;
+			hy_bsp1_stride = st < 1u ? 1u : (st > 16u ? 16u : st);
+		}
+		hy_wldn_on = 0u; hy_wldn_cd = 0u;
+	}
 	if (tag == 4u) {
-		hy_wldn_n = 0u; hy_wldn_sid = 0u; hy_wldn_cd = hy_wldn_stride; hy_wldn_on = 1u;
-	} else if (tag >= 14u && tag <= 15u && hy_wldn_on) {
-		u32 st = hy_wldn_n / 32u;
-		hy_wldn_stride = st < 1u ? 1u : (st > 8u ? 8u : st);
+		hy_wldn_n = 0u; hy_wldn_sid = 0u; hy_wldn_cap = 14u; hy_wldn_tag = 20u;
+		hy_wldn_cur_st = hy_wldn_stride; hy_wldn_cd = hy_wldn_stride; hy_wldn_on = 1u;
+	} else if (tag >= 14u && tag <= 15u && hy_wldn_on && hy_wldn_tag == 20u) {
+		if (hy_wldn_n) {
+			u32 st = hy_wldn_n / 12u;
+			hy_wldn_stride = st < 1u ? 1u : (st > 16u ? 16u : st);
+		}
 		hy_wldn_on = 0u; hy_wldn_cd = 0u;
 	}
 	if (tag == 14u && hy_trs_last_n) {
-		u32 st = hy_trs_last_n / 12u;
-		hy_trs_stride = st < 2u ? 2u : (st > 16u ? 16u : st);
+		u32 st = hy_trs_last_n / 8u;
+		hy_trs_stride = st < 1u ? 1u : (st > 16u ? 16u : st);
 		hy_trs_last_n = 0u;
 	}
 	if (tag < 16u && (hy_slot_mask & (1u << tag))) return;
@@ -900,12 +921,23 @@ void hyb_slot_arm_id(u32 tag)
 	}
 }
 
+void hyb_obj_tick(void)
+{
+	if (!hyb_on || !HY_SLOT_EN()) return;
+	hy_obj_n++;
+	if (hy_obj_sid >= 16u) return;
+	if (hy_obj_cd > 1u) { hy_obj_cd--; return; }
+	hy_obj_sid++;
+	hyb_slot_arm_id(18u);
+	hy_obj_cd = hy_obj_stride;
+}
+
 void hyb_wldn_arm(void)
 {
-	if (hy_wldn_sid < 36u) {
+	if (hy_wldn_sid < hy_wldn_cap) {
 		hy_wldn_sid++;
-		hyb_slot_arm_id(20u);
-		hy_wldn_cd = (hy_wldn_sid < 36u) ? hy_wldn_stride : 0u;
+		hyb_slot_arm_id(hy_wldn_tag);
+		hy_wldn_cd = (hy_wldn_sid < hy_wldn_cap) ? hy_wldn_cur_st : 0u;
 	}
 }
 
@@ -915,7 +947,7 @@ void hyb_trs_tick(u32 fxn)
 	hy_trs_last_n = fxn;
 	if (!fxn || (fxn % hy_trs_stride)) return;
 	idx = fxn / hy_trs_stride;
-	if (idx >= 1u && idx <= 16u) hyb_slot_arm_id(21u); /* up to 16 adaptive mid-TRS slots */
+	if (idx >= 1u && idx <= 8u) hyb_slot_arm_id(21u); /* up to 8 adaptive mid-TRS slots */
 }
 
 /* D-STALL + pre-Present slot S15 (31_present_pacing.asm) */
@@ -1196,6 +1228,14 @@ static inline void hy_lat(u32 e) { (void)e; }
 
 static u32 hy_which(void) { return hy_landed(hp.e_slot) ? hp.e_slot : hy_landed(hp.e_head) ? hp.e_head : 0; }
 
+u32 hyb_defer_prewb(void)
+{
+	if (!hyb_on || !hp.on || hp.done || hp.fno != occ_frame_no || HY_FORCE_LATE()) return 0u;
+	if (hy_which()) return 0u;
+	occ_valid = 0; /* zero N-1 state before gm_wb occ_clear_tiles; gm_sky runs occ_fhook */
+	return 1u;
+}
+
 /* deadline (45_occ_glue.asm occ_depth, gm_sky, before walk): 1 = occ_zb holds GPU depth */
 u32 hyb_collect(void)
 {
@@ -1207,8 +1247,9 @@ u32 hyb_collect(void)
 	if (!hy_cam_match(&hy_ecam)) { HY_ST_INC(H_CAMMIS); return 0; }
 	if (!HY_FORCE_LATE()) {
 		e = hy_which();
-		/* Tier-1 bounded micro-spin (<= 250 us): ONLY if NV2A DMA_GET is already executing inside hy_body (10-190 us left). */
-		if (!e && hs_gmap(*(volatile u32 *)(PBJ_DEV[0x2304u / 4u] + 0x44u) | 0x80000000u)) {
+		/* Tier-1 bounded micro-spin (<= 250 us): ONLY if NV2A DMA_GET is already executing inside or past hy_body (10-190 us left). */
+		if (!e && (hs_gmap(*(volatile u32 *)(PBJ_DEV[0x2304u / 4u] + 0x44u) | 0x80000000u) ||
+		           (hy_z_rlin_valid && (s32)(gp_glin() - hy_z_rlin) >= 0))) {
 			u32 wt0 = rdtsc32();
 			while (!(e = hy_which()) && hy_us(rdtsc32() - wt0) < 250u) { __asm__ volatile("" ::: "memory"); }
 		}

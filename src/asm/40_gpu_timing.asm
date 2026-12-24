@@ -306,6 +306,13 @@ gm_wb:
     jz      .wb_cdone
     cmp     word [esi + 2], -1                ; non-3D window: let 0x0800E0 handle reset
     je      .wb_cdone
+%ifdef OCC_HYB
+    call    occ_xsave
+    call    OCC_hyb_defer_prewb               ; if GPU cull pass still in flight, defer occ_fhook to gm_sky
+    call    occ_xrest
+    test    eax, eax
+    jnz     .wb_cdone
+%endif
     mov     edi, 0x2FC6C0                     ; mirror 0x0800E0's copy so fc_window / occ_frame see this window
     mov     ecx, 0x96
     rep     movsd

@@ -4,7 +4,7 @@
 #define GP_MAX_SLOTS    64u
 #define GP_MAX_ACTIVE   4u
 #define GP_FSNAP_MAX    2u
-#define GP_SAFE_MARGIN  2048u /* >= 4x NV2A CACHE1 (512 B) + prefetch + epilogue window */
+#define GP_SAFE_MARGIN  1024u /* >= 2x NV2A CACHE1 (512 B) + prefetch; guarded by GP_CONFIRM_MIN */
 #define GP_CONFIRM_MIN  256u  /* post-sfence DMA_GET confirmation threshold */
 #define GP_TAIL_DW      96u   /* reserved words at body tail for NV097 epilogue + JUMP */
 #define GP_SID_NONE     0xFFFFFFFFu
@@ -62,6 +62,7 @@ static inline u32 gp_slot_lin(u32 sid) { return gp_slots[sid & (GP_MAX_SLOTS - 1
 
 u32   gp_arm(u32 tag);
 u32   gp_claim(u32 min_frame, u32 margin, u32 *out_sid);
+u32   gp_claim_ps(u32 min_frame, u32 margin, s32 want_ps, u32 *out_sid);
 u32  *gp_emit_epilogue(u32 *p, u32 sid);
 u32   gp_commit(u32 sid, u32 bva, u32 bend, u32 confirm_min);
 

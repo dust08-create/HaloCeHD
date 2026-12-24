@@ -323,7 +323,7 @@ u32 gp_arm(u32 tag)
     return sid;
 }
 
-u32 gp_claim(u32 min_frame, u32 margin, u32 *out_sid)
+u32 gp_claim_ps(u32 min_frame, u32 margin, s32 want_ps, u32 *out_sid)
 {
     const u32 *dev = PBJ_DEV;
     u32 ring = dev[0x3E8u / 4u] ? dev[0x3E8u / 4u] : (dev[5] - dev[4]);
@@ -335,11 +335,17 @@ u32 gp_claim(u32 min_frame, u32 margin, u32 *out_sid)
         u32 f16 = gp_slots[sid].meta & 0xFFFFu;
         if (f16 != (gp_fsnap_frame & 0xFFFFu)) continue;
         if ((s16)(f16 - (min_frame & 0xFFFFu)) < 0) continue;
+        if (want_ps >= 0 && gp_slot_ps_has(sid) != (u32)want_ps) continue;
         if (!gp_can_fill_at(sid, margin, put_lin, glin, ring)) continue;
         if (out_sid) *out_sid = sid;
         return 1u;
     }
     return 0u;
+}
+
+u32 gp_claim(u32 min_frame, u32 margin, u32 *out_sid)
+{
+    return gp_claim_ps(min_frame, margin, -1, out_sid);
 }
 
 __attribute__((optimize("O2"))) u32 *gp_emit_epilogue(u32 *p, u32 sid)
