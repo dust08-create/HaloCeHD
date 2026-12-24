@@ -61,7 +61,7 @@ PBJ_GR static void pbj_track(const u32 *dev)
 {
     u32 w = dev[0];
     if (w < pbj_wlast) {
-        u32 r = dev[0x3E8u / 4u], used = pbj_wlast > dev[4] ? pbj_wlast - dev[4] : r;
+        u32 r = dev[0x3E8u / 4u], used = pbj_wlast - dev[4];
         pbj_wraps++; pbj_lapprev = pbj_lap;
         pbj_lap += r ? r : used;
         pbj_wrap_gap = (r && used < r) ? (r - used) : 0u;
