@@ -16,6 +16,7 @@ import (
 const (
 	reNames = "re/names.tsv"
 	reStock = "src/stock/stock.h"
+	reImage = "src/recipe/image.tsv"
 )
 
 var (
@@ -29,7 +30,7 @@ func init() {
 		ID:     "relint",
 		Short:  "re/names.tsv is a valid ledger and names every absolute stock symbol",
 		Rule:   "RE ledger (tools/re lint, D-proc-81)",
-		Inputs: []string{reNames, reStock},
+		Inputs: []string{reNames, reStock, reImage},
 		Run:    checkRelint,
 	})
 }
@@ -201,5 +202,94 @@ func checkRelint(ctx context.Context, e *Env) ([]Finding, error) {
 		return []Finding{{File: file, Rule: "relint", Msg: reEscape(msg),
 			Fix: "fix the first problem named, then rerun h7 check relint: every stock symbol needs a ledger row in re/names.tsv (8-hex addr, trust, evidence, kind)"}}, nil
 	}
-	return nil, nil
+	return checkImageRETargets(ctx, e, texts[0])
+}
+
+func checkImageREDiff(diffText, imageText, namesText string) []Finding {
+	rows, err := reReadTSV(reNames, namesText)
+	if err != nil {
+		return []Finding{{File: reNames, Rule: "relint/image-re", Msg: err.Error(), Fix: "verify with re.exe and fix re/names.tsv"}}
+	}
+	exact, funcs := map[uint64]bool{}, []uint64(nil)
+	for _, r := range rows {
+		va, err := reHex(r["addr"])
+		if err != nil {
+			continue
+		}
+		ev := pyStrip(r["evidence"])
+		tr := pyStrip(r["trust"])
+		exact[va] = (tr == "reviewed" || tr == "hw-verified") && ev != "" && ev != "-"
+		if pyStrip(r["kind"]) == "func" {
+			funcs = append(funcs, va)
+		}
+	}
+	slices.Sort(funcs)
+	var spans [][2]uint64
+	for _, l := range pySplitLines(imageText) {
+		k, v, ok := strings.Cut(pyStrip(l), "\t")
+		kind, _, _ := strings.Cut(k, "@")
+		f := strings.Split(v, ":")
+		if va, err := reHex(f[0]); ok && kind == "patch" && len(f) == 3 && f[1] != "" && err == nil {
+			spans = append(spans, [2]uint64{va, va + uint64(strings.Count(f[1], ",")+1)})
+		}
+	}
+	lineNo, out := 0, []Finding(nil)
+	for _, l := range pySplitLines(diffText) {
+		if _, a, ok := strings.Cut(l, " +"); strings.HasPrefix(l, "@@ ") && ok {
+			lineNo, _ = strconv.Atoi(strings.SplitN(strings.SplitN(a, " ", 2)[0], ",", 2)[0])
+		} else if strings.HasPrefix(l, " ") {
+			lineNo++
+		} else if strings.HasPrefix(l, "+") && !strings.HasPrefix(l, "+++") {
+			lineNo++
+			k, v, ok := strings.Cut(pyStrip(l[1:]), "\t")
+			kind, _, _ := strings.Cut(k, "@")
+			f := strings.Split(v, ":")
+			if !ok || strings.HasPrefix(k, "#") || len(f) != 3 || !strings.Contains(" patch rel32 d32 abs32 ", " "+kind+" ") {
+				continue
+			}
+			raw := f[0]
+			if kind == "rel32" {
+				raw = f[1]
+			}
+			va, err := reHex(raw)
+			if err != nil || va < 0x10000 || va > 0x200000 || (kind != "patch" && kind != "rel32" && slices.ContainsFunc(spans, func(s [2]uint64) bool { return va >= s[0] && va < s[1] })) {
+				continue
+			}
+			rev, ok := exact[va]
+			if !ok {
+				i, _ := slices.BinarySearch(funcs, va)
+				rev = i > 0 && exact[funcs[i-1]] && va-funcs[i-1] <= 0x2000
+			}
+			if !rev {
+				out = append(out, Finding{
+					File: reImage, Line: lineNo - 1, Rule: "relint/image-re",
+					Msg: xsp("stock target 0x%X lacks reviewed re/names.tsv entry with evidence", va),
+					Fix: "verify with re.exe and add/promote a reviewed or hw-verified row in re/names.tsv",
+				})
+			}
+		}
+	}
+	return out
+}
+
+func checkImageRETargets(ctx context.Context, e *Env, namesText string) ([]Finding, error) {
+	if e.Base == "" || e.Head == "" || e.Base == e.Head {
+		return nil, nil
+	}
+	diff, err := gitIn(ctx, e.Root, "diff", "-U0", e.Base+".."+e.Head, "--", reImage)
+	if err != nil {
+		return nil, err
+	}
+	if pyStrip(string(diff)) == "" {
+		return nil, nil
+	}
+	t, err := treeOf(ctx, e)
+	if err != nil {
+		return nil, err
+	}
+	imgText, err := t.Text(ctx, reImage)
+	if err != nil {
+		return nil, err
+	}
+	return checkImageREDiff(string(diff), imgText, namesText), nil
 }
