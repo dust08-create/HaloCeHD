@@ -434,6 +434,9 @@ func bbMemHasDef(masked, sym string, isGlobal bool) bool {
 }
 
 func bbMemFindDef(sorted []string, masked sxStrMap, sym string, isGlobal bool) string {
+	if i := strings.LastIndexByte(sym, '.'); i > 0 && strings.Trim(sym[i+1:], "0123456789") == "" {
+		sym = sym[:i]
+	}
 	for _, rel := range sorted {
 		if sxHasSuffix(rel, ".c") && rel != "src/occ.c" && !bbMemSkip(rel) && bbMemHasDef(masked[rel], sym, isGlobal) {
 			return rel
@@ -697,7 +700,11 @@ func checkBBMemory(ctx xctx, e *Env) (sxFindings, error) {
 		baseCt, _ = parseBBMemContracts(string(bRaw))
 		approvals = string(ap)
 		bEx, _ := e.Git(ctx, "show", e.MergeBase+":"+memExceptions)
-		ch, _ := e.Git(ctx, "diff", "--name-status", "-M", e.MergeBase+".."+e.Head, "--", "src/")
+		diffRef := e.MergeBase
+		if e.Head != "" {
+			diffRef = e.MergeBase + ".." + e.Head
+		}
+		ch, _ := e.Git(ctx, "diff", "--name-status", "-M", diffRef, "--", "src/")
 		baseList, _ := parseBBMemList(string(bEx))
 		declFindings = append(declFindings, bbMemTouchedFindings(strings.Split(normNL(string(ch)), "\n"), baseList, list, approvals)...)
 	}
