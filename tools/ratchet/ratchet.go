@@ -53,6 +53,7 @@ type Result struct {
 	Paid        string  `json:"paid,omitempty"`         // non-empty when step fee was waived by a Pareto win (#965)
 	Bank        int64   `json:"bank,omitempty"`         // banked-shrinkage delta on merge: +earn / -spend, balance at <key>/bank in values.tsv
 	IssueDelta  int64   `json:"issue_delta,omitempty"`  // delta to add to issue/<ParentIssue>/<key> in values.tsv
+	MissingCum  bool    `json:"missing_cum,omitempty"`  // settleMode failed closed: missing issue/<ParentIssue>/<key> ledger
 	Kids        string  `json:"kids"`                   // FAIL rows: the five leaf keys under this one that grew most, then the biggest
 }
 
@@ -258,6 +259,16 @@ func Judge(in Input) (Report, error) {
 	}
 
 	appr := strings.ToLower(string(in.Approvals))
+	parentHasLedger := false
+	if in.ParentIssue != "" {
+		pfx := IssuePrefix + in.ParentIssue + "/"
+		for k := range in.BaseVal {
+			if strings.HasPrefix(k, pfx) {
+				parentHasLedger = true
+				break
+			}
+		}
+	}
 	for _, m := range []map[string]int64{in.HeadVal, in.BaseVal, in.Added} {
 		for k := range m {
 			if r, ok := resolve(k); ok && !strings.HasSuffix(k, "/bank") && !strings.HasPrefix(k, IssuePrefix) { // bank & issue ledgers are state
@@ -269,7 +280,8 @@ func Judge(in Input) (Report, error) {
 		b, a := in.BaseVal[k], in.Added[k]
 		h, hok := in.HeadVal[k]
 		if slices.ContainsFunc(in.Unchanged, func(p string) bool { return strings.HasPrefix(k, p) }) {
-			if !(in.IssueSettle && in.ParentIssue != "" && in.BaseVal[IssuePrefix+in.ParentIssue+"/"+k] != 0) {
+			_, hasL := in.BaseVal[IssuePrefix+in.ParentIssue+"/"+k]
+			if !(in.IssueSettle && in.ParentIssue != "" && hasL) {
 				continue
 			}
 			if b > 0 {
@@ -300,7 +312,7 @@ func Judge(in Input) (Report, error) {
 		if kind == '%' {
 			band = (anchor*band + 99) / 100
 		}
-		due, missingCum := int64(0), false
+		due := int64(0)
 		if r.Rule == "step" {
 			x.DefaultStep = atof(r.Param)
 			eff := x.DefaultStep
@@ -316,18 +328,22 @@ func Judge(in Input) (Report, error) {
 			bugMode := enf && in.BugIssue && in.ParentIssue == ""
 			sliceMode := enf && in.IssueSlice && in.ParentIssue != "" && !in.IssueSettle
 			settleMode := enf && in.IssueSettle && in.ParentIssue != ""
-			effH, effA, bal := h, a, in.BaseVal[k+"/bank"]
+			effH, effA, bal, hasCum := h, a, in.BaseVal[k+"/bank"], false
 			if sliceMode {
 				x.IssueDelta = h - b
 			} else if settleMode {
-				cum := in.BaseVal[IssuePrefix+in.ParentIssue+"/"+k] + (h - b)
-				effH = anchor + cum
-				effA = max(a, abs64(cum))
+				if cum, ok := in.BaseVal[IssuePrefix+in.ParentIssue+"/"+k]; ok {
+					hasCum = true
+					cum += h - b
+					effH, effA = anchor+cum, max(a, abs64(cum))
+				} else if !parentHasLedger && (a > 0 || h != b) {
+					x.MissingCum = true
+				}
 			}
 			stepAmt := int64(math.Ceil(float64(anchor)*eff/100 - 1e-9))
-			if !bugMode && !sliceMode && !x.Backoff && x.Paid == "" && eff > 0 && (st == "on" || st == "report") && (effA > 0 || settleMode) {
+			if !bugMode && !sliceMode && !x.MissingCum && !x.Backoff && x.Paid == "" && eff > 0 && (st == "on" || st == "report") && (effA > 0 || hasCum) {
 				due = stepAmt
-				if !settleMode {
+				if !hasCum {
 					due = min(due, effA)
 				}
 			}
@@ -344,12 +360,11 @@ func Judge(in Input) (Report, error) {
 					x.Bank = -need
 				}
 			}
-			if pc := in.PerfCredit[k]; pc > 0 && enf && eff > 0 {
+			if pc := in.PerfCredit[k]; pc > 0 && enf && eff > 0 && !x.MissingCum && !sliceMode {
 				x.Bank = max(x.Bank, min(pc*stepAmt, 2*stepAmt-bal))
 			}
-			if settleMode {
-				h = effH
-				x.Head = effH
+			if hasCum {
+				h, x.Head = effH, effH
 			}
 		} else if r.Rule == "lock" && r.Grow == "budget" && st == "on" {
 			x.Paid = in.Paid[k]
@@ -364,12 +379,12 @@ func Judge(in Input) (Report, error) {
 				if cum, ok := in.BaseVal[IssuePrefix+in.ParentIssue+"/"+k]; ok {
 					effH = anchor + cum + (h - b)
 					h, x.Head = effH, effH
-				} else if a > 0 || h != b {
-					missingCum = true
+				} else if !parentHasLedger && (a > 0 || h != b) {
+					x.MissingCum = true
 				}
 			}
 			cred := min(max(0, in.PerfCredit[k])*step, room)
-			if !sliceMode && !missingCum && hok {
+			if !sliceMode && !x.MissingCum && hok {
 				if (a > 0 || settleMode) && x.Grant == 0 && x.Paid == "" && anchor > effH {
 					x.Bank = min(anchor-effH, room)
 				}
@@ -400,7 +415,7 @@ func Judge(in Input) (Report, error) {
 		default:
 			x.Verdict = "PASS"
 			deferSlice := !in.BugIssue && in.IssueSlice && in.ParentIssue != "" && !in.IssueSettle && (r.Rule == "step" || r.Rule == "lock") && r.Grow == "budget" && st == "on"
-			if missingCum || (!deferSlice && h > x.Allowed && x.Bank >= 0) {
+			if x.MissingCum || (!deferSlice && h > x.Allowed && x.Bank >= 0) {
 				x.Verdict = "FAIL"
 				all := slices.Collect(maps.Keys(in.HeadVal))
 				kids := slices.DeleteFunc(slices.Clone(all), func(c string) bool {
@@ -465,11 +480,15 @@ func (r Report) Line() string {
 		}
 		t := fmt.Sprintf("%s %d>%d %s", x.Key, x.Base, x.Head, x.Verdict)
 		if x.Verdict != "PASS" {
-			t += fmt.Sprintf(" allowed=%d", x.Allowed)
-			if x.Verdict == "FAIL" {
-				t += fmt.Sprintf(" pay=%d%s", x.Head-x.Allowed, x.Kids)
-				if x.Paid != "" {
-					t += fmt.Sprintf(" (trade: Trade #N: %s +%d)", x.Key, x.Head-x.Allowed)
+			if x.MissingCum {
+				t += " missing=" + IssuePrefix + r.ParentIssue + "/" + x.Key
+			} else {
+				t += fmt.Sprintf(" allowed=%d", x.Allowed)
+				if x.Verdict == "FAIL" {
+					t += fmt.Sprintf(" pay=%d%s", x.Head-x.Allowed, x.Kids)
+					if x.Paid != "" {
+						t += fmt.Sprintf(" (trade: Trade #N: %s +%d)", x.Key, x.Head-x.Allowed)
+					}
 				}
 			}
 		}

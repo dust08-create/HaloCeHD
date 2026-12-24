@@ -793,3 +793,194 @@ func TestOxosKernelGate(t *testing.T) {
 		errIf(t, code != ExitFail || !strings.Contains(out.String(), "FAIL oxos-kernel") || !strings.Contains(out.String(), "resident .rdata leak"), "code=%d out=%q", code, out)
 	})
 }
+
+func TestMergeParentAutoCloseBlockedByUnsettledDebt(t *testing.T) {
+	t.Run("blocked when unsettled debt exists", func(t *testing.T) {
+		m, calls, out := fakeMerge(t, okReviewJSON)
+		os.MkdirAll(stateDir(), 0o755)
+		os.WriteFile(filepath.Join(stateDir(), "values.tsv"), []byte("issue/866/xbe/release/bytes\t416\n"), 0o644)
+		if code := m.do(context.Background()); code != ExitPass {
+			t.Fatalf("code %d: %s", code, out)
+		}
+		all := strings.Join(*calls, "\n")
+		errIf(t, strings.Contains(all, "gh issue close 866"), "parent #866 must NOT auto-close with unsettled debt:\n%s", all)
+		errIf(t, !strings.Contains(out.String(), "issue/866/xbe/release/bytes=+416") || !strings.Contains(out.String(), "Closes #866"),
+			"expected unsettled debt message, got: %s", out.String())
+	})
+
+	t.Run("allowed when only zero or other issue debt exists", func(t *testing.T) {
+		m, calls, out := fakeMerge(t, okReviewJSON)
+		os.MkdirAll(stateDir(), 0o755)
+		os.WriteFile(filepath.Join(stateDir(), "values.tsv"), []byte("issue/866/xbe/release/bytes\t0\nissue/999/xbe/release/bytes\t416\n"), 0o644)
+		if code := m.do(context.Background()); code != ExitPass {
+			t.Fatalf("code %d: %s", code, out)
+		}
+		errIf(t, !strings.Contains(strings.Join(*calls, "\n"), "gh issue close 866"), "parent #866 should auto-close when own debt is 0")
+	})
+}
+
+func TestMergeToolReceiptsGate(t *testing.T) {
+	origGH, origCT := ghOwnerComments, changedTools
+	ghOwnerComments = func(context.Context, string, string) ([]ghComment, error) { return nil, nil }
+	changedTools = func(context.Context, string, string, string) []string { return []string{"h7"} }
+	t.Cleanup(func() { ghOwnerComments, changedTools = origGH, origCT })
+
+	wantH := toolArgvHash("h7_gate", "gate", "--merge")
+	writeToolRec := func(t *testing.T, tool string, r toolReceipt) {
+		t.Helper()
+		dir := filepath.Join(stateDir(), "receipts")
+		os.MkdirAll(dir, 0o755)
+		b, _ := json.Marshal(r)
+		os.WriteFile(filepath.Join(dir, "tool_ab_"+tool+"_G1.json"), b, 0o644)
+	}
+	goodRec := func() toolReceipt {
+		return toolReceipt{
+			OK: true, Mode: "ab", Tool: "h7", BaseSHA: "B1", HeadSHA: "G1",
+			Workload: "h7_gate", ArgvHash: wantH, ExitMatch: true, Samples: 3,
+			BaseCPUMS: 100, HeadCPUMS: 102, DeltaCPUMS: 2, NoiseCPUMS: 1,
+			BaseRSSKB: 8192, HeadRSSKB: 8300, DeltaRSSKB: 108, NoiseRSSKB: 100,
+		}
+	}
+
+	t.Run("missing receipt rejected", func(t *testing.T) {
+		m, calls, out := fakeMerge(t, okReviewJSON)
+		if code := m.do(context.Background()); code != ExitRefused || strings.Contains(strings.Join(*calls, "\n"), "pr merge") || !strings.Contains(out.String(), "missing/unreadable ab-tool receipt") {
+			t.Fatalf("code %d out %q", code, out)
+		}
+	})
+
+	t.Run("stale sha rejected", func(t *testing.T) {
+		m, calls, out := fakeMerge(t, okReviewJSON)
+		r := goodRec()
+		r.HeadSHA = "OLD1"
+		writeToolRec(t, "h7", r)
+		if code := m.do(context.Background()); code != ExitRefused || strings.Contains(strings.Join(*calls, "\n"), "pr merge") || !strings.Contains(out.String(), "stale tool receipt") {
+			t.Fatalf("code %d out %q", code, out)
+		}
+	})
+
+	t.Run("invalid receipt rejected", func(t *testing.T) {
+		m, calls, out := fakeMerge(t, okReviewJSON)
+		r := goodRec()
+		r.ExitMatch = false
+		writeToolRec(t, "h7", r)
+		if code := m.do(context.Background()); code != ExitRefused || strings.Contains(strings.Join(*calls, "\n"), "pr merge") || !strings.Contains(out.String(), "invalid tool receipt") {
+			t.Fatalf("code %d out %q", code, out)
+		}
+	})
+
+	t.Run("cpu regression rejected", func(t *testing.T) {
+		m, calls, out := fakeMerge(t, okReviewJSON)
+		r := goodRec()
+		r.HeadCPUMS, r.DeltaCPUMS = 110, 10 // > max(2*1, 5, 4% of 100 = 4) = 5ms
+		writeToolRec(t, "h7", r)
+		if code := m.do(context.Background()); code != ExitRefused || strings.Contains(strings.Join(*calls, "\n"), "pr merge") || !strings.Contains(out.String(), "CPU regressed") {
+			t.Fatalf("code %d out %q", code, out)
+		}
+	})
+
+	t.Run("rss regression rejected", func(t *testing.T) {
+		m, calls, out := fakeMerge(t, okReviewJSON)
+		r := goodRec()
+		r.HeadRSSKB, r.DeltaRSSKB = 9000, 808 // > max(2*100, 512, 4% of 8192 = 327.68) = 512KB
+		writeToolRec(t, "h7", r)
+		if code := m.do(context.Background()); code != ExitRefused || strings.Contains(strings.Join(*calls, "\n"), "pr merge") || !strings.Contains(out.String(), "RSS regressed") {
+			t.Fatalf("code %d out %q", code, out)
+		}
+	})
+
+	t.Run("clean receipt accepted", func(t *testing.T) {
+		m, _, out := fakeMerge(t, okReviewJSON)
+		writeToolRec(t, "h7", goodRec())
+		if code := m.do(context.Background()); code != ExitPass {
+			t.Fatalf("code %d: %s", code, out)
+		}
+	})
+
+	t.Run("tool-waive honored", func(t *testing.T) {
+		m, _, out := fakeMerge(t, okReviewJSON)
+		r := goodRec()
+		r.HeadCPUMS, r.DeltaCPUMS = 115, 15
+		writeToolRec(t, "h7", r)
+		os.WriteFile(filepath.Join(stateDir(), "owner.tsv"), []byte("tool-waive #875\n"), 0o644)
+		if code := m.do(context.Background()); code != ExitPass {
+			t.Fatalf("code %d: %s", code, out)
+		}
+	})
+
+	t.Run("per-tool tool-waive scoped to named tool and ticket", func(t *testing.T) {
+		orig := changedTools
+		changedTools = func(context.Context, string, string, string) []string { return []string{"h7", "xbx"} }
+		t.Cleanup(func() { changedTools = orig })
+		m, _, out := fakeMerge(t, okReviewJSON)
+		os.MkdirAll(stateDir(), 0o755)
+		os.WriteFile(filepath.Join(stateDir(), "owner.tsv"), []byte("tool-waive h7\n"), 0o644)
+		if code := m.do(context.Background()); code != ExitRefused || !strings.Contains(out.String(), "tool xbx changed") {
+			t.Fatalf("expected xbx still refused when only h7 waived: code=%d out=%q", code, out)
+		}
+		errIf(t, toolWaived([]byte("tool-waive #999\n"), "875", "h7"), "wrong ticket #999 must not waive #875")
+		errIf(t, !toolWaived([]byte("tool-waive #875\n"), "875", "h7"), "matching ticket #875 should waive")
+	})
+
+	t.Run("zero-delta slice writes _slice marker and settle clears it", func(t *testing.T) {
+		t.Setenv("H7_STATE", filepath.Join(t.TempDir(), "state"))
+		writeValues(&Report{Ratchet: &ratchet.Report{ParentIssue: "1206", Rows: []ratchet.Result{{Key: "xbe/release/bytes", IssueDelta: 0}}}})
+		v := readValues()
+		if val, ok := v["issue/1206/_slice"]; !ok || val != 0 {
+			t.Fatalf("expected issue/1206/_slice=0 marker, got %v", v)
+		}
+		writeValues(&Report{Ratchet: &ratchet.Report{ParentIssue: "1206", IssueSettle: true}})
+		if _, ok := readValues()["issue/1206/_slice"]; ok {
+			t.Fatalf("expected _slice cleared on settle, got %v", readValues())
+		}
+	})
+
+	t.Run("per-tool bank and best cpu/mem persisted", func(t *testing.T) {
+		t.Setenv("H7_STATE", filepath.Join(t.TempDir(), "state"))
+		writeValues(&Report{Ratchet: &ratchet.Report{Rows: []ratchet.Result{
+			{Key: "tools/code/h7", Bank: 150, Verdict: "PASS", Measured: true},
+			{Key: "tools/code/xbx", Bank: 80, Verdict: "PASS", Measured: true},
+			{Key: "tools/cpu/h7", Base: 120, Head: 105, HasBand: true, Verdict: "PASS", Measured: true},
+			{Key: "tools/mem/h7", Base: 8192, Head: 7900, HasBand: true, Verdict: "PASS", Measured: true},
+		}}})
+		v := readValues()
+		errIf(t, v["tools/code/h7/bank"] != 150 || v["tools/code/xbx/bank"] != 80 ||
+			v[ratchet.Best+"tools/cpu/h7"] != 105 || v[ratchet.Best+"tools/mem/h7"] != 7900,
+			"per-tool values wrong: %v", v)
+	})
+}
+
+func TestChangedToolsFilter(t *testing.T) {
+	ctx, dir := context.Background(), t.TempDir()
+	run := func(args ...string) {
+		if _, err := mergeRun(ctx, dir, "git", args...); err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+	}
+	run("init", "-q")
+	run("config", "user.email", "t@local")
+	run("config", "user.name", "t")
+	write(t, dir, "tools/h7/a.go", "package main\n")
+	write(t, dir, "tools/h7/a_test.go", "package main\n")
+	write(t, dir, "tools/xbx/scripts/s.xbx", "wait 1\n")
+	run("add", ".")
+	run("commit", "-q", "-m", "base")
+	run("branch", "-f", "base")
+	write(t, dir, "tools/h7/a_test.go", "package main\n// test only\n")
+	write(t, dir, "tools/xbx/scripts/s.xbx", "wait 2\n")
+	run("add", ".")
+	run("commit", "-q", "-m", "test-and-script")
+	errIf(t, len(changedTools(ctx, dir, "base", "HEAD")) != 0, "tests/scripts must not trigger tool receipts: %v", changedTools(ctx, dir, "base", "HEAD"))
+	write(t, dir, "tools/h7/a.go", "package main\nvar x = 1\n")
+	run("add", ".")
+	run("commit", "-q", "-m", "h7-go")
+	got := changedTools(ctx, dir, "base", "HEAD")
+	errIf(t, len(got) != 1 || got[0] != "h7", "expected [h7], got %v", got)
+	// Shared tools/ratchet maps to h7.
+	run("reset", "--hard", "base")
+	write(t, dir, "tools/ratchet/r.go", "package ratchet\nvar y = 1\n")
+	run("add", ".")
+	run("commit", "-q", "-m", "ratchet-go")
+	got = changedTools(ctx, dir, "base", "HEAD")
+	errIf(t, len(got) != 1 || got[0] != "h7", "expected ratchet -> [h7], got %v", got)
+}

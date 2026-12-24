@@ -13,12 +13,12 @@ func TestParseOwnerComments(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 12, 15, 10, 30, 0, 0, time.UTC)
 	cs := []ghComment{
-		{Login: "dust08-create", Body: "Grant #931: tools/code/h7 +10\r\nvalve tools/code/* 3fa9c2d1\r\nbackoff tools/code\r\ntradeoff xbe/release/bytes +512\r\ntradeoff xbe/release/ram\r\nno-ram-bank\r\nmem-contract-ok ui_scratch\r\nGrant #999: tools/code/h7 +5\r\n", CreatedAt: at},
-		{Login: "someone-else", Body: "Grant #931: tools/code/h7 +999\r\nvalve tools/code/* deadbeef\r\nbackoff tools/code\r\ntradeoff xbe/release/bytes +999\r\nmem-contract-ok ui_scratch", CreatedAt: at},
+		{Login: "dust08-create", Body: "Grant #931: tools/code/h7 +10\r\nvalve tools/code/* 3fa9c2d1\r\nbackoff tools/code\r\ntradeoff xbe/release/bytes +512\r\ntradeoff xbe/release/ram\r\ntool-waive #931\r\nno-ram-bank\r\nmem-contract-ok ui_scratch\r\nGrant #999: tools/code/h7 +5\r\n", CreatedAt: at},
+		{Login: "someone-else", Body: "Grant #931: tools/code/h7 +999\r\nvalve tools/code/* deadbeef\r\nbackoff tools/code\r\ntradeoff xbe/release/bytes +999\r\ntool-waive #931\r\nmem-contract-ok ui_scratch", CreatedAt: at},
 	}
 	g, a := parseOwnerComments(cs, "931")
 	errIf(t, string(g) != "2026-12-15T10:30\t931\ttools/code/h7\t10\n", "grants = %q", g)
-	wantA := "valve tools/code/* 3fa9c2d1\nbackoff tools/code\ntradeoff xbe/release/bytes +512\ntradeoff xbe/release/ram\nno-ram-bank\nmem-contract-ok ui_scratch\n"
+	wantA := "valve tools/code/* 3fa9c2d1\nbackoff tools/code\ntradeoff xbe/release/bytes +512\ntradeoff xbe/release/ram\ntool-waive #931\nno-ram-bank\nmem-contract-ok ui_scratch\n"
 	errIf(t, string(a) != wantA, "approvals = %q", a)
 }
 
