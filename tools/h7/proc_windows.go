@@ -22,6 +22,21 @@ var (
 	jobs       sync.Map // pid -> job handle, while the process runs under runTracked
 )
 
+// pidAliveOS is true while a process with this pid runs: OpenProcess fails with ERROR_INVALID_PARAMETER for a pid that is gone, and
+// a handle to an exited process (kept open by someone) reports an exit code other than STILL_ACTIVE. Access denied means it exists.
+func pidAliveOS(pid int) bool {
+	h, err := syscall.OpenProcess(0x1000, false, uint32(pid)) // PROCESS_QUERY_LIMITED_INFORMATION
+	if err != nil {
+		return err == syscall.ERROR_ACCESS_DENIED
+	}
+	defer syscall.CloseHandle(h)
+	var code uint32
+	if syscall.GetExitCodeProcess(h, &code) != nil {
+		return true
+	}
+	return code == 259 // STILL_ACTIVE
+}
+
 // ownCPU is the CPU time (user + kernel) this process has used.
 func ownCPU() time.Duration {
 	var c, x, k, u syscall.Filetime

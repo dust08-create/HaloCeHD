@@ -325,9 +325,13 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 		hv, bv, added, err = budgetVals(ctx, e, rep, headT, baseT)
 	}
 	in := ratchet.Input{Head: headT, Base: baseT, HeadVal: hv, BaseVal: bv, Added: added, Steps: readSteps(), Ticket: ticket, BugIssue: os.Getenv("H7_BUG") == "1"}
-	hasIssue, missingLedger, mixErr := false, "", ""
+	hasIssue, missingLedger, mixErr, sliceErr, commitMsg := false, "", "", "", ""
 	if out, gerr := e.Git(ctx, "log", "--format=%B", e.MergeBase+"..HEAD"); gerr == nil {
 		m := string(out)
+		commitMsg = m
+		if (e.Merged || rep.Merge) && isMainBase(e.Base) { // #1222: intermediate slices live on the issue's integration branch, not on main
+			sliceErr = parentSliceWhy(m)
+		}
 		in.BugIssue = in.BugIssue || bugRe.MatchString(m)
 		closes, pms := closesRe.FindAllStringSubmatch(m, -1), parentRe.FindAllStringSubmatch(m, -1)
 		hasIssue = len(closes) > 0 || len(pms) > 0
@@ -429,6 +433,19 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 		in.PerfCredit["tools/code"] = max(in.PerfCredit["tools/code"], 1)
 	}
 	in.Grants, in.Approvals = ownerTexts(ctx, e, ticket)
+	var bankInfo []string // #1222 unified banks: hw/bank for the console release XBE, tools/bank/<tool> per PC executable
+	if err == nil {
+		ph, mb := cmp.Or(rep.Head, e.Head), cmp.Or(rep.MergeBase, e.MergeBase) // a merge worktree's own head is the merge commit; receipts name the PR head
+		if rep.ReleaseChanged || kernelTSVChanged(ctx, e.Root, e.MergeBase, e.Head) {
+			if rs := hwBankReceipts(ctx, e, ph, commitMsg+"\n"+os.Getenv("H7_PR_BODY")); len(rs) > 0 {
+				rep.HWBank = judgeHWBank(rs, bv[ratchet.HWBankKey], in.BugIssue, hwWaivedFrom(in.Grants, in.Approvals, ticket, "hw-waive"))
+			} else if e.Merged || rep.Merge {
+				bankInfo = append(bankInfo, "hw/bank pending: no A/B xbx bench --json receipt for "+short(ph)+" (required by h7 merge)")
+			}
+		}
+		rep.ToolBanks = judgeToolBanks(touchedTools, hv, bv, in.Approvals, mb, ph, in.BugIssue)
+		bankInfo = append(bankInfo, bankLines(rep)...)
+	}
 	var pendingAB, abTools []string
 	for _, pkg := range touchedTools {
 		if wt := workloadTool(pkg); wt != "" {
@@ -459,6 +476,7 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 			appendState("ratchet.tsv", strings.Join(append(r.LogLines(time.Now().UTC().Format(time.RFC3339), short(e.Head), ticket), ""), "\n"))
 		}
 	}
+	row.Info = append(row.Info, bankInfo...)
 	if err != nil {
 		msg = "targets.tsv cannot be judged: " + err.Error()
 	}
@@ -474,6 +492,10 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 		if mixErr != "" {
 			row.Findings = append(row.Findings, Finding{Rule: "budget/issue", Msg: mixErr, Fix: "settle each tracked parent issue in its own closing PR"})
 		}
+		if sliceErr != "" {
+			row.Findings = append(row.Findings, Finding{Rule: "budget/parent-slice", Msg: sliceErr, Fix: "retarget the PR at the issue's integration branch (task/<N>-*); the final PR with Closes #N is the one that merges into main"})
+		}
+		row.Findings = append(row.Findings, bankFindings(rep)...)
 		if (e.Merged || rep.Merge) && !hasIssue {
 			row.Findings = append(row.Findings, Finding{Rule: "budget/issue", Msg: "merge-mode PR commits lack an owning issue (Closes #N, Fixes #N, Resolves #N, Parent: #N, or Part of: #N)", Fix: "add Closes #N, Fixes #N, or Parent: #N to a commit message on this branch"})
 		}

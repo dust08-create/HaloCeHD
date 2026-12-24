@@ -24,7 +24,7 @@ const (
 
 var (
 	reGrantLine   = regexp.MustCompile(`(?m)^[ \t]*(?:Grant|Trade) #(\d+): ([^\s*]+) \+(\d+)[ \t]*$`)
-	reApproveLine = regexp.MustCompile(`(?mi)^[ \t]*(valve \S+ [0-9a-f]{8}|backoff \S+|tradeoff \S+(?: \+\d+)?|hw-waive(?:\s+\S+)?|tool-waive(?:\s+\S+)?|no-ram-bank|mem-contract-ok \S+)[ \t]*$`)
+	reApproveLine = regexp.MustCompile(`(?mi)^[ \t]*(valve \S+ [0-9a-f]{8}|backoff \S+|tradeoff \S+(?: \+\d+)?|hw-waive(?:\s+\S+)?|branch-waive \S+|tool-waive(?:\s+\S+)?|no-ram-bank|mem-contract-ok \S+)[ \t]*$`)
 )
 
 type ghComment struct {
@@ -98,4 +98,24 @@ func ownerTexts(ctx context.Context, e *Env, ticket string) (grants, approvals [
 		approvals = append(approvals, a...)
 	}
 	return grants, approvals
+}
+
+// branchWaivesFrom extracts the normalized (slash, trimmed) targets of owner `branch-waive <file:line>` lines
+// (#1222); the target `*` waives every block.
+func branchWaivesFrom(approvals []string) map[string]bool {
+	out := map[string]bool{}
+	for _, a := range approvals {
+		for l := range strings.SplitSeq(normNL(a), "\n") {
+			f := strings.Fields(l)
+			if len(f) == 2 && strings.EqualFold(f[0], "branch-waive") {
+				out[normBlock(f[1])] = true
+			}
+		}
+	}
+	return out
+}
+
+// normBlock normalizes a coverage block key ("path:line") to slashes without a leading "./".
+func normBlock(s string) string {
+	return strings.TrimPrefix(strings.ReplaceAll(strings.TrimSpace(s), "\\", "/"), "./")
 }

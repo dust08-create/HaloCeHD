@@ -189,6 +189,11 @@ func workloadTool(pkg string) string {
 
 func hwWaived(ctx context.Context, repo, ticket string, prefixes ...string) bool {
 	grants, approvals := ownerTexts(ctx, &Env{Root: repo}, ticket)
+	return hwWaivedFrom(grants, approvals, ticket, prefixes...)
+}
+
+// hwWaivedFrom is hwWaived over owner texts already read.
+func hwWaivedFrom(grants, approvals []byte, ticket string, prefixes ...string) bool {
 	for l := range S.SplitSeq(normNL(string(approvals)), "\n") {
 		s := S.ToLower(S.TrimSpace(l))
 		for _, p := range prefixes {
@@ -251,7 +256,11 @@ func hwInspect(r *hwReceipt, vals map[string]int64) (capErr, regErr, win string)
 	// wins holds the best frame, peak RAM, CPU and GPU deltas past their bars; any regression returns before a win counts.
 	// Runtime RAM growth past hwRAMBandMB is allowed (within the 118 MB hard cap) when a perf win spends banked RAM.
 	noise, wins, ramGrow, ramWhy := r.NoiseMS, [4]float64{}, 0.0, ""
-	noteRAM := func(d float64, why string) { if d > ramGrow { ramGrow, ramWhy = d, why } }
+	noteRAM := func(d float64, why string) {
+		if d > ramGrow {
+			ramGrow, ramWhy = d, why
+		}
+	}
 	winCheck := func(dMS, dRAM, n float64) {
 		if dMS <= -max(2*n, hwMinNoiseMS) {
 			wins[0] = min(wins[0], dMS)
@@ -553,7 +562,7 @@ func checkHWReceipt(ctx context.Context, repo, ticket, g string, rep *Report) st
 	}
 	if capErr, reg, _ := hwInspect(&r, readValues()); capErr != "" {
 		return capErr
-	} else if reg != "" && !hwWaived(ctx, repo, ticket, "hw-waive") {
+	} else if hb := rep.HWBank; reg != "" && !(hb != nil && hb.Result.Verdict == "PASS") && !hwWaived(ctx, repo, ticket, "hw-waive") { // #1222: a PASSed hw/bank settled the trade (CPU, GPU, RAM, stall guard)
 		return xsp("hardware receipt rejected: %s (add owner 'hw-waive' comment on #%s to waive)", reg, ticket)
 	}
 	changed := []string(nil)
@@ -693,6 +702,7 @@ func writeValues(rep *Report) {
 				}
 			}
 		}
+		applyBanks(v, rep, setMin)
 		if r, _, err := readHWReceipt(rep.Head); err == nil && r.OK && hwMatchesHead(&r, rep.Head) { // "" never matches
 			scenes, _ := hwHeadScenes(&r)
 			baseBy := map[string]hwScene{}
@@ -725,14 +735,14 @@ func writeValues(rep *Report) {
 					setMin(bk, headKB)
 				}
 			}
-			if maxGrow > hwRAMBandKB {
+			if rep.HWBank == nil && maxGrow > hwRAMBandKB {
 				v[hwRAMBankKey] = max(0, v[hwRAMBankKey]-maxGrow)
 				for _, sc := range scenes {
 					if sc.Scene != "" && sc.PeakRAMMB > 0 {
 						v[ratchet.Best+"hw/ram_kb/"+sc.Scene] = int64(sc.PeakRAMMB*1024 + 0.5)
 					}
 				}
-			} else if !rep.NoRAMBank && matched > 0 && minSave >= hwRAMBandKB {
+			} else if rep.HWBank == nil && !rep.NoRAMBank && matched > 0 && minSave >= hwRAMBandKB {
 				v[hwRAMBankKey] += minSave
 			}
 		}
@@ -778,6 +788,10 @@ func (m *merger) do(ctx context.Context) int {
 	if h, err2 := git(W, "rev-parse", "HEAD"); err != nil || err2 != nil || h != G {
 		return refuse("%s is not at origin/%s (%s); push or pull first", W, B, G)
 	}
+	msgs, _ := git(repo, "log", "--format=%B", "origin/main.."+G)
+	if why := parentSliceWhy(msgs); why != "" { // #1222: only settled Closes #N PRs merge into main
+		return refuse("%s", why)
+	}
 	since, _ := git(repo, "log", "-1", "--format=%cI", G)
 	if ok, detail := m.prReviewed(ctx, since); !ok {
 		if detail != "" {
@@ -801,6 +815,10 @@ func (m *merger) do(ctx context.Context) int {
 	}
 	if why := checkHWReceipt(ctx, repo, T, G, &rep); why != "" {
 		return refuse("%s", why)
+	}
+	banks := bankLines(&rep)
+	for _, l := range banks {
+		say("%s", l)
 	}
 	if why := checkToolReceipts(ctx, repo, T, G, &rep); why != "" {
 		return refuse("%s", why)
@@ -838,6 +856,9 @@ func (m *merger) do(ctx context.Context) int {
 		line := ""
 		if rep.Ratchet != nil {
 			line = " " + rep.Ratchet.Line()
+		}
+		if len(banks) > 0 {
+			line += " " + S.Join(banks, "; ")
 		}
 		gh("issue", "close", T, "-c", "Merged by h7 merge (main "+head+")."+line)
 	}
