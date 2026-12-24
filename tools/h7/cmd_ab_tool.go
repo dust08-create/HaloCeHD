@@ -198,7 +198,9 @@ func measureToolAB(_ context.Context, e *Env, m *vals) error {
 	for _, mp := range []map[string]int64{m.head, m.base} {
 		for k := range mp {
 			if strings.HasPrefix(k, "tools/code/") && strings.Count(k, "/") == 2 {
-				seen[strings.TrimPrefix(k, "tools/code/")] = true
+				if wt := workloadTool(strings.TrimPrefix(k, "tools/code/")); wt != "" {
+					seen[wt] = true
+				}
 			}
 		}
 	}

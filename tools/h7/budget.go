@@ -329,15 +329,20 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 	if out, gerr := e.Git(ctx, "log", "--format=%B", e.MergeBase+"..HEAD"); gerr == nil {
 		m := string(out)
 		in.BugIssue = in.BugIssue || bugRe.MatchString(m)
-		closes, pm := closesRe.FindAllStringSubmatch(m, -1), parentRe.FindStringSubmatch(m)
-		hasIssue = len(closes) > 0 || pm != nil
-		if pm != nil {
-			in.ParentIssue, in.IssueSlice = pm[1], true
+		closes, pms := closesRe.FindAllStringSubmatch(m, -1), parentRe.FindAllStringSubmatch(m, -1)
+		hasIssue = len(closes) > 0 || len(pms) > 0
+		if len(pms) > 0 {
+			in.ParentIssue, in.IssueSlice = pms[0][1], true
+			for _, pm := range pms[1:] {
+				if pm[1] != in.ParentIssue {
+					mixErr = "cannot mix multiple Parent issues (#" + in.ParentIssue + " and #" + pm[1] + ") in one PR"
+				}
+			}
 			for _, cm := range closes {
-				if cm[1] == pm[1] {
+				if cm[1] == in.ParentIssue {
 					in.IssueSettle, in.IssueSlice = true, false
 				} else if hasIssueLedger(bv, cm[1]) || hasPriorSlices(ctx, e, cm[1]) {
-					mixErr = "cannot mix Parent: #" + pm[1] + " with closing tracked issue #" + cm[1] + " in one PR"
+					mixErr = "cannot mix Parent: #" + in.ParentIssue + " with closing tracked issue #" + cm[1] + " in one PR"
 				}
 			}
 		} else {
@@ -424,14 +429,19 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 		in.PerfCredit["tools/code"] = max(in.PerfCredit["tools/code"], 1)
 	}
 	in.Grants, in.Approvals = ownerTexts(ctx, e, ticket)
-	var pendingAB []string
-	for _, tool := range touchedTools {
-		if wl, ok := toolWorkloads[tool]; ok {
-			if toolWaived(in.Approvals, in.Grants, ticket, tool) {
-				in.Unchanged = append(in.Unchanged, "tools/cpu/"+tool, "tools/mem/"+tool)
-			} else if tr, _, terr := readToolReceipt(tool, e.Head); terr != nil || !toolReceiptOK(&tr, tool, e.MergeBase, e.Head, wl[0], toolArgvHash(wl[0], wl[1:]...)) {
-				pendingAB = append(pendingAB, tool)
-			}
+	var pendingAB, abTools []string
+	for _, pkg := range touchedTools {
+		if wt := workloadTool(pkg); wt != "" {
+			abTools = append(abTools, wt)
+		}
+	}
+	slices.Sort(abTools)
+	for _, tool := range slices.Compact(abTools) {
+		wl := toolWorkloads[tool]
+		if toolWaived(in.Approvals, ticket, tool) {
+			in.Unchanged = append(in.Unchanged, "tools/cpu/"+tool, "tools/mem/"+tool)
+		} else if tr, _, terr := readToolReceipt(tool, e.Head); terr != nil || !toolReceiptOK(&tr, tool, e.MergeBase, e.Head, wl[0], toolArgvHash(wl[0], wl[1:]...)) {
+			pendingAB = append(pendingAB, tool)
 		}
 	}
 	if err == nil {

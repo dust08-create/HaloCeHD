@@ -452,15 +452,17 @@ func TestBudgetMergeRequiresOwningIssueAndFailClosedLedger(t *testing.T) {
 		})
 	}
 
-	// 4. Mixing Parent: #200 with closing tracked #1206 fails closed.
-	t.Run("mixed parent and different tracked close fails", func(t *testing.T) {
-		t.Setenv("H7_STATE", filepath.Join(t.TempDir(), "state"))
-		_, e := mkRepo(t, "mix\n\nParent: #200\nCloses #1206", "1206")
-		rep := &Report{Merge: true}
-		addBudget(context.Background(), e, rep)
-		errIf(t, len(rep.Checks) == 0 || rep.Checks[0].Verdict != VFail || !hasRule(rep.Checks[0].Findings, "budget/issue"),
-			"expected budget/issue fail on mixed parent/close: %+v", rep.Checks)
-	})
+	// 4. Mixing Parent: #200 with closing tracked #1206 or two distinct Parent issues fails closed.
+	for _, msg := range []string{"mix\n\nParent: #200\nCloses #1206", "two parents\n\nParent: #200\nPart of: #201"} {
+		t.Run("mixed parent trailers fail", func(t *testing.T) {
+			t.Setenv("H7_STATE", filepath.Join(t.TempDir(), "state"))
+			_, e := mkRepo(t, msg, "1206")
+			rep := &Report{Merge: true}
+			addBudget(context.Background(), e, rep)
+			errIf(t, len(rep.Checks) == 0 || rep.Checks[0].Verdict != VFail || !hasRule(rep.Checks[0].Findings, "budget/issue"),
+				"expected budget/issue fail for %q: %+v", msg, rep.Checks)
+		})
+	}
 
 	// 5. Reopened issue (prior Parent: #1206 already settled by Closes #1206 on main) does not false-fail on a new Fixes #1206.
 	t.Run("reopened issue after prior close passes", func(t *testing.T) {

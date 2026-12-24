@@ -908,7 +908,7 @@ func TestMergeToolReceiptsGate(t *testing.T) {
 		}
 	})
 
-	t.Run("per-tool tool-waive scoped to named tool", func(t *testing.T) {
+	t.Run("per-tool tool-waive scoped to named tool and ticket", func(t *testing.T) {
 		orig := changedTools
 		changedTools = func(context.Context, string, string, string) []string { return []string{"h7", "xbx"} }
 		t.Cleanup(func() { changedTools = orig })
@@ -917,6 +917,21 @@ func TestMergeToolReceiptsGate(t *testing.T) {
 		os.WriteFile(filepath.Join(stateDir(), "owner.tsv"), []byte("tool-waive h7\n"), 0o644)
 		if code := m.do(context.Background()); code != ExitRefused || !strings.Contains(out.String(), "tool xbx changed") {
 			t.Fatalf("expected xbx still refused when only h7 waived: code=%d out=%q", code, out)
+		}
+		errIf(t, toolWaived([]byte("tool-waive #999\n"), "875", "h7"), "wrong ticket #999 must not waive #875")
+		errIf(t, !toolWaived([]byte("tool-waive #875\n"), "875", "h7"), "matching ticket #875 should waive")
+	})
+
+	t.Run("zero-delta slice writes _slice marker and settle clears it", func(t *testing.T) {
+		t.Setenv("H7_STATE", filepath.Join(t.TempDir(), "state"))
+		writeValues(&Report{Ratchet: &ratchet.Report{ParentIssue: "1206", Rows: []ratchet.Result{{Key: "xbe/release/bytes", IssueDelta: 0}}}})
+		v := readValues()
+		if val, ok := v["issue/1206/_slice"]; !ok || val != 0 {
+			t.Fatalf("expected issue/1206/_slice=0 marker, got %v", v)
+		}
+		writeValues(&Report{Ratchet: &ratchet.Report{ParentIssue: "1206", IssueSettle: true}})
+		if _, ok := readValues()["issue/1206/_slice"]; ok {
+			t.Fatalf("expected _slice cleared on settle, got %v", readValues())
 		}
 	})
 

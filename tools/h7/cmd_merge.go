@@ -167,19 +167,24 @@ type hwReceipt struct {
 	CovTableHits int      `json:"cov_table_hits"`
 }
 
-func toolWaived(approvals, grants []byte, ticket, tool string) bool {
-	want := S.ToLower(tool)
+func toolWaived(approvals []byte, ticket, tool string) bool {
+	want, wantT := S.ToLower(tool), "#"+S.ToLower(ticket)
 	for l := range S.SplitSeq(normNL(string(approvals)), "\n") {
-		if f := S.Fields(S.ToLower(l)); len(f) > 0 && f[0] == "tool-waive" && (len(f) == 1 || f[1] == want || S.HasPrefix(f[1], "#")) {
-			return true
-		}
-	}
-	for l := range S.SplitSeq(normNL(string(grants)), "\n") {
-		if f := S.Split(S.TrimSpace(l), "\t"); len(f) >= 3 && f[1] == ticket && (f[2] == "tools/cpu/"+tool || f[2] == "tools/mem/"+tool) {
+		if f := S.Fields(S.ToLower(l)); len(f) > 0 && f[0] == "tool-waive" && (len(f) == 1 || f[1] == want || (ticket != "" && f[1] == wantT)) {
 			return true
 		}
 	}
 	return false
+}
+
+func workloadTool(pkg string) string {
+	if pkg == "ratchet" {
+		return "h7"
+	}
+	if len(toolWorkloads[pkg]) > 0 {
+		return pkg
+	}
+	return ""
 }
 
 func hwWaived(ctx context.Context, repo, ticket string, prefixes ...string) bool {
@@ -450,10 +455,8 @@ var (
 		for l := range S.SplitSeq(normNL(gitDiff(ctx, repo, base, head, "--name-only", "tools/")), "\n") {
 			if p := S.TrimSpace(l); isToolCode(p) && S.HasSuffix(p, ".go") {
 				if d := S.Split(p, "/"); len(d) >= 3 {
-					if len(toolWorkloads[d[1]]) > 0 {
-						out = append(out, d[1])
-					} else if d[1] == "ratchet" {
-						out = append(out, "h7")
+					if wt := workloadTool(d[1]); wt != "" {
+						out = append(out, wt)
 					}
 				}
 			}
@@ -574,7 +577,7 @@ func checkHWReceipt(ctx context.Context, repo, ticket, g string, rep *Report) st
 }
 
 func checkToolReceipts(ctx context.Context, repo, ticket, g string, rep *Report) string {
-	var grants, appr []byte
+	var appr []byte
 	loaded := false
 	for _, tool := range changedTools(ctx, repo, rep.MergeBase, g) {
 		wl, why := toolWorkloads[tool], ""
@@ -596,10 +599,10 @@ func checkToolReceipts(ctx context.Context, repo, ticket, g string, rep *Report)
 		}
 		if why != "" {
 			if !loaded {
-				grants, appr = ownerTexts(ctx, &Env{Root: repo}, ticket)
+				_, appr = ownerTexts(ctx, &Env{Root: repo}, ticket)
 				loaded = true
 			}
-			if toolWaived(appr, grants, ticket, tool) {
+			if toolWaived(appr, ticket, tool) {
 				continue
 			}
 			return why + xsp(" (or owner 'tool-waive %s' on #%s)", tool, ticket)
@@ -665,9 +668,7 @@ func writeValues(rep *Report) {
 				}
 				if p := rep.Ratchet.ParentIssue; p != "" {
 					ik := ratchet.IssuePrefix + p + "/" + x.Key
-					if rep.Ratchet.IssueSettle {
-						delete(v, ik)
-					} else if x.IssueDelta != 0 {
+					if !rep.Ratchet.IssueSettle && x.IssueDelta != 0 {
 						v[ik] += x.IssueDelta
 					}
 				}
@@ -677,6 +678,18 @@ func writeValues(rep *Report) {
 						setMin(bk, x.Base)
 					}
 					setMin(bk, x.Head)
+				}
+			}
+			if p := rep.Ratchet.ParentIssue; p != "" {
+				pfx := ratchet.IssuePrefix + p + "/"
+				if rep.Ratchet.IssueSettle {
+					for k := range v {
+						if S.HasPrefix(k, pfx) {
+							delete(v, k)
+						}
+					}
+				} else {
+					v[pfx+"_slice"] = 0
 				}
 			}
 		}
