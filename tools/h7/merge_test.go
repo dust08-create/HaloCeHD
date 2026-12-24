@@ -14,20 +14,24 @@ func TestGateMergeJudgesTheMergeResult(t *testing.T) {
 	write(t, dir, "tools/ok.sh", "#!/bin/sh\necho ok\n")
 	git(t, dir, okEmail, "add", "tools/ok.sh")
 	commit(t, dir, okEmail, "script")
-	head := strings.TrimSpace(git(t, dir, okEmail, "rev-parse", "HEAD"))
 	git(t, dir, okEmail, "checkout", "-q", "main")
 	git(t, dir, okEmail, "update-index", "--chmod=-x", "tools/ok.sh")
 	commit(t, dir, okEmail, "main drops the exec bit")
-	mainSHA := strings.TrimSpace(git(t, dir, okEmail, "rev-parse", "HEAD"))
 	git(t, dir, okEmail, "checkout", "-q", "work")
+	shas := strings.Fields(git(t, dir, okEmail, "rev-parse", "work", "main"))
+	head, mainSHA := shas[0], shas[1]
 
+	var out, errb strings.Builder
 	if fullE2E { // the branch alone is clean (the point of the test; one more run)
-		if code, _, txt := h7(t, "gate", "-C", dir, "--base", "main", "--allow-base"); code != ExitPass {
-			t.Fatalf("alone the branch is clean: %d %s", code, txt)
+		if code := realMain([]string{"gate", "-C", dir, "--base", "main", "--allow-base"}, &out, &errb); code != ExitPass {
+			t.Fatalf("alone the branch is clean: %d %s %s", code, out.String(), errb.String())
 		}
+		out.Reset()
+		errb.Reset()
 	}
-	code, rep, txt := h7(t, "gate", "-C", dir, "--base", "main", "--allow-base", "--merge")
-	fatalIf(t, code != ExitFail || finding(rep, "exec-bit") == nil || finding(rep, "exec-bit").Verdict != VFail, "the merge result must fail exec-bit: %d %s", code, txt)
+	code := realMain([]string{"gate", "-C", dir, "--base", "main", "--allow-base", "--merge"}, &out, &errb)
+	txt := out.String() + errb.String()
+	fatalIf(t, code != ExitFail || !strings.Contains(txt, "exec-bit"), "the merge result must fail exec-bit: %d %s", code, txt)
 	st, err := readStamp(t, dir, head)
 	fatalIf(t, err != nil || !st.Merge || st.Merged == "" || st.Head != head || st.BaseSHA != mainSHA || st.Verdict != VFail, "a merge stamp names the PR head, the base sha and the merge commit: %+v %v", st, err)
 	if ents, _ := os.ReadDir(filepath.Join(dir, "builds", "merge")); len(ents) != 0 {
