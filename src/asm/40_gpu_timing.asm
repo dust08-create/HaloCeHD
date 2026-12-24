@@ -282,10 +282,6 @@ gm_wb:
     cmp     dword [OCC_occ_prewb_off], 0
     jne     .wb_nocull
 %endif
-%ifdef OCC_HYB
-    cmp     dword [OCC_hyb_inflight], 0       ; #1206: GPU depth pass in flight -> defer occ_fhook past 0x0800E0 + seam_frame_begin
-    jne     .wb_nocull
-%endif
     cmp     dword [0x2E3198], 0               ; Bink video playing: render_window skips gm_sky
     jne     .wb_nocull
     pushfd
@@ -317,7 +313,14 @@ gm_sky:
 %ifdef TELEM
     T0D_PT  OCC_t0d_pt_a                      ; candidate (a), right after window begin
 %endif
-    cmp     byte [OCC_g_seam_on], 0           ; SEAM needs g_vsm_win (uploaded by 0x0800E0 -> vsm_hook), runs before deferred occ_fhook for extra GPU runway
+    cmp     byte [g_occ_prewb], 0             ; fallback if pre-GM_WB was skipped (or dev A/B occ_prewb_off=1)
+    jne     .sky_culled
+    XS_BEGIN
+    call    occ_fhook                         ; CPU occluder pass before the sky
+    XS_END  g_xs_cull                         ; (CULL column, not CLR)
+.sky_culled:
+    mov     byte [g_occ_prewb], 0
+    cmp     byte [OCC_g_seam_on], 0           ; SEAM needs g_vsm_win (uploaded by 0x0800E0 -> vsm_hook)
     je      .sky_noseam
     pushfd
     pushad
@@ -327,13 +330,6 @@ gm_sky:
     popad
     popfd
 .sky_noseam:
-    cmp     byte [g_occ_prewb], 0             ; GPU-path deferred check (hyb_inflight) or pre-GM_WB fallback / occ_prewb_off=1
-    jne     .sky_culled
-    XS_BEGIN
-    call    occ_fhook                         ; GPU depth collect (+ early BSP1 cull) or CPU fallback before clr_fix
-    XS_END  g_xs_cull                         ; (CULL column, not CLR)
-.sky_culled:
-    mov     byte [g_occ_prewb], 0
     call    clr_fix                           ;
 %ifdef DETCTR                                 ; (#796: the colour-clear probe is a --det-ctr build's)
     pushfd                                   ; the fh point must inherit the complete hook context

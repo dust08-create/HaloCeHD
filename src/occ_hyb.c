@@ -83,7 +83,6 @@ u32 hyb_fl = HF_DSTALL | HF_ERODE; /* HEAD WC-body + D-STALL + 3x3 MMX erode (HF
 u32 hyb_margin = 512u, hyb_gain = 100u;
 u32 hyb_used;    /* this window's occ_zb came from the GPU (occ_draw mode 0 skips) */
 u32 hyb_scn_used; /* ... and that GPU depth holds the scenery occluders too (occ_scen_raster only builds the hi-Z) */
-u32 hyb_inflight; /* #1206: 1 while a GPU depth pass is in flight -> gm_wb defers occ_fhook to gm_sky for free GPU runway */
 u32 hyb_va, hyb_bva; /* depth 0+1 (144 KB cached) / slot body (64..128 KB WC < 64 MiB); 0 = released */
 
 #ifdef TELEM
@@ -775,7 +774,6 @@ void hyb_e(u32 count, u32 gcal)
 	if (hyb_on != 2u || !gov_opath_en) gov_occ_path = OCC_PATH_CPU;
 	if (gcal) hy_gcal = gcal;
 	hp.on = 0; hp.code = 0; hp.done = 0; hp.late = 0; hp.e_head = 0; hp.e_slot = 0; hp.lat_done = 0; hp.scn_ok = 0;
-	hyb_inflight = 0u;
 	hy_e_fno = occ_frame_no;
 	if (!hyb_on) return;
 	HY_ST_INC(H_FRAMES);
@@ -852,7 +850,6 @@ void hyb_e(u32 count, u32 gcal)
 	HY_ST_INC(pt == (HC_HEAD | HC_SLOT) ? H_PT_BOTH : pt == HC_SLOT ? H_PT_SLOT : H_PT_HEAD);
 	HY_ST_INC(hyb_on == 1u ? H_PVER : H_PHYB);
 	hp.on = 1; hp.fno = occ_frame_no; hp.k = k;
-	hyb_inflight = 1u;
 #ifdef DETCTR
 	hp.verify = hyb_on == 1u;
 	if (hp.verify) hy_code(HC_VERIFY);
@@ -1206,12 +1203,20 @@ static u32 hy_which(void) { return hy_landed(hp.e_slot) ? hp.e_slot : hy_landed(
 u32 hyb_collect(void)
 {
 	CV_SCOPE(CV_HYB);
-	u32 t0, e;
-	hyb_used = 0; hyb_scn_used = 0; hyb_inflight = 0u;
+	u32 t0, e = 0u;
+	hyb_used = 0; hyb_scn_used = 0;
 	if (!hp.on || hp.done || hp.fno != occ_frame_no || !occ_valid || !hy_primary || !hyb_va) return 0;
 	hp.done = 1;
 	if (!hy_cam_match(&hy_ecam)) { HY_ST_INC(H_CAMMIS); return 0; }
-	if (HY_FORCE_LATE() || !(e = hy_which())) {
+	if (!HY_FORCE_LATE()) {
+		e = hy_which();
+		/* Tier-1 bounded micro-spin (<= 250 us): ONLY if NV2A DMA_GET is already executing inside hy_body (10-190 us left). */
+		if (!e && hs_gmap(*(volatile u32 *)(PBJ_DEV[0x2304u / 4u] + 0x44u) | 0x80000000u)) {
+			u32 wt0 = rdtsc32();
+			while (!(e = hy_which()) && hy_us(rdtsc32() - wt0) < 250u) { __asm__ volatile("" ::: "memory"); }
+		}
+	}
+	if (!e) {
 		hp.late = 1; HY_ST_INC(H_LATE); hy_code(HC_LATE);
 		{
 			pf_pass_stall_t st = { 0xC101u, 0xC100u, 0u, 0u, 1u, (u8)PF_WAIT_GPU_FENCE, (u8)PF_STALL_GPU, 0u };
@@ -1281,7 +1286,6 @@ void hyb_late_poll(void)
 void hyb_frame(void)
 {
 	u32 e, cpu_us, want_rel;
-	hyb_inflight = 0u;
 	if (!hyb_on) {
 		if (hyb_va || hyb_bva) hy_try_release(1u);
 		return;
