@@ -2,11 +2,13 @@
  * Part of the C module: #included by src/occ.c (one translation unit; the shared types, globals and
  * helpers are declared there and in the files included before this one). */
 #include "helpers.h"
+OCC_HOT_BEGIN                              /* #1206 Slice D: -O2 up to the sky rects (object-level tests are called hundreds of times a frame) */
 /* TEMPORAL SKIP FOR OBJECT-LEVEL TESTS (as for level triangles): an object / model part /
  * light / shadow found VISIBLE is not tested again for 3-8 frames (staggered by key), it is drawn. Always safe
  * (drawing is never wrong; something that went behind a wall is culled a few frames late). Hidden ones are tested
  * every frame. Table in the range pool (after the aux bytes): key (never 0) + frame it counts visible until. */
 struct vte { u32 key, until; };
+static const u8 stag8[8] = { 3, 4, 5, 6, 7, 8, 4, 6 };   /* #1206 Slice D: the 3..8 frame visible-skip stagger as a lookup (was `3 + x % 6`, a hardware divide per test) */
 struct rbox;
 extern struct rbox *occ_rbc;
 extern struct vte *occ_vt_tab;
@@ -30,14 +32,14 @@ static inline void vt_mark(u32 key, u32 hidden)
     if (!occ_vt_on || !occ_vt_tab) return;
     e = VT_TAB + ((key ^ (key >> 15)) & (VT_N - 1));
     if (hidden) { if (e->key == key) e->key = 0; return; }
-    e->key = key; e->until = occ_frame_no + 3u + (key >> 7) % 6u;
+    e->key = key; e->until = occ_frame_no + (u32)stag8[(key >> 7) & 7u];
 }
 
 /* 1 = hidden. c = centre (world), r = radius */
 static u32 rtype_sph = 3;
 u32 occ_sphere(const float *c, float r)
 {
-    float v[3], zn, iz, ix, iy, t;
+    float v[3], zn, iz, izn, ix, iy, t;
     rtype = rtype_sph;
     if (!occ_valid || !(r > 0.0f && r < 1000.0f)) return 0;
     view(c, v);
@@ -45,8 +47,9 @@ u32 occ_sphere(const float *c, float r)
     zn = v[2] - r;
     if (zn < ZN) return 0;
     iz = 1.0f / v[2]; ix = v[0] * iz; iy = v[1] * iz;
-    t = r / zn;
-    return box_hidden((ix - t - tx0) * sxk, (ty1 - iy - t) * syk, (ix + t - tx0) * sxk, (ty1 - iy + t) * syk, QK / zn);
+    izn = 1.0f / zn;                                    /* (one divide for both r / zn and QK / zn) */
+    t = r * izn;
+    return box_hidden((ix - t - tx0) * sxk, (ty1 - iy - t) * syk, (ix + t - tx0) * sxk, (ty1 - iy + t) * syk, QK * izn);
 }
 
 /* Dynamic-light sphere entry with temporal visibility skipping. ltest/lhid
@@ -120,16 +123,7 @@ static u32 occ_aabb(const float *b)
     return box_hidden(o[0], o[1], o[2], o[3], o[4]);
 }
 
-/* object datum (render list): sphere +0x50 / +0x5C */
-static u32 occ_obj(const float *datum)
-{
-    u32 h;
-    if (!datum) return 0;
-    occ_st.otests++;
-    h = occ_sphere(datum + 0x50 / 4, datum[0x5C / 4]);
-    occ_st.occl += h;
-    return h;
-}
+/* (the dead static occ_obj() single-object driver is gone: occ_obj_rect replaced it) */
 
 u32 occ_chk_i, occ_mism;
 /* BSP1's own draw (CALL 0x7A2F0 @0x78654): the early pass must have seen the same ranges */
@@ -174,7 +168,7 @@ u32 occ_obj_rect(const float *datum, const s32 *vp, s32 *rc)
 }
 static u32 obj_rect0(const float *datum, const s32 *vp, s32 *rc)
 {   /* (its one caller, occ_obj_rect, has checked datum and occ_valid) */
-    float v[3], r, zn, iz, ix, iy, t, fx0, fy0, fx1, fy1, qn;
+    float v[3], r, zn, iz, izn, ix, iy, t, fx0, fy0, fx1, fy1, qn;
     int x0, x1, y0, y1, x, y, vx0, vx1, vy0, vy1, bw, bh;
     u32 need, keep;
     occ_st.otests++;
@@ -185,11 +179,12 @@ static u32 obj_rect0(const float *datum, const s32 *vp, s32 *rc)
     zn = v[2] - r;
     if (zn < ZN) return 0;
     iz = 1.0f / v[2]; ix = v[0] * iz; iy = v[1] * iz;
-    t = r / zn;
+    izn = 1.0f / zn;
+    t = r * izn;
     fx0 = (ix - t - tx0) * sxk; fx1 = (ix + t - tx0) * sxk;
     fy0 = (ty1 - iy - t) * syk; fy1 = (ty1 - iy + t) * syk;
     if (fx1 < -2.0f || fy1 < -2.0f || fx0 > (float)OW + 2.0f || fy0 > (float)OH + 2.0f) { occ_st.frust++; occ_st.occl++; return 1; }   /* off screen */
-    qn = QK / zn * 1.02f + 2.0f;
+    qn = QK * izn * 1.02f + 2.0f;
     if (qn >= 65535.0f) return 0;
     need = (u32)(int)qn;
     {   /* the hi-Z scan: the part of the call that costs (D-arch-93 q3: 1 call in 8 is timed, every call counted; pf_us[CULL] scales it) */
@@ -198,6 +193,7 @@ static u32 obj_rect0(const float *datum, const s32 *vp, s32 *rc)
     y0 = clampi(floori(fy0) - 1, 0, OH - 1); y1 = clampi(floori(fy1) + 1, 0, OH - 1);
     vx0 = OW; vx1 = -1; vy0 = OH; vy1 = -1;
     if (!hiz_ok) {
+        ZB_NEED();                               /* #1206 Slice D: lazy buffer clear */
         for (y = y0; y <= y1; y++) {             /* per row: first / last visible texel */
             const u16 *row = occ_zb + y * OW;
             int fx = -1, lx = -1;
@@ -263,6 +259,7 @@ static u32 obj_rect0(const float *datum, const s32 *vp, s32 *rc)
     occ_st.ppart++; occ_st.pkeep += keep;
     return 2;
 }
+OCC_HOT_END
 
 /* ------------------------------------------------------------------------------------
  * SKY / CLEAR TILES from the CPU buffer (built before render_sky; #516, D-arch-167). The sky can only show where no BSP1
@@ -283,7 +280,9 @@ static u32 obj_rect0(const float *datum, const s32 *vp, s32 *rc)
 #define CLR_RECTS 16
 #define TR_MAX 32                         /* exact tile rects tracked: more than CLR_RECTS means the clear takes the sky's */
 struct trect { u8 x0, y0, x1, y1; };      /* inclusive tile coordinates */
-static s32 clr_rc[CLR_RECTS * 4];         /* the clear's rects of the last occ_sky_rects (copied into the window cache) */
+/* the window's cached sky / clear rects (#1206 Slice D: the clear's rects are built straight into skc.crc, no staging copy) */
+static struct { u32 id; s32 n, cn; s32 vp[6]; s32 rc[SKY_RECTS * 4]; s32 crc[CLR_RECTS * 4]; } skc;   /* id: the occ_win_id it was computed in, zero when empty; vp: device +0xB00 words; cn: the clear's count */
+#define clr_rc skc.crc
 static s32 clr_n;                         /* its count: 0 none, -1 the full clear, n rects */
 static u32 clr_keep __attribute__((used));   /* its area, per mille of the viewport (statics: asm reads struct occ_stats at fixed offsets) */
 
@@ -372,10 +371,9 @@ s32 occ_sky_rects(const s32 *vp, s32 *rc)
     if (!hiz_ok) { occ_hiz_build(); if (!hiz_ok) return -1; }   /* a raster since the build made the tiles stale: rebuild them (its own CULL span closes before ours opens) */
     t0 = PF_R0(CULL);
     for (ty = 0; ty < TH; ty++) {              /* row masks of the open tiles (min q == 0), and their count */
-        u32 m = 0, c;
-        for (tx = 0; tx < TW; tx++) if (!hiz[ty * TW + tx]) m |= 1u << tx;
+        u32 m = 0;
+        for (tx = 0; tx < TW; tx++) if (!hiz[ty * TW + tx]) { m |= 1u << tx; open++; }
         rm[ty] = m;
-        for (c = m; c; c &= c - 1u) open++;
     }
     occ_st.sky_tex = open * (TS * TS);
     if (open == 0) { PF_R1(CULL, t0); occ_st.sky_n = 0; occ_st.sky_keep = 0; clr_n = 0; clr_keep = 0; return 0; }
@@ -409,7 +407,6 @@ s32 occ_sky_rects(const s32 *vp, s32 *rc)
  * (window, viewport) and returns the cached rects after; occ_clear_tiles returns the cached clear rects; occ_sky_get (the sky draw hook) copies them out, whichever of clr_fix / the sky
  * comes first in the window (the first one computes).
  * ------------------------------------------------------------------------------------ */
-static struct { u32 id; s32 n, cn; s32 vp[6]; s32 rc[SKY_RECTS * 4]; s32 crc[CLR_RECTS * 4]; } skc;   /* id: the occ_win_id it was computed in, zero when empty; vp: device +0xB00 words; cn: the clear's count */
 static inline int skc_hit(const s32 *vp)       /* cached for this window and viewport */
 {
     return skc.id == occ_win_id && !((skc.vp[0] ^ vp[0]) | (skc.vp[1] ^ vp[1]) | (skc.vp[2] ^ vp[2]) | (skc.vp[3] ^ vp[3]) | (skc.vp[4] ^ vp[4]) | (skc.vp[5] ^ vp[5]));
@@ -421,7 +418,6 @@ s32 occ_sky_tiles(const s32 **rc)
     if (!skc_hit(vp)) {
         skc.n = occ_sky_rects(vp, skc.rc);
         skc.cn = clr_n;
-        if (clr_n > 0) __builtin_memcpy(skc.crc, clr_rc, (u32)clr_n * 16u);
         __builtin_memcpy(skc.vp, vp, sizeof vp);
         skc.id = occ_win_id;
     }

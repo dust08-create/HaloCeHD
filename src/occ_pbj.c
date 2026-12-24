@@ -27,11 +27,15 @@
  * HW -72 (b30 paused, slow 187, A/B x4): mode 5 + 4 stable, screenshots identical, a10 map change fine;
  * ~240 replays / 117K indices a frame not copied; draw path CPU 0.86 -> 0.49 ms/frame, +2.5..3% fps. Default ON, K 8.
  * Modes 1 / 3 are reserved; replay uses JUMP, never CALL. */
+OCC_HOT_BEGIN                              /* #1206 Slice D: the push-buffer cache is hit by every DrawIndexedVertices (~500 a frame): -O2 */
 #define PBC_N     4096u
 #define PBJ_K     8u                      /* copies per stream (pbj_k = the limit in use) */
 #define PBJ_C     4096u                   /* copies per map */
-struct pbc_e { const u16 *p; u32 n, first, last, dw, nc; u16 c[PBJ_K]; };
-struct pbj_cp { u32 va, end, rva, rlin, used; };   /* pool range [va, end), last use: return point (ring VA), linear */
+/* #1206 Slice D: both records are powers of two (lossless packing, same entry counts): pbc_e 40 -> 32 B (the dead dw is a local of pbj_pick, n / last u16,
+ * nc u8), pbj_cp 20 -> 16 B (used == rva != 0): the binary search in pbj_gpos_at shifts instead of imul 20. */
+struct pbc_e { const u16 *p; u32 first; u16 n, last; u16 c[PBJ_K]; u8 nc; };
+struct pbj_cp { u32 va, end, rva, rlin; };   /* pool range [va, end), last use: return point (ring VA, 0 = never used), linear */
+typedef char pbc_e_size_check[(sizeof(struct pbc_e) == 32 && sizeof(struct pbj_cp) == 16) ? 1 : -1];
 static struct pbc_e *pbc_t;
 static struct pbj_cp *pbj_c;
 static mem_handle_t pbj_h_pool, pbj_h_meta;
@@ -44,7 +48,10 @@ u32 pbc_on = 4u, pbc_pool, pbc_pool_sz, pbc_used, pbc_mapgen, pbc_gen_seen;
 u32 pbc_lo = 0x803A6000u, pbc_hi = 0x803A6000u + 0x1600000u;   /* 0x819A6000 (instances array 0x803A6024 on HW) */
 u32 pbc_hits, pbc_miss, pbc_rerec, pbc_full, pbc_saved;   /* counters (indices not copied) */
 u32 pbc_min = 24u;                         /* fewer indices: stock (XDK: the JUMP pair has 'significant GPU overhead' - HW A/B) */
-u32 pbj_k = 8u, pbj_nc, pbj_cur, pbj_busy, pbj_gin, pbj_gout, pbj_wraps, pbj_t5[8], pbj_t5n;
+u32 pbj_k = 8u, pbj_nc, pbj_cur, pbj_busy, pbj_gin, pbj_gout, pbj_wraps;
+#ifdef TELEM
+u32 pbj_t5[8], pbj_t5n;                    /* the staged empty-copy test (pbc_on 5, dev builds only) */
+#endif
 u32 pbj_wlast, pbj_lap, pbj_lapprev, pbj_plast;   /* linear push-buffer positions: lap start (current / previous) */
 #define PBJ_DEV   (*(u32 *volatile *)0x192390u)
 /* linear position of a ring VA the CPU has written (this lap or the last one): shared by cv0.c and occ_hyb.c's slots */
@@ -100,7 +107,7 @@ PBJ_GR static u32 pbj_glin(const u32 *dev)
 PBJ_GR static u32 pbj_free(const u32 *dev, u32 ci)
 {
     struct pbj_cp *c = &pbj_c[ci];
-    if (!c->used || (s32)(pbj_plast - c->rlin) >= 0) return 1;
+    if (!c->rva || (s32)(pbj_plast - c->rlin) >= 0) return 1;
     return (s32)(pbj_glin(dev) - c->rlin) >= 0;
 }
 u32 pbj_flush_req, pbj_flush_lin, pbj_flushes;
@@ -115,7 +122,7 @@ PBJ_GR static u32 pbj_new(u32 dw)
         if (!pbj_flush_req) pbj_gen_flush();
         return 0xFFFFu;
     }
-    c = &pbj_c[pbj_nc]; c->va = pbc_pool + pbc_used; c->end = c->va + dw * 4u; c->rva = 0; c->used = 0;
+    c = &pbj_c[pbj_nc]; c->va = pbc_pool + pbc_used; c->end = c->va + dw * 4u; c->rva = 0;
     pbc_used += dw * 4u;
     return pbj_nc++;
 }
@@ -135,6 +142,14 @@ PBJ_GR __attribute__((unused)) static void pbj_mem_release(void)
     mem_release(&pbj_h_pool);
     mem_release(&pbj_h_meta);
     pbc_pool = 0; pbc_pool_sz = 0; pbc_t = 0; pbj_c = 0; pbj_alloc_failed = 0; pbj_shrink_pend = 0;
+}
+/* #1206 Slice D: polled once a frame from occ_mem_prep (it used to run in pbj_init, i.e. on every draw): a pending pool shrink starts the generation flush */
+static void pbj_shrink_poll(void)
+{
+    if (pbj_h_pool.id && pbj_c && !pbj_shrink_pend && mem_pending_shrink(&pbj_h_pool)) {
+        pbj_shrink_pend = 1u;
+        if (!pbj_flush_req) pbj_gen_flush();
+    }
 }
 PBJ_GR static int pbj_init(void)
 {
@@ -172,13 +187,12 @@ PBJ_GR static int pbj_init(void)
     if (pbj_h_pool.id && pbj_h_pool.granted_bytes > pbc_pool_sz) {
         pbc_pool_sz = pbj_h_pool.granted_bytes;            /* LOW_DMA in-place tail growth: immediate, zero race */
     }
-    if (pbj_h_pool.id && !pbj_shrink_pend && mem_pending_shrink(&pbj_h_pool)) {
-        pbj_shrink_pend = 1u;
-        if (!pbj_flush_req) pbj_gen_flush();
-    }
     if (pbc_gen_seen != pbc_mapgen) {                  /* new map: tag data replaced */
         for (i = 0; i < PBC_N; i++) pbc_t[i].p = 0;
-        pbc_used = 0; pbj_nc = 0; pbj_t5n = 0; pbc_gen_seen = pbc_mapgen;
+        pbc_used = 0; pbj_nc = 0; pbc_gen_seen = pbc_mapgen;
+#ifdef TELEM
+        pbj_t5n = 0;
+#endif
     }
     if (pbj_flush_req) {
         if ((s32)(pbj_glin(PBJ_DEV) - pbj_flush_lin) < 0) {          /* the GPU may still run a copy: draw stock */
@@ -190,7 +204,10 @@ PBJ_GR static int pbj_init(void)
             return 0;
         }
         for (i = 0; i < PBC_N; i++) pbc_t[i].p = 0;
-        pbc_used = 0; pbj_nc = 0; pbj_t5n = 0; pbj_flush_req = 0; pbj_stall_logged = 0; pbj_flushes++;
+        pbc_used = 0; pbj_nc = 0; pbj_flush_req = 0; pbj_stall_logged = 0; pbj_flushes++;
+#ifdef TELEM
+        pbj_t5n = 0;
+#endif
         if (pbj_shrink_pend) {
             if (mem_ack_shrink(&pbj_h_pool, (u16)MEM_REPORT_NONE) == (u32)MEM_ST_DEGRADED)
                 pbc_pool_sz = pbj_h_pool.granted_bytes;
@@ -223,13 +240,15 @@ u32 pbj_cov[4];                           /* draws, replayed draws, indices, rep
 /* -> JUMP word to a free copy of this draw's index stream (pbj_cur = the copy), 0 = draw stock */
 PBJ_GR u32 pbj_pick(u32 count, const u16 *idx)
 {
-    u32 h, k, i, ci, pairs, pk, *w;
+    u32 h, k, i, ci, pairs, pk, dw, *w;
     const u32 *src, *dev = PBJ_DEV;
     struct pbc_e *e = 0;
     pbj_cov[0]++; pbj_cov[2] += count;
-    if (!pbc_on || !pbj_init() || !pbc_pool) return 0;
-    pbj_track(dev);
+    if (!pbc_on) return 0;
+#ifdef TELEM
     if (pbc_on == 5u) {                                /* staged test: an empty copy = just the end JUMP */
+        if (!pbj_init() || !pbc_pool) return 0;
+        pbj_track(dev);
         for (k = 0; k < 8u; k++) {
             if (!pbj_t5n) { for (i = 0; i < 8u; i++) pbj_t5[i] = pbj_new(1); pbj_t5n = 8; }
             ci = pbj_t5[k];
@@ -237,7 +256,11 @@ PBJ_GR u32 pbj_pick(u32 count, const u16 *idx)
         }
         pbj_busy++; return 0;
     }
+#endif
+    /* #1206 Slice D: the cheap rejects first - a dynamic or short draw never needs the pool state (pbj_init / pbj_track) */
     if (count < pbc_min || count > 0xFFFFu || (u32)idx < pbc_lo || (u32)idx >= pbc_hi || ((u32)idx & 1u)) return 0;
+    if (!pbj_init() || !pbc_pool) return 0;
+    pbj_track(dev);
     h = (((u32)idx >> 1) * 2654435761u ^ count * 40503u) & (PBC_N - 1u);
     for (k = 0; k < 8u; k++) {
         struct pbc_e *c = &pbc_t[(h + k) & (PBC_N - 1u)];
@@ -248,7 +271,7 @@ PBJ_GR u32 pbj_pick(u32 count, const u16 *idx)
         if (!c->p && !e) e = c;
     }
     if (!e) return 0;                                 /* probe chain full: stock copy */
-    if (e->p != idx || e->n != count) { e->p = idx; e->n = count; e->nc = 0; }
+    if (e->p != idx || e->n != count) { e->p = idx; e->n = (u16)count; e->nc = 0; }
     for (i = 0; i < e->nc; i++)
         if (pbj_free(dev, e->c[i]) && !gown_pbj_race(pbj_c[e->c[i]].va, pbj_c[e->c[i]].end)) {
             pbc_hits++; pbc_saved += count;
@@ -258,8 +281,8 @@ PBJ_GR u32 pbj_pick(u32 count, const u16 *idx)
         }
     if (e->nc >= pbj_k || e->nc >= PBJ_K) { pbj_busy++; return 0; }
     pairs = count >> 1; pk = (pairs + 0x1FEu) / 0x1FFu;
-    e->dw = pairs + pk + ((count & 1u) ? 2u : 0u) + 1u;
-    ci = pbj_new(e->dw);
+    dw = pairs + pk + ((count & 1u) ? 2u : 0u) + 1u;
+    ci = pbj_new(dw);
     if (ci == 0xFFFFu) return 0;
     { u32 mt0 = PF_T0(CULL_PBJ_MISS);
     w = (u32 *)pbj_c[ci].va; src = (const u32 *)idx;
@@ -272,12 +295,16 @@ PBJ_GR u32 pbj_pick(u32 count, const u16 *idx)
     if (count & 1u) { *w++ = 0x41808u; *w++ = idx[count - 1u]; }
     *w = 0x00020000u;                                 /* end JUMP: patched by every use (pbj_commit) */
     PF_T1(CULL_PBJ_MISS, mt0);
-    if (w + 1 != (u32 *)pbj_c[ci].end || !pbj_seg_ok((const u32 *)pbj_c[ci].va, w + 1)) {   /* (b): refuse anything else */
-        pbj_segbad++; pbj_nc--; pbc_used -= e->dw * 4u;                 /* (the last copy allocated: its pool space back) */
+    if (w + 1 != (u32 *)pbj_c[ci].end
+#ifdef TELEM
+        || !pbj_seg_ok((const u32 *)pbj_c[ci].va, w + 1)   /* (b): refuse anything else (#1206 Slice D: the recording loop above emits only the three legal packet kinds; the uncached WC readback is a dev check) */
+#endif
+       ) {
+        pbj_segbad++; pbj_nc--; pbc_used -= dw * 4u;                 /* (the last copy allocated: its pool space back) */
         return 0;
     }
     }
-    e->first = *(const u32 *)idx; e->last = idx[count - 1u];
+    e->first = *(const u32 *)idx; e->last = (u16)idx[count - 1u];
     e->c[e->nc++] = (u16)ci; pbc_miss++;
     if (pbc_on != 4u) return 0;                       /* (2: record + look up only, every draw stock) */
     pbj_cov[1]++; pbj_cov[3] += count;
@@ -291,8 +318,9 @@ PBJ_GR void pbj_commit(u32 rva)
     pbj_track(dev);
     *(volatile u32 *)(c->end - 4u) = (rva & 0x0FFFFFFFu) | 1u;
     __asm__ __volatile__("sfence" ::: "memory");        /* #1205: order WC return-JUMP write before PFIFO fetches copy */
-    c->rva = rva; c->rlin = rva <= dev[0] ? pbj_lap + (rva - dev[4]) : pbj_lapprev + (rva - dev[4]); c->used = 1;
+    c->rva = rva; c->rlin = rva <= dev[0] ? pbj_lap + (rva - dev[4]) : pbj_lapprev + (rva - dev[4]);
 }
+OCC_HOT_END
 
 #ifdef TELEM
 static void occ_hwm_tick(void)
@@ -300,8 +328,13 @@ static void occ_hwm_tick(void)
     u32 i, n;
     if (occ_hwm_reset) {
         for (i = 0; i < 14u; i++) occ_hwm[i] = 0;
+        occ_hwm_log = occ_hwm_log_drop = occ_hwm_cbuf = occ_hwm_pbc = occ_hwm_pbj_c = occ_hwm_pc = occ_hwm_dch = occ_hwm_rbc_ch = 0;
         occ_hwm_reset = 0;
     }
+    if (occ_log_drop_f > occ_hwm_log_drop) occ_hwm_log_drop = occ_log_drop_f;
+    occ_log_drop_f = 0;
+    if (pbj_nc > occ_hwm_pbj_c) occ_hwm_pbj_c = pbj_nc;
+    if (ch_used > occ_hwm_rbc_ch) occ_hwm_rbc_ch = ch_used;
     if (sc_used > occ_hwm[2]) occ_hwm[2] = sc_used;
     if (sv_used > occ_hwm[3]) occ_hwm[3] = sv_used;
     if (ch_used + tv_used > occ_hwm[5]) occ_hwm[5] = ch_used + tv_used;
@@ -315,6 +348,15 @@ static void occ_hwm_tick(void)
         if (occ_pcache) {
             for (i = 0, n = 0; i < (1u << occ_pc_bits); i++) if (occ_pcache[i].part) n++;
             if (n > occ_hwm[7]) occ_hwm[7] = n;
+            if (n > occ_hwm_pc) occ_hwm_pc = n;
+        }
+        if (pbc_t) {
+            for (i = 0, n = 0; i < PBC_N; i++) if (pbc_t[i].p) n++;
+            if (n > occ_hwm_pbc) occ_hwm_pbc = n;
+        }
+        if (dch_t) {
+            for (i = 0, n = 0; i <= dch_mask; i++) if (DCH_ST(&dch_t[i])) n++;
+            if (n > occ_hwm_dch) occ_hwm_dch = n;
         }
     }
 }

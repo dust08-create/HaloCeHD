@@ -302,6 +302,40 @@ static u32 rs = 0x12345678u;
 static u32 rnd(void) { rs ^= rs << 13; rs ^= rs >> 17; rs ^= rs << 5; return rs; }
 static long fails, rows;
 
+/* #1206 Slice D: the banded collect (hy_collect_zb) must give the same rows as hy_rowto / the scalar reference, the same row spans, and tile min / max q
+ * equal to a brute-force scan of the buffer it wrote (occ_hiz_build's hiz / hizx) */
+static u16 czb[OW * OH] __attribute__((aligned(16))), chz[(OW / 8) * (OH / 8)], chx[(OW / 8) * (OH / 8)];
+static u8 cx0[OH], cx1[OH];
+static void run_collect(const char *name, u32 pat, u32 F)
+{
+    u32 k, er, y, x, tx, ty;
+    hy_F = F;
+    for (k = 0; k < 2; k++)
+        for (er = 0; er < 2; er++) {
+            hyb_fl = er ? HF_ERODE : 0;
+            memset(czb, 0xA5, sizeof czb); memset(chz, 0xA5, sizeof chz); memset(chx, 0xA5, sizeof chx);
+            hy_collect_zb(k, czb, chz, chx, cx0, cx1);
+            for (y = 0; y < OH; y++) {
+                const u16 *want = ref_row(k, y);
+                u32 wany = 0;
+                for (x = 0; x < OW; x++) wany |= want[x];
+                rows++;
+                if (memcmp(czb + y * OW, want, sizeof(u16) * OW)) { if (fails++ < 20) printf("FAIL collect %s%u F=%u k=%u erode=%u y=%u rows\n", name, pat, F, k, er, y); }
+                if (wany ? !(cx0[y] == 0 && cx1[y] == OW - 1) : !(cx0[y] == 0xFF && cx1[y] == 0)) { if (fails++ < 20) printf("FAIL collect %s%u F=%u k=%u erode=%u y=%u span\n", name, pat, F, k, er, y); }
+            }
+            for (ty = 0; ty < OH / 8; ty++)
+                for (tx = 0; tx < OW / 8; tx++) {
+                    u32 mn = 0xFFFF, mx = 0;
+                    for (y = 0; y < 8; y++) for (x = 0; x < 8; x++) {
+                        u32 v = czb[(ty * 8 + y) * OW + tx * 8 + x];
+                        if (v < mn) mn = v;
+                        if (v > mx) mx = v;
+                    }
+                    if (chz[ty * (OW / 8) + tx] != mn || chx[ty * (OW / 8) + tx] != mx) { if (fails++ < 20) printf("FAIL collect %s%u F=%u k=%u erode=%u tile %u,%u got %u/%u want %u/%u\n", name, pat, F, k, er, tx, ty, chz[ty * (OW / 8) + tx], chx[ty * (OW / 8) + tx], mn, mx); }
+                }
+        }
+}
+
 static void fill(u32 pat)
 {
     u32 i, k, x, y;
@@ -363,6 +397,8 @@ int main(void)
         fill(pat);
         for (i = 0; i < sizeof Fs / sizeof Fs[0]; i++) run("pattern", pat, Fs[i]);
         for (i = 0; i < 6; i++) run("randF", pat, rnd() & 0xFFFF);
+        for (i = 0; i < sizeof Fs / sizeof Fs[0]; i += 3) run_collect("pattern", pat, Fs[i]);
+        run_collect("randF", pat, rnd() & 0xFFFF);
     }
     printf("rows %ld fails %ld\n", rows, fails);
     puts(fails ? "FAILURES" : "ok");

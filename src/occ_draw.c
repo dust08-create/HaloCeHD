@@ -1,7 +1,8 @@
-/* occ_draw.c - SSE projection + view-space vertex cache, raster_clip, occ_draw, occ_objects.
+/* occ_draw.c - SSE projection + view-space vertex cache, raster_clip, occ_draw.
  * Part of the C module: #included by src/occ.c (one translation unit; the shared types, globals and
  * helpers are declared there and in the files included before this one). */
 #include "helpers.h"
+OCC_HOT_BEGIN                              /* #1206 Slice D: -O2 (the dead static occ_objects() driver is gone) */
 /* view-space vertex cache (direct mapped by index) for a range's shared vertices */
 #define VC_N 512                          /* (L2: 512 x 16 B) */
 float (*vc_s)[8];                         /* virtual-only BSS in 61_stats.asm (vc_s_buf, 16-byte aligned); projected x, y, q (q < 0 = before the near plane), view z, x, y
@@ -112,6 +113,7 @@ void occ_draw(const u16 *idx, u32 ntri, const u8 *vb, u32 stride, u32 mode)
 #ifdef OCC_HYB
     if (mode == 0 && hyb_used) { occ_st.rdraws++; return; }   /* BSP occluders are in the GPU depth (the walk still records the range) */
 #endif
+    ZB_NEED();                                        /* #1206 Slice D: the buffer clear is lazy: before the first raster / test of a CPU window */
     if (ntri > 20000) ntri = 20000;
     occ_tiny_min = occ_tiny_bsp;
     vc_bind(vb, stride);                              /* shared vertices across same-vb passes/ranges */
@@ -164,32 +166,4 @@ void occ_draw(const u16 *idx, u32 ntri, const u8 *vb, u32 stride, u32 mode)
     }
 }
 
-/* object bounding spheres (render list 0x2D1FDC, datum +0x50 centre, +0x5C radius) */
-static void occ_objects(void)
-{
-    u32 t0 = PF_R0(CULL);
-    int n, i;
-    if (!occ_valid || !OBJ_TAB) return;
-    n = OBJ_N;
-    if (n < 0 || n > 512) return;
-    for (i = 0; i < n; i++) {
-        u32 tab = *(const u32 *)(OBJ_TAB + 0x34);
-        const float *o;
-        float v[3], r, zn, ix, iy, iz;
-        if (!tab) return;
-        o = (const float *)(*(const u32 *)(tab + 8 + (OBJ_LIST[i] & 0xFFFF) * 12));
-        if (!o) continue;
-        r = o[0x5C / 4];
-        if (!(r > 0.0f && r < 100.0f)) continue;
-        occ_st.otests++;
-        view(o + 0x50 / 4, v);
-        zn = v[2] - r;
-        if (zn < ZN) continue;                        /* camera inside / near: visible */
-        iz = 1.0f / v[2];
-        ix = v[0] * iz; iy = v[1] * iz;
-        r = r / zn;                                   /* tangent half-size, conservative */
-        if (box_hidden((ix - r - tx0) * sxk, (ty1 - iy - r) * syk, (ix + r - tx0) * sxk, (ty1 - iy + r) * syk, QK / zn))
-            occ_st.occl++;
-    }
-    PF_R1(CULL, t0);
-}
+OCC_HOT_END
