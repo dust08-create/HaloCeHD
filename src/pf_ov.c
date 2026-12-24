@@ -309,7 +309,7 @@ static u16 *ov_starve_tag(u16 *d)
     }
     return d;
 }
-static u16 *ov_n_l3(u16 *d)                               /* GPU: busy total, phases + LIT(LGT/SHD/DEC) + MIRR + CULL + PRESENT | STARVE PACE FLIP (#1225) */
+static u16 *ov_n_l3(u16 *d)                               /* GPU: busy total, phases + LIT(FLR/LGT/SHD/DEC) + MIRR + CULL + PRESENT | STARVE PACE FLIP (#1225) */
 {
     const u32 *a = pf_wph_us;
     d = pf_put(d, OV_EST ? "GPU EST " : "GPU "); d = ov_gms(d, OV_W(GPU_BUSY)); d = pf_put(d, " =");
@@ -549,7 +549,7 @@ static u16 *ov_dev_net(u16 *d)                            /* DEV level, telem: t
 #endif
 static void ov_new_reset(void)                            /* the asm-owned cells nothing shows any more: reset here so they stay bounded; the sample sums stay (window deltas, pf_wsamples) */
 {
-    OV_U32(OVS_LD_GPU) = 0; OV_U32(OVS_LD_FRAME) = 0; OV_U32(OVS_LD_N) = 0; OV_U32(OVS_GT_FRAMES) = 0;   /* (the VBL_WAIT / FLARE_WAIT sums are cleared below) */
+    OV_U32(OVS_LD_GPU) = 0; OV_U32(OVS_LD_FRAME) = 0; OV_U32(OVS_LD_N) = 0; OV_U32(OVS_GT_FRAMES) = 0;   /* (the VBL_WAIT sum is cleared below; FLARE_WAIT closes per-frame via pf_cyc) */
     pf_ps[PQ_PACE_WAIT] = 0; pf_ps[PQ_OVL_CPU] = 0;
     OV_U32(OVS_LD_VBL) = 0; pf_vbl0 = 0;   /* (the VSYNC sum with its frame-close snapshot; FLARE_WAIT closes per-frame via pf_cyc) */
     OV_U32(OVS_OC_N) = 0; OV_A32(OVS_OC_SUM)[0] = 0; OV_A32(OVS_OC_SUM)[1] = 0; OV_A32(OVS_OC_SUM)[2] = 0; OV_A32(OVS_OC_SUM)[3] = 0;

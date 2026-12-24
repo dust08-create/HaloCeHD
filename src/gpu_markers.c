@@ -629,10 +629,12 @@ void GM_ATTR gpu_frame_c(const struct gm_ctx *c)
     }
     c->gov_gpu_busy();
 
-    if (gov_prewin_us != 0u && *c->gov_gpu_busy_last != 0u)
-        *c->gov_gpu_busy_last += gov_prewin_us;
-    pf_ps[PQ_GPU_MIRR] += gov_prewin_us;
-    pf_pn[PQ_GPU_MIRR]++;
+    if (*c->gov_gpu_busy_last != 0u) {
+        if (gov_prewin_us != 0u)
+            *c->gov_gpu_busy_last += gov_prewin_us;
+        pf_ps[PQ_GPU_MIRR] += gov_prewin_us;
+        pf_pn[PQ_GPU_MIRR]++;
+    }
     us = gns_us_c(c, c->gt_tsa[gm_pres] - c->gt_tsa[0]) + gov_prewin_us;
     *c->gov_gpu_span_last = us;
     if (*c->set_pstats != 0u)

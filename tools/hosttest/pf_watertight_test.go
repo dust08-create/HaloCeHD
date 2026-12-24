@@ -30,8 +30,8 @@ func TestWatertightProfilerInvariants(t *testing.T) {
 		t.Fatalf("47_waits_limiter.asm missing WL_FLARE / ld_flare -> g_gw_gpu wiring")
 	}
 	waits := read("src/gov_waits.c")
-	if !strings.Contains(waits, "if (k <= WL_FLARE)") || !strings.Contains(waits, "if (k == WL_FLARE) PF_ADD(FLARE_WAIT, dt);") {
-		t.Fatalf("gov_waits.c must book WL_FLARE into GPU waits and PF_ADD(FLARE_WAIT, dt)")
+	if !strings.Contains(waits, "if (k <= WL_FLARE)") || !strings.Contains(waits, "PF_ADD(FLARE_WAIT, book);") || !strings.Contains(waits, "nested = g_ld_gpu - wl_g0;") {
+		t.Fatalf("gov_waits.c must book WL_FLARE (net of nested GPU waits) into GPU waits and PF_ADD(FLARE_WAIT, book)")
 	}
 
 	// 2. PQ_GPU_MIRR registered in pf_q.h, populated in gpu_markers.c, and averaged in pf.c.
@@ -48,7 +48,7 @@ func TestWatertightProfilerInvariants(t *testing.T) {
 		t.Fatalf("pf.c missing per-frame PQ_FLARE_WAIT close or PQ_GPU_MIRR window mean")
 	}
 
-	// 3. Detailed overlay: IDLE = PACE + VBL only (no FLARE_WAIT), WAIT GPU shows (FLARE ...), L3 shows LIT(LGT/SHD/DEC), MIRR, CULL, STARVE phase.
+	// 3. Detailed overlay: IDLE = PACE + VBL only (no FLARE_WAIT), WAIT GPU shows (FLARE ...), L3 shows LIT(FLR/LGT/SHD/DEC), MIRR, CULL, STARVE phase.
 	ov := read("src/pf_ov.c")
 	if strings.Contains(ov, "OV_W(PACE_WAIT) + OV_W(VBL_WAIT) + OV_W(FLARE_WAIT)") {
 		t.Fatalf("pf_ov.c still folds FLARE_WAIT into IDLE")
@@ -71,8 +71,8 @@ func TestWatertightProfilerInvariants(t *testing.T) {
 	// 4. Every governor knob in lr_tab must have a non-empty CPU and/or GPU meter matching its cost bits,
 	//    and lr_own must consume both pf_wph_cpu (CPU phase fallback) and lr_tab[id].q_gpu (isolated GPU meter).
 	gov := read("src/gov.c")
-	if !strings.Contains(gov, "s += pf_wph_cpu[i];") || !strings.Contains(gov, "qg = lr_tab[id].q_gpu;") || !strings.Contains(gov, "s = pf_mean[qg];") {
-		t.Fatalf("gov.c lr_own missing pf_wph_cpu CPU metering or q_gpu GPU metering")
+	if !strings.Contains(gov, "s += pf_wph_cpu[i];") || !strings.Contains(gov, "qg = lr_tab[id].q_gpu;") || !strings.Contains(gov, "s = pf_mean[qg];") || !strings.Contains(gov, "lr_own_ok(") {
+		t.Fatalf("gov.c lr_own / lr_own_ok missing pf_wph_cpu CPU metering, q_gpu GPU metering, or freshness gate")
 	}
 	reRow := regexp.MustCompile(`\{\s*LR_F\w+,\s*[^,]+,\s*([^,]+),\s*[^,]+,\s*[^,]+,\s*(PQ_\w+),\s*(PQ_\w+),\s*0,\s*([^}]+)\}`)
 	rows := reRow.FindAllStringSubmatch(gov, -1)

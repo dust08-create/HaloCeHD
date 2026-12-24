@@ -519,6 +519,12 @@ u32 gov_jg_lever = 0xFFu, gov_jg_own, gov_jg_band, gov_jg_vd = LJ_DEAD, gov_jg_l
                                           * baseline us, band us, verdict, limit before, frame noise us) */
 u32 gov_last_lr = 0xFFu;                  /* registry id of the last step / give-back (readout) */
 s32 gov_jg_gain;                          /* ... its measured relief per step (own measure, or the bound total when dead) */
+PF_CO static u32 lr_own_ok(u32 id, u32 r)          /* #1225: true only when lr_own(id, r) read a fresh sample this window */
+{
+    if (r == GR_CPU) return lr_tab[id].q ? 1u : (pf_gnw != 0u);
+    if (lr_tab[id].q_gpu) return lr_tab[id].q_gpu == PQ_GPU_BUSY ? (pf_gi_n != 0u) : (pf_gnw != 0u);
+    return gph_fresh != 0u;
+}
 PF_CO static u32 lr_own(u32 id, u32 r, u32 *jit)   /* the lever's own measure on resource r (us; isolated q / q_gpu or phase sums, #1225) */
 {
     u32 i, s = 0, j = 0, m = lr_tab[id].ph, q = lr_tab[id].q, qg = lr_tab[id].q_gpu;
@@ -533,7 +539,7 @@ PF_CO static u32 lr_own(u32 id, u32 r, u32 *jit)   /* the lever's own measure on
     }
     if (qg) {
         s = pf_mean[qg];
-        *jit = s / 6u;
+        *jit = (qg == PQ_GPU_BUSY) ? gv_ljit : (s / 6u);
         return s;
     }
     if (gph_have) {
@@ -544,12 +550,11 @@ PF_CO static u32 lr_own(u32 id, u32 r, u32 *jit)   /* the lever's own measure on
 }
 PF_CO static __attribute__((noinline)) void lr_start(u32 id, u32 cpu, u32 gpu, u32 k)   /* a shed step (k steps) was applied at this window close: the baseline */
 {
-    u32 j, o, b, gok;
+    u32 j, o, b;
     if (id >= LR_N) return;
     lr_cur = (s32)id; gov_last_lr = id; lr_bn = gov_last_bn; lr_k = k ? k : 1u; lr_b0[0] = cpu; lr_b0[1] = gpu; lr_nstart++;
     o = lr_own(id, lr_bn, &j);
-    gok = gph_fresh || (lr_tab[id].q_gpu && pf_gnw);
-    lr_b0[2] = o >= GJ_LIVE && (lr_bn == GR_CPU || gok) ? o : 0u;
+    lr_b0[2] = o >= GJ_LIVE && lr_own_ok(id, lr_bn) ? o : 0u;
     lr_bd = lr_band(o, j);
     lr_lim0 = gov_last_lim; b = gv_ljit * 5u / 2u; lr_nz0 = b > gov_last_lim * 3u / 100u ? b : gov_last_lim * 3u / 100u; lr_se0 = gw_se;
 }
@@ -575,7 +580,7 @@ PF_CO static void lr_judge(u32 cpu, u32 gpu, u32 lim)    /* the window after it 
     o = lr_own(lr_vid, lr_bn, &j);
     nz = (u32)gov_noise(lr_se0, gw_se); if (nz < lr_nz0) nz = lr_nz0;
     v[0] = (s32)lr_b0[0] - (s32)cpu; v[1] = gpu && lr_b0[1] ? (s32)lr_b0[1] - (s32)gpu : 0;
-    if (lr_b0[2] && (lr_bn == GR_CPU || gph_fresh || (lr_tab[lr_vid].q_gpu && pf_gnw))) { v[2] = (s32)lr_b0[2] - (s32)o; lr_vd = v[2] > (s32)lr_bd && lim <= lr_lim0 + nz ? LJ_GAIN : LJ_NONE; }
+    if (lr_b0[2] && lr_own_ok(lr_vid, lr_bn)) { v[2] = (s32)lr_b0[2] - (s32)o; lr_vd = v[2] > (s32)lr_bd && lim <= lr_lim0 + nz ? LJ_GAIN : LJ_NONE; }
     else { v[2] = v[lr_bn - 1u]; lr_vd = LJ_DEAD; }
     v[2] /= (s32)lr_k;
     gov_jg_lever = lr_vid; gov_jg_own = lr_b0[2]; gov_jg_band = lr_bd; gov_jg_vd = lr_vd; gov_jg_gain = v[2]; gov_jg_lim = lr_lim0; gov_jg_nz = nz;

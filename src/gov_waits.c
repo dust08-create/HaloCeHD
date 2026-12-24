@@ -27,7 +27,7 @@ static __attribute__((noinline)) u32 wl_now(void) { return pf_now(); }
  * booked by dev_end) is removed first, as DEV_WAIT_BEGIN/END did. The sites are
  * nonrecursive (the asm dev cells already were), so the stamps are per-kind globals. */
 enum { WL_GW, WL_W3, WL_W10, WL_FLARE, WL_VBL, WL_LIM, WL_PACE };
-static u32 wl_t0[7], wl_s0;                /* wl_s0: pf_cyc[PACE_WAIT] at the limiter entry */
+static u32 wl_t0[7], wl_s0, wl_g0;         /* wl_s0: PACE_WAIT at LIM entry; wl_g0: g_ld_gpu at FLARE entry */
 #if defined(TELEM) || defined(PLAYTEST)
 static u32 wl_dev0[7];
 #endif
@@ -74,6 +74,7 @@ void wl_begin(u32 k)
     }
 #endif
     if (k == WL_W10) wl_w10_on = 1;
+    if (k == WL_FLARE) wl_g0 = g_ld_gpu;
     if (k == WL_LIM) wl_s0 = pf_cyc[PQ_PACE_WAIT];
 }
 
@@ -101,9 +102,13 @@ u32 wl_end(u32 k, u32 *wait_all, u32 *wait_run, u32 *extra)
 #endif
         if (k == WL_W3) g_gw_w3 += dt;
         if (k == WL_W10) g_gw_w10 += dt;
-        if (k == WL_FLARE) PF_ADD(FLARE_WAIT, dt);
-        g_ld_gpu += dt;
-        *extra += dt;                      /* the governor's gw (never reset) */
+        if (k == WL_FLARE) {
+            u32 nested = g_ld_gpu - wl_g0;  /* subtract any nested BlockOnTime/W10 spin already booked inside 0x63460 */
+            book = dt >= nested ? dt - nested : 0u;
+            PF_ADD(FLARE_WAIT, book);
+        }
+        g_ld_gpu += book;
+        *extra += book;                    /* the governor's gw (never reset) */
     } else if (k == WL_VBL) {
         *extra += dt;                      /* g_pw_wait: limiter / vblank waits */
         pf_ps[PQ_VBL_WAIT] += dt;
