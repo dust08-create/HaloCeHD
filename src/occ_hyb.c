@@ -1304,8 +1304,9 @@ void hyb_frame(void)
 			u32 c = hy_us(hy_sub_cyc) + (hyb_used || (hp.code & HC_USED) ? hy_us(hy_rb_cyc) : cpu_us);
 			hy_est_hyb = hy_est_hyb ? hy_est_hyb + (s32)(c - hy_est_hyb) / 8 : c + 1u;
 			hy_late_w = (hy_late_w << 1) | (hp.late ? 1u : 0u);
-			if (hy_pop(hy_late_w) >= 8u && !hy_lock && hyb_on == 2u) {
-				hy_lock = 300u; hy_late_w = 0; HY_ST_INC(H_LOCKOUT);
+			/* Zero-wait fallback still nets CPU savings down to ~35% ready rate; only lock out at >=22/32 (~69%) late, for 90 frames (3s). */
+			if (hy_pop(hy_late_w) >= 22u && !hy_lock && hyb_on == 2u) {
+				hy_lock = 90u; hy_late_w = 0; HY_ST_INC(H_LOCKOUT);
 			}
 		}
 	}
