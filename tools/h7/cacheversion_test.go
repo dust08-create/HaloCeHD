@@ -11,8 +11,8 @@ import (
 // cacheDigest is the digest of the files that make the bytes a build or analysis caches, as of cacheVersion. The cache key
 // holds no hash of h7.exe (#873), so a change to these files that alters the bytes needs a hand bump of cacheVersion.
 const (
-	cacheDigestFor = 11
-	cacheDigest    = "5c64ff98b99b7590" // #1072 S4b bugfix: pass sp.defines to applyBytePatchesFor
+	cacheDigestFor = 12
+	cacheDigest    = "d4c875b32382fcc9" // #1227: .loc-filtered unity-TU --cov-branch + persist builds/<tag>.elf
 )
 
 func byteProducers(t *testing.T) string {

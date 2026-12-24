@@ -39,6 +39,8 @@ type BenchEnv struct {
 	AA     *uint32 `json:"set_aa,omitempty"`
 	GovEn  *uint32 `json:"g_gov_en,omitempty"`
 	PStats *uint32 `json:"set_pstats,omitempty"`
+	SlowPM *uint32 `json:"g_slow_pm,omitempty"`
+	TscUS  *uint32 `json:"g_tsc_per_us,omitempty"`
 }
 
 // BenchSceneDelta records per-scene deltas against a baseline build or receipt.
@@ -131,6 +133,7 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 			covDiff := fs.String("cov-branch-diff", "", "git diff -U0 for missed_blocks")
 			expectRes := fs.String("expect-res", defaultExpectRes, "expected WxH")
 			allowRes := fs.Bool("allow-res", false, "skip res check")
+			stockCPU := fs.Bool("stock-cpu", true, "simulate stock 733 MHz CPU via g_slow_pm when console CPU > 900 MHz")
 			baselineReceipt := fs.String("baseline-receipt", "", "baseline receipt JSON")
 			noPerfFail := fs.Bool("no-perf-fail", false, "ignore perf regression")
 			return func(c *Ctx, pos xss) int {
@@ -294,8 +297,18 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 								return err
 							}
 						}
-						if envOut != nil && *envOut == nil {
-							*envOut = s.readBenchEnv(tableLookup(t))
+						lookup := tableLookup(t)
+						if *stockCPU {
+							if tscAddr, err := lookup("g_tsc_per_us"); err == nil {
+								if b, ok, err := s.X.peek1(tscAddr, 4, s.Soon()); err == nil && ok && len(b) == 4 {
+									if tsc := le32(b, 0); tsc > 900 && tsc <= 4000 {
+										if pmAddr, err := lookup("g_slow_pm"); err == nil {
+											pm := min(max((tsc*1000+366)/733, 1000), 4000)
+											_ = s.X.poke1(pmAddr, []byte{byte(pm), byte(pm >> 8), byte(pm >> 16), byte(pm >> 24)}, "g_slow_pm stock-cpu", s.Soon())
+										}
+									}
+								}
+							}
 						}
 						addMed := func(dst *[]float64, v []float64) {
 							if len(v) > 0 {
@@ -307,6 +320,9 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 							fms, cms, gms, peakMB, freeMB, err := s.benchScene(pm, c.Ticket, infos, fr, tg, *frames, ramAddrs)
 							if err != nil {
 								return err
+							}
+							if envOut != nil && *envOut == nil {
+								*envOut = s.readBenchEnv(lookup)
 							}
 							a := &acc[i]
 							a.frames, a.cpu, a.gpu, a.peakMB = append(a.frames, fms...), append(a.cpu, cms...), append(a.gpu, gms...), max(a.peakMB, peakMB)
@@ -1101,6 +1117,7 @@ func (e *BenchEnv) slots() []benchEnvSlot {
 		{"g_res_physW", 4, &e.PhysW}, {"g_res_physH", 4, &e.PhysH}, {"g_res_ms", 4, &e.MS},
 		{"OCC_set_fps", 1, &e.FPS}, {"OCC_set_msaa_sp", 1, &e.AA},
 		{"OCC_g_gov_en", 1, &e.GovEn}, {"OCC_set_pstats", 1, &e.PStats},
+		{"g_slow_pm", 4, &e.SlowPM}, {"g_tsc_per_us", 4, &e.TscUS},
 	}
 }
 

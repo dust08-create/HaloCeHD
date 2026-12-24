@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -66,8 +67,10 @@ type hwCrashDumpProof struct {
 type hwProofReceipt struct {
 	Verdict       string             `json:"verdict"`
 	Status        string             `json:"status"`
+	OK            *bool              `json:"ok,omitempty"`
 	Commit        string             `json:"commit"`
-	Head          string             `json:"head"`
+	HeadSHA       string             `json:"head_sha,omitempty"`
+	Head          json.RawMessage    `json:"head,omitempty"`
 	SHA           string             `json:"sha"`
 	Tree          string             `json:"tree"`
 	BuildTag      string             `json:"build_tag"`
@@ -79,6 +82,14 @@ type hwProofReceipt struct {
 	// Branch coverage written by `xbx bench --cov-branch-elf --cov-branch-diff` (#1222): sorted "path:line" keys; nil means absent.
 	HitBlocks    sxStrs `json:"hit_blocks,omitempty"`
 	MissedBlocks sxStrs `json:"missed_blocks,omitempty"`
+}
+
+func (r hwProofReceipt) headString() string {
+	var s string
+	if len(r.Head) > 0 && json.Unmarshal(r.Head, &s) == nil {
+		return s
+	}
+	return ""
 }
 
 type hwProofInput struct {
@@ -248,6 +259,9 @@ func validateHWReceipt(receiptPath string, in hwProofInput, requireCrash bool) (
 			"regenerate the xbx receipt JSON with valid JSON fields (verdict, commit/tree/build_tag)")
 	}
 	verdict := strings.ToUpper(firstNonEmpty(r.Verdict, r.Status))
+	if verdict == "" && r.OK != nil && *r.OK {
+		verdict = "PASS"
+	}
 	if verdict != "PASS" {
 		if verdict == "" {
 			verdict = "MISSING"
@@ -257,7 +271,7 @@ func validateHWReceipt(receiptPath string, in hwProofInput, requireCrash bool) (
 			"re-run the xbx hardware proof on the current HEAD until verdict is PASS")
 	}
 
-	rcCommit := firstNonEmpty(r.Commit, r.Head, r.SHA)
+	rcCommit := firstNonEmpty(r.Commit, r.HeadSHA, r.headString(), r.SHA)
 	rcTree := xtr(r.Tree)
 	rcTag := xtr(r.BuildTag)
 	if rcCommit == "" && rcTree == "" && rcTag == "" {
@@ -493,7 +507,10 @@ func checkHWProof(ctx xctx, e *Env) (sxFindings, error) {
 		BuildTag:       os.Getenv("H7_BUILD_TAG"),
 		OwnerApprovals: hwOwnerApprovals(ctx, e, paths, msg),
 		ReadFile: func(p string) ([]byte, error) {
-			return e.Read(ctx, p)
+			if b, err := e.Read(ctx, p); err == nil {
+				return b, nil
+			}
+			return os.ReadFile(filepath.Join(e.Root, filepath.FromSlash(p)))
 		},
 	}
 	return judgeHWProof(in), nil

@@ -45,3 +45,33 @@ func TestCovBranchBlocksWhy(t *testing.T) {
 		t.Fatal("missed blocks accepted")
 	}
 }
+
+func TestFilterOccCovAsm(t *testing.T) {
+	asm := "" +
+		"\t.file 1 \"src/occ.c\"\n" +
+		"\t.file 2 \"src/occ_hyb.c\"\n" +
+		"\t.file 3 \"src/dev/telem.c\"\n" +
+		"\t.loc 1 10 0\n" +
+		"\tcall\t__sanitizer_cov_trace_pc\n" +
+		"\tmovl\t$1, %eax\n" +
+		"\t.loc 2 42 0\n" +
+		"\tcall\t__sanitizer_cov_trace_pc\n" +
+		"\taddl\t$2, %eax\n" +
+		"\t.loc 3 99 0\n" +
+		"\tcall\t__sanitizer_cov_trace_pc\n" +
+		"\tret\n"
+	got := filterOccCovAsm(asm, map[string]bool{"src/occ_hyb.c": true})
+	if want := 1; len(got) == 0 || countSubstr(got, "__sanitizer_cov_trace_pc") != want {
+		t.Fatalf("expected exactly %d cov call kept for src/occ_hyb.c, got:\n%s", want, got)
+	}
+}
+
+func countSubstr(s, sub string) int {
+	n := 0
+	for i := 0; i+len(sub) <= len(s); i++ {
+		if s[i:i+len(sub)] == sub {
+			n++
+		}
+	}
+	return n
+}

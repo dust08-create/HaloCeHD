@@ -799,6 +799,12 @@ func (m *merger) do(ctx context.Context) int {
 		}
 		return refuse("no independent review on the PR for #%s at or after the head's commit time (%s)%s: an APPROVED PR review, or a PR review or comment with a standalone REVIEW: OK line, comes first", T, since, detail)
 	}
+	if os.Getenv("H7_PR_BODY") == "" {
+		if prBody, err := gh("pr", "view", B, "--json", "body", "-q", ".body"); err == nil && S.TrimSpace(prBody) != "" {
+			os.Setenv("H7_PR_BODY", prBody)
+			defer os.Unsetenv("H7_PR_BODY")
+		}
+	}
 	if code, err := m.gate(ctx, m.c, W, T); err != nil || code != ExitPass {
 		say("the gate did not PASS (exit %d %v); not merged, branch kept (conflicts: h7 merge-check --apply in %s)", code, err, W)
 		return max(code, 1)

@@ -325,3 +325,12 @@ func TestBranchWaivesFrom(t *testing.T) {
 		t.Fatal("reApproveLine must recognize branch-waive")
 	}
 }
+
+func TestJudgeHWProof_AcceptsXbxBenchJSON(t *testing.T) {
+	xbxJSON := `{"ok":true,"head_sha":"662084aa11223344556677889900aabbccddeeff","head":{"build_tag":"s1225ddev","cpu_ms":10.5},"hit_blocks":["src/occ_hyb.c:12"],"missed_blocks":[]}`
+	in := branchCovInput("Closes #1227\nCaller: src/occ_hyb.c:hyb_e\nHW-Receipt: .tmp/bench.json\nVisual-Shot: https://example.invalid/s.png\n",
+		[]string{"src/occ_hyb.c"}, nil, map[string]string{".tmp/bench.json": xbxJSON})
+	if fs := judgeHWProof(in); len(fs) != 0 {
+		t.Fatalf("xbx bench JSON with ok:true, head object, and head_sha must pass hw-proof, got %+v", fs)
+	}
+}

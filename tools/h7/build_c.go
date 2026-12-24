@@ -115,6 +115,47 @@ func covPlan(covFiles []string, layerPaths []string, defines []string) (layerCov
 	return layerCov, occCov, nil
 }
 
+// filterOccCovAsm strips __sanitizer_cov_trace_pc calls outside wantFiles from GCC -S -g1 assembly (#1227).
+// Keeps unity-TU occ.c coverage scoped strictly to requested files so cave size stays within 0xBA000 and boot/DPC code is untouched.
+func filterOccCovAsm(asm string, want map[string]bool) string {
+	var out strings.Builder
+	out.Grow(len(asm))
+	wantID := map[string]bool{}
+	curWant := false
+	matchPath := func(p string) bool {
+		p = strings.ReplaceAll(strings.Trim(p, `"`), "\\", "/")
+		for w := range want {
+			if p == w || strings.HasSuffix(p, "/"+w) || strings.HasSuffix(p, "/src/"+w) {
+				return true
+			}
+		}
+		return false
+	}
+	for line := range strings.SplitSeq(asm, "\n") {
+		tr := strings.TrimSpace(line)
+		if strings.HasPrefix(tr, ".file ") {
+			if f := strings.Fields(tr); len(f) >= 3 {
+				p := f[2]
+				if len(f) >= 4 {
+					p = strings.Trim(f[2], `"`) + "/" + strings.Trim(f[3], `"`)
+				}
+				if matchPath(p) {
+					wantID[f[1]] = true
+				}
+			}
+		} else if strings.HasPrefix(tr, ".loc ") {
+			if f := strings.Fields(tr); len(f) >= 2 {
+				curWant = wantID[f[1]]
+			}
+		} else if !curWant && strings.HasPrefix(tr, "call") && strings.Contains(tr, "__sanitizer_cov_trace_pc") {
+			continue
+		}
+		out.WriteString(line)
+		out.WriteByte('\n')
+	}
+	return out.String()
+}
+
 // build compiles and links the C module into gdir; the returned size is its virtual (RAM) size including the
 // NOLOAD .bss, which occ.bin does not carry (the .cave loader zero-fills [RawSize, VirtualSize), #843). maxSize
 // is the room that virtual size must fit.
@@ -156,10 +197,14 @@ func (c *cmodSpec) build(ctx context.Context, gdir string, maxSize int64) (int64
 		link = append(link, bo)
 		cc = append(cc, xsp("-DBOOT_VA=0x%x", c.bootVA))
 	}
+	occAsm := ""
 	if occCov {
 		cc = append(cc, covBranchFlags...)
+		occAsm = genPath(gdir, "occ.s")
+		cc = append(cc, "-I", gdir, "-MD", "-MF", o+".d", "-S", c.root+"/"+r.occSource(), "-o", occAsm)
+	} else {
+		cc = append(cc, "-I", gdir, "-MD", "-MF", o+".d", "-c", c.root+"/"+r.occSource(), "-o", o) // -MD: the files it opens (#749, the folders check)
 	}
-	cc = append(cc, "-I", gdir, "-MD", "-MF", o+".d", "-c", c.root+"/"+r.occSource(), "-o", o) // -MD: the files it opens (#749, the folders check)
 
 	// occ.c and every layer source compile at the same time; the archive and the link keep the recipe's order.
 	extra := [][]string{cc}
@@ -172,6 +217,25 @@ func (c *cmodSpec) build(ctx context.Context, gdir string, maxSize int64) (int64
 	lib, feats, _, err := compileLayersCov(ctx, r, c.tc, c.root, gdir, cflags, c.defines, true, nil, layerCov, extra...)
 	if err != nil {
 		return 0, err
+	}
+	if occAsm != "" {
+		raw, err := os.ReadFile(occAsm)
+		if err != nil {
+			return 0, err
+		}
+		want := map[string]bool{}
+		for _, f := range c.covFiles {
+			f = strings.ReplaceAll(strings.TrimSpace(f), "\\", "/")
+			if !layerCov[f] {
+				want[f] = true
+			}
+		}
+		if err := os.WriteFile(occAsm, []byte(filterOccCovAsm(string(raw), want)), 0o644); err != nil {
+			return 0, err
+		}
+		if _, err := runTool(ctx, "", c.tc.cc, "-c", occAsm, "-o", o); err != nil {
+			return 0, err
+		}
 	}
 	link = append(link, feats...)
 	ldCmd := append([]string{c.tc.prog("ld"), "-m", "elf_i386", "-T", ld, "-o", elf, o}, append(link, lib)...)

@@ -587,6 +587,9 @@ func (sp *spec) buildOne(ctx context.Context, a *buildArgs, w io.Writer) error {
 	out := absSlash(cmp.Or(a.out, sp.root+"/builds/"+sp.tag+".xbe"))
 	stem := strings.TrimSuffix(out, filepath.Ext(out))
 	finals := []string{stem + ".map", stem + ".syms", stem + ".nm", stem + ".json", out}
+	if len(sp.covFiles) > 0 {
+		finals = append(finals, stem+".elf")
+	}
 	if !a.force {
 		var hit []string
 		for _, f := range finals {
@@ -630,7 +633,11 @@ func (sp *spec) buildOne(ctx context.Context, a *buildArgs, w io.Writer) error {
 		}
 	}
 	outSHA := sha256hex(arts.Xbe)
-	if err := install([][]byte{arts.Map, arts.Syms, arts.Nm, []byte(prettyJSON(sp.manifest(a, g, dirty, tools, baseSHA, outSHA, out, arts)) + "\n"), arts.Xbe}, finals); err != nil {
+	blobs := [][]byte{arts.Map, arts.Syms, arts.Nm, []byte(prettyJSON(sp.manifest(a, g, dirty, tools, baseSHA, outSHA, out, arts)) + "\n"), arts.Xbe}
+	if len(sp.covFiles) > 0 {
+		blobs = append(blobs, arts.Elf)
+	}
+	if err := install(blobs, finals); err != nil {
 		return err
 	}
 	off := sp.r.occOff(sp.defines)
