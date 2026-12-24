@@ -35,7 +35,7 @@ const (
 
 var (
 	rx       = regexp.MustCompile
-	closesRe = rx(`(?i)\b(?:closes|fixes)\s+#(\d+)`)
+	closesRe = rx(`(?i)\b(?:closes|fixes|resolves)\s+#(\d+)\b`)
 	parentRe = rx(`(?im)^(?:parent|part of):\s*#(\d+)`)
 	bugRe    = rx(`(?im)^kind:\s*bug\b`)
 	winMSRe  = rx(`hw-(?:(?:frame|cpu|gpu)\(-(\d+\.\d+)ms|ram\(-(\d+\.\d+)MB)\)`)
@@ -325,7 +325,7 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 		hv, bv, added, err = budgetVals(ctx, e, rep, headT, baseT)
 	}
 	in := ratchet.Input{Head: headT, Base: baseT, HeadVal: hv, BaseVal: bv, Added: added, Steps: readSteps(), Ticket: ticket, BugIssue: os.Getenv("H7_BUG") == "1"}
-	hasIssue, missingLedger := false, ""
+	hasIssue, missingLedger, mixErr := false, "", ""
 	if out, gerr := e.Git(ctx, "log", "--format=%B", e.MergeBase+"..HEAD"); gerr == nil {
 		m := string(out)
 		in.BugIssue = in.BugIssue || bugRe.MatchString(m)
@@ -336,13 +336,18 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 			for _, cm := range closes {
 				if cm[1] == pm[1] {
 					in.IssueSettle, in.IssueSlice = true, false
+				} else if hasIssueLedger(bv, cm[1]) || hasPriorSlices(ctx, e, cm[1]) {
+					mixErr = "cannot mix Parent: #" + pm[1] + " with closing tracked issue #" + cm[1] + " in one PR"
 				}
 			}
 		} else {
 			for _, cm := range closes {
 				if hasIssueLedger(bv, cm[1]) || hasPriorSlices(ctx, e, cm[1]) {
-					in.ParentIssue, in.IssueSettle = cm[1], true
-					break
+					if in.ParentIssue != "" && in.ParentIssue != cm[1] {
+						mixErr = "cannot settle multiple tracked issues (#" + in.ParentIssue + " and #" + cm[1] + ") in one PR"
+					} else {
+						in.ParentIssue, in.IssueSettle = cm[1], true
+					}
 				}
 			}
 		}
@@ -419,12 +424,25 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 		in.PerfCredit["tools/code"] = max(in.PerfCredit["tools/code"], 1)
 	}
 	in.Grants, in.Approvals = ownerTexts(ctx, e, ticket)
+	var pendingAB []string
+	for _, tool := range touchedTools {
+		if wl, ok := toolWorkloads[tool]; ok {
+			if toolWaived(in.Approvals, in.Grants, ticket, tool) {
+				in.Unchanged = append(in.Unchanged, "tools/cpu/"+tool, "tools/mem/"+tool)
+			} else if tr, _, terr := readToolReceipt(tool, e.Head); terr != nil || !toolReceiptOK(&tr, tool, e.MergeBase, e.Head, wl[0], toolArgvHash(wl[0], wl[1:]...)) {
+				pendingAB = append(pendingAB, tool)
+			}
+		}
+	}
 	if err == nil {
 		var r ratchet.Report
 		if r, err = ratchet.Judge(in); err == nil {
 			rep.Ratchet = &r
 			line := r.Line()
 			row.Info = append(e.takeNotes("budget"), line)
+			if len(pendingAB) > 0 && (e.Merged || rep.Merge) {
+				row.Info = append(row.Info, "ab-tool pending for ["+strings.Join(pendingAB, ", ")+"] (required by h7 merge)")
+			}
 			if r.Verdict != "PASS" {
 				row.Info, msg = nil, line
 			}
@@ -443,8 +461,11 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 		if missingLedger != "" {
 			row.Findings = append(row.Findings, Finding{File: targetsFile, Rule: "budget/ledger", Msg: missingLedger, Fix: "backfill issue/<parent>/* in H7_STATE/values.tsv before settling"})
 		}
+		if mixErr != "" {
+			row.Findings = append(row.Findings, Finding{Rule: "budget/issue", Msg: mixErr, Fix: "settle each tracked parent issue in its own closing PR"})
+		}
 		if (e.Merged || rep.Merge) && !hasIssue {
-			row.Findings = append(row.Findings, Finding{Rule: "budget/issue", Msg: "merge-mode PR commits lack an owning issue (Closes #N, Fixes #N, Parent: #N, or Part of: #N)", Fix: "add Closes #N, Fixes #N, or Parent: #N to a commit message on this branch"})
+			row.Findings = append(row.Findings, Finding{Rule: "budget/issue", Msg: "merge-mode PR commits lack an owning issue (Closes #N, Fixes #N, Resolves #N, Parent: #N, or Part of: #N)", Fix: "add Closes #N, Fixes #N, or Parent: #N to a commit message on this branch"})
 		}
 		if len(row.Findings) > 0 {
 			row.Verdict = VFail
@@ -465,7 +486,11 @@ func hasIssueLedger(v map[string]int64, parent string) bool {
 }
 
 func hasPriorSlices(ctx context.Context, e *Env, parent string) bool {
-	out, err := e.Git(ctx, "log", "-n", "1", "--format=%H", "-E", "-i", "--grep=^(parent|part of):[[:space:]]*#"+parent+"([^0-9]|$)", e.MergeBase)
+	rev := e.MergeBase
+	if last, err := e.Git(ctx, "log", "-n", "1", "--format=%H", "-E", "-i", "--grep=(closes|fixes|resolves)[[:space:]]+#"+parent+"([^0-9]|$)", e.MergeBase); err == nil && trimS(last) != "" {
+		rev = trimS(last) + ".." + e.MergeBase
+	}
+	out, err := e.Git(ctx, "log", "-n", "1", "--format=%H", "-E", "-i", "--grep=^(parent|part of):[[:space:]]*#"+parent+"([^0-9]|$)", rev, "--", "src/", "tools/", "oxos/")
 	return err == nil && trimS(out) != ""
 }
 

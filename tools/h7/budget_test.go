@@ -402,7 +402,7 @@ func TestBudgetMergeRequiresOwningIssueAndFailClosedLedger(t *testing.T) {
 		gitFx(t, dir, "add", "-A")
 		gitFx(t, dir, "commit", "-q", "-m", "base")
 		if priorParent != "" {
-			write(t, dir, "docs/s1.md", "slice 1\n")
+			write(t, dir, "src/s1.c", "int s1;\n")
 			gitFx(t, dir, "add", "-A")
 			gitFx(t, dir, "commit", "-q", "-m", "slice 1\n\nParent: #"+priorParent)
 		}
@@ -428,8 +428,8 @@ func TestBudgetMergeRequiresOwningIssueAndFailClosedLedger(t *testing.T) {
 			"expected budget/issue fail: %+v", rep.Checks)
 	})
 
-	// 2. Merge-mode PR with Closes #N, Fixes #N, Parent: #N, or Part of: #N passes.
-	for _, msg := range []string{"fix: x\n\nCloses #1220", "fix: x\n\nFixes #1220", "feat: s1\n\nParent: #1220", "feat: s1\n\nPart of: #1220"} {
+	// 2. Merge-mode PR with Closes #N, Fixes #N, Resolves #N, Parent: #N, or Part of: #N passes.
+	for _, msg := range []string{"fix: x\n\nCloses #1220", "fix: x\n\nFixes #1220", "fix: x\n\nResolves #1220", "feat: s1\n\nParent: #1220", "feat: s1\n\nPart of: #1220"} {
 		t.Run("owning issue "+strings.Fields(msg)[2], func(t *testing.T) {
 			t.Setenv("H7_STATE", filepath.Join(t.TempDir(), "state"))
 			_, e := mkRepo(t, msg, "")
@@ -439,7 +439,7 @@ func TestBudgetMergeRequiresOwningIssueAndFailClosedLedger(t *testing.T) {
 		})
 	}
 
-	// 3. Prior Parent: #1206 slices on main without issue/1206/* in values.tsv fail closed on Closes #1206 (with or without Parent: #1206).
+	// 3. Prior code-touching Parent: #1206 slices on main without issue/1206/* in values.tsv fail closed on Closes #1206.
 	for _, msg := range []string{"close\n\nParent: #1206\nCloses #1206", "close without parent trailer\n\nCloses #1206"} {
 		t.Run("missing ledger fails closed", func(t *testing.T) {
 			t.Setenv("H7_STATE", filepath.Join(t.TempDir(), "state"))
@@ -451,4 +451,45 @@ func TestBudgetMergeRequiresOwningIssueAndFailClosedLedger(t *testing.T) {
 				"expected budget/ledger fail for %q: %+v", msg, rep.Checks)
 		})
 	}
+
+	// 4. Mixing Parent: #200 with closing tracked #1206 fails closed.
+	t.Run("mixed parent and different tracked close fails", func(t *testing.T) {
+		t.Setenv("H7_STATE", filepath.Join(t.TempDir(), "state"))
+		_, e := mkRepo(t, "mix\n\nParent: #200\nCloses #1206", "1206")
+		rep := &Report{Merge: true}
+		addBudget(context.Background(), e, rep)
+		errIf(t, len(rep.Checks) == 0 || rep.Checks[0].Verdict != VFail || !hasRule(rep.Checks[0].Findings, "budget/issue"),
+			"expected budget/issue fail on mixed parent/close: %+v", rep.Checks)
+	})
+
+	// 5. Reopened issue (prior Parent: #1206 already settled by Closes #1206 on main) does not false-fail on a new Fixes #1206.
+	t.Run("reopened issue after prior close passes", func(t *testing.T) {
+		t.Setenv("H7_STATE", filepath.Join(t.TempDir(), "state"))
+		dir := t.TempDir()
+		gitFx(t, dir, "init", "-q", "-b", "main")
+		gitFx(t, dir, "config", "user.email", "t@t")
+		gitFx(t, dir, "config", "user.name", "t")
+		write(t, dir, targetsFile, "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\n")
+		write(t, dir, termsFile, "")
+		gitFx(t, dir, "add", "-A")
+		gitFx(t, dir, "commit", "-q", "-m", "base")
+		write(t, dir, "src/s1.c", "int s1;\n")
+		gitFx(t, dir, "add", "-A")
+		gitFx(t, dir, "commit", "-q", "-m", "slice 1\n\nParent: #1206")
+		write(t, dir, "src/s2.c", "int s2;\n")
+		gitFx(t, dir, "add", "-A")
+		gitFx(t, dir, "commit", "-q", "-m", "settle 1\n\nCloses #1206")
+		gitFx(t, dir, "checkout", "-q", "-b", "work")
+		write(t, dir, "docs/hotfix.md", "hotfix\n")
+		gitFx(t, dir, "add", "-A")
+		gitFx(t, dir, "commit", "-q", "-m", "hotfix\n\nFixes #1206")
+		e, _, err := prepare(context.Background(), dir, "main", ModeGate, realClock{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.Merged = true
+		rep := &Report{Merge: true}
+		addBudget(context.Background(), e, rep)
+		errIf(t, len(rep.Checks) == 0 || rep.Checks[0].Verdict != VPass, "expected PASS on reopened issue: %+v", rep.Checks)
+	})
 }

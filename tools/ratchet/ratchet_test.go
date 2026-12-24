@@ -622,6 +622,16 @@ func TestLockBudgetBankAndPerfCredit(t *testing.T) {
 		BaseVal: m{"tools/code": 100000, "tools/h7/checks": 27, IssuePrefix + "1103/tools/code": 300},
 		Added:   m{"tools/code": 100000}, ParentIssue: "1103", IssueSettle: true})
 	chk(t, stUntouched.Verdict == "PASS" && get(t, stUntouched, "tools/h7/checks").Verdict == "PASS", stUntouched.Line())
+	// Settling PR touching a new step key untouched by prior slices (while parent ledger exists for another key) charges normal 1% fee (neither MissingCum nor fee waiver).
+	f3 := mk(row("xbe/release/bytes", "step", "1", "-", "budget", "on"), row("tools/code/xbx", "step", "1", "-", "budget", "on"))
+	stNewKeyFail, _ := Judge(Input{Head: f3, Base: f3, HeadVal: m{"xbe/release/bytes": 98000, "tools/code/xbx": 100000},
+		BaseVal: m{"xbe/release/bytes": 100000, "tools/code/xbx": 100000, IssuePrefix + "1103/xbe/release/bytes": 500},
+		Added:   m{"xbe/release/bytes": 100000, "tools/code/xbx": 100000}, ParentIssue: "1103", IssueSettle: true})
+	chk(t, stNewKeyFail.Verdict == "FAIL" && !get(t, stNewKeyFail, "tools/code/xbx").MissingCum && get(t, stNewKeyFail, "tools/code/xbx").Allowed == 99000, stNewKeyFail.Line())
+	stNewKeyPass, _ := Judge(Input{Head: f3, Base: f3, HeadVal: m{"xbe/release/bytes": 98000, "tools/code/xbx": 99000},
+		BaseVal: m{"xbe/release/bytes": 100000, "tools/code/xbx": 100000, IssuePrefix + "1103/xbe/release/bytes": 500},
+		Added:   m{"xbe/release/bytes": 100000, "tools/code/xbx": 100000}, ParentIssue: "1103", IssueSettle: true})
+	chk(t, stNewKeyPass.Verdict == "PASS" && !get(t, stNewKeyPass, "tools/code/xbx").MissingCum, stNewKeyPass.Line())
 	bugSlice, _ := Judge(Input{Head: f, Base: f, HeadVal: m{"tools/code": 100100, "oxos/kernel/bytes": 1000},
 		BaseVal: m{"tools/code": 100000, "oxos/kernel/bytes": 1000}, Added: m{"tools/code": 100000}, BugIssue: true, ParentIssue: "1103", IssueSlice: true})
 	chk(t, bugSlice.Verdict == "FAIL", bugSlice.Line())

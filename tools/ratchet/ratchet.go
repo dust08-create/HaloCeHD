@@ -259,6 +259,16 @@ func Judge(in Input) (Report, error) {
 	}
 
 	appr := strings.ToLower(string(in.Approvals))
+	parentHasLedger := false
+	if in.ParentIssue != "" {
+		pfx := IssuePrefix + in.ParentIssue + "/"
+		for k := range in.BaseVal {
+			if strings.HasPrefix(k, pfx) {
+				parentHasLedger = true
+				break
+			}
+		}
+	}
 	for _, m := range []map[string]int64{in.HeadVal, in.BaseVal, in.Added} {
 		for k := range m {
 			if r, ok := resolve(k); ok && !strings.HasSuffix(k, "/bank") && !strings.HasPrefix(k, IssuePrefix) { // bank & issue ledgers are state
@@ -326,7 +336,7 @@ func Judge(in Input) (Report, error) {
 					hasCum = true
 					cum += h - b
 					effH, effA = anchor+cum, max(a, abs64(cum))
-				} else if a > 0 || h != b {
+				} else if !parentHasLedger && (a > 0 || h != b) {
 					x.MissingCum = true
 				}
 			}
@@ -369,7 +379,7 @@ func Judge(in Input) (Report, error) {
 				if cum, ok := in.BaseVal[IssuePrefix+in.ParentIssue+"/"+k]; ok {
 					effH = anchor + cum + (h - b)
 					h, x.Head = effH, effH
-				} else if a > 0 || h != b {
+				} else if !parentHasLedger && (a > 0 || h != b) {
 					x.MissingCum = true
 				}
 			}

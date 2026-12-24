@@ -808,14 +808,14 @@ func TestMergeParentAutoCloseBlockedByUnsettledDebt(t *testing.T) {
 			"expected unsettled debt message, got: %s", out.String())
 	})
 
-	t.Run("allowed when no unsettled debt exists", func(t *testing.T) {
+	t.Run("allowed when only zero or other issue debt exists", func(t *testing.T) {
 		m, calls, out := fakeMerge(t, okReviewJSON)
 		os.MkdirAll(stateDir(), 0o755)
-		os.WriteFile(filepath.Join(stateDir(), "values.tsv"), []byte("issue/999/xbe/release/bytes\t416\n"), 0o644)
+		os.WriteFile(filepath.Join(stateDir(), "values.tsv"), []byte("issue/866/xbe/release/bytes\t0\nissue/999/xbe/release/bytes\t416\n"), 0o644)
 		if code := m.do(context.Background()); code != ExitPass {
 			t.Fatalf("code %d: %s", code, out)
 		}
-		errIf(t, !strings.Contains(strings.Join(*calls, "\n"), "gh issue close 866"), "parent #866 should auto-close when only another issue has debt")
+		errIf(t, !strings.Contains(strings.Join(*calls, "\n"), "gh issue close 866"), "parent #866 should auto-close when own debt is 0")
 	})
 }
 
@@ -908,6 +908,18 @@ func TestMergeToolReceiptsGate(t *testing.T) {
 		}
 	})
 
+	t.Run("per-tool tool-waive scoped to named tool", func(t *testing.T) {
+		orig := changedTools
+		changedTools = func(context.Context, string, string, string) []string { return []string{"h7", "xbx"} }
+		t.Cleanup(func() { changedTools = orig })
+		m, _, out := fakeMerge(t, okReviewJSON)
+		os.MkdirAll(stateDir(), 0o755)
+		os.WriteFile(filepath.Join(stateDir(), "owner.tsv"), []byte("tool-waive h7\n"), 0o644)
+		if code := m.do(context.Background()); code != ExitRefused || !strings.Contains(out.String(), "tool xbx changed") {
+			t.Fatalf("expected xbx still refused when only h7 waived: code=%d out=%q", code, out)
+		}
+	})
+
 	t.Run("per-tool bank and best cpu/mem persisted", func(t *testing.T) {
 		t.Setenv("H7_STATE", filepath.Join(t.TempDir(), "state"))
 		writeValues(&Report{Ratchet: &ratchet.Report{Rows: []ratchet.Result{
@@ -949,4 +961,11 @@ func TestChangedToolsFilter(t *testing.T) {
 	run("commit", "-q", "-m", "h7-go")
 	got := changedTools(ctx, dir, "base", "HEAD")
 	errIf(t, len(got) != 1 || got[0] != "h7", "expected [h7], got %v", got)
+	// Shared tools/ratchet maps to h7.
+	run("reset", "--hard", "base")
+	write(t, dir, "tools/ratchet/r.go", "package ratchet\nvar y = 1\n")
+	run("add", ".")
+	run("commit", "-q", "-m", "ratchet-go")
+	got = changedTools(ctx, dir, "base", "HEAD")
+	errIf(t, len(got) != 1 || got[0] != "h7", "expected ratchet -> [h7], got %v", got)
 }

@@ -167,6 +167,21 @@ type hwReceipt struct {
 	CovTableHits int      `json:"cov_table_hits"`
 }
 
+func toolWaived(approvals, grants []byte, ticket, tool string) bool {
+	want := S.ToLower(tool)
+	for l := range S.SplitSeq(normNL(string(approvals)), "\n") {
+		if f := S.Fields(S.ToLower(l)); len(f) > 0 && f[0] == "tool-waive" && (len(f) == 1 || f[1] == want || S.HasPrefix(f[1], "#")) {
+			return true
+		}
+	}
+	for l := range S.SplitSeq(normNL(string(grants)), "\n") {
+		if f := S.Split(S.TrimSpace(l), "\t"); len(f) >= 3 && f[1] == ticket && (f[2] == "tools/cpu/"+tool || f[2] == "tools/mem/"+tool) {
+			return true
+		}
+	}
+	return false
+}
+
 func hwWaived(ctx context.Context, repo, ticket string, prefixes ...string) bool {
 	grants, approvals := ownerTexts(ctx, &Env{Root: repo}, ticket)
 	for l := range S.SplitSeq(normNL(string(approvals)), "\n") {
@@ -434,8 +449,12 @@ var (
 		var out []string
 		for l := range S.SplitSeq(normNL(gitDiff(ctx, repo, base, head, "--name-only", "tools/")), "\n") {
 			if p := S.TrimSpace(l); isToolCode(p) && S.HasSuffix(p, ".go") {
-				if d := S.Split(p, "/"); len(d) >= 3 && len(toolWorkloads[d[1]]) > 0 {
-					out = append(out, d[1])
+				if d := S.Split(p, "/"); len(d) >= 3 {
+					if len(toolWorkloads[d[1]]) > 0 {
+						out = append(out, d[1])
+					} else if d[1] == "ratchet" {
+						out = append(out, "h7")
+					}
 				}
 			}
 		}
@@ -555,6 +574,8 @@ func checkHWReceipt(ctx context.Context, repo, ticket, g string, rep *Report) st
 }
 
 func checkToolReceipts(ctx context.Context, repo, ticket, g string, rep *Report) string {
+	var grants, appr []byte
+	loaded := false
 	for _, tool := range changedTools(ctx, repo, rep.MergeBase, g) {
 		wl, why := toolWorkloads[tool], ""
 		r, path, err := readToolReceipt(tool, g)
@@ -574,10 +595,14 @@ func checkToolReceipts(ctx context.Context, repo, ticket, g string, rep *Report)
 			}
 		}
 		if why != "" {
-			if hwWaived(ctx, repo, ticket, "tool-waive") {
-				return ""
+			if !loaded {
+				grants, appr = ownerTexts(ctx, &Env{Root: repo}, ticket)
+				loaded = true
 			}
-			return why + xsp(" (or owner 'tool-waive' on #%s)", ticket)
+			if toolWaived(appr, grants, ticket, tool) {
+				continue
+			}
+			return why + xsp(" (or owner 'tool-waive %s' on #%s)", tool, ticket)
 		}
 	}
 	return ""
@@ -804,10 +829,10 @@ func (m *merger) do(ctx context.Context) int {
 		gh("issue", "close", T, "-c", "Merged by h7 merge (main "+head+")."+line)
 	}
 	say("#%s merged; main %s", T, head)
-	if p := regexp.MustCompile(`Parent: #(\d+)`).FindStringSubmatch(issueField(T, "body")); p != nil && issueField(p[1], "state") == "OPEN" {
+	if p := parentRe.FindStringSubmatch(issueField(T, "body")); p != nil && issueField(p[1], "state") == "OPEN" {
 		var debt []string
 		for k, n := range readValues() {
-			if S.HasPrefix(k, ratchet.IssuePrefix+p[1]+"/") {
+			if S.HasPrefix(k, ratchet.IssuePrefix+p[1]+"/") && n != 0 {
 				debt = append(debt, xsp("%s=%+d", k, n))
 			}
 		}
