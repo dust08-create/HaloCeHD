@@ -96,8 +96,8 @@ type verifyCrashOpts struct {
 	expectCR2                 bool
 }
 
-func verifyCrashPacket(raw xbs, opts verifyCrashOpts) (CrashVerifyReport, CrashDump, CrashExt) {
-	rep := CrashVerifyReport{Case: opts.caseName}
+func verifyCrashPacket(raw xbs, opts verifyCrashOpts) (rep CrashVerifyReport, rec CrashDump, ext CrashExt) {
+	rep.Case = opts.caseName
 	if opts.file != "" {
 		rep.File = xfb(opts.file)
 		if rep.Case == "" {
@@ -107,25 +107,25 @@ func verifyCrashPacket(raw xbs, opts verifyCrashOpts) (CrashVerifyReport, CrashD
 	fail := func(f string, a ...any) { rep.Errors = append(rep.Errors, xsp(f, a...)) }
 	if len(raw) != pktSize {
 		fail("packet size %d bytes, want %d", len(raw), pktSize)
-		return rep, CrashDump{}, CrashExt{}
+		return
 	}
 	rec, err := decodeCrashDump(raw[:crashSize])
 	if err != nil {
 		fail("%s", err)
-		return rep, CrashDump{}, CrashExt{}
+		return
 	}
-	ext, err := decodeCrashExt(raw[crashSize:])
+	ext, err = decodeCrashExt(raw[crashSize:])
 	if err != nil {
 		fail("%s", err)
-		return rep, rec, CrashExt{}
+		return
 	}
 	if !bytes.Equal(raw[0x024:0x034], raw[crashSize+0x030:crashSize+0x040]) {
 		fail("seal mismatch: ext.build_tag != rec.build_tag")
-		return rep, rec, ext
+		return
 	}
 	if w := le32(raw, 8) ^ le32(raw[crashSize:], 8) ^ (le32(raw, 0x1C) * 0x9E3779B1); ext.ReportID != w {
 		fail("seal mismatch: report_id 0x%08x != 0x%08x", ext.ReportID, w)
-		return rep, rec, ext
+		return
 	}
 	rep.Decoded, rep.CRCOk, rep.Vector, rep.ErrCode = true, true, rec.Vector, rec.ErrCode
 	rep.EIP, rep.CR2, rep.MapName, rep.BuildTag = xsp("0x%08x", rec.Regs[8]), xsp("0x%08x", rec.CR[1]), ext.MapName, rec.BuildTag
@@ -156,7 +156,7 @@ func verifyCrashPacket(raw xbs, opts verifyCrashOpts) (CrashVerifyReport, CrashD
 	if opts.expectMap != "" && !strings.Contains(xlow(ext.MapName), xlow(opts.expectMap)) {
 		fail("map_name %q missing %q", ext.MapName, opts.expectMap)
 	}
-	return rep, rec, ext
+	return
 }
 
 func (r CrashVerifyReport) summary(rec CrashDump) string {
@@ -166,9 +166,11 @@ func (r CrashVerifyReport) summary(rec CrashDump) string {
 	}
 	s := xsp("verify-crash [%s]: case=%s file=%s report_id=0x%08x tag=%q\n", status, r.Case, r.File, r.ReportID, r.BuildTag)
 	if r.Decoded {
-		s += xsp("  cause: vector=%d err=0x%x eip=%s cr2=%s crumbs=%d\n", r.Vector, r.ErrCode, r.EIP, r.CR2, r.Crumbs)
-		s += xsp("  regs:  eax=%08x ebx=%08x ecx=%08x edx=%08x esi=%08x edi=%08x ebp=%08x esp=%08x\n",
-			rec.Regs[0], rec.Regs[1], rec.Regs[2], rec.Regs[3], rec.Regs[4], rec.Regs[5], rec.Regs[6], rec.Regs[7])
+		s += xsp("  cause: vector=%d err=0x%x eip=%s cr2=%s crumbs=%d\n", r.Vector, r.ErrCode, r.EIP, r.CR2, r.Crumbs) + "  regs: "
+		for i, n := range regNames[:8] {
+			s += xsp(" %s=%08x", n, rec.Regs[i])
+		}
+		s += "\n"
 		s += xsp("  scene: map=%q cam=(%.2f,%.2f,%.2f) player=(%.2f,%.2f,%.2f)\n",
 			r.MapName, r.CamPos[0], r.CamPos[1], r.CamPos[2], r.PlayerPos[0], r.PlayerPos[1], r.PlayerPos[2])
 	}
@@ -207,13 +209,7 @@ Exit codes: 0 valid and expectations met; 1 invalid packet or failed expectation
 				if err != nil {
 					return c.Fail(xsp("verify-crash: %v", err))
 				}
-				rep, rec, _ := verifyCrashPacket(raw, verifyCrashOpts{
-					caseName:     *caseName,
-					file:         *inPath,
-					expectVector: *expectVec,
-					expectCR2:    *expectCR2,
-					expectMap:    *expectMap,
-				})
+				rep, rec, _ := verifyCrashPacket(raw, verifyCrashOpts{*caseName, *inPath, *expectMap, *expectVec, *expectCR2})
 				if *outPath != "" {
 					jb, mErr := json.MarshalIndent(rep, "", "  ")
 					if mErr != nil {

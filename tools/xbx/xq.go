@@ -57,18 +57,11 @@ func init() { qIDSeq.Store(rand.Uint32() & 0x3FFFFFFF) }
 func nextQID() uint32 { return qIDSeq.Add(1) }
 
 func encodeQueue(es []qEntry) xbs {
-	p := make(xbs, 4, 4+len(es)*(18+8))
-	le.PutUint16(p, uint16(len(es)))
+	p := append(le.AppendUint16(nil, uint16(len(es))), 0, 0)
 	for _, e := range es {
-		h := make(xbs, 18)
-		le.PutUint32(h, e.Frame)
-		le.PutUint32(h[4:], e.ID)
-		h[8], h[9] = e.Kind, e.Fl
-		le.PutUint16(h[10:], e.A)
-		le.PutUint32(h[12:], e.B)
-		le.PutUint16(h[16:], uint16(len(e.D)))
-		p = append(p, h...)
-		p = append(p, e.D...)
+		p = append(appendU32(p, e.Frame, e.ID), e.Kind, e.Fl)
+		p = appendU32(le.AppendUint16(p, e.A), e.B)
+		p = append(le.AppendUint16(p, uint16(len(e.D))), e.D...)
 	}
 	return p
 }
@@ -238,14 +231,14 @@ func (x *XL) FetchGrab(gid uint32, total, bs int, cfg grabCfg) (xbs, error) {
 		now := xnow()
 		resendable := func(i int) bool { return !got[i] && (asked[i].IsZero() || now.Sub(asked[i]) >= cfg.Resend) }
 		infl := 0
-		for i := 0; i < nb; i++ {
+		for i := range nb {
 			if !got[i] && !resendable(i) {
 				infl++
 			}
 		}
 		for infl < cfg.Inflight {
 			first := -1
-			for i := 0; i < nb; i++ {
+			for i := range nb {
 				if resendable(i) {
 					first = i
 					break
@@ -259,11 +252,7 @@ func (x *XL) FetchGrab(gid uint32, total, bs int, cfg grabCfg) (xbs, error) {
 				asked[first+cnt] = now
 				cnt++
 			}
-			pl := make(xbs, 12)
-			le.PutUint32(pl, gid)
-			le.PutUint32(pl[4:], uint32(first))
-			le.PutUint16(pl[8:], uint16(cnt))
-			x.sendRaw(reqOp, pl)
+			x.sendRaw(reqOp, appendU32(nil, gid, uint32(first), uint32(uint16(cnt))))
 			infl += cnt
 		}
 		// collect for a short slice, then look again
@@ -304,11 +293,7 @@ func (x *XL) takeBlock(p bulkPkt, dataOp byte, gid uint32, bs, total int, buf xb
 		return nil
 	}
 	b := int(le32(p.p, 4))
-	if b < 0 || b >= len(got) || got[b] {
-		return nil
-	}
-	l := len(p.p) - 12
-	if want := min(bs, total-b*bs); l != want {
+	if b < 0 || b >= len(got) || got[b] || len(p.p)-12 != min(bs, total-b*bs) {
 		return nil
 	}
 	copy(buf[b*bs:], p.p[12:])

@@ -25,9 +25,6 @@ type LsEntry struct {
 
 // filetimeText prints a Windows FILETIME (100 ns since 1601) as UTC, "" when 0.
 func filetimeText(ft uint64) string {
-	if ft == 0 {
-		return ""
-	}
 	const epoch = 11644473600
 	sec := int64(ft/10000000) - epoch
 	if sec < 0 {

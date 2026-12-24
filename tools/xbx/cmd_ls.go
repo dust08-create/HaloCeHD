@@ -15,21 +15,16 @@ Exit codes: 0 listed; 1 failed; 2 refused; 3 console down.`,
 				if len(pos) > 1 {
 					return c.Refuse("usage", "ls takes one PATH (see: xbx ls --help)")
 				}
-				path := ""
-				if len(pos) == 1 {
-					var err error
-					if path, err = checkRemote(pos[0], true); err != nil {
-						return c.RefuseErr("bad-name", err)
-					}
+				path, err := checkRemote(xjoin(pos, ""), true)
+				if err != nil {
+					return c.RefuseErr("bad-name", err)
 				}
 				return c.withSession(func(s *Session) int {
-					var es []LsEntry
-					var err error
+					ls := s.Ls
 					if *rec {
-						es, err = s.Walk(path, s.Soon())
-					} else {
-						es, err = s.Ls(path, s.Soon())
+						ls = s.Walk
 					}
+					es, err := ls(path, s.Soon())
 					if err != nil {
 						return c.Fatal(s, err)
 					}

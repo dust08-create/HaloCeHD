@@ -2,11 +2,11 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"os"
-
 	"regexp"
+	"slices"
 	"sort"
-
 	"strings"
 )
 
@@ -93,15 +93,12 @@ type SymTab struct {
 	DetCtr  bool  // the build manifest's flags.det_ctr (a --det-ctr dev build, #779); false when no manifest is found
 	NoMan   bool  // no manifest (builds/<tag>.json) was found: DetCtr is a guess
 	Syms    []Sym // sorted by address, then name
-	Sources []string
+	Sources xss
 }
 
 func (t *SymTab) finish() {
-	sort.SliceStable(t.Syms, func(i, j int) bool {
-		if t.Syms[i].Addr != t.Syms[j].Addr {
-			return t.Syms[i].Addr < t.Syms[j].Addr
-		}
-		return t.Syms[i].Name < t.Syms[j].Name
+	slices.SortStableFunc(t.Syms, func(a, b Sym) int {
+		return cmp.Or(cmp.Compare(a.Addr, b.Addr), cmp.Compare(a.Name, b.Name))
 	})
 	// drop exact duplicates (same address and name from several sources keep the first)
 	out := t.Syms[:0]
@@ -179,7 +176,7 @@ func scanFile(path string, f func(*bufio.Scanner) error) error {
 	}
 	defer fh.Close()
 	sc := bufio.NewScanner(fh)
-	sc.Buffer(make([]byte, 1<<20), 16<<20)
+	sc.Buffer(make(xbs, 1<<20), 16<<20)
 	return f(sc)
 }
 
@@ -261,10 +258,7 @@ func symFile(buildsDir, tag, ext string) string {
 	if exists(xfj(buildsDir, tag+".nm")) || exists(xfj(buildsDir, tag+".map")) {
 		return p
 	}
-	if f := ftpFile(tag, ext); f != "" {
-		return f
-	}
-	return p
+	return cmp.Or(ftpFile(tag, ext), p)
 }
 
 // detCtrManifest reads flags.det_ctr of a build manifest (h7 build writes it). missing = the file could not be read or parsed.
@@ -315,8 +309,8 @@ func ftpFile(tag, ext string) string {
 // keepSymbols copies builds/<fileTag>.nm and .map to agent/syms/<tag>/<tag>.* for the file's tag
 // and the tag the image reports. It refuses when neither file exists.
 func keepSymbols(bd, fileTag string, tags ...string) error {
-	var have []string
-	for _, ext := range []string{".nm", ".map"} {
+	var have xss
+	for _, ext := range symExts {
 		if _, err := xst(xfj(bd, fileTag+ext)); err == nil {
 			have = append(have, ext)
 		}
@@ -324,7 +318,7 @@ func keepSymbols(bd, fileTag string, tags ...string) error {
 	if len(have) == 0 {
 		return xef("no builds/%s.nm or builds/%s.map in %s: a deployed build without symbols cannot be decoded after a crash (build it with the build tool, which writes them)", fileTag, fileTag, bd)
 	}
-	for _, tag := range append([]string{fileTag}, tags...) {
+	for _, tag := range append(xss{fileTag}, tags...) {
 		d, err := symsDir(tag)
 		if err != nil {
 			return err

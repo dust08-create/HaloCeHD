@@ -1,7 +1,5 @@
 package main
 
-import "os"
-
 // `xbx crash status` (#987 S1): peeks the recovery-shell cells by symbol (one batch), then the
 // RB cell at rl_stk_adr if the carrier is ok, and decodes both. Read-only. No removed.go stub
 // exists for it (the #733 stubs are crash ls/pull/decode/mem/bt/rings), so this is the wiring.
@@ -21,8 +19,6 @@ var liveRegs = []struct {
 	{"PGRAPH_STATUS", 0xFD400700},
 	{"PGRAPH_INTR", 0xFD400100},
 }
-
-func crashStatusRun(c *Ctx, pos xss) int { return crashStatus(c, pos, false) }
 
 func crashStatus(c *Ctx, pos xss, live bool) int {
 	if len(pos) > 0 {
@@ -99,8 +95,7 @@ func crashLive(c *Ctx) int {
 			sym = tableLookup(t)
 		}
 		var reqs xpr
-		var names xss
-		var missing xss
+		var names, missing xss
 		for _, n := range liveSyms {
 			if sym == nil {
 				missing = append(missing, n)
@@ -156,7 +151,6 @@ func init() {
 Decodes H7RB recovery block & shell state, or takes a batched --live health snapshot (dev globals + NV2A regs).
 Example: xbx --ticket 628 crash status --live --json
 Exit codes: 0 ok; 1 unreadable; 2 refused; 3 console down.`,
-		Run: crashStatusRun,
 		Setup: func(fs xfs) xrun {
 			live := fs.Bool("live", false, "one batched Peek() health snapshot of dev globals and NV2A PFIFO/PGRAPH")
 			return func(c *Ctx, pos xss) int { return crashStatus(c, pos, *live) }
@@ -174,7 +168,7 @@ Exit codes: 0 decoded; 1 invalid/unreadable; 2 refused.`,
 			if len(pos) != 1 {
 				return c.Refuse("bad-args", "crash dump takes one FILE argument (see: xbx crash dump --help)")
 			}
-			b, err := os.ReadFile(pos[0])
+			b, err := xrf(pos[0])
 			if err != nil {
 				return c.Fail(xsp("crash dump: %v", err))
 			}

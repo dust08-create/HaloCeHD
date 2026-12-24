@@ -297,44 +297,30 @@ func (s *xferStats) MBps() float64 {
 }
 
 func (s *xferStats) ResentPct() float64 {
-	if s.Sent == 0 {
-		return 0
-	}
-	return 100 * float64(s.Resent) / float64(s.Sent)
+	return 100 * float64(s.Resent) / float64(max(s.Sent, 1))
 }
 
 func (s *xferStats) rttAvg() xdur {
-	if s.RTTN > 0 {
-		return s.RTTSum / xdur(s.RTTN)
-	}
-	return 0
+	return s.RTTSum / xdur(max(s.RTTN, 1))
 }
 
 func (s *xferStats) String() string {
-	avg := s.rttAvg()
 	return xsp("%d B in %.2f s = %.2f MB/s; %.1f%% of blocks re-sent; rtt min/avg/max %v/%v/%v; window %d..%d; rounds %d (lossy %d, console tx short %d, not ready %d)",
-		s.Bytes, s.Dur.Seconds(), s.MBps(), s.ResentPct(), s.RTTMin.Round(time.Microsecond), avg.Round(time.Microsecond), s.RTTMax.Round(time.Microsecond),
+		s.Bytes, s.Dur.Seconds(), s.MBps(), s.ResentPct(), s.RTTMin.Round(time.Microsecond), s.rttAvg().Round(time.Microsecond), s.RTTMax.Round(time.Microsecond),
 		s.WMin, s.WMax, s.Rounds, s.Lossy, s.Short, s.NotReady)
 }
 
 func (s *xferStats) json() M {
-	avg := s.rttAvg()
 	return M{"bytes": s.Bytes, "seconds": s.Dur.Seconds(), "mb_per_s": s.MBps(), "resent_pct": s.ResentPct(), "blocks": s.Sent, "resent_blocks": s.Resent,
-		"rtt_min_ms": ms(s.RTTMin), "rtt_avg_ms": ms(avg), "rtt_max_ms": ms(s.RTTMax), "rounds": s.Rounds, "lossy_rounds": s.Lossy, "tx_short_rounds": s.Short,
+		"rtt_min_ms": ms(s.RTTMin), "rtt_avg_ms": ms(s.rttAvg()), "rtt_max_ms": ms(s.RTTMax), "rounds": s.Rounds, "lossy_rounds": s.Lossy, "tx_short_rounds": s.Short,
 		"not_ready": s.NotReady, "window_min": s.WMin, "window_max": s.WMax}
 }
 
 func (c bulkCfg) nextWin(w int, lossy bool) int {
 	if lossy {
-		if w = w * c.ShrinkPct / 100; w < c.WinMin {
-			w = c.WinMin
-		}
-		return w
+		return max(w*c.ShrinkPct/100, c.WinMin)
 	}
-	if w += c.WinStep; w > c.WinMax {
-		w = c.WinMax
-	}
-	return w
+	return min(w+c.WinStep, c.WinMax)
 }
 
 // sendRaw sends one datagram that is not a command with a reply to wait for (a put block, a get
@@ -384,9 +370,7 @@ func (x *XL) getStream(id uint32, total, bs int, cfg bulkCfg, consume func(xbs) 
 	}
 	for ack < nblk {
 		end := min(ack+W, nblk)
-		for i := range blocks[:end-ack] {
-			blocks[i] = nil
-		}
+		clear(blocks[:end-ack])
 		st.win(W)
 		st.Rounds++
 		lossy, short := false, false
@@ -525,7 +509,7 @@ func (x *XL) getStream(id uint32, total, bs int, cfg bulkCfg, consume func(xbs) 
 			W = cfg.nextWin(W, lossy)
 		}
 	}
-	for i := 0; i < 3; i++ { // the final ack lets the worker finish and close its files
+	for range 3 { // the final ack lets the worker finish and close its files
 		askAck(0, 0)
 		xslp(5 * xms)
 	}
@@ -571,10 +555,10 @@ func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulk
 		if nrx > rxc || ncomm > comm {
 			lastProg = xnow()
 		}
-		for b := 0; b < nrx && b < nblk; b++ {
+		for b := range min(nrx, nblk) {
 			have[b] = true
 		}
-		for i := 0; i < 256; i++ {
+		for i := range 256 {
 			if b := nrx + i; b < nblk {
 				have[b] = p[36+i/8]>>(uint(i)&7)&1 != 0
 			}

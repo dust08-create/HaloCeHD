@@ -1,7 +1,5 @@
 package main
 
-import ()
-
 func resolveMaxGap(gap int) (int, error) {
 	if gap > 0 {
 		return gap, nil
@@ -60,14 +58,11 @@ Exit codes: 0 resolved; 1 unmatched or missing symbols.`,
 				}
 				// a query is the kernel's when --kernel says so or it is an address in the kernel image; the build's tables are loaded only if one is not
 				isKernel := func(q string) bool {
-					if *kernel {
-						return true
-					}
 					if xpre(xlow(q), "0x") {
 						a, err := xpu(q[2:], 16, 32)
-						return err == nil && a >= kernelImageBase
+						return *kernel || err == nil && a >= kernelImageBase
 					}
-					return false
+					return *kernel
 				}
 				var t, kt *SymTab
 				var kinfo string
@@ -142,13 +137,14 @@ Exit codes: 0 resolved; 1 unmatched or missing symbols.`,
 					results = append(results, r)
 				}
 				out := M{"ok": code == ExitOK, "results": results}
-				if t0 := firstTab(t, kt); t0 != nil {
-					out["tag"], out["sources"] = t0.Tag, t0.Sources
+				ft := firstTab(t, kt)
+				if ft != nil {
+					out["tag"], out["sources"] = ft.Tag, ft.Sources
 				}
 				if kt != nil {
 					out["kernel"] = kinfo
 				}
-				c.Detail = "tag=" + firstTab(t, kt).Tag
+				c.Detail = "tag=" + ft.Tag
 				c.Emit(out, b.String())
 				return code
 			}

@@ -3,7 +3,7 @@ package main
 import (
 	"bytes"
 	"net"
-	"sort"
+	"slices"
 )
 
 // What every console command shares: the seat check, the socket, the hello, the symbol table
@@ -170,8 +170,8 @@ func sampleStats(vals []float64) (mn, avg, p50, p90, p99, mx float64) {
 	if len(vals) == 0 {
 		return
 	}
-	s := append([]float64(nil), vals...)
-	sort.Float64s(s)
+	s := slices.Clone(vals)
+	slices.Sort(s)
 	sum := 0.0
 	for _, v := range s {
 		sum += v

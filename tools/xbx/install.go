@@ -154,7 +154,7 @@ type fileInfo struct {
 }
 
 func (f fileInfo) is(crc uint32, size int64) bool {
-	return f.OK && f.CRC == crc && int64(f.Size) == size
+	return f.same(fileInfo{true, crc, uint32(size)})
 }
 func (f fileInfo) same(o fileInfo) bool { return f.OK && o.OK && f.CRC == o.CRC && f.Size == o.Size }
 
@@ -186,23 +186,23 @@ func instMapErr(err error, where string) *instError {
 	if err == nil {
 		return nil
 	}
-	if errorsIsDown(err) {
-		return &instError{Down: true, Err: err, Msg: xsp("the console stopped answering at %s; run the same command again: it looks at what is on the disk and finishes or repairs", where)}
-	}
+	e := &instError{Err: err, Msg: xsp("%s failed: %v", where, err)}
 	var je *JobError
-	if errors.As(err, &je) {
+	if errorsIsDown(err) {
+		e.Down, e.Msg = true, xsp("the console stopped answering at %s; run the same command again: it looks at what is on the disk and finishes or repairs", where)
+	} else if errors.As(err, &je) {
 		switch je.Status {
 		case stProt:
 			if where == "the rename onto default.xbe" {
-				return &instError{Err: err, Msg: "the running dev build predates the install guard and refuses the rename onto default.xbe (protected name). Nothing changed. Put the new build to h720dev/xbx/NAME.xbe (xbx put), start it with xbx relaunch h720dev/xbx/NAME.xbe, then run xbx install from it"}
+				e.Msg = "the running dev build predates the install guard and refuses the rename onto default.xbe (protected name). Nothing changed. Put the new build to h720dev/xbx/NAME.xbe (xbx put), start it with xbx relaunch h720dev/xbx/NAME.xbe, then run xbx install from it"
 			}
 		case 0xC0F0004C:
-			return &instError{Err: err, Msg: "the rename was cut in the middle: default.xbe is MISSING for now (the old file is default.xbe.old, the new one is staged intact). Run the same command again: it finishes the rename"}
+			e.Msg = "the rename was cut in the middle: default.xbe is MISSING for now (the old file is default.xbe.old, the new one is staged intact). Run the same command again: it finishes the rename"
 		case 0xC0000035, 0xC0000043, 0xC0000022:
-			return &instError{Err: err, Msg: xsp("default.xbe could not be replaced (%s): the file may be held open by the running game. Everything is as it was. Start the new build from h720dev/xbx (xbx put, xbx relaunch) and run install from that one", stText(je.Status))}
+			e.Msg = xsp("default.xbe could not be replaced (%s): the file may be held open by the running game. Everything is as it was. Start the new build from h720dev/xbx (xbx put, xbx relaunch) and run install from that one", stText(je.Status))
 		}
 	}
-	return &instError{Err: err, Msg: xsp("%s failed: %v", where, err)}
+	return e
 }
 
 // stockInfo gives the checksum of the stock default.xbe: the console's own default.xbe_orig, else the PC mirror's copy.
@@ -362,7 +362,7 @@ func (s *Session) knownBuilds(fi fileInfo) string {
 	if fi.same(s.stockInfo()) {
 		return "the stock game (default.xbe_orig)"
 	}
-	var tags []string
+	var tags xss
 	for _, d := range instBuildDirs() {
 		es, _ := os.ReadDir(d)
 		for _, e := range es {

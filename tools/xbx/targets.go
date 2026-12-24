@@ -66,7 +66,7 @@ func detNote(name string, t *SymTab) string {
 }
 
 // detBitRefusal: "" or the refusal text of a poke of NAME that sets a detail bit on a normal build.
-func detBitRefusal(name string, data []byte, t *SymTab) string {
+func detBitRefusal(name string, data xbs, t *SymTab) string {
 	mask, ok := detBitSyms[name]
 	if !ok || t.isDetCtr() {
 		return ""
@@ -83,11 +83,13 @@ func detBitRefusal(name string, data []byte, t *SymTab) string {
 
 func tableLookup(t *SymTab) symLookup {
 	return func(name string) (uint32, error) {
-		if detCounterSyms[name] && t.noManifest() != "" {
-			return 0, xef("%q is a detail counter: %s", name, t.noManifest())
-		}
-		if detCounterSyms[name] && !t.isDetCtr() {
-			return 0, xef("%q is a detail counter of GEAA or the culler: it is only filled in a dev build made with --det-ctr (h7 build TAGcdev --flavour dev --det-ctr; tag ends in cdev), and this console runs %s (#779)", name, t.Tag)
+		if detCounterSyms[name] {
+			if m := t.noManifest(); m != "" {
+				return 0, xef("%q is a detail counter: %s", name, m)
+			}
+			if !t.isDetCtr() {
+				return 0, xef("%q is a detail counter of GEAA or the culler: it is only filled in a dev build made with --det-ctr (h7 build TAGcdev --flavour dev --det-ctr; tag ends in cdev), and this console runs %s (#779)", name, t.Tag)
+			}
 		}
 		hits := t.Lookup(name, true)
 		if len(hits) == 0 {
@@ -169,7 +171,7 @@ func parsePeekSpec(s string, sym symLookup, maxLen int) (PeekReq, error) {
 }
 
 // parseValue: "u8:N", "u16:N", "u32:N", "i32:N", "f32:X" (little-endian, as the console reads them) or "hex:AABB.."
-func parseValue(s string) ([]byte, error) {
+func parseValue(s string) (xbs, error) {
 	kind, v, ok := xcut(s, ":")
 	if !ok {
 		return nil, xef("value %q: want TYPE:VALUE with TYPE u8, u16, u32, i32, f32 or hex (for example u32:1 or hex:90909090)", s)
@@ -182,7 +184,7 @@ func parseValue(s string) ([]byte, error) {
 		}
 		return b, nil
 	case "u8", "u16", "u32":
-		bits := map[string]int{"u8": 8, "u16": 16, "u32": 32}[kind]
+		bits, _ := strconv.Atoi(kind[1:])
 		n, err := xpu(v, 0, bits)
 		if err != nil {
 			return nil, xef("%s value %q: %v", kind, v, err)
@@ -204,8 +206,8 @@ func parseValue(s string) ([]byte, error) {
 	return nil, xef("value type %q: want u8, u16, u32, i32, f32 or hex", kind)
 }
 
-func putUint(n uint64, size int) []byte {
-	b := make([]byte, 8)
+func putUint(n uint64, size int) xbs {
+	b := make(xbs, 8)
 	le.PutUint64(b, n)
 	return b[:size]
 }
@@ -228,7 +230,7 @@ func parsePokeSpec(s string, sym symLookup) (PokeReq, error) {
 }
 
 // leValue reads a little-endian unsigned value of 1, 2 or 4 bytes.
-func leValue(b []byte) (uint32, bool) {
+func leValue(b xbs) (uint32, bool) {
 	switch len(b) {
 	case 1:
 		return uint32(b[0]), true
@@ -241,20 +243,18 @@ func leValue(b []byte) (uint32, bool) {
 }
 
 // describeBytes: hex, plus the decimal value of a 1, 2 or 4 byte read (and its f32 reading).
-func describeBytes(b []byte) string { return describeBytesN(b, false) }
+func describeBytes(b xbs) string { return describeBytesN(b, false) }
 
 // describeBytesN is describeBytes; all prints every byte (xbx peek --full), else a range over 32 bytes shows its first 32 and says how to get the rest.
-func describeBytesN(b []byte, all bool) string {
+func describeBytesN(b xbs, all bool) string {
 	s := hex.EncodeToString(b)
 	if len(b) > 32 && !all {
 		s = hex.EncodeToString(b[:32]) + xsp("... (%d bytes, first 32 shown: --full prints all, --json has all)", len(b))
 	}
 	if v, ok := leValue(b); ok {
 		s += xsp("  = %d", v)
-		if len(b) == 4 {
-			if f := math.Float32frombits(v); !math.IsNaN(float64(f)) && !math.IsInf(float64(f), 0) && v > 0x00800000 && v < 0x7f000000 {
-				s += xsp(" (f32 %g)", f)
-			}
+		if f := math.Float32frombits(v); len(b) == 4 && v > 0x00800000 && v < 0x7f000000 {
+			s += xsp(" (f32 %g)", f)
 		}
 	}
 	return s
@@ -282,8 +282,8 @@ func specOf(a string) string {
 }
 
 // specsOf strips the :LEN / =VALUE suffix of each argument.
-func specsOf(args []string) []string {
-	out := make([]string, len(args))
+func specsOf(args xss) xss {
+	out := make(xss, len(args))
 	for i, a := range args {
 		out[i] = specOf(a)
 	}

@@ -1,9 +1,6 @@
 package main
 
-import (
-	"sync"
-	"time"
-)
+import "sync"
 
 // probeEvery is the least time between two probes of one waiter process: the probe binds UDP 7721
 // for up to 3 s, and the holder's own next command needs that port.
@@ -11,7 +8,7 @@ var probeEvery = 30 * xsec
 
 var probeState struct {
 	mu   sync.Mutex
-	last time.Time
+	last xtm
 }
 
 // probeNow is the clock of the probe throttle (a test moves it).

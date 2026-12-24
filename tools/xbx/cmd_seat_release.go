@@ -32,19 +32,17 @@ Exit codes: 0 released and clean; 1 stray/failed; 2 refused.`,
 				if c.Ticket == "" && !*force {
 					return c.Refuse("no-ticket", "seat release needs --ticket N (or env XBX_TICKET)")
 				}
-				h := *holder
-				if h == "" && xenv("XBX_HOLDER") == "" && c.Ticket != "" { // default: the seat this ticket holds, whatever name took it
-					if e0, err := realSeatEnv(); err == nil {
-						if l0, err := e0.Read(); err == nil && l0 != nil && l0.Ticket == c.Ticket {
-							h = l0.Holder
-						}
-					}
-				}
-				h = cmp.Or(h, xenv("XBX_HOLDER"), "ticket-"+c.Ticket)
 				env, err := realSeatEnv()
 				if err != nil {
 					return c.FailErr(err)
 				}
+				h := *holder
+				if h == "" && xenv("XBX_HOLDER") == "" && c.Ticket != "" { // default: the seat this ticket holds, whatever name took it
+					if l0, err := env.Read(); err == nil && l0 != nil && l0.Ticket == c.Ticket {
+						h = l0.Holder
+					}
+				}
+				h = cmp.Or(h, xenv("XBX_HOLDER"), "ticket-"+c.Ticket)
 				sweepCode := ExitOK
 				if !*force && !*noCon {
 					sweepCode = c.releaseSweep(h)
@@ -52,7 +50,7 @@ Exit codes: 0 released and clean; 1 stray/failed; 2 refused.`,
 				var secs int64
 				book := func(l *Lock, w string) error {
 					secs = env.HeldSeconds(l)
-					if *force && *why != "" {
+					if *force {
 						w += " why=" + clean(*why)
 					}
 					return env.bookSeat(l, w)

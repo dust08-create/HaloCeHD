@@ -1,8 +1,6 @@
 package main
 
-import (
-	"cmp"
-)
+import "cmp"
 
 func init() {
 	register(&Cmd{

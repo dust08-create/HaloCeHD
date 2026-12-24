@@ -38,14 +38,8 @@ func bindUDP(local net.IP, port int) (net.PacketConn, error) {
 // acceptSource: replies count only from console_ip, or from the 169.254.x link-local fallback
 // address the old agent also accepts.
 func acceptSource(from, console net.IP) bool {
-	if from == nil {
-		return false
-	}
-	if from.Equal(console) {
-		return true
-	}
 	f := from.To4()
-	return f != nil && f[0] == 169 && f[1] == 254
+	return from != nil && from.Equal(console) || f != nil && f[0] == 169 && f[1] == 254
 }
 
 type rxPkt struct {

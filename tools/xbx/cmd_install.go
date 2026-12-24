@@ -1,7 +1,5 @@
 package main
 
-import "strings"
-
 func init() {
 	register(&Cmd{
 		Name:  "install",
@@ -123,7 +121,7 @@ func (c *Ctx) runInstallShow(s *Session) int {
 		} else if r.path == instTarget {
 			xfp(&b, "%-16s %s: missing\n", r.name, r.path)
 		}
-		m[strings.ReplaceAll(r.name, " ", "_")] = M{"path": r.path, "present": fi.OK, "crc32": crcKey(fi.CRC), "size": fi.Size, "is": what}
+		m[xrall(r.name, " ", "_")] = M{"path": r.path, "present": fi.OK, "crc32": crcKey(fi.CRC), "size": fi.Size, "is": what}
 	}
 	c.Emit(m, b.String())
 	return ExitOK

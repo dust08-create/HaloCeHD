@@ -1,8 +1,6 @@
 package main
 
-import (
-	"net"
-)
+import "net"
 
 // Adapter selection, shared by every command that talks to the console (link probe on
 // UDP 7720 now, the xl link on 7721 later). A PC with several adapters (Wi-Fi plus a
@@ -64,19 +62,14 @@ func listAdapters() ([]Adapter, error) {
 // but must still be an address of one of the adapters. Pure: the tests feed it adapter lists.
 func selectLink(ads []Adapter, console net.IP, bind string) (Link, error) {
 	console = console.To4()
-	if bind != "" {
-		b := net.ParseIP(bind).To4()
-		for _, a := range ads {
-			if b != nil && a.IP.Equal(b) {
-				return Link{a.Name, a.IP, directedBroadcast(a.IP, a.Mask)}, nil
-			}
-		}
-		return Link{}, xef("bind address %q is not an address of any adapter; adapters: %s", bind, describe(ads))
-	}
+	b := net.ParseIP(bind).To4()
 	for _, a := range ads {
-		if console != nil && (&net.IPNet{IP: a.IP.Mask(a.Mask), Mask: a.Mask}).Contains(console) {
+		if bind != "" && a.IP.Equal(b) || bind == "" && (&net.IPNet{IP: a.IP.Mask(a.Mask), Mask: a.Mask}).Contains(console) {
 			return Link{a.Name, a.IP, directedBroadcast(a.IP, a.Mask)}, nil
 		}
+	}
+	if bind != "" {
+		return Link{}, xef("bind address %q is not an address of any adapter; adapters: %s", bind, describe(ads))
 	}
 	return Link{}, xef("no adapter is on the console's subnet (console_ip %s); adapters: %s", console, describe(ads))
 }

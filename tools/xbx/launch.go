@@ -1,6 +1,9 @@
 package main
 
-import "path"
+import (
+	"cmp"
+	"path"
+)
 
 // BootResult is a console that came back with a new boot.
 type BootResult struct {
@@ -97,7 +100,7 @@ func (s *Session) Relaunch(xbe, wantTag string, mask, drill uint32) (*BootResult
 		res, err := s.X.Peek(xpr{{Addr: addr[4], Len: 4}, {Addr: addr[4] + 4, Len: 4}}, s.Soon())
 		if err == nil && len(res) == 2 && len(res[0].Data) >= 4 && len(res[1].Data) >= 4 && le32(res[0].Data, 0) == 2 {
 			e := le32(res[1].Data, 0)
-			return xef("the console refused the relaunch (rl_st=2, rl_err=%d: %s)", e, relaunchErrText(e))
+			return xef("the console refused the relaunch (rl_st=2, rl_err=%d: %s)", e, cmp.Or(relaunchErrs[e], "unknown"))
 		}
 		return nil
 	}
@@ -153,7 +156,7 @@ var (
 	stuckEvery        = 2 * xsec
 	slotProbeWait     = 2 * xsec
 	relaunchLocalDirs = xss{"builds"}
-	relaunchErrs      = xss{
+	relaunchErrs      = map[uint32]string{
 		1: "bad request value", 2: "HalReturnToFirmware's stock bytes were not saved",
 		3: "the profiler's IDT hook is in: poke prof_req=u32:2 first", 4: "the slow-disk hook is in: turn ds_req off first",
 		5: "no image name", 6: "no LaunchDataPage memory (dev region cap?)", 7: "no STICKY carrier",
@@ -161,13 +164,6 @@ var (
 		10: "empty or bad name", 11: "path too long for the launch page",
 	}
 )
-
-func relaunchErrText(e uint32) string {
-	if int(e) < len(relaunchErrs) && relaunchErrs[e] != "" {
-		return relaunchErrs[e]
-	}
-	return "unknown"
-}
 
 func (s *Session) requireSlotFree() error {
 	if op, err := s.X.op("job"); err != nil || op == 0 {

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"io"
 	"os"
 	"os/signal"
 	"sync"
@@ -10,7 +9,7 @@ import (
 
 // Seams of --for, so the tests can drive the panic and signal paths without killing the test process.
 var (
-	forRun     = func(args xss, out, errw io.Writer) int { return realMain(args, out, errw) }
+	forRun     = realMain
 	forExit    = os.Exit
 	forSignals = func() (chan os.Signal, func()) {
 		ch := make(chan os.Signal, 1)
@@ -21,7 +20,7 @@ var (
 
 // splitQuoted splits a command line on spaces, keeping "double" or 'single' quoted parts together (no escapes: a
 // backslash is a path separator here).
-func splitQuoted(s string) (xss, error) { return tokenize(s) }
+var splitQuoted = tokenize
 
 // The kernel's disk stats block (OXOS H720_DISK_STATS, #825): ks_stats holds its address; the block starts
 // with the magic "H7B1" and its own size; WritesOn is the byte at +0x158 (frozen offset).
@@ -190,8 +189,9 @@ Exit codes: 0 ok; 1 failed; 2 refused; 3 console down.`,
 				if c.Timeout > 0 {
 					args = append(args, "--timeout", c.Timeout.String())
 				}
+				args = append(args, inner...)
 				if old == want {
-					return forRun(append(args, inner...), c.Out, c.Err)
+					return forRun(args, c.Out, c.Err)
 				}
 				// The restore runs once, whichever comes first: the command ends, it panics, or Ctrl-C / SIGTERM arrives.
 				var once sync.Once
@@ -228,7 +228,7 @@ Exit codes: 0 ok; 1 failed; 2 refused; 3 console down.`,
 						panic(r)
 					}
 				}()
-				code := forRun(append(args, inner...), c.Out, c.Err)
+				code := forRun(args, c.Out, c.Err)
 				restore(xsp("the command ended (exit %d)", code))
 				if restoreFailed {
 					return ExitFailed

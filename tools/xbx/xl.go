@@ -265,8 +265,7 @@ func (x *XL) handle(p rxPkt) {
 }
 
 func buildPkt(op byte, session, seq uint32, payload xbs) xbs {
-	var b xbs
-	return append(appendU32(append(append(b, "XLNK"...), xlVer, op, 0, 0), session, seq), payload...)
+	return append(appendU32(append(xbs("XLNK"), xlVer, op, 0, 0), session, seq), payload...)
 }
 
 // send: broadcast until the console answers (no ARP yet) and alongside resends (stale ARP).
@@ -345,12 +344,7 @@ type xlError struct {
 }
 
 func (e *xlError) Error() string {
-	n := ""
-	if e.Code == xlEBig {
-		n = "reply would not fit one datagram"
-	} else if i := int(e.Code - xlENoSess); i >= 0 && i < 3 {
-		n = xsplit("no session (hello first)|malformed request|unknown op", "|")[i]
-	}
+	n := map[uint32]string{xlEBig: "reply would not fit one datagram", xlENoSess: "no session (hello first)", xlEBad: "malformed request", xlEOp: "unknown op"}[e.Code]
 	if n == "" {
 		n = xsp("status %#x", e.Code)
 	}

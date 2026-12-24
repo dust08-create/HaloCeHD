@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"flag"
-	"fmt"
 	"io"
 	"maps"
 	"slices"
@@ -52,9 +51,6 @@ type Cmd struct {
 	// pos are the non-flag arguments. The return value is the exit code.
 	Setup func(fs xfs) xrun
 	Run   xrun
-	// Removed: main refuses such a command before it runs. No command sets it since the
-	// #733 stubs were culled; those names get the generic unknown-command refusal.
-	Removed bool
 }
 
 var registry = map[string]*Cmd{}
@@ -66,9 +62,6 @@ func setOf(words ...string) xmb {
 	}
 	return m
 }
-
-// removedMsg is main's refusal for a Removed command (#733; deploy by FTP).
-const removedMsg = "unavailable: removed by #733 (the console's watchdog, boot guard, crash and launch code is gone); deploy by FTP"
 
 func register(c *Cmd) {
 	if registry[c.Name] != nil {
@@ -120,10 +113,9 @@ func (c *Ctx) Emit(v any, text string) {
 		if json.Indent(&ind, withBootNote(b, c.BootNote), "", "  ") == nil {
 			b = ind.Bytes()
 		}
-		xfp(c.Out, "%s\n", b)
-		return
+		text = string(b)
 	}
-	fmt.Fprintln(c.Out, xtsuf(text, "\n"))
+	xfp(c.Out, "%s\n", xtsuf(text, "\n"))
 }
 
 func (c *Ctx) errOut(code int, m M, msg string) int {

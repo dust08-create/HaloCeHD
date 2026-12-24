@@ -78,14 +78,15 @@ func evalAudioHealth(peek func(addr uint32, n int) (xbs, bool, error), sleep fun
 	}
 	rep.CIV1, rep.PICB1 = uint8(r2[0]&0x1F), uint16(r2[1])
 	sr1, cr1 := uint16(r2[0]>>16), uint8(r2[1]>>24)
-	rep.DMARunning = cr0&1 != 0 && cr1&1 != 0 && sr1&1 == 0 && r[2] > 0 && r[2] < 0x08000000
+	bdOK := r[2] > 0 && r[2] < 0x08000000
+	rep.DMARunning = cr0&1 != 0 && cr1&1 != 0 && sr1&1 == 0 && bdOK
 	rep.DMAAdvancing = rep.DMARunning && (rep.CIV0 != rep.CIV1 || rep.PICB0 != rep.PICB1)
 	if !rep.DMARunning {
 		addErr("PCM-out DMA not running (cr=%#x/%#x sr=%#x/%#x bdbar=%#x)", cr0, cr1, sr0, sr1, r[2])
 	} else if !rep.DMAAdvancing {
 		addErr("PCM-out DMA stalled (civ=%d picb=%d unchanged over %s)", rep.CIV1, rep.PICB1, window)
 	}
-	if r[2] > 0 && r[2] < 0x08000000 {
+	if bdOK {
 		ba := physToKVA(r[2]&^7 + uint32(rep.CIV1)*8)
 		if bd, ok, err := peek(ba, 8); err != nil {
 			return rep, err

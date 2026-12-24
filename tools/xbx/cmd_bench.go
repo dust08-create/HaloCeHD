@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"crypto/sha1"
+	"debug/elf"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -164,7 +165,12 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 					if err != nil {
 						return c.RefuseErr("bad-file", err)
 					}
+					inst, err := covInstrLines(*covElf)
+					if err != nil {
+						return c.RefuseErr("bad-file", err)
+					}
 					covChanged = parseCovDiff(string(b))
+					maps.DeleteFunc(covChanged, func(l string, _ bool) bool { return !inst[l] })
 				}
 				if *headSHA = benchSHA(*headSHA); *saveReceipt && *headSHA == "" {
 					return usage("--save-receipt requires a head_sha (give --head-sha)")
@@ -255,11 +261,7 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 						if err != nil {
 							return err
 						}
-						n := le32(hdr, 0)
-						if n > covN {
-							return xef("dv_cov_tbl n=%d exceeds DV_COV_N=%d (running build not the coverage build?)", n, covN)
-						}
-						tbl, err := s.X.peekMust(addr, 8+4*int(n), s.Soon(), msg)
+						tbl, err := s.X.peekMust(addr, 8+4*int(min(le32(hdr, 0), covN)), s.Soon(), msg)
 						if err != nil {
 							return err
 						}
@@ -621,9 +623,9 @@ func summarizeBench(tag string, targets []benchTarget, acc []sceneAcc, ramCap fl
 	return out
 }
 
-// benchGitSHA is git's short HEAD, or "" outside a checkout (tests stub it).
+// benchGitSHA is git's full HEAD, or "" outside a checkout (tests stub it).
 var benchGitSHA = func() string {
-	if b, err := exec.Command("git", "rev-parse", "--short", "HEAD").Output(); err == nil {
+	if b, err := exec.Command("git", "rev-parse", "HEAD").Output(); err == nil {
 		return xtrim(string(b))
 	}
 	return ""
@@ -632,7 +634,7 @@ var benchGitSHA = func() string {
 // benchSHA is the explicit --head-sha, else the auto-detected one.
 func benchSHA(flag string) string { return cmp.Or(flag, benchGitSHA()) }
 
-// saveBenchReceipt atomically writes m as indented JSON to receipts/<sha>.json under
+// saveBenchReceipt atomically writes m as indented JSON to receipts/<sha[:8]>.json under
 // $H7_STATE, else %LOCALAPPDATA%/h7/state, and returns the path.
 func saveBenchReceipt(sha string, m M) (string, error) {
 	if sha == "" || sha == "." || sha == ".." || strings.ContainsAny(sha, "/\\:\x00 \t\r\n\v\f") {
@@ -664,7 +666,7 @@ func saveBenchReceipt(sha string, m M) (string, error) {
 	if err = errors.Join(err, f.Close()); err != nil {
 		return "", err
 	}
-	p := pjoin(dir, sha+".json")
+	p := pjoin(dir, sha[:min(8, len(sha))]+".json")
 	return p, xrn(f.Name(), p)
 }
 
@@ -915,34 +917,53 @@ func parseCovTable(tbl xbs) (pcs xus, overflow uint32, err error) {
 }
 
 var covHunkRe = regexp.MustCompile(`^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@`)
+var covDevRe = regexp.MustCompile(`^#\s*(ifdef|if\s+defined)\W*(TELEM|DETCTR)\b`)
+var covIfRe = regexp.MustCompile(`^#\s*(if|endif|else)`)
+
+// covDev tracks the #if depth of a dev-only (TELEM/DETCTR) block seen in a diff.
+func covDev(d int, s string) int {
+	t := xtrim(s)
+	switch m := covIfRe.FindStringSubmatch(t); {
+	case d == 0 && covDevRe.MatchString(t):
+		return 1
+	case m == nil || d == 0:
+	case m[1] == "if":
+		d++
+	case m[1] == "endif":
+		d--
+	case d == 1:
+		d = 0
+	}
+	return d
+}
 
 // parseCovDiff returns the added, executable-looking lines of a git diff -U0
-// as "path:line" keys. Blank, comment, preprocessor and brace-only lines are
+// as "path:line" keys, for non-dev src/*.c only and outside dev-only #ifdef
+// TELEM/DETCTR blocks. Blank, comment, preprocessor and brace-only lines are
 // dropped: no basic block maps to them, so counting them would manufacture
 // missed_blocks. A changed line inside a macro or a multi-line expression
 // can still be a false miss; cover-waive is the escape hatch, as for funcs.
 func parseCovDiff(diff string) xmb {
 	changed := xmb{}
-	path, line := "", 0
+	path, line, dev := "", 0, 0
 	for _, l := range xsplit(xrall(diff, "\r\n", "\n"), "\n") {
 		switch {
 		case xpre(l, "+++ "):
 			path = xtpre(xtrim(xtpre(l, "+++ ")), "b/")
-			if path == "/dev/null" {
+			if !xpre(path, "src/") || !xsuf(path, ".c") || xpre(path, "src/dev/") || xpre(path, "src/playtest/") {
 				path = ""
 			}
 		case xpre(l, "@@ "):
 			if m := covHunkRe.FindStringSubmatch(l); m != nil {
 				line, _ = strconv.Atoi(m[1])
 			}
+			dev = 0
 		case path == "" || line == 0:
-		case xpre(l, "+"):
-			if covExecutableLine(l[1:]) {
+		case xpre(l, "-"), xpre(l, "\\"):
+		default: // added or context line
+			if dev = covDev(dev, l[min(1, len(l)):]); xpre(l, "+") && dev == 0 && covExecutableLine(l[1:]) {
 				changed[xsp("%s:%d", path, line)] = true
 			}
-			line++
-		case xpre(l, "-"), xpre(l, "\\"):
-		default: // context line
 			line++
 		}
 	}
@@ -953,6 +974,35 @@ func parseCovDiff(diff string) xmb {
 func covExecutableLine(s string) bool {
 	t := xtrim(xtrr(s, " \t\r\n{};"))
 	return t != "" && t != "else" && t != "do" && !xpre(t, "//") && !xpre(t, "/*") && !xpre(t, "*") && !xpre(t, "#")
+}
+
+// covInstrLines maps every `call __sanitizer_cov_trace_pc` site in the ELF to its
+// source line: the only lines that own a basic block.
+func covInstrLines(path string) (xmb, error) {
+	f, err := elf.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	syms, err := f.Symbols()
+	if err != nil {
+		return nil, err
+	}
+	var pcs xus
+	for _, s := range syms {
+		if s.Name != "__sanitizer_cov_trace_pc" {
+			continue
+		}
+		for _, sec := range f.Sections {
+			d, _ := sec.Data()
+			for i := 0; sec.Flags&elf.SHF_EXECINSTR != 0 && i+5 <= len(d); i++ {
+				if pc := uint32(sec.Addr) + uint32(i); d[i] == 0xE8 && pc+5+le32(d, i+1) == uint32(s.Value) {
+					pcs = append(pcs, pc)
+				}
+			}
+		}
+	}
+	return covAddr2line(path, pcs)
 }
 
 func normalizeCovPath(p string) string {

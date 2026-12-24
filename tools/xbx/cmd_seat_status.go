@@ -41,9 +41,8 @@ Exit codes: 0 ok; 1 failed.`,
 						state = "stale"
 						res["stale_reason"] = why
 					}
-					left := time.Until(time.Unix(cur.Expires, 0)).Round(xsec)
 					res["holder"], res["ticket"], res["pid"], res["expires"] = cur.Holder, cur.Ticket, cur.PID, cur.Expires
-					xfp(&b, "seat: %s by %q for ticket %s (pid %d), expires in %s", state, cur.Holder, cur.Ticket, cur.PID, left)
+					xfp(&b, "seat: %s by %q for ticket %s (pid %d), expires in %s", state, cur.Holder, cur.Ticket, cur.PID, time.Until(time.Unix(cur.Expires, 0)).Round(xsec))
 					if why != "" {
 						xfp(&b, " [%s: the next take replaces it]", why)
 					}
@@ -55,7 +54,7 @@ Exit codes: 0 ok; 1 failed.`,
 					b.WriteString("seat: free\n")
 				}
 				res["state"] = state
-				tickets := xss{}
+				var tickets xss
 				if *all {
 					tickets = slices.Sorted(maps.Keys(used))
 				} else if c.Ticket != "" {

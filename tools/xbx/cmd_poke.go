@@ -1,7 +1,5 @@
 package main
 
-import "encoding/hex"
-
 func init() {
 	register(&Cmd{
 		Name:  "poke",
@@ -72,12 +70,11 @@ Exit codes: 0 accepted; 1 refused by console; 2 refused locally; 3 console down.
 							if err != nil {
 								return c.Fatal(s, err)
 							}
-							m := M{"target": pos[i], "addr": xsp("%#08x", r.Addr), "status": st, "text": cpokeStatusText(st), "readback": hex.EncodeToString(rb)}
-							out = append(out, m)
+							out = append(out, M{"target": pos[i], "addr": xsp("%#08x", r.Addr), "status": st, "text": cpokeStatusText(st), "readback": xsp("%x", rb)})
 							if st != 0 {
 								exit = ExitFailed
 							}
-							xfp(&b, "%s (%#08x): %s, read-back %s\n", pos[i], r.Addr, cpokeStatusText(st), hex.EncodeToString(rb))
+							xfp(&b, "%s (%#08x): %s, read-back %s\n", pos[i], r.Addr, cpokeStatusText(st), xsp("%x", rb))
 						}
 					} else {
 						line := func(i int, st uint16) {
