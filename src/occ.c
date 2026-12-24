@@ -423,18 +423,18 @@ static u32 occ_frame_t0;
 #define OCC_AB_MAX  (384u << 10)
 #define OCC_AB_STEP (64u << 10)
 #define OCC_AB_DECAY 120u
-static u32 occ_log_want = OCC_AB_DEF, occ_cbuf_want = OCC_AB_DEF, occ_log_lo, occ_cbuf_lo;
-static u32 occ_ab_adapt(u32 want, u32 peak, u32 cap, u32 *lo)   /* peak / cap in the same unit (entries); integer only */
+static u32 occ_log_want = OCC_AB_DEF, occ_cbuf_want = OCC_AB_MIN, occ_log_lo, occ_cbuf_lo;
+static u32 occ_ab_adapt(u32 want, u32 def, u32 peak, u32 cap, u32 *lo)   /* peak / cap in the same unit (entries); integer only */
 {
     if (!cap) { *lo = 0u; return want; }
     if (peak >= cap - (cap >> 3)) {                        /* >= 7/8 full: grow now, for the next frame */
         *lo = 0u;
         return want + OCC_AB_STEP <= OCC_AB_MAX ? want + OCC_AB_STEP : OCC_AB_MAX;
     }
-    if (want > OCC_AB_DEF) {
+    if (want > def) {
         if (mem_pressure_active() || (peak * 2u < cap && ++*lo >= OCC_AB_DECAY)) {
             *lo = 0u;
-            return want - OCC_AB_STEP >= OCC_AB_DEF ? want - OCC_AB_STEP : OCC_AB_DEF;
+            return want - OCC_AB_STEP >= def ? want - OCC_AB_STEP : def;
         }
         if (peak * 2u >= cap) *lo = 0u;                  /* (not consecutive) */
     } else *lo = 0u;
@@ -503,8 +503,8 @@ void occ_arena_end_frame(void)
     u32 dur_us = occ_frame_t0 ? pf_to_us(pf_now() - occ_frame_t0) : 0u;
     if (occ_log_n) occ_restore();
     /* #1206 Slice D: adapt the two working buffers from this frame's peaks (the undo log's peak is saturated at its cap by a full log, so a drop counts as full) */
-    occ_log_want = occ_ab_adapt(occ_log_want, occ_log_peak, occ_log_cap, &occ_log_lo);
-    occ_cbuf_want = occ_ab_adapt(occ_cbuf_want, occ_cbuf_peak, occ_cbuf_max, &occ_cbuf_lo);
+    occ_log_want = occ_ab_adapt(occ_log_want, OCC_AB_DEF, occ_log_peak, occ_log_cap, &occ_log_lo);
+    occ_cbuf_want = occ_ab_adapt(occ_cbuf_want, OCC_AB_MIN, occ_cbuf_peak, occ_cbuf_max, &occ_cbuf_lo);
 #ifdef OCC_HYB
     hyb_snap_flush();     /* #1206 Slice D (P0): the hybrid snapshot must not keep pointers into occ_cbuf past this frame (see occ_hyb.c) */
 #endif

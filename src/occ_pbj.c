@@ -28,9 +28,9 @@
  * ~240 replays / 117K indices a frame not copied; draw path CPU 0.86 -> 0.49 ms/frame, +2.5..3% fps. Default ON, K 8.
  * Modes 1 / 3 are reserved; replay uses JUMP, never CALL. */
 OCC_HOT_BEGIN                              /* #1206 Slice D: the push-buffer cache is hit by every DrawIndexedVertices (~500 a frame): -O2 */
-#define PBC_N     4096u
+#define PBC_N     1024u                   /* #1206 HW-sized (22k-frame b30 peak: 225 -> 22% hash load, 4.5x headroom, 32 KB) */
 #define PBJ_K     8u                      /* copies per stream (pbj_k = the limit in use) */
-#define PBJ_C     4096u                   /* copies per map */
+#define PBJ_C     2048u                   /* #1206 HW-sized (22k-frame b30 peak: 607 -> 3.4x headroom, 32 KB; meta 192->64 KB) */
 /* #1206 Slice D: both records are powers of two (lossless packing, same entry counts): pbc_e 40 -> 32 B (the dead dw is a local of pbj_pick, n / last u16,
  * nc u8), pbj_cp 20 -> 16 B (used == rva != 0): the binary search in pbj_gpos_at shifts instead of imul 20. */
 struct pbc_e { const u16 *p; u32 first; u16 n, last; u16 c[PBJ_K]; u8 nc; };

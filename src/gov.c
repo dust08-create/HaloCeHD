@@ -128,7 +128,7 @@ u32 gov_meter[GL_N];                      /* asm: CPU us of the lever's work thi
 #define OCC_PATH_CPU 0u
 #define OCC_PATH_GPU 1u
 #define OCC_PATH_RSV_OFF 2u                /* reserved (r3): never selected */
-u32 gov_occ_path;                         /* = OCC_PATH_CPU */
+u32 gov_occ_path = OCC_PATH_GPU;          /* #1206: GPU raster locked in (~0.20 ms GPU saves 2-3.5 ms CPU); zero-wait CPU fallback on late/pressure */
 /* ---- #1206 Slice 4: Generalized elastic cache priority (us/KB), LR_OPATH dual-path selector & occ_cht lever ---- */
 #define GOV_CACHE_MAX 12u
 struct gov_cache_ent {
@@ -219,7 +219,8 @@ u32 hyb_locked(void);
 #endif
 PF_CO static void gov_opath_tick(u32 bn, u32 over, u32 under, u32 gpu, u32 target_us)
 {
-    u32 gpu_avail = (gov_opath_en == 2u) ? 1u : 0u, locked = 0u, want, cull_cpu, cull_gpu, cap_hi, cap_lo;
+    u32 gpu_avail = (gov_opath_en == 2u) ? 1u : 0u, locked = 0u, want;
+    (void)bn; (void)over; (void)under; (void)gpu; (void)target_us;
 #ifdef OCC_HYB
     if (hyb_on != 0u) gpu_avail = 1u;
     locked = hyb_locked();
@@ -227,15 +228,8 @@ PF_CO static void gov_opath_tick(u32 bn, u32 over, u32 under, u32 gpu, u32 targe
     if (!gov_opath_en || !gpu_avail) { gov_occ_path = OCC_PATH_CPU; gov_opath_cnt = 0u; return; }
     if (locked && gov_occ_path == OCC_PATH_GPU) { gov_occ_path = OCC_PATH_CPU; gov_opath_cnt = 0u; gov_opath_dwell = 4u; gov_opath_switches++; return; }
     if (gov_opath_dwell) { gov_opath_dwell--; return; }
-    cull_cpu = pf_med3[PQ_CULL] ? pf_med3[PQ_CULL] : pf_mean[PQ_CULL];
-    cull_gpu = pf_med3[PQ_CULL_GPU] ? pf_med3[PQ_CULL_GPU] : (pf_mean[PQ_CULL_GPU] ? pf_mean[PQ_CULL_GPU] : 250u);   /* unmeasured: real hardware CULL_GPU is 101..172 us */
-    (void)under;
-    cap_hi = (bn == GR_CPU) ? 90u : 82u;
-    cap_lo = (bn == GR_CPU) ? 88u : 80u;
-    if (gov_occ_path == OCC_PATH_GPU)   /* sticky: leave GPU path on pressure, late-fence lockout, GPU-bound over, or GPU headroom cliff */
-        want = (mem_pressure_active() || locked || (bn == GR_GPU && over) || (gpu && gpu * 100u > target_us * cap_hi)) ? OCC_PATH_CPU : OCC_PATH_GPU;
-    else
-        want = (!mem_pressure_active() && !locked && cull_cpu >= 600u && !(bn == GR_GPU && over) && (!gpu || (gpu + cull_gpu) * 100u <= target_us * cap_lo)) ? OCC_PATH_GPU : OCC_PATH_CPU;
+    /* #1206 owner policy: lock GPU depth raster ON whenever eligible (0.20 ms GPU saves 2-3.5 ms stock CPU); drop to CPU only on memory pressure or late-fence lockout */
+    want = (mem_pressure_active() || locked) ? OCC_PATH_CPU : OCC_PATH_GPU;
     if (want != gov_occ_path) {
         if (++gov_opath_cnt >= 2u) { gov_occ_path = want; gov_opath_cnt = 0u; gov_opath_dwell = 4u; gov_opath_switches++; }
     } else gov_opath_cnt = 0u;
@@ -1704,7 +1698,7 @@ void gov_reset(void)
     for (i = 0; i < CL_N; i++) { gov_cl_lv[i] = 0; gov_cl_est[i] = 0; }
     gov_meter[GL_SEAM] = 0;
     gov_seam_hyw = gov_seam_hyf = 0; gov_seam_path = SEAM_PATH_CPU; gov_seam_fn = 0;
-    gov_occ_path = OCC_PATH_CPU; gov_opath_cnt = 0u; gov_opath_dwell = 0u;
+    gov_occ_path = OCC_PATH_GPU; gov_opath_cnt = 0u; gov_opath_dwell = 0u;
     occ_cht = 8u; gov_cht_dwell = 0u;
     for (i = 0u; i < gov_cache_n; i++) gov_caches[i].dwell = 0u;
     cm_ptl = 0; gw_cptl = 0; for (i = 0; i < 6u; i++) { cm_tl[i] = cm_ai[i] = 0; tl_prev[i] = tkd_full[i] + att_full[i]; ai_prev[i] = aip_full[i]; }

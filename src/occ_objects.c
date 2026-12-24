@@ -194,8 +194,8 @@ typedef char pinfo_size_check[(sizeof(struct pinfo) == 32) ? 1 : -1];
 #ifdef TELEM
 static u32 occ_pc_live;                /* slots claimed since the last apply (occ_hwm_pc) */
 #endif
-struct pinfo *occ_pcache;              /* #1206 Slice 3: occ_pcache contract (16/32/80 KB, Z_LRU) */
-u32 occ_pc_bits = 10u;
+struct pinfo *occ_pcache;              /* #1206 Slice 3/D: occ_pcache contract (16/16/64 KB, Z_LRU; 22k-frame b30 peak: 253/512) */
+u32 occ_pc_bits = 9u;
 static mem_handle_t occ_h_pcache;
 static u32 occ_pc_bytes;
 #define pcache occ_pcache
@@ -225,13 +225,13 @@ static void occ_objects_mem_init(void)
     }
     if (!occ_pcache) {
         mem_contract_t c = {
-            .req = { 0xC107u, 64u, 16u << 10, 32u << 10, 80u << 10, MEM_FLAG_BACK_Z_LRU | 100u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
+            .req = { 0xC107u, 64u, 16u << 10, 16u << 10, 64u << 10, MEM_FLAG_BACK_Z_LRU | 100u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
             .step_bytes = 8u << 10, .profile = (u8)MEM_PROFILE_STEPPED, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
         };
         if (mem_acquire(&c, &occ_h_pcache) <= (u32)MEM_ST_DEGRADED && occ_h_pcache.base_addr) {
             occ_pcache_apply();
             gov_cache_register(&occ_h_pcache, 0xC107u, GOV_DOM_CPU_CACHE, 100u,
-                               16u << 10, 80u << 10, 8u << 10, PQ_CULL_PC_MISS);
+                               16u << 10, 64u << 10, 8u << 10, PQ_CULL_PC_MISS);
         }
     }
 }
