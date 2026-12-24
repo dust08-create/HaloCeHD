@@ -108,10 +108,6 @@ func isCrashPath(p string) bool {
 	return hwPathMatch(p, sxStrs{"src/dev/rl.c", "src/dev/crumb.c", "oxos/kernel/src/core/exceptions.cpp"}, sxStrs{"src/dev/crash_", "src/dev/ep_wd", "oxos/kernel/src/diagnostics/"})
 }
 
-func isRemoteURL(s string) bool { ls := xlo(xtr(s)); return hp(ls, "http://") || hp(ls, "https://") }
-func closesIssue(closes [][]string, num string) bool {
-	return slices.ContainsFunc(closes, func(m []string) bool { return len(m) > 1 && m[1] == num })
-}
 func hexPrefixMatch(want, got string) bool {
 	want, got = xlo(xtr(want)), xlo(xtr(got))
 	return want != "" && got != "" && (want == got || (len(want) >= 7 && hp(got, want)))
@@ -257,7 +253,7 @@ func judgeHWProof(in hwProofInput) sxFindings {
 	}
 	closes := hwCloseIssueRe.FindAllStringSubmatch(in.Message, -1)
 	hasClose := len(closes) > 0
-	requireCrash := hasClose && (hasCrash || closesIssue(closes, "763"))
+	requireCrash := hasClose && (hasCrash || slices.ContainsFunc(closes, func(m []string) bool { return len(m) > 1 && m[1] == "763" }))
 	if !hasRuntime && !hasClose && !hasVisual && !hasCrash {
 		return nil
 	}
@@ -300,7 +296,7 @@ func judgeHWProof(in hwProofInput) sxFindings {
 			add(visualPath, "hw-proof/visual-shot", "visual change lacks `Visual-Shot: <path-or-url>` hardware screencapture reference", "add at least one `Visual-Shot: <path-or-url>` capturing the changed rendering/UI on hardware")
 		} else if in.ReadFile != nil {
 			for _, s := range shots {
-				if isRemoteURL(s) {
+				if ls := xlo(xtr(s)); hp(ls, "http://") || hp(ls, "https://") {
 					continue
 				}
 				clean := path.Clean(strings.TrimPrefix(s, "./"))
@@ -318,14 +314,6 @@ func judgeHWProof(in hwProofInput) sxFindings {
 	return out
 }
 
-func hwOwnerApprovals(ctx xctx, e *Env, paths sxStrs, msg string) []string {
-	if !hwCloseIssueRe.MatchString(msg) || !touchesRuntimeC(paths) {
-		return nil
-	}
-	_, ap := ownerTexts(ctx, e, runTicket(ctx, e))
-	return []string{string(ap)}
-}
-
 func checkHWProof(ctx xctx, e *Env) (sxFindings, error) {
 	var paths sxStrs
 	for _, ch := range e.Changes {
@@ -339,14 +327,20 @@ func checkHWProof(ctx xctx, e *Env) (sxFindings, error) {
 		}
 		return ""
 	}
+	ref := cmp.Or(e.OrigHead, "HEAD")
 	msg := os.Getenv("H7_PR_BODY")
-	if body := gitOut("log", "-1", "--format=%B", "HEAD"); body != "" {
+	if body := gitOut("log", "-1", "--format=%B", ref); body != "" {
 		msg = strings.TrimLeft(msg+"\n"+body, "\n")
+	}
+	var ap []string
+	if hwCloseIssueRe.MatchString(msg) && touchesRuntimeC(paths) {
+		_, b := ownerTexts(ctx, e, runTicket(ctx, e))
+		ap = []string{string(b)}
 	}
 	return judgeHWProof(hwProofInput{
 		Paths: paths, Message: msg,
-		HeadSHA: xtr(gitOut("rev-parse", "HEAD")), HeadTree: xtr(gitOut("rev-parse", "HEAD^{tree}")),
-		BuildTag: os.Getenv("H7_BUILD_TAG"), OwnerApprovals: hwOwnerApprovals(ctx, e, paths, msg),
+		HeadSHA: cmp.Or(e.OrigHead, xtr(gitOut("rev-parse", "HEAD"))), HeadTree: xtr(gitOut("rev-parse", ref+"^{tree}")),
+		BuildTag: os.Getenv("H7_BUILD_TAG"), OwnerApprovals: ap,
 		ReadFile: func(p string) ([]byte, error) {
 			if b, err := e.Read(ctx, p); err == nil {
 				return b, nil
@@ -355,11 +349,23 @@ func checkHWProof(ctx xctx, e *Env) (sxFindings, error) {
 			if clean == "." || hp(clean, "/") || hp(clean, "..") || strings.Contains(clean, "/..") {
 				return nil, xef("refusing non-repo-relative path %q", p)
 			}
-			full := filepath.Join(e.Root, filepath.FromSlash(clean))
-			if rel, err := filepath.Rel(e.Root, full); err != nil || filepath.IsAbs(rel) || rel == ".." || hp(rel, ".."+string(os.PathSeparator)) {
-				return nil, xef("refusing path outside repo root: %q", p)
+			var lastErr error
+			for _, root := range [2]string{e.Root, e.OrigRoot} {
+				if root == "" {
+					continue
+				}
+				full := filepath.Join(root, filepath.FromSlash(clean))
+				rel, err := filepath.Rel(root, full)
+				if err != nil || filepath.IsAbs(rel) || rel == ".." || hp(rel, ".."+string(os.PathSeparator)) {
+					return nil, xef("refusing path outside repo root: %q", p)
+				}
+				b, err := os.ReadFile(full)
+				if err == nil {
+					return b, nil
+				}
+				lastErr = err
 			}
-			return os.ReadFile(full)
+			return nil, lastErr
 		},
 	}), nil
 }
