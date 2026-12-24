@@ -264,11 +264,8 @@ void mem_arena_sweep(void)
             budget -= sz;
         }
     }
-    if (low_wb_va) {
-        int lc = mem_chunk_add(low_wb_va, low_wb_sz, (u8)MEM_ZONE_GENERAL);
-        if (lc < 0) MEM_KFREE(low_wb_va);
-        else mem_low_wb_chunk = (u8)lc;
-    }
+    if (low_wb_va)
+        mem_low_wb_chunk = (u8)mem_chunk_add(low_wb_va, low_wb_sz, (u8)MEM_ZONE_GENERAL);
 }
 #endif
 

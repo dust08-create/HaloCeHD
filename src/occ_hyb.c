@@ -477,7 +477,7 @@ static u32 hy_head_jump(u32 k)
 	gp_rgn_set_head(bva, bend, (u32)p + 4u);
 	__asm__ volatile ("sfence" ::: "memory"); /* body + pbj_rgn visible before the ring JUMP word */
 	PUSH_EMIT(HS_JMP(bva));
-	if (!push_end()) { gp_rgn_set_head(0u, 0u, 0u); return 0; }
+	if (!push_end()) { pbj_rgn[GP_MAX_ACTIVE - 1u][2] = 0u; return 0; }
 	pbj_track(PBJ_DEV);
 	hy_body_inuse[bk] = 1u;
 	hy_body_fence[bk] = e;
@@ -667,7 +667,7 @@ static u32 hy_vs_ensure_top(void)
 {
 	u32 obj;
 	if (!hy_vsh) return 0u;
-	if (hy_vs_loaded) return 1u;
+	if (hy_vs_loaded) { gp_set_vs_ceil(hy_vs_slot); return 1u; }
 	obj = hy_vsh & ~1u; /* D3D8 VS handle has bit 0 set to distinguish from FVF */
 	hy_vs_n = *(const u32 *)(obj + 0x10u);
 	if (!hy_vs_n || hy_vs_n > 16u) return 0u;

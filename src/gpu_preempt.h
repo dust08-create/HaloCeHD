@@ -56,7 +56,6 @@ void  gp_set_vs_ceil(u32 vs_top_slot);
 u32   gp_glin(void);
 u32   gp_plin(void);
 void  gp_draw_tick(void);
-u32   gp_rgn_bind(u32 bva, u32 bend, u32 ret_va, u32 lin);
 void  gp_rgn_set_head(u32 bva, u32 bend, u32 ret_va);
 void  gp_rgn_clear_range(u32 lo, u32 hi);
 void  gp_rgn_clear_all(void);

@@ -150,31 +150,17 @@ static u32 gp_rgn_find_free(u32 glin)
     return GP_MAX_ACTIVE;
 }
 
-u32 gp_rgn_bind(u32 bva, u32 bend, u32 ret_va, u32 lin)
-{
-    u32 k = gp_rgn_find_free(gp_glin());
-    if (k >= GP_MAX_ACTIVE) return 0u;
-    pbj_rgn[k][0] = (bva & 0x0FFFFFFFu) | 0x80000000u;
-    pbj_rgn[k][1] = (bend & 0x0FFFFFFFu) | 0x80000000u;
-    pbj_rgn[k][2] = ret_va;
-    gp_rgn_lin[k] = lin;
-    return 1u;
-}
-
 void gp_rgn_set_head(u32 bva, u32 bend, u32 ret_va)
 {
     const u32 *dev = PBJ_DEV;
-    if (!ret_va) { pbj_rgn[GP_MAX_ACTIVE - 1u][2] = 0u; return; }
     pbj_track(dev);
     pbj_rgn[GP_MAX_ACTIVE - 1u][0] = (bva & 0x0FFFFFFFu) | 0x80000000u;
     pbj_rgn[GP_MAX_ACTIVE - 1u][1] = (bend & 0x0FFFFFFFu) | 0x80000000u;
     pbj_rgn[GP_MAX_ACTIVE - 1u][2] = ret_va;
     gp_rgn_lin[GP_MAX_ACTIVE - 1u] = pbj_lin(dev, ret_va - 4u);
 #ifdef TELEM
-    if (ret_va >= 4u) {
-        gp_head_va = ret_va - 4u;
-        gp_head_fno = occ_frame_no;
-    }
+    gp_head_va = ret_va - 4u;
+    gp_head_fno = occ_frame_no;
 #endif
 }
 
@@ -276,7 +262,6 @@ u32 gp_arm(u32 tag)
         fs.surf_pitch = (zpitch << 16) | (cpitch & 0xFFFFu);
         fs.col_off    = *(volatile const u32 *)(rt + 4u) & 0x0FFFFFFFu;
         fs.z_off      = *(volatile const u32 *)(z  + 4u) & 0x0FFFFFFFu;
-        if (fs.z_off & 63u) { GP_SF(10); return GP_SID_NONE; }
         fu.f = (float)vx + (float)vw * 0.5f + 0.53125f; fs.vp_off[0] = fu.u;
         fu.f = (float)vy + (float)vh * 0.5f + 0.53125f; fs.vp_off[1] = fu.u;
         fu.f = z0.f * zscale;                           fs.vp_off[2] = fu.u;
@@ -332,7 +317,7 @@ u32 gp_arm(u32 tag)
 u32 gp_claim_ps(u32 min_frame, u32 margin, s32 want_ps, u32 *out_sid)
 {
     const u32 *dev = PBJ_DEV;
-    u32 ring = dev[0x3E8u / 4u] ? dev[0x3E8u / 4u] : (dev[5] - dev[4]);
+    u32 ring = dev[0x3E8u / 4u];
     u32 glin = gp_glin(), put_lin = pbj_lin(dev, dev[0]), i;
     u32 best_sid = GP_SID_NONE, best_dist = 0xFFFFFFFFu;
 
@@ -413,7 +398,7 @@ __attribute__((optimize("O2"))) u32 *gp_emit_epilogue(u32 *p, u32 sid)
 u32 gp_commit(u32 sid, u32 bva, u32 bend, u32 confirm_min)
 {
     const u32 *dev = PBJ_DEV;
-    u32 ring = dev[0x3E8u / 4u] ? dev[0x3E8u / 4u] : (dev[5] - dev[4]);
+    u32 ring = dev[0x3E8u / 4u];
     u32 glin = gp_glin(), put_lin = pbj_lin(dev, dev[0]), k;
     struct gp_slot *s;
 
