@@ -34,9 +34,10 @@ type simHyb struct {
 	slotMask      uint32
 	bodyBuilt     int
 	bodyTailPatch int
-	bodyInUse     bool
-	bodyRlin      uint32
-	zRlin         uint32
+	bodyInUse       bool
+	bodyRlin        uint32
+	bodyFenceLanded bool
+	zRlin           uint32
 	zRlinValid    bool
 	zFenceLanded  [2]bool
 
@@ -99,7 +100,7 @@ func (h *simHyb) selectSlot(advanceOnBuild uint32) (chosen int, ok bool) {
 }
 
 func (h *simHyb) tryRelease(releaseDepth bool) {
-	if h.bodyInUse && int32(h.gpuGetLin-h.bodyRlin) >= 0 {
+	if h.bodyInUse && h.bodyFenceLanded && int32(h.gpuGetLin-h.bodyRlin) >= 0 {
 		h.bodyInUse = false
 	}
 	if h.zRlinValid && int32(h.gpuGetLin-h.zRlin) >= 0 {
@@ -155,16 +156,17 @@ func TestOccHyb4SlotSelectionAndSingleBodyBuild(t *testing.T) {
 
 func TestOccHybL1ContractLifecycleNV2ASafeRelease(t *testing.T) {
 	h := &simHyb{
-		depthAlloc:   true,
-		pushAlloc:    true,
-		pushBytes:    occHybPushMaxBytes,
-		bodyInUse:    true,
-		bodyRlin:     5004,
-		zRlin:        8004,
-		zRlinValid:   true,
-		zFenceLanded: [2]bool{false, true},
-		gpuGetLin:    4000,
-		pressure:     true,
+		depthAlloc:      true,
+		pushAlloc:       true,
+		pushBytes:       occHybPushMaxBytes,
+		bodyInUse:       true,
+		bodyRlin:        5004,
+		bodyFenceLanded: false,
+		zRlin:           8004,
+		zRlinValid:      true,
+		zFenceLanded:    [2]bool{false, true},
+		gpuGetLin:       4000,
+		pressure:        true,
 	}
 
 	// Under active pressure while GPU GET < bodyRlin and fence[0] unlanded: neither buffer may be released.
@@ -173,8 +175,16 @@ func TestOccHybL1ContractLifecycleNV2ASafeRelease(t *testing.T) {
 		t.Fatalf("premature release while NV2A active: push=%v depth=%v", h.pushAlloc, h.depthAlloc)
 	}
 
-	// GET passes bodyRlin (5004), but not zRlin (8004) and fence[0] still pending: push frees, depth stays pinned.
+	// #1206 P0: PFIFO GET passes bodyRlin (5004), but bodyFenceLanded is still false (PGRAPH still DMA-fetching Slice B tail vertices):
+	// BOTH push and depth MUST remain pinned until the body's WAIT_FOR_IDLE fence lands!
 	h.gpuGetLin = 5004
+	h.tryRelease(true)
+	if !h.pushAlloc || !h.depthAlloc {
+		t.Fatalf("premature push release while PGRAPH vertex DMA active: push=%v depth=%v", h.pushAlloc, h.depthAlloc)
+	}
+
+	// Once bodyFenceLanded becomes true (and GET >= bodyRlin), push frees while depth stays pinned for zRlin/fence[0].
+	h.bodyFenceLanded = true
 	h.tryRelease(true)
 	if h.pushAlloc || !h.depthAlloc {
 		t.Fatalf("expected push released and depth pinned: push=%v depth=%v", h.pushAlloc, h.depthAlloc)

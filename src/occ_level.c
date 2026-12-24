@@ -468,9 +468,12 @@ range_done:
             }
             else cpos = c0;
         } else {
+            if (hid && !room) {
+                if (occ_cbuf_max > occ_cbuf_peak) occ_cbuf_peak = occ_cbuf_max;
 #ifdef TELEM
-            if (hid && !room) occ_hwm[11]++;
+                occ_hwm[11]++;
 #endif
+            }
             cpos = c0;
         }
     }

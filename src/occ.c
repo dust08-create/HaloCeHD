@@ -415,19 +415,19 @@ void *__attribute__((stdcall)) dv_pool_alloc(u32 n);
 #endif
 static mem_handle_t occ_h_zb, occ_h_log, occ_h_cbuf;
 static u32 occ_frame_t0;
-/* #1206 Slice D: culler-owned adaptive working buffers. occ_log (undo log) and occ_cbuf (compact index lists) start at 128 KB and the culler itself
- * grows them (64 KB steps, max 384 KB) the frame after one came within 1/8 of full - BEFORE a triangle is dropped for want of room - and decays them
- * back toward the default after 120 frames below half full (or at once under memory pressure). Sticky wants, clamped to [OCC_AB_DEF, OCC_AB_MAX]. */
+/* #1206 Slice D: culler-owned adaptive working buffers. occ_log starts at 128 KB and occ_cbuf starts at 64 KB; the culler itself
+ * grows them (64 KB steps, max 384 KB) the frame after one came within 1/8 of full (unless under memory pressure) - BEFORE a triangle is dropped -
+ * and decays them back toward their defaults after 120 frames below half full (or at once under memory pressure). */
 #define OCC_AB_MIN  (64u << 10)
 #define OCC_AB_DEF  (128u << 10)
 #define OCC_AB_MAX  (384u << 10)
 #define OCC_AB_STEP (64u << 10)
 #define OCC_AB_DECAY 120u
 static u32 occ_log_want = OCC_AB_DEF, occ_cbuf_want = OCC_AB_MIN, occ_log_lo, occ_cbuf_lo;
-static u32 occ_ab_adapt(u32 want, u32 def, u32 peak, u32 cap, u32 *lo)   /* peak / cap in the same unit (entries); integer only */
+static __attribute__((target("no-sse,no-mmx"))) u32 occ_ab_adapt(u32 want, u32 def, u32 peak, u32 cap, u32 *lo)   /* peak / cap in the same unit (entries); integer only */
 {
     if (!cap) { *lo = 0u; return want; }
-    if (peak >= cap - (cap >> 3)) {                        /* >= 7/8 full: grow now, for the next frame */
+    if (peak >= cap - (cap >> 3) && !mem_pressure_active()) { /* >= 7/8 full: grow now, for the next frame */
         *lo = 0u;
         return want + OCC_AB_STEP <= OCC_AB_MAX ? want + OCC_AB_STEP : OCC_AB_MAX;
     }

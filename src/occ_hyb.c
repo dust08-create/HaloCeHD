@@ -5,13 +5,10 @@
  * The GPU rasterises the culler's BSP occluders (last frame's window-0 ranges, this frame's camera) into an own 256x144 LIN_D16
  * target; the CPU reads it back into occ_zb at the culler's deadline (occ_depth, gm_sky) and skips its own BSP occluder raster.
  * Three insertion / fallback points (owner D1 / D3):
- * (a) SLOT four reserved push-buffer words across frame N (sid=0 gm_lgt, sid=1 gm_trs, sid=2 gm_post, sid=3 hyb_present).
- *     The state bracket (target, viewport, states, shader, degenerate dummy draw — NO Z-clear on unused slots) is written in
- *     N in ordinary D3D order around ONE ring dword = JUMP(word + 4) (a no-op jump). At E of N+1 (exact camera known),
- *     hyb_e() scans sid=0..HS_N-1 for the earliest armed slot where GET is still at least hyb_margin bytes ahead, builds the
- *     state-free BODY (hw 0..3 matrix, Z-clear, per-range attr-0 array offset/format + BEGIN/inline indices/END, WAIT_FOR_IDLE +
- *     fence report, end JUMP back to word + 4) once into the L1 MEM_ZONE_LOW_DMA (<64 MiB WC) buffer, patches the word to
- *     JUMP(body) (sfence, aligned dword store, sfence), and re-checks GET.
+ * (a) SLOT (TELEM-only opt-in via HF_SLOT; HS_N=1 outside TELEM): reserved pre-Present ring dword = JUMP(word + 4) (no-op jump).
+ *     At E of N+1 (exact camera known), hyb_e() checks GET >= hyb_margin ahead, builds the state-free BODY (hw 0..3 matrix, Z-clear,
+ *     per-range attr-0 array offset/format + BEGIN/inline indices/END, WAIT_FOR_IDLE + fence report, end JUMP back to word + 4) once
+ *     into the L1 MEM_ZONE_LOW_DMA (<64 MiB WC) buffer, patches the word to JUMP(body) (sfence, aligned dword store, sfence), and re-checks GET.
  *     JUMP, never CALL: NV2A RETURN is broken (HW, occ_pbj.c). Everything the body touches is re-sent by gpu_ctx_restore.
  * (b) HEAD otherwise the pass at the head of N+1: at E (CALL render_windows @0xBCCC9, exact N+1 camera) via D3D setters,
  *     DrawIndexedVertices per range, fence, KickOff.
@@ -365,7 +362,7 @@ void hyb_snap(void)
  * drops any still-held MEM_LIFE_FRAME slot, so the block cannot be kept alive for the next frame's hyb_e). The snapshot's compact lists (rng[].cidx)
  * would dangle into aliased memory by the time hy_body packs them: forget them. rng[].idx (Halo's dynamic IB, restored by occ_restore, still the
  * snapshot's DYN_IB) is the list hy_ix falls back to, the culled triangles included (a few % more occluder indices for the GPU, still conservative). */
-void hyb_snap_flush(void)
+__attribute__((target("no-sse,no-mmx"))) void hyb_snap_flush(void)
 {
 	u32 r, nt = 0;
 	if (!hy_snap_ok) return;
@@ -379,7 +376,7 @@ void hyb_snap_flush(void)
 struct hy_pend { u32 on, fno, k, e_head, e_slot, g0, verify, done, late, lat_done, code, scn_ok; };
 static struct hy_pend hp;
 static u32 hy_est_cpu, hy_est_hyb, hy_lock, hy_late_w, hy_probe, hy_last_path, hy_slot_hits, hy_sub_cyc, hy_rb_cyc;
-static u32 hy_body_rlin, hy_body_inuse;
+static u32 hy_body_rlin, hy_body_inuse, hy_body_fence;
 static u32 hy_scn_ok, hy_scn_cur;     /* last hy_body: scenery drawn or none eligible / the HEAD JUMP body's value (0 on the D3D path) */
 static u32 hy_e_fno = 0xFFFFFFFFu, hy_gcal = 1024u, hy_ds_frame = 0xFFFFFFFFu;
 static u32 hy_slot_k, hy_slot_e, hy_slot_front, hy_slot_fno = 0xFFFFFFFFu, hy_slot_mask, hy_slot_want;
@@ -432,23 +429,28 @@ static u32 hy_body_alloc(void)
 	return 1;
 }
 
+/* #1206 P0 fix: Slice B tail scenery vertices are DMA-fetched by PGRAPH after PFIFO pulls the return JUMP,
+ * so occ_hyb_push reuse and release must wait for BOTH the body's WAIT_FOR_IDLE fence AND PFIFO GET >= hy_body_rlin. */
+static u32 hy_body_idle(void)
+{
+	u32 k;
+	if (!hy_body_inuse) return 1u;
+	if (hy_body_fence && !hy_landed(hy_body_fence)) return 0u;
+	if ((s32)(hs_glin() - hy_body_rlin) < 0) return 0u;
+	hy_body_inuse = 0u;
+	hy_body_fence = 0u;
+	for (k = 0; k < HS_NR; k++) pbj_rgn[k][2] = 0u;
+	return 1u;
+}
+
 static void hy_poll_idle(void)
 {
-	u32 k, g = 0u, have_g = 0u;
+	u32 k;
 	for (k = 0; k < 2u; k++)
 		if (hy_z_fence[k] && hy_landed(hy_z_fence[k]))
 			hy_z_fence[k] = 0u;
-	if (hy_body_inuse) {
-		g = hs_glin(); have_g = 1u;
-		if ((s32)(g - hy_body_rlin) >= 0) {
-			hy_body_inuse = 0u;
-			for (k = 0; k < HS_NR; k++) pbj_rgn[k][2] = 0u;
-		}
-	}
-	if (hy_z_rlin_valid) {
-		if (!have_g) g = hs_glin();
-		if ((s32)(g - hy_z_rlin) >= 0) hy_z_rlin_valid = 0u;
-	}
+	(void)hy_body_idle();
+	if (hy_z_rlin_valid && (s32)(hs_glin() - hy_z_rlin) >= 0) hy_z_rlin_valid = 0u;
 }
 
 static void hy_try_release(u32 release_depth)
@@ -543,14 +545,15 @@ static u32 hy_head_jump(u32 k)
 	if (!(p = push_begin(1))) return 0;
 	bend = hy_body(e, (u32)p + 4u, gb, ge);
 	if (!bend) { PUSH_EMIT(HS_NOP(p)); push_end(); return 0; } /* overflow: no-op word, caller falls back to D3D */
-	__asm__ volatile ("sfence" ::: "memory"); /* body visible before the ring JUMP word */
-	PUSH_EMIT((hyb_bva & 0x0FFFFFFFu) | 1u);
-	if (!push_end()) return 0;
-	pbj_track(PBJ_DEV);
 	pbj_rgn[HS_N][0] = (hyb_bva & 0x0FFFFFFFu) | 0x80000000u;
 	pbj_rgn[HS_N][1] = (bend & 0x0FFFFFFFu) | 0x80000000u;
 	pbj_rgn[HS_N][2] = (u32)p + 4u;
+	__asm__ volatile ("sfence" ::: "memory"); /* body + pbj_rgn visible before the ring JUMP word */
+	PUSH_EMIT((hyb_bva & 0x0FFFFFFFu) | 1u);
+	if (!push_end()) { pbj_rgn[HS_N][2] = 0u; return 0; }
+	pbj_track(PBJ_DEV);
 	hy_body_inuse = 1u;
+	hy_body_fence = e;
 	hy_body_rlin = pbj_lin(PBJ_DEV, (u32)p) + 4u;
 	hy_z_rlin = hy_body_rlin;
 	hy_z_rlin_valid = 1u;
@@ -571,7 +574,7 @@ static u32 hy_submit_head(u32 k)
 	e = 0;
 	hy_scn_cur = 0;                      /* only the WC-body JUMP carries the scenery */
 	for (r0 = 0; r0 < hy_n && !hy_use(r0); r0++) { }
-	if (r0 < hy_n && hy_body_alloc() && (!hy_body_inuse || (s32)(hs_glin() - hy_body_rlin) >= 0)) {
+	if (r0 < hy_n && hy_body_alloc() && hy_body_idle()) {
 		/* state without the clear (hy_body clears Z), then a dummy draw flushes D3D's deferred state before the raw JUMP */
 		if (!hy_state(k, hy_front_e, 0u)) goto out;
 		hy_vbh[0].data = (u32)rng[r0].vb & 0x0FFFFFFFu;
@@ -807,7 +810,7 @@ void hyb_e(u32 count, u32 gcal)
 			if (!hy_body_alloc()) { HY_ST_INC(H_S_NOBODY); break; }
 			if (!body_end) {
 				u32 t1 = rdtsc32();
-				if (!hy_body_inuse || (s32)(hs_glin() - hy_body_rlin) >= 0) {
+				if (hy_body_idle()) {
 					if (!g_armed) {
 						gb = gspan_slot_ent(GSPAN_G12(1), 0u);
 						ge = gspan_slot_ent(GSPAN_G12(1), 1u);
@@ -826,6 +829,7 @@ void hyb_e(u32 count, u32 gcal)
 			gown_end(GOR_HYB, GO_PB);
 			if (!f) { HY_ST_INC(H_S_PASSED); continue; }
 			hy_body_inuse = 1u;
+			hy_body_fence = hy_slot_e;
 			hy_body_rlin = hs_tab[sid].lin + 4u;
 			hy_z_fence[k] = hy_slot_e;
 			e = hy_slot_e; pt |= HC_SLOT; hp.e_slot = e; hp.g0 = HY_PTIMER; hp.scn_ok = hy_scn_ok;
@@ -841,6 +845,7 @@ void hyb_e(u32 count, u32 gcal)
 	if (!(pt & HC_SLOT) || (hp.code & HC_LOST)) {
 		u32 eh = hy_submit_head(k);
 		if (eh) {
+			if (hy_body_inuse && (hp.code & HC_LOST)) hy_body_fence = eh; /* ordered after lost slot: guaranteed to land */
 			hp.scn_ok = (pt & HC_SLOT) ? (hp.scn_ok & hy_scn_cur) : hy_scn_cur; /* slot lost + head: either may be the last to run */
 			hp.e_head = eh; pt |= HC_HEAD; if (!e) e = eh;
 		}

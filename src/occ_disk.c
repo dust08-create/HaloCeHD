@@ -322,7 +322,7 @@ static void od_snapshot_live(void)
         u8 *dst = od_buf + (u32)sizeof(struct od_rec);
         pay = 0u; n = 0u;
         for (i = 0u; i < cap && n < 24u; i++) {
-            if (!occ_pcache[i].part || !occ_pcache[i].ok) continue;
+            if (!occ_pcache[i].part || !PI_OK(&occ_pcache[i])) continue;
             memcpy(dst + pay, &occ_pcache[i], sizeof(struct pinfo));
             pay += (u32)sizeof(struct pinfo); n++;
         }
@@ -426,10 +426,10 @@ static void od_poll_inflight(void)
             u32 k, m;
             memcpy(&pi, src + off, sizeof(pi));
             off += (u32)sizeof(struct pinfo);
-            if (!pi.part || !pi.ok) continue;
+            if (!pi.part || !PI_OK(&pi)) continue;
             k = ((u32)pi.part >> 3) * 2654435761u >> (32u - occ_pc_bits);
             for (m = 0u; m < 8u; m++, k = (k + 1u) & mask) {
-                if (occ_pcache[k].part == pi.part && occ_pcache[k].vphys == pi.vphys) break;
+                if (occ_pcache[k].part == pi.part && ((occ_pcache[k].vp ^ pi.vp) & 0x7FFFFFFFu) == 0u) break;
                 if (!occ_pcache[k].part) { occ_pcache[k] = pi; break; }
             }
         }
