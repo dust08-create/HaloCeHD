@@ -333,4 +333,18 @@ func TestJudgeHWProof_AcceptsXbxBenchJSON(t *testing.T) {
 	if fs := judgeHWProof(in); len(fs) != 0 {
 		t.Fatalf("xbx bench JSON with ok:true, head object, and head_sha must pass hw-proof, got %+v", fs)
 	}
+	failJSON := `{"ok":false,"head_sha":"662084aa"}`
+	in2 := branchCovInput("Closes #1227\nCaller: src/occ_hyb.c:hyb_e\nHW-Receipt: .tmp/fail.json\nVisual-Shot: https://example.invalid/s.png\n",
+		[]string{"src/occ_hyb.c"}, nil, map[string]string{".tmp/fail.json": failJSON})
+	if fs := judgeHWProof(in2); !hasRule(fs, "hw-proof/receipt") {
+		t.Fatalf("ok:false receipt must fail hw-proof/receipt, got %+v", fs)
+	}
+}
+
+func TestParseAsmFileDirectiveEdgeCases(t *testing.T) {
+	for _, bad := range []string{".file", `.file 1 "unterminated`, `.file 1 notquoted`} {
+		if _, _, ok := parseAsmFileDirective(bad); ok {
+			t.Fatalf("expected parseAsmFileDirective(%q) false", bad)
+		}
+	}
 }

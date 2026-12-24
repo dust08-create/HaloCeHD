@@ -49,7 +49,7 @@ func TestCovBranchBlocksWhy(t *testing.T) {
 func TestFilterOccCovAsm(t *testing.T) {
 	asm := "" +
 		"\t.file 1 \"C:\\\\My Repo\\\\src\\\\occ.c\"\n" +
-		"\t.file 2 \"C:/Users/My Repo/src\" \"occ_hyb.c\" md5 0x0123456789abcdef\n" +
+		"\t.file 2 \"C:/Users/USER/My Repo/src\" \"occ_hyb.c\" md5 0x0123456789abcdef\n" +
 		"\t.file 3 \"src\\\\dev\\\\telem.c\"\n" +
 		"\t.file 4 \"pf.c\" md5 0xfedcba9876543210\n" +
 		"\t.loc 1 10 0\n" +
