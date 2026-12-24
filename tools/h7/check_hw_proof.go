@@ -257,7 +257,7 @@ func judgeMotionProof(receipts []*hwProofReceipt, waived bool) sxFindings {
 	)
 	hasProfile, seen := false, map[string]bool{}
 	for _, r := range receipts {
-		if xtr(r.MotionProfile) != "" {
+		if xtr(r.MotionProfile) == "walk_strafe_pan_v1" {
 			hasProfile = true
 		}
 		for _, ph := range r.MotionPhases {
@@ -273,7 +273,7 @@ func judgeMotionProof(receipts []*hwProofReceipt, waived bool) sxFindings {
 		}
 	}
 	if !hasProfile {
-		msg := "closeout touches runtime C but no HW-Receipt carries motion_profile (static-camera benchmark refused)"
+		msg := `closeout touches runtime C but no HW-Receipt carries motion_profile "walk_strafe_pan_v1" (static-camera benchmark refused)`
 		if len(missing) > 0 {
 			msg += xsp("; missing motion_phases: %s", strings.Join(missing, ", "))
 		}

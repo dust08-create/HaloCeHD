@@ -402,6 +402,12 @@ func TestJudgeHWProof_MotionProof(t *testing.T) {
 		t.Fatalf("expected hw-proof/motion for static receipt, got %+v", fs)
 	}
 
+	badProfJSON := `{"verdict":"PASS","commit":"662084aa",` + cov + `,"motion_profile":"static","motion_phases":["fwd","back","strafe_l","strafe_r","pan_slow","pan_fast"]}`
+	fs = judgeHWProof(branchCovInput(msg, paths, nil, map[string]string{"receipts/a.json": badProfJSON}))
+	if !hasRule(fs, "hw-proof/motion") {
+		t.Fatalf("expected hw-proof/motion for non-walk_strafe_pan_v1 profile, got %+v", fs)
+	}
+
 	partialJSON := `{"verdict":"PASS","commit":"662084aa",` + cov + `,"motion_profile":"walk_strafe_pan_v1","motion_phases":["fwd","back","strafe_l","strafe_r"]}`
 	fs = judgeHWProof(branchCovInput(msg, paths, nil, map[string]string{"receipts/a.json": partialJSON}))
 	if !hasRule(fs, "hw-proof/motion") || !strings.Contains(fs[0].Msg, "pan_slow") || !strings.Contains(fs[0].Msg, "pan_fast") {

@@ -155,6 +155,8 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 					return usage("bench takes flags only (see: xbx bench --help)")
 				case *samples < 1 || *frames < 1 || *ramCap <= 0:
 					return usage("--samples and --frames must be >= 1, --ram-cap-mb > 0")
+				case *motion && *frames < len(benchMotionSticks):
+					return usage(xsp("--frames must be >= %d when --motion is enabled (or pass --motion=false)", len(benchMotionSticks)))
 				case (*baseXBE == "") != (*headXBE == ""):
 					return usage("give both --base and --head for A/B mode, or neither")
 				case *covDiff != "" && *covElf == "":
@@ -530,7 +532,10 @@ func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr St
 		seg := max(wantFrames/len(benchMotionSticks), 1)
 		es := make([]qEntry, len(benchMotionSticks)+1)
 		for i, st := range benchMotionSticks {
-			d, _ := pm.encode(PadState{LS: Stick{st[0], st[1]}, RS: Stick{st[2], 0}})
+			var d xbs
+			if d, err = pm.encode(PadState{LS: Stick{st[0], st[1]}, RS: Stick{st[2], 0}}); err != nil {
+				return
+			}
 			es[i] = qEntry{Frame: uint32(1 + i*seg), ID: nextQID(), Kind: qkPad, Fl: qfRel | qfMask, B: uint32(seg), D: d}
 		}
 		rel := qEntry{Frame: uint32(1 + len(benchMotionSticks)*seg), ID: nextQID(), Kind: qkPad, Fl: qfRel | qfRelease | qfClearMask}
@@ -539,9 +544,13 @@ func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr St
 			return
 		}
 		defer func() {
-			if err != nil {
-				rel.Frame, rel.ID = 1, nextQID()
-				_, _ = s.X.Queue([]qEntry{rel}, s.Soon())
+			fid := nextQID()
+			if _, qerr := s.X.Queue([]qEntry{{Frame: 0, ID: fid, Kind: qkFlush, Fl: qfRel}}, s.Soon()); qerr == nil {
+				_, _, _ = s.X.WaitResult(fid, qWait{Poll: 10 * xms}, s.Soon())
+			}
+			rel.Frame, rel.ID = 0, nextQID()
+			if _, qerr := s.X.Queue([]qEntry{rel}, s.Soon()); qerr == nil {
+				_, _, _ = s.X.WaitResult(rel.ID, qWait{Poll: 10 * xms}, s.Soon())
 			}
 		}()
 	}
@@ -556,6 +565,10 @@ func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr St
 		if len(recs) < wantFrames {
 			xslp(poll)
 		}
+	}
+	if motion && len(recs) < wantFrames {
+		err = xef("scene %s: collected %d/%d frames before timeout (incomplete motion sequence)", tg.name, len(recs), wantFrames)
+		return
 	}
 	if err = stopCap(); err != nil {
 		return

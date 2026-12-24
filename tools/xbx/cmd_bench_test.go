@@ -908,14 +908,14 @@ func captureMotionBatches(bf *benchFake) *[][]qEntry {
 	orig := bf.env.f.extra
 	bf.env.f.extra = func(f *fakeXL, op byte, session, seq uint32, q []byte, reply func(byte, []byte) []byte) ([][]byte, bool) {
 		if op == queueOp {
-			var pads []qEntry
+			var kept []qEntry
 			for _, e := range decodeTestQueue(q) {
-				if e.Kind == qkPad && (e.Fl&qfMask != 0 || e.Fl&qfClearMask != 0) {
-					pads = append(pads, e)
+				if e.Kind == qkFlush || (e.Kind == qkPad && (e.Fl&qfMask != 0 || e.Fl&qfClearMask != 0)) {
+					kept = append(kept, e)
 				}
 			}
-			if len(pads) > 0 {
-				batches = append(batches, pads)
+			if len(kept) > 0 {
+				batches = append(batches, kept)
 			}
 		}
 		return orig(f, op, session, seq, q, reply)
@@ -926,6 +926,9 @@ func captureMotionBatches(bf *benchFake) *[][]qEntry {
 func TestBenchMotionScriptedAndDisable(t *testing.T) {
 	bf := newBenchFake(t)
 	batches := captureMotionBatches(bf)
+
+	// --frames < 6 with --motion=true must be refused cleanly before opening console.
+	bf.env.warns(2, "--frames must be >= 6", "bench", "--scenes", "a30_sun", "--samples", "1", "--frames", "5")
 
 	code, out, errs := bf.env.run("bench", "--scenes", "a30_sun", "--samples", "1", "--frames", "12", "--json")
 	if code != ExitOK {
@@ -942,8 +945,11 @@ func TestBenchMotionScriptedAndDisable(t *testing.T) {
 	if got.MotionProfile != benchMotionProfile || !reflect.DeepEqual(got.MotionPhases, wantPhases) {
 		t.Fatalf("motion receipt fields = (%q, %v), want (%q, %v)", got.MotionProfile, got.MotionPhases, benchMotionProfile, wantPhases)
 	}
-	if len(*batches) != 1 || len((*batches)[0]) != 7 {
-		t.Fatalf("expected 1 motion batch of 7 entries, got %d batches (%v)", len(*batches), *batches)
+	// Normal exit queues 6 holds + scheduled rel, then unconditional defer flushes and releases/unmasks before returning.
+	if len(*batches) != 3 || len((*batches)[0]) != 7 ||
+		len((*batches)[1]) != 1 || (*batches)[1][0].Kind != qkFlush || (*batches)[1][0].Fl != qfRel ||
+		len((*batches)[2]) != 1 || (*batches)[2][0].Kind != qkPad || (*batches)[2][0].Frame != 0 || (*batches)[2][0].Fl != qfRel|qfRelease|qfClearMask {
+		t.Fatalf("unexpected normal motion batches: %+v", *batches)
 	}
 	b0 := (*batches)[0]
 	wantRaw := [6][3]int16{
@@ -967,7 +973,7 @@ func TestBenchMotionScriptedAndDisable(t *testing.T) {
 	}
 
 	*batches = nil
-	code, out, errs = bf.env.run("bench", "--scenes", "a30_sun", "--samples", "1", "--frames", "12", "--motion=false", "--json")
+	code, out, errs = bf.env.run("bench", "--scenes", "a30_sun", "--samples", "1", "--frames", "5", "--motion=false", "--json")
 	if code != ExitOK {
 		t.Fatalf("static bench failed: exit %d\nstdout: %s\nstderr: %s", code, out, errs)
 	}
@@ -978,13 +984,22 @@ func TestBenchMotionScriptedAndDisable(t *testing.T) {
 		t.Fatalf("--motion=false must omit motion fields, got:\n%s", out)
 	}
 
+	// Mid-PullRing failure while motion entries are still pending must flush the queue BEFORE release+unmask.
 	*batches = nil
-	bf.availMin = 40000
-	code, _, _ = bf.env.run("bench", "--scenes", "a30_sun", "--samples", "1", "--frames", "12", "--json")
-	if code == ExitOK {
-		t.Fatal("expected error exit on impossible availMin")
+	spullOp := byte(len(fakeOps) + 6)
+	origExtra := bf.env.f.extra
+	bf.env.f.extra = func(f *fakeXL, op byte, session, seq uint32, q []byte, reply func(byte, []byte) []byte) ([][]byte, bool) {
+		if op == spullOp && len(*batches) >= 1 { // fail on first real PullRing after motion batch is queued
+			return [][]byte{reply(op, put32(nil, 0x04))}, true
+		}
+		return origExtra(f, op, session, seq, q, reply)
 	}
-	if len(*batches) != 2 || len((*batches)[1]) != 1 || (*batches)[1][0].Frame != 1 || (*batches)[1][0].Fl != qfRel|qfRelease|qfClearMask {
-		t.Fatalf("expected immediate Frame=1 qfClearMask release on error, got %+v", *batches)
+	code, _, _ = bf.env.run("bench", "--scenes", "a30_sun", "--samples", "1", "--frames", "12", "--json")
+	bf.env.f.extra = origExtra
+	if code == ExitOK {
+		t.Fatal("expected error exit on mid-PullRing failure")
+	}
+	if len(*batches) != 3 || (*batches)[1][0].Kind != qkFlush || (*batches)[2][0].Fl != qfRel|qfRelease|qfClearMask {
+		t.Fatalf("mid-PullRing error must flush before qfClearMask release, got %+v", *batches)
 	}
 }
