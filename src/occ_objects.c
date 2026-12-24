@@ -3,6 +3,7 @@
  * helpers are declared there and in the files included before this one).
  * Note: the per-frame driver occ_objects itself lives in occ_draw.c. */
 #include "helpers.h"
+OCC_HOT_BEGIN                              /* #1206 Slice D: shadow / sort / transparent-entry tests at -O2 */
 /* shadow before its caster is drawn (CALL 0x6A910 @0x5A98E): entry = Halo's
  * shadow struct (u +0x10, v +0x1C, w +0x28, centre +0x34), r = the radius 0x6A910 stores at
  * +0x40. Volume |u.d| <= r, |v.d| <= r, -0.5r <= w.d <= 4r (the receivers' 6 planes). */
@@ -93,20 +94,20 @@ static u32 shadow0(const float *e, float r)
 #ifdef DETCTR
 float ea_key(const float *o, float z);              /* (ea_skin.c) */
 #endif
-static float sort_key[256];
-static void sort_range(u32 *l, int n)
+static void sort_range(u32 *l, int n, float *key)
 {
     int i, j;
     for (i = 1; i < n; i++) {
-        u32 h = l[i]; float k = sort_key[i];
-        for (j = i - 1; j >= 0 && sort_key[j] > k; j--) { l[j + 1] = l[j]; sort_key[j + 1] = sort_key[j]; }
-        l[j + 1] = h; sort_key[j + 1] = k;
+        u32 h = l[i]; float k = key[i];
+        for (j = i - 1; j >= 0 && key[j] > k; j--) { l[j + 1] = l[j]; key[j + 1] = key[j]; }
+        l[j + 1] = h; key[j + 1] = k;
     }
 }
 u32 occ_sorted;
 void occ_obj_sort(u32 n1)
 {
     CV_SCOPE(CV_OBJ);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
+    float sort_key[256];              /* #1206 Slice D: a stack local (1 KB of BSS gone); the second group sorts in place at key + n1 */
     u32 *l = (u32 *)OBJ_LIST, tab;
     int n = OBJ_N, i;
     float p[3], f[3];
@@ -129,12 +130,8 @@ void occ_obj_sort(u32 n1)
         }
         sort_key[i] = z;
     }
-    sort_range(l, (int)n1);
-    {   /* second group: keys are positions n1.. */
-        int k;
-        for (k = 0; k < n - (int)n1; k++) sort_key[k] = sort_key[n1 + k];
-        sort_range(l + n1, n - (int)n1);
-    }
+    sort_range(l, (int)n1, sort_key);
+    sort_range(l + n1, n - (int)n1, sort_key + n1);   /* second group: keys are positions n1.. */
     occ_sorted += (u32)n;
 }
 
@@ -147,20 +144,23 @@ void occ_obj_sort(u32 n1)
 #define FX_N 384
 #define TR_BASE (*(const u32 *)0x2E34B8)
 static float fxs[FX_N][4];
-static u32 fxs_stamp[FX_N];
+static u16 fxs_stamp[FX_N];                       /* #1206 Slice D: u16 (window id & 0xFFFF; occ_fx_stamps_wrap zeroes them when the id wraps) */
+static void occ_fx_stamps_wrap(void) { u32 i; for (i = 0; i < FX_N; i++) fxs_stamp[i] = 0; }
 u32 occ_fx(const u8 *e)
 {
     CV_SCOPE(CV_FX);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
-    u32 h, i, base = TR_BASE;
+    u32 h = 0, i, base = TR_BASE;
     T0D_EV(13);
     if (!e) return 0;
     occ_st.fxn++;
     if (*(const u32 *)(e + 0xC) == 0) occ_st.fxcb++;
-    rtype_sph = 6;
-    h = occ_sphere((const float *)(e + 0x74), FX_R);   /* (point + 1: measurement only) */
+#ifdef TELEM
+    rtype_sph = 6;                                     /* the point + 1 test is measurement / the BACK+L3 experiment only: dev builds */
+    h = occ_sphere((const float *)(e + 0x74), FX_R);
     occ_st.fxh += h;
+#endif
     i = base && (u32)e >= base ? ((u32)e - base) / 0xA0u : FX_N;
-    if (i < FX_N && fxs_stamp[i] == occ_win_id && fxs_stamp[i] && occ_valid) {   /* exact part sphere (unique window id) */
+    if (i < FX_N && fxs_stamp[i] && fxs_stamp[i] == (u16)occ_win_id && occ_valid) {   /* exact part sphere (unique window id) */
         rtype_sph = 7;
         h = occ_sphere(fxs[i], fxs[i][3]);
         rtype_sph = 3;
@@ -169,9 +169,10 @@ u32 occ_fx(const u8 *e)
         return h ? 2u : 0u;                            /* 2 = cull for real */
     }
     rtype_sph = 3;
-    return h;                                          /* 1 = hidden point (experiment only) */
+    return h;                                          /* TELEM: 1 = hidden point (experiment only); release: 0 */
 }
 
+OCC_HOT_END
 /* ------------------------------------------------------------------------------------
  * PER-PART CULLING. render_model 0xA26B0 builds one world matrix per model node
  * (local_d00: Halo real_matrix4x3 = scale, forward, left, up, translation; 0x34 B) and calls
@@ -185,9 +186,16 @@ u32 occ_fx(const u8 *e)
  * two nodes lies between the two transformed points, so it is inside too). Parts that fail
  * any check (type, ranges, NaN, world sphere not inside the object's) are never culled.
  * ------------------------------------------------------------------------------------ */
-struct pinfo { const u8 *part; u32 vphys; float c[3], r; u32 m0, m1; u32 ok; };
-struct pinfo *occ_pcache;              /* #1206 Slice 3: occ_pcache contract (16/40/80 KB, Z_LRU) */
-u32 occ_pc_bits = 10u;
+/* #1206 Slice D: 32 B (a power of two: no imul 36 per probe). ok = bit 31 of vp; vp = the part's vertex data's physical address (bit 31 of the raw
+ * value is an alias bit and is not part of the key). */
+struct pinfo { const u8 *part; u32 vp; float c[3], r; u32 m0, m1; };
+#define PI_OK(e) ((e)->vp >> 31)
+typedef char pinfo_size_check[(sizeof(struct pinfo) == 32) ? 1 : -1];
+#ifdef TELEM
+static u32 occ_pc_live;                /* slots claimed since the last apply (occ_hwm_pc) */
+#endif
+struct pinfo *occ_pcache;              /* #1206 Slice 3/D: occ_pcache contract (16/16/64 KB, Z_LRU; 22k-frame b30 peak: 253/512) */
+u32 occ_pc_bits = 9u;
 static mem_handle_t occ_h_pcache;
 static u32 occ_pc_bytes;
 #define pcache occ_pcache
@@ -197,6 +205,9 @@ static void occ_pcache_apply(void)
     occ_pc_bits = n >= 2048u ? 11u : (n >= 1024u ? 10u : (n >= 512u ? 9u : 8u));
     occ_pc_bytes = occ_h_pcache.granted_bytes;
     occ_pcache = (struct pinfo *)(uintptr_t)occ_h_pcache.base_addr;
+#ifdef TELEM
+    occ_pc_live = 0;
+#endif
     memset(occ_pcache, 0, sizeof(struct pinfo) << occ_pc_bits);
 }
 static __attribute__((unused)) void occ_objects_mem_release(void)
@@ -214,16 +225,17 @@ static void occ_objects_mem_init(void)
     }
     if (!occ_pcache) {
         mem_contract_t c = {
-            .req = { 0xC107u, 64u, 16u << 10, 40u << 10, 80u << 10, MEM_FLAG_BACK_Z_LRU | 100u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
+            .req = { 0xC107u, 64u, 16u << 10, 16u << 10, 64u << 10, MEM_FLAG_BACK_Z_LRU | 100u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
             .step_bytes = 8u << 10, .profile = (u8)MEM_PROFILE_STEPPED, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
         };
         if (mem_acquire(&c, &occ_h_pcache) <= (u32)MEM_ST_DEGRADED && occ_h_pcache.base_addr) {
             occ_pcache_apply();
             gov_cache_register(&occ_h_pcache, 0xC107u, GOV_DOM_CPU_CACHE, 100u,
-                               16u << 10, 80u << 10, 8u << 10, PQ_CULL_PC_MISS);
+                               16u << 10, 64u << 10, 8u << 10, PQ_CULL_PC_MISS);
         }
     }
 }
+OCC_HOT_BEGIN                              /* #1206 Slice D: per-part tests at -O2 (also strength-reduces the u8 / 3 and % 3 node-index divides) */
 static struct pinfo *part_info(const u8 *part, u32 nn)
 {
     u32 mask = (1u << occ_pc_bits) - 1u, k = ((u32)part >> 3) * 2654435761u >> (32u - occ_pc_bits), m;
@@ -233,11 +245,17 @@ static struct pinfo *part_info(const u8 *part, u32 nn)
     if (vb < 0x80000000u) return 0;
     vphys = *(const u32 *)(vb + 4);                  /* Data: physical address, as the BSP buffers */
     for (m = 0; m < 8; m++, k = (k + 1) & mask) {
-        if (pcache[k].part == part && pcache[k].vphys == vphys) return &pcache[k];
-        if (!pcache[k].part) { e = &pcache[k]; break; }
+        if (pcache[k].part == part && ((pcache[k].vp ^ vphys) & 0x7FFFFFFFu) == 0) return &pcache[k];
+        if (!pcache[k].part) {
+            e = &pcache[k];
+#ifdef TELEM
+            if (++occ_pc_live > occ_hwm_pc) occ_hwm_pc = occ_pc_live;
+#endif
+            break;
+        }
     }
     if (!e) e = &pcache[k];                               /* full: overwrite the last probed */
-    e->part = part; e->vphys = vphys; e->ok = 0; e->m0 = e->m1 = 0;
+    e->part = part; e->vp = vphys & 0x7FFFFFFFu; e->m0 = e->m1 = 0;
     {
         u32 mt0 = PF_T0(CULL_PC_MISS);
         u32 type = *(const u32 *)(part + 0x54), n = *(const u32 *)(part + 0x58), i;
@@ -269,7 +287,7 @@ static struct pinfo *part_info(const u8 *part, u32 nn)
         }
         /* one sqrtss (was a 30-step Newton loop, ~30 divss): this runs inside occ_part's xmm save (D-arch-31) */
         e->r = sse_sqrt(r2) * 1.001f + 0.001f;
-        e->ok = 1;
+        e->vp |= 0x80000000u;                                /* ok */
         PF_T1(CULL_PC_MISS, mt0);
     }
     return e;
@@ -313,16 +331,18 @@ static u32 part0(const u32 *ctx, const u8 *part)
     if (!mats || nn == 0 || nn > 64) return 0;
     if (!ps_mode) occ_st.ptest++;
     e = part_info(part, nn);
-    if (!e || e->ok != 1) { occ_st.pbad++; return 0; }
+    if (!e || !PI_OK(e)) { occ_st.pbad++; return 0; }
     {   /* each used node's sphere (centre wc[k], radius wr[k]); merged sphere = centre of
          * the centres' box, radius = max distance + own radius (exact for one node; took the
          * box of the spheres -> sqrt(3) too big, many parts failed the sanity check) */
         float wc[64][3], wr[64];
-        u32 k = 0, q;
-        for (i = 0; i < nn; i++) {
-            const float *M = mats + 13 * i;
+        u32 k = 0, q, mm;
+        for (mm = e->m0; mm; mm &= mm - 1u) {               /* #1206 Slice D: only the set node bits, ascending (as the 0..nn-1 scan found them) */
+            const float *M;
             float sc;
-            if (!((i < 32 ? e->m0 >> i : e->m1 >> (i - 32)) & 1)) continue;
+            i = (u32)__builtin_ctz(mm);
+            if (i >= nn) break;
+            M = mats + 13 * i;
             sc = M[0];
             if (!(sc > 0.0f && sc < 100.0f)) { occ_st.pbad++; occ_st.pbadm++; return 0; }
             for (j = 0; j < 3; j++) {
@@ -333,7 +353,26 @@ static u32 part0(const u32 *ctx, const u8 *part)
             wr[k] = e->r * sc * 1.01f;                    /* (axes unit length; small slack) */
             k++;
         }
+        for (mm = e->m1; mm; mm &= mm - 1u) {
+            const float *M;
+            float sc;
+            i = 32u + (u32)__builtin_ctz(mm);
+            if (i >= nn) break;
+            M = mats + 13 * i;
+            sc = M[0];
+            if (!(sc > 0.0f && sc < 100.0f)) { occ_st.pbad++; occ_st.pbadm++; return 0; }
+            for (j = 0; j < 3; j++) {
+                wc[k][j] = M[10 + j] + sc * (M[1 + j] * e->c[0] + M[4 + j] * e->c[1] + M[7 + j] * e->c[2]);
+                if (wc[k][j] < lo[j]) lo[j] = wc[k][j];
+                if (wc[k][j] > hi[j]) hi[j] = wc[k][j];
+            }
+            wr[k] = e->r * sc * 1.01f;
+            k++;
+        }
         if (!k) { occ_st.pbad++; return 0; }
+        if (k == 1u) {                                    /* one node (rigid part): its sphere is the merged sphere (no box average, no occ_node_r(0)) */
+            c[0] = wc[0][0]; c[1] = wc[0][1]; c[2] = wc[0][2]; r = wr[0];
+        } else {
         for (j = 0; j < 3; j++) c[j] = 0.5f * (lo[j] + hi[j]);
         {   u32 s9t = S291_T0();                          /* #291 S0: the Newton sqrt loop alone (S1's saving) */
         for (q = 0; q < k; q++) {
@@ -343,6 +382,7 @@ static u32 part0(const u32 *ctx, const u8 *part)
             if (x + wr[q] > r) r = x + wr[q];
         }
         S291_T1(S9_CVSQ, s9t); S291_XADD(S9X_CVSQN, k); }
+        }
     }
     /* sanity: inside the object's own bounding sphere (+ slack) */
     oc = (const float *)(ctx + 0xAC / 4);                /* centre +0xAC, radius +0xB8 (ctx+8 */
@@ -383,8 +423,9 @@ void occ_fx_submit(const u32 *ctx, const u8 *partp44, u32 entry)
     ps_mode = 1;
     if (occ_part(ctx, partp44 - 0x44) == 2) {
         fxs[i][0] = ps_c[0]; fxs[i][1] = ps_c[1]; fxs[i][2] = ps_c[2]; fxs[i][3] = ps_r * 1.2f + 0.1f;   /* (shields: shell pushed out in the vertex shader) */
-        fxs_stamp[i] = occ_win_id;
+        fxs_stamp[i] = (u16)occ_win_id;
         occ_st.fxsub++;
     }
     ps_mode = 0;
 }
+OCC_HOT_END

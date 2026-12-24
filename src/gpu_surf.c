@@ -85,10 +85,8 @@ int gsurf_view(struct gsurf *v, const struct gsurf *src, u32 type, u32 code, u32
     return gsurf_hdr(v, type, code, src->data, w, h, pitch);
 }
 
-#ifdef TELEM
 int gsurf_depth16(struct gsurf *s, u32 va, u32 w, u32 h)
 {
     return gsurf_hdr(s, GS_SURFACE, GS_LIN_D16, va, w, h, (w * 2u + 63u) & ~63u);
 }
-#endif
 #pragma GCC pop_options

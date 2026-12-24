@@ -3,6 +3,7 @@
  * helpers are declared there and in the files included before this one). */
 #include "helpers.h"
 #include "fctx.c"                    /* the window context fc_w, filled at window start (occ_restore_win) */
+OCC_HOT_BEGIN                              /* #1206 Slice D: -O2 up to the end of occ_cull_ranges */
 /* ------------------------------------------------------------------------------------
  * CULLING
  *   occ_bsp_range  early occluder pass (asm walks BSP1's surface lists with 0x54010 at the
@@ -34,7 +35,7 @@ void occ_bsp_range(u16 *idx, u32 ntri, const u8 *vb, u32 stride, u32 alpha)
         rng[nrng].idx = idx; rng[nrng].ntri = ntri; rng[nrng].vb = vb; rng[nrng].stride = stride; rng[nrng].vcount = occ_vcount; rng[nrng].cidx = 0; rng[nrng].cn = 0;
         occ_rng_alpha[nrng] = alpha != 0;
         DET_WORK(t0d_ra[nrng] = alpha ? 1 : 0);
-        if (!alpha) d_osk = range_hidbytes(&rng[nrng]);
+        if (!alpha && !hyb_used) d_osk = range_hidbytes(&rng[nrng]);   /* (#1206 Slice D: only the CPU raster reads it: occ_draw mode 0 returns early on a GPU depth) */
         nrng++;
     }
     occ_draw(idx, ntri, vb, stride, alpha ? 2 : 0);
@@ -83,6 +84,7 @@ void occ_restore(void)
     if (occ_log_n > occ_log_peak) occ_log_peak = occ_log_n;
 #ifdef TELEM
     if (occ_log_n > occ_hwm[0]) occ_hwm[0] = occ_log_n;
+    if (occ_log_n * (u32)sizeof(struct ulog) > occ_hwm_log) occ_hwm_log = occ_log_n * (u32)sizeof(struct ulog);
     if (nrng > occ_hwm[9]) occ_hwm[9] = nrng;
 #endif
     occ_chk_i = 0;
@@ -201,6 +203,7 @@ static int tri_exact(const float *a, const float *b, const float *c, float qm, i
         if (xr > bx1) xr = bx1;
         row = occ_zb + y * OW;
         if (!hiz_ok) {
+            ZB_NEED();
             for (x = xl; x <= xr; x++) if (row[x] <= need) return 0;
             continue;
         }
@@ -309,6 +312,7 @@ void occ_cull_ranges(void)
 done:
     PF_R1(CULL, t0);
 }
+OCC_HOT_END
 
 /* ---- occ_on_tick (#511, D-arch-156): popts_hotkey's one call per Present that decides g_occ_on. The main menu (map type 2) never runs the culler;
  * GEAA selected forces it on (as FRINGE: SEAM grows its edge set from the culler's walk); else the menu's OCCLUSION CULLING is applied when it changes

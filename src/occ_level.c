@@ -25,6 +25,8 @@ static u32 occ_cbuf_peak;                /* #1206 Slice 4: per-frame peak u16 co
 static u32 cpos;
 u16 *htab;                                /* virtual-only BSS in 61_stats.asm (htab_buf, range index + 1) */
 static inline u32 hslot(const u16 *p) { return ((u32)p >> 1) * 2654435761u >> (32 - HBITS); }
+static u16 htab_dirty[512];               /* #1206 Slice D: slots of htab inserted this frame (cleared individually next frame; overflow = full wipe) */
+static u32 htab_dn, htab_full = 1;
 
 /* RANGE BOUNDS: world AABB per BSP range (static geometry), cached by index pointer
  * and checked against its first indices (map change). Each frame a range is first classified
@@ -129,6 +131,7 @@ static void tv_reset(void) {
 }
 #define RK_MODE 3u                        /* (#779: the dev A/B pokes occ_rk_mode / occ_rk_chk / occ_cls_off, the counters rk_look / rk_hit / rk_false / rk_fallback and the 16-bit whole-list debug digest are deleted: nothing read them, and with occ_rk_chk = 1 every range hit hashed all of the range's indices) */
 #define RK_SID 0x80000000u
+OCC_HOT_BEGIN                              /* #1206 Slice D: the range cache, class tests and the early cull loop at -O2 (setup above stays -Os) */
 /* A snapshot of the indices is kept only for ranges without a consecutive BSP identity (every entry is RK_MODE:
  * range_box writes ok = RK_MODE << 1, range_slot only matches that mode).
  * Static CH layout (occ_ch_pool): [optional indices, padded to 4][stride, vcount][chunk boxes].
@@ -326,7 +329,10 @@ static void cull_early_impl(void)
     if (occ_cht != cht_cur && (occ_cht == 8u || occ_cht == 16u || occ_cht == 32u)) { ch_reset(); cht_cur = occ_cht; }   /* governor */
     if (occ_log_n == 0) log_ib = ib;
     else if (ib != log_ib) return;
-    memset(htab, 0, sizeof(*htab) << HBITS);
+    /* #1206 Slice D: htab holds only the ~30-150 slots the last frame inserted: clear those (dirty list), not the whole 8 KB (evicts L2) every frame */
+    if (htab_full) { memset(htab, 0, sizeof(*htab) << HBITS); htab_full = 0; }
+    else for (i = 0; i < htab_dn; i++) htab[htab_dirty[i]] = 0;
+    htab_dn = 0;
     d = ((u32)occ_cbuf - ib) % 6u;                         /* even - even: 0, 2 or 4 */
     cpos = ((6u - d) % 6u) / 2u;
     for (r = 0; r < nrng; r++) {
@@ -364,6 +370,27 @@ static void cull_early_impl(void)
             for (i = 0; i < n && !(ix[3 * i] == ix[3 * i + 1] && ix[3 * i + 1] == ix[3 * i + 2]); i++) ;
             if (i == n) { vis = n; goto range_done; }
         }
+        if (cls == 1 && !t0u) {                           /* #1206 Slice D: a whole-hidden range (no tests, no chunk classes, no prefetch): every live triangle is logged and dropped */
+            for (i = 0; i < n; i++, ix += 3) {
+                if (!(ix[0] == ix[1] && ix[1] == ix[2])) {
+                    if (tv) tv[i] = now;
+                    if (occ_log_n >= occ_log_cap) {          /* no room to undo it: it stays (visible) */
+#ifdef TELEM
+                        occ_hwm[10]++; occ_log_drop_f++;
+#endif
+                        if (room && hid) { cp[0] = ix[0]; cp[1] = ix[1]; cp[2] = ix[2]; cp += 3; }
+                        vis++;
+                        continue;
+                    }
+                    occ_log[occ_log_n].p = ix; occ_log[occ_log_n].a = ix[0]; occ_log[occ_log_n].b = ix[1]; occ_log[occ_log_n].c = ix[2];
+                    occ_log_n++;
+                    ix[1] = ix[0]; ix[2] = ix[0];
+                    newh++;
+                }
+                if (!hid && room) { memcpy(cp, ix0, 6u * i); cp += 3u * i; }
+                hid++;
+            }
+        } else
         for (i = 0; i < n; i++, ix += 3) {
             int h;
 #ifdef DETCTR
@@ -395,15 +422,14 @@ chunk_done:
             }
             if (ix[0] == ix[1] && ix[1] == ix[2]) { h = 2; goto drop; }
             if (dcl == 2) h = 0;
-            else if (dcl == 1) h = 1;
+            else if (dcl == 1) { h = 1; if (tv) tv[i] = now; }                  /* (whole range / chunk hidden: its stamp) */
             else if (ix[0] >= vlim || ix[1] >= vlim || ix[2] >= vlim) h = 0;   /* (an index outside the range's vertices: drawn as is;
                                                                                 * vlim 0x10000 when vcount is 0) */
             else if (tc && tv && (signed char)(u8)(tv[i] - now) > 0) { h = 0; nskip++; }   /* recently visible */
             else {
                 h = tri_hidden(ix, vb, st);
-                if (tv) tv[i] = h ? now : (u8)(now + 3u + ((i * 7u + r) % 6u));   /* visible: skip 3-8 frames */
+                if (tv) tv[i] = h ? now : (u8)(now + stag8[(i * 7u + r) & 7u]);   /* visible: skip 3-8 frames (hidden: tested again at once) */
             }
-            if (h && tv) tv[i] = now;                     /* hidden this frame (also whole range / chunk) */
             if (h && occ_log_n < occ_log_cap) {
                 occ_log[occ_log_n].p = ix; occ_log[occ_log_n].a = ix[0]; occ_log[occ_log_n].b = ix[1]; occ_log[occ_log_n].c = ix[2];
                 occ_log_n++;
@@ -411,15 +437,14 @@ chunk_done:
                 newh++;
 drop:                                                     /* (h 2: already degenerate) */
                 if (!hid && room) {                       /* the first dropped triangle: now the copy is needed - */
-                    u32 k_;                                /* its visible prefix (triangles 0 .. i - 1, unchanged) first */
-                    for (k_ = 0; k_ < 3u * i; k_++) cp[k_] = ix0[k_];
+                    memcpy(cp, ix0, 6u * i);               /* its visible prefix (triangles 0 .. i - 1, unchanged) first */
                     cp += 3u * i;
                 }
                 hid++;
                 continue;
             }
 #ifdef TELEM
-            if (h) occ_hwm[10]++;
+            if (h) { occ_hwm[10]++; occ_log_drop_f++; }
 #endif
             if (room && hid) { cp[0] = ix[0]; cp[1] = ix[1]; cp[2] = ix[2]; cp += 3; }   /* (copied only once one dropped) */
             vis++;
@@ -437,18 +462,25 @@ range_done:
                 if (htab[k] == r + 1) break;                                         /* (re-run: itself) */
                 if (rng[htab[k] - 1].idx == rng[r].idx) { m = 1u << HBITS; break; }   /* first one wins */
             }
-            if (m < (1u << HBITS)) { rng[r].cidx = occ_cbuf + c0; rng[r].cn = vis; cpos = c0 + 3u * vis; }
+            if (m < (1u << HBITS)) {
+                if (htab_dn < 512u) htab_dirty[htab_dn++] = (u16)k; else htab_full = 1;
+                rng[r].cidx = occ_cbuf + c0; rng[r].cn = vis; cpos = c0 + 3u * vis;
+            }
             else cpos = c0;
         } else {
+            if (hid && !room) {
+                if (occ_cbuf_max > occ_cbuf_peak) occ_cbuf_peak = occ_cbuf_max;
 #ifdef TELEM
-            if (hid && !room) occ_hwm[11]++;
+                occ_hwm[11]++;
 #endif
+            }
             cpos = c0;
         }
     }
     if (cpos > occ_cbuf_peak) occ_cbuf_peak = cpos;
 #ifdef TELEM
     if (cpos > occ_hwm[1]) occ_hwm[1] = cpos;
+    if (cpos * 2u > occ_hwm_cbuf) occ_hwm_cbuf = cpos * 2u;
 #endif
     occ_early = nrng ? 1 : 0;                  /* (none walked: the post-BSP1 cull) */
     d = PF_CLOSE(CULL, t0);
@@ -493,3 +525,4 @@ s32 occ_sub3(const u16 *idx, u32 ntri)
     }
     return r;
 }
+OCC_HOT_END

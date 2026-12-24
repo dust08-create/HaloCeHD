@@ -50,6 +50,7 @@ static u32 sh_cnt;
 static void sh_clear(void) { u32 i, *m = SH_MAP; for (i = 0; i < SH_N; i++) m[i] = 0xFFFFFFFFu; sh_cnt = 0; }
 
 static int sc_same(const struct scen *e, const float *d);
+static void dch_shrink_poll(void);
 static void sc_calc_layout(u32 bytes, u32 *out_tmax, u32 *out_voff, u32 *out_vmax)
 {
     u32 tmax = ((bytes * 2u) / 5u) / 6u;
@@ -130,6 +131,7 @@ static __attribute__((unused)) void occ_scenery_mem_release(void)
 }
 static void occ_scenery_mem_init(void)
 {
+    dch_shrink_poll();                  /* #1206 Slice D: the decal box cache follows a pending shrink (defined with the decals) */
     if (sc_h_tri.id && mem_pending_shrink(&sc_h_tri)) {
         u32 want = mem_pending_shrink(&sc_h_tri), nt, nvoff, nv;
         sc_calc_layout(want, &nt, &nvoff, &nv);
@@ -161,15 +163,19 @@ static void occ_scenery_mem_init(void)
                                64u << 10, 384u << 10, 32u << 10, PQ_CULL_SC_MISS);
         }
     }
-    if (!occ_sc_scr) {
-        mem_contract_t c = {
-            .req = { 0xC103u, 64u, 16u << 10, 48u << 10, 64u << 10, 0u, (u8)MEM_LIFE_FRAME, (u8)MEM_CLASS_ARENA, (u8)MEM_OOM_DEGRADE, 0 },
-            .step_bytes = 0u, .profile = (u8)MEM_PROFILE_ARENA, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
-        };
-        if (mem_acquire(&c, &sc_h_scr) <= (u32)MEM_ST_DEGRADED && sc_h_scr.base_addr) {
-            occ_sc_scr = (float *)(uintptr_t)sc_h_scr.base_addr;
-            sc_ovmax = sc_h_scr.granted_bytes / 24u;
-        }
+    /* occ_sc_scr (frame scratch) is NOT acquired here any more (#1206 Slice C): sc_scr_ensure() takes it lazily, only on a cache-build miss or a CPU raster */
+}
+/* #1206 Slice C: lazy per-frame scratch (16/48/64 KB MEM_LIFE_FRAME ARENA, same contract as before). Steady-state GPU frames (0 misses, raster skipped) never call it = 0 B. */
+static void sc_scr_ensure(void)
+{
+    mem_contract_t c = {
+        .req = { 0xC103u, 64u, 16u << 10, 48u << 10, 64u << 10, 0u, (u8)MEM_LIFE_FRAME, (u8)MEM_CLASS_ARENA, (u8)MEM_OOM_DEGRADE, 0 },
+        .step_bytes = 0u, .profile = (u8)MEM_PROFILE_ARENA, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
+    };
+    if (occ_sc_scr) return;
+    if (mem_acquire(&c, &sc_h_scr) <= (u32)MEM_ST_DEGRADED && sc_h_scr.base_addr) {
+        occ_sc_scr = (float *)(uintptr_t)sc_h_scr.base_addr;
+        sc_ovmax = sc_h_scr.granted_bytes / 24u;
     }
 }
 
@@ -201,10 +207,13 @@ static int has_sub(const char *s, const char *sub)
     return 0;
 }
 u32 so_dbgfmt;
+static u32 so_gen = 0xFFFFFFFFu;               /* #1206 Slice D: pbc_mapgen the shader cache belongs to (a map change reuses shader addresses) */
+extern u32 pbc_mapgen;
 static int shader_opaque(const u8 *sh)
 {
     u32 k = ((u32)sh >> 4) & 127, m, id, te, bt, el, fmt, r = 0;
     const char *nm;
+    if (so_gen != pbc_mapgen) { for (m = 0; m < 128; m++) so_sh[m] = 0; so_gen = pbc_mapgen; }
     for (m = 0; m < 128; m++, k = (k + 1) & 127) {
         if (so_sh[k] == sh) return so_res[k];
         if (!so_sh[k]) break;
@@ -238,7 +247,7 @@ void occ_scen_begin(const float *datum)
     g_sem_datum = datum;
     sc_cur = 0;
     DBG(0);
-    if (!datum || !occ_sctri || !occ_sc_scr) { DBG(1); return; }
+    if (!datum || !occ_sctri) { DBG(1); return; }
     if ((((const u8 *)datum)[0x64] & 0x1F) != 6) { DBG(2); return; }  /* scenery only */
     if (!(datum[0x5C / 4] >= SC_MINR && datum[0x5C / 4] < 1000.0f)) { DBG(3); return; }
     DBG(4);
@@ -260,6 +269,7 @@ void occ_scen_begin(const float *datum)
     sc_cur_sig = 0; sc_cur_n = 0; sc_cur_ok = 1;
     if (sc_cur->need == 2) { sc_cur = 0; return; }                      /* (not usable: non-rigid etc.) */
     sc_cur_build = sc_cur->need == 1 && sc_cur->sig_pend != 0;          /* signature known: build now */
+    if (sc_cur_build) { sc_scr_ensure(); if (!occ_sc_scr) sc_cur_build = 0; }   /* #1206 Slice C: scratch only on an actual cache miss */
     if (sc_cur_build) {
         u32 tri_guard = SC_TRIMAX > 2048u ? SC_TRIMAX - 2048u : 0u;
         u32 v_guard = SC_VMAX > SC_OVMAX ? SC_VMAX - SC_OVMAX : 0u;
@@ -394,6 +404,7 @@ void occ_scen_end(void)
     else DBG(15);
 }
 
+OCC_HOT_BEGIN                              /* #1206 Slice D: the per-frame scenery raster at -O2 */
 /* occ_fhook, after the BSP walk: rasterize the cached scenery drawn last frame, nearest first */
 void occ_scen_raster(void)
 {
@@ -403,7 +414,10 @@ void occ_scen_raster(void)
     T0D_EV(3);
     DET_WORK(t0d_scn = 0);
     if (!occ_valid) return;
-    if (!occ_sctri || !occ_sc_scr) { occ_hiz_build(); return; }   /* (always enabled; independent of governor pressure) */
+#ifdef OCC_HYB
+    if (hyb_used && hyb_scn_used) { if (!hiz_ok) occ_hiz_build(); return; }   /* #1206 Slice B: the GPU pass already drew these occluders (same set, same camera); Slice D: hyb_collect built the hi-Z with the buffer */
+#endif
+    if (!occ_sctri) { if (!hiz_ok) occ_hiz_build(); return; }   /* (always enabled; independent of governor pressure) */
     for (i = 0; i < SC_N; i++) {
         struct scen *e = &sc[i];
         float v[3], z;
@@ -422,6 +436,8 @@ void occ_scen_raster(void)
         while (j >= 0 && key[j] > kk) { key[j + 1] = key[j]; order[j + 1] = order[j]; j--; }
         key[j + 1] = kk; order[j + 1] = oo;
     }
+    if (m) { sc_scr_ensure(); if (!occ_sc_scr) { if (!hiz_ok) occ_hiz_build(); return; } }   /* #1206 Slice C: CPU raster needs the scratch; GPU-drawn frames returned above with 0 B */
+    if (m) ZB_NEED();                                 /* #1206 Slice D: the buffer clear is lazy */
     ts_save = occ_twosided; occ_twosided = 1;        /* back faces culled here in world space (cached
                                                       * order follows the vertex normal), tris < 1 texel skipped */
     occ_tiny_min = 2.0f;
@@ -430,6 +446,7 @@ void occ_scen_raster(void)
         const u16 *t = SC_IDX + 3u * e->tri0;
         const float *wv = SC_VERT + 3u * e->v0;
         float *sv = SC_SCR;
+        if (e->nv > sc_ovmax) continue;                  /* built when a larger scratch was granted */
         if (e->ntri > budget) break;
         budget -= e->ntri;
         occ_st.sc_obj++; occ_st.sc_tris += e->ntri;
@@ -456,9 +473,10 @@ void occ_scen_raster(void)
     }
     occ_twosided = ts_save; occ_tiny_min = occ_tiny_bsp;
     {   u32 dt = PF_CLOSE(CULL, t0); occ_st.c_scn += dt; OCS(17, dt); }
-    occ_hiz_build();                                  /* all occluders are in */
+    if (!hiz_ok) occ_hiz_build();                     /* all occluders are in (#1206 Slice D: unless nothing wrote and the GPU readback already built the tiles) */
 }
 
+OCC_HOT_END
 /* debug dump image: header + depth buffer + hi-Z + test records (asm writes it) */
 struct odump { u32 magic, ow, oh, nrec, frame, front; float tx0, ty1, sxk, syk; u32 stats[40]; };
 struct odump occ_dumphdr __attribute__((aligned(4)));
@@ -481,6 +499,7 @@ void occ_dump_prep(void)
  *   single-digit fps) -> at most DEC_STACK decals of the same tag whose centres are within a
  *   quarter of their size are drawn per frame, the rest skipped.
  * ------------------------------------------------------------------------------------ */
+OCC_HOT_BEGIN                              /* #1206 Slice D: decals and particles at -O2 (flr() is floori(): one SSE1 helper) */
 #define DEC_VB (*(const u32 *)0x2E3588)
 #define DEC_MAXD 512
 #define DEC_STACK 2                       /* 2 layers (/64: 4) */
@@ -491,7 +510,7 @@ static float dec_c[DEC_MAXD][4] __attribute__((aligned(4)));
 static u16 *dec_ghead, *dec_gnext;                 /* (pool: allocated with the box cache - the C module is full) */
 static u32 *dec_gst, dec_gstamp = 1;
 u32 dec_goff;                                      /* PC poke 1 = linear pass (A/B) */
-static inline int flr(float v) { int i = (int)v; return i - (v < (float)i); }
+#define flr floori                            /* (was a second, duplicate x87 floor) */
 static inline u32 dec_ghash(u32 tag, int x, int y, int z)
 { return ((u32)x * 73856093u ^ (u32)y * 19349663u ^ (u32)z * 83492791u ^ tag * 2654435761u) >> (32u - DEC_GB); }
 static u32 dec_tag[DEC_MAXD] __attribute__((aligned(4))), dec_n, dec_win;
@@ -517,28 +536,41 @@ static const float dec_lod_k[5] __attribute__((aligned(4))) = { 0.0f, 0.004f, 0.
  * A new decal in the slot changes the salt (and almost surely the position), a checkpoint revert restores the
  * old decal (whose cached entry, if any, was keyed on its own salt + position). */
 #define DCH_N 1024u
-struct dch { u32 k[7]; float b[6]; u32 st; };     /* st: 1 = box valid, 2 = rejected (decrej) */
+struct dch { u32 k[7]; float b[6]; };     /* #1206 Slice D: 52 B. k[6] = count (<= 4096, low 16 bits) | st << 16: st 1 = box valid, 2 = rejected (decrej) */
+#define DCH_ST(c)       ((c)->k[6] >> 16)
+#define DCH_SETST(c, v) ((c)->k[6] = ((c)->k[6] & 0xFFFFu) | ((u32)(v) << 16))
+typedef char dch_size_check[(sizeof(struct dch) == 52) ? 1 : -1];
 static struct dch *dch_t;
 static u32 dch_mask;
 u32 dch_hit, dch_miss, dch_off;                    /* dch_off: PC poke 1 = cache bypassed (A/B) */
-static u32 dch_alloc(void)
+static void dch_apply(void)                        /* lay the cache out in the granted bytes (cold: every box is rebuilt on its first miss) */
 {
     u8 *p; u32 i, n;
-    if (dch_t) return 1;
-    {
-        mem_contract_t c = {
-            .req = { 0xC109u, 64u, 36u << 10, 70u << 10, 70u << 10, 120u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
-            .step_bytes = 34u << 10, .profile = (u8)MEM_PROFILE_STEPPED, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
-        };
-        if (mem_acquire(&c, &sc_h_dch) > (u32)MEM_ST_DEGRADED || !sc_h_dch.base_addr) return 0;
-    }
     n = sc_h_dch.granted_bytes >= DCH_N * (u32)sizeof(struct dch) + (4u << DEC_GB) + (2u << DEC_GB) + 2u * DEC_MAXD ? DCH_N : 512u;
     dch_mask = n - 1u;
     p = (u8 *)(uintptr_t)sc_h_dch.base_addr;
     dec_gst = (u32 *)(p + n * sizeof(struct dch)); dec_ghead = (u16 *)(dec_gst + (1u << DEC_GB)); dec_gnext = dec_ghead + (1u << DEC_GB);
     for (i = 0; i < (1u << DEC_GB); i++) dec_gst[i] = 0;
     dch_t = (struct dch *)p;
-    for (i = 0; i < n; i++) dch_t[i].st = 0;
+    for (i = 0; i < n; i++) dch_t[i].k[6] = 0;
+}
+static void dch_shrink_poll(void)
+{
+    if (sc_h_dch.id && dch_t && mem_pending_shrink(&sc_h_dch)) {          /* the decal box cache is only a cache: take the smaller grant, rebuild cold */
+        if (mem_ack_shrink(&sc_h_dch, (u16)MEM_REPORT_NONE) == (u32)MEM_ST_DEGRADED) dch_apply();
+    }
+}
+static u32 dch_alloc(void)
+{
+    if (dch_t) return 1;
+    {
+        mem_contract_t c = {
+            .req = { 0xC109u, 64u, 34u << 10, 60u << 10, 60u << 10, 120u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
+            .step_bytes = 26u << 10, .profile = (u8)MEM_PROFILE_STEPPED, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
+        };
+        if (mem_acquire(&c, &sc_h_dch) > (u32)MEM_ST_DEGRADED || !sc_h_dch.base_addr) return 0;
+    }
+    dch_apply();
     return 1;
 }
 static struct dch *dch_slot(const u8 *d)
@@ -564,15 +596,16 @@ u32 occ_decal(const u8 *d, u32 first, u32 count, u32 flags)
     if (!flags) return 0;
     key[0] = *(const u32 *)d; key[1] = *(const u32 *)(d + 0x2C); key[2] = *(const u32 *)(d + 0x08);
     key[3] = *(const u32 *)(d + 0x0C); key[4] = *(const u32 *)(d + 0x10); key[5] = first; key[6] = count;
-    if (!dch_off && (ce = dch_slot(d)) != 0 && ce->st && ce->k[0] == key[0] && ce->k[1] == key[1] && ce->k[2] == key[2]
-        && ce->k[3] == key[3] && ce->k[4] == key[4] && ce->k[5] == key[5] && ce->k[6] == key[6]) {
+    if (!dch_off) ce = dch_slot(d);
+    if (ce && count <= 4096u && DCH_ST(ce) && ce->k[0] == key[0] && ce->k[1] == key[1] && ce->k[2] == key[2]
+        && ce->k[3] == key[3] && ce->k[4] == key[4] && ce->k[5] == key[5] && (ce->k[6] & 0xFFFFu) == key[6]) {
         dch_hit++;
-        if (ce->st == 2u) { occ_st.decrej++; return 0; }
+        if (DCH_ST(ce) == 2u) { occ_st.decrej++; return 0; }
         for (i = 0; i < 6; i++) b[i] = ce->b[i];
         goto have_box;
     }
     dch_miss++;
-    if (ce) { for (i = 0; i < 7; i++) ce->k[i] = key[i]; ce->st = 0; }
+    if (ce) { for (i = 0; i < 6; i++) ce->k[i] = key[i]; ce->k[6] = key[6] & 0xFFFFu; }   /* st 0 */
     /* The decal vertex buffer is a D3D object in the title heap; validating it
  * against the physical vertex-data range would reject valid decals. */
     if (count == 0 || count > 4096 || vb < 0x10000u || vb >= 0x84000000u || (vb & 3)) { occ_st.decrej++; return 0; }
@@ -582,17 +615,24 @@ u32 occ_decal(const u8 *d, u32 first, u32 count, u32 flags)
     v = (const float *)((data | 0x80000000u) + first * 16u);
     dverts = count;
     for (i = 0; i < dverts; i++, v += 4) {
-        if (!(v[0] > -1e5f && v[0] < 1e5f && v[1] > -1e5f && v[1] < 1e5f && v[2] > -1e5f && v[2] < 1e5f)) { occ_st.decrej++; if (ce) ce->st = 2u; return 0; }
+        if (!(v[0] > -1e5f && v[0] < 1e5f && v[1] > -1e5f && v[1] < 1e5f && v[2] > -1e5f && v[2] < 1e5f)) { occ_st.decrej++; if (ce) DCH_SETST(ce, 2u); return 0; }
         if (v[0] < b[0]) b[0] = v[0]; if (v[0] > b[1]) b[1] = v[0];
         if (v[1] < b[2]) b[2] = v[1]; if (v[1] > b[3]) b[3] = v[1];
         if (v[2] < b[4]) b[4] = v[2]; if (v[2] > b[5]) b[5] = v[2];
     }
-    if (b[1] - b[0] > 200.0f || b[3] - b[2] > 200.0f || b[5] - b[4] > 200.0f) { occ_st.decrej++; if (ce) ce->st = 2u; return 0; }
-    if (ce) { for (i = 0; i < 6; i++) ce->b[i] = b[i]; ce->st = 1u; }
+    if (b[1] - b[0] > 200.0f || b[3] - b[2] > 200.0f || b[5] - b[4] > 200.0f) { occ_st.decrej++; if (ce) DCH_SETST(ce, 2u); return 0; }
+    if (ce) { for (i = 0; i < 6; i++) ce->b[i] = b[i]; DCH_SETST(ce, 1u); }
 have_box:
     occ_st.decn++;
     c[0] = 0.5f * (b[0] + b[1]); c[1] = 0.5f * (b[2] + b[3]); c[2] = 0.5f * (b[4] + b[5]);   /* shared centre / extent for governor LOD and stacking */
     sz = maxf(b[1] - b[0], maxf(b[3] - b[2], b[5] - b[4]));
+    if ((flags & 2) && gov_lv[4]) {                 /* governor DECAL LOD (governor GPU lever, ADAPTIVE QUALITY): decals smaller than k x their distance. #1206 Slice D:
+                                                     * ahead of the box test (6 floats vs an 8-corner box8 + hi-Z); the verdict is the same, a decal both LOD-culled and occluded is just counted as LOD */
+        u32 lv = gov_lv[4];
+        const float *cam = (const float *)0x2FC6C8;
+        float dx = c[0] - cam[0], dy = c[1] - cam[1], dz = c[2] - cam[2], k = dec_lod_k[lv > 4u ? 4u : lv];
+        if (sz * sz < k * k * (dx * dx + dy * dy + dz * dz)) { occ_declod++; return 1; }
+    }
     if (flags & 1) {                              /* governor decals visible recently are not re-tested (as lights / shadows) */
         u32 vk = vt_key(6, (u32)d ^ (fbits(b[0]) << 3), fbits(b[2]) ^ (fbits(b[4]) << 7) ^ first);
         if (!vt_recent(vk)) {
@@ -608,15 +648,6 @@ have_box:
         }
     }
     if (!(flags & 2)) return 0;
-    /* governor DECAL LOD (governor GPU lever, ADAPTIVE QUALITY): decals smaller than k x their distance */
-    {
-        u32 lv = gov_lv[4];
-        if (lv) {
-            const float *cam = (const float *)0x2FC6C8;
-            float dx = c[0] - cam[0], dy = c[1] - cam[1], dz = c[2] - cam[2], k = dec_lod_k[lv > 4u ? 4u : lv];
-            if (sz * sz < k * k * (dx * dx + dy * dy + dz * dz)) { occ_declod++; return 1; }
-        }
-    }
     /* stacking. governor same-tag neighbours are found through a hash grid (2-unit cells) instead of a pass over every
      * decal drawn so far in this window (O(n^2): ~60% of the remaining occ_decal time with ~475 decals). A decal of
      * size sz only matches decals of size <= 1.5 sz within 0.75 sz, so for sz <= 4/3 all matches are grid members
@@ -680,3 +711,4 @@ u32 occ_ptl_pre(const float *pos, float size, float rad)
     occ_st.ptlocc++;
     return 1;
 }
+OCC_HOT_END

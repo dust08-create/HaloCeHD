@@ -5,12 +5,14 @@
 # record its row here, and obtain owner approval (`mem-contract-ok <client>` on the ticket).
 # client	file	profile	min_kb	target_kb	max_kb	backing	disk_max_kb	hw_evidence	owner_approval
 occ_zb	src/occ.c	FIXED	72	72	72	NONE	0	256x144x2 D16 fixed depth buffer (100% used)	#1206
-occ_log	src/occ.c	ARENA	64	128	256	NONE	0	b30 live peak 82.9KB (7070 tris, 0 drops), 4-scene max 38.5KB	#1206
-occ_cbuf	src/occ.c	ARENA	64	96	192	NONE	0	b30 live peak 31.8KB (16301 u16, 0 drops), 4-scene max 37.7KB	#1206
+occ_log	src/occ.c	ARENA	64	128	384	NONE	0	#1206 Slice D culler-owned adaptive (start 128KB, +64KB at 7/8 full, decay after 120 frames < 1/2): b30 live peak 82.9KB (7070 tris, 0 drops), 4-scene max 38.5KB	#1206
+occ_cbuf	src/occ.c	ARENA	64	64	384	NONE	0	#1206 Slice D culler-owned adaptive (start 64KB, +64KB at 7/8 full, decay after 120 frames < 1/2): 22k-frame b30 live peak 30.7KB (0 drops), 4-scene max 37.7KB	#1206
 occ_sctri_scr	src/occ_scenery.c	ARENA	16	48	64	NONE	0	b30 live single-obj peak 35.1KB (1499 verts); SC_OVMAX 6144->2048	#1206
 occ_sctri	src/occ_scenery.c	CONTINUOUS	64	240	384	Z_LRU	768	b30 live 56.5KB tris + 86.1KB verts, 206 wipes (+1.1ms CULL); <map>.occ LRU	#1206
 occ_rbc	src/occ_level.c	STEPPED	92	152	152	NONE	0	b30 live 1798/2048 rbox slots (105.4KB) + 32KB VT_TAB	#1206
 occ_rbc_aux	src/occ_level.c	CONTINUOUS	96	384	512	Z_LRU	512	b30 live 256/256KB saturated (72 tv_resets, +0.8ms CULL); static AABBs in <map>.occ	#1206
-occ_pcache	src/occ_objects.c	STEPPED	16	40	80	Z_LRU	64	b30 live peak 14.8KB (380/2048 slots); warm-loaded from <map>.occ	#1206
+occ_pcache	src/occ_objects.c	STEPPED	16	16	64	Z_LRU	64	22k-frame b30 live peak 7.9KB (253/512 slots); warm-loaded from <map>.occ	#1206
 occ_pbj	src/occ_pbj.c	CONTINUOUS	512	1024	1536	NONE	0	b30 live 1024/1024KB at t=211s (853k hits); LOW_DMA RAM-only LRU (no Z: disk)	#1206
-dch_t	src/occ_scenery.c	STEPPED	36	70	70	NONE	0	b30 live 99.9% hit (1.72M hits / 1050 misses)	#1206
+dch_t	src/occ_scenery.c	STEPPED	34	60	60	NONE	0	b30 live 99.9% hit (1.72M hits / 1050 misses)	#1206
+occ_hyb_depth	src/occ_hyb.c	FIXED	144	144	144	NONE	0	2x 256x144x2 LIN_D16 ping-pong GPU occlusion depth targets (lazy-acquired on GPU path, fence-idle released on CPU dwell/pressure)	#1206
+occ_hyb_push	src/occ_hyb.c	STEPPED	64	128	128	NONE	0	LOW_DMA <64MB WC slot body (~30k-60k indices; lazy-acquired on slot fill, released once GPU GET past hy_body_rlin)	#1206

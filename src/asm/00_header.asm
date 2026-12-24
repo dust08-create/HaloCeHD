@@ -8,9 +8,7 @@
 
 ; Xbox Kernel
 %define KERNEL_BASE             0x80010000
-%ifdef TELEM
-%define OCC_HYB                         ; culler hybrid V1 (src/dev/occ_hyb.c; occ.c defines the same for the C module)
-%endif
+%define OCC_HYB                         ; #1206 Slice A: culler hybrid V1 in all flavours (src/occ_hyb.c; occ.c defines the same)
 %define ORDINAL_HalWriteSMBusValue      0x32
 %define ORDINAL_MmAllocateContiguous    0xA6
 %define ORDINAL_HalReturnToFirmware     0x31   ; 49 (v1 misnamed this MmQueryStatistics)

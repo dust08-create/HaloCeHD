@@ -2,6 +2,7 @@
  * Part of the C module: #included by src/occ.c (one translation unit; the shared types, globals and
  * helpers are declared there and in the files included before this one). */
 #include "helpers.h"
+OCC_HOT_BEGIN                              /* #1206 Slice D: the raster, hi-Z and box tests are the hot inner loops: -O2 */
 /* raster: one triangle (screen x, y, q per vertex) into the buffer.
  *   - back faces skipped (Halo culls CCW = front faces are clockwise on screen, area > 0 here);
  *     dropping occluders is always safe, and a closed surface's front faces cover its back faces
@@ -262,6 +263,7 @@ void occ_hiz_build(void)
     static const u16 kx[4] = { 0x8000, 0x8000, 0x8000, 0x8000 };
     T0D_EV(4);
     if (!occ_valid) return;
+    ZB_NEED();                            /* #1206 Slice D: the buffer clear is lazy */
     for (ty = 0; ty < TH; ty++) {              /* MMX: min + max of 8 texels per row in 2 steps */
         int u0 = 0xFF, u1 = 0, t0_, t1_;       /* tiles outside the rows' written spans are 0 */
         for (y = ty * TS; y < ty * TS + TS; y++) { if (zx0[y] < u0) u0 = zx0[y]; if (zx1[y] > u1) u1 = zx1[y]; }
@@ -351,6 +353,7 @@ static int box_hidden0(float fx0, float fy0, float fx1, float fy1, float qn)
     if (qn >= 65535.0f) return 0;
     need = (u32)(int)qn;
     if (!hiz_ok) {
+        ZB_NEED();
         for (y = y0; y <= y1; y++) {
             const u16 *row = occ_zb + y * OW;
             for (x = x0; x <= x1; x++)
@@ -422,3 +425,4 @@ static int box_hidden0(float fx0, float fy0, float fx1, float fy1, float qn)
     }
     return 1;
 }
+OCC_HOT_END

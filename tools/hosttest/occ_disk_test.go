@@ -17,6 +17,7 @@ import (
 // OOM prefetch suppression.
 const occDiskDriver = `
 #define H7_OCC_DISK_HOSTTEST 1
+#define OCC_DISK_WIP 1                 /* #1206 Slice D: src/occ_disk.c is deferred in the cave (default OFF); this host test keeps the WIP module green */
 #include <stdio.h>
 #include <stdint.h>
 #include <string.h>

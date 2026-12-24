@@ -103,11 +103,7 @@ _Static_assert(PQ_SND == PFI_SND && PQ_NETG == PFI_NETG && PQ_NETF == PFI_NETF &
 #define PF_SITE_LAST PQ_SEAM
 #endif
 #define PF_NS  (PF_SITE_LAST + 1)                    /* thunk arrays: indexed by the quantity id */
-#ifdef TELEM
 #define PQ_CULL_LAST PQ_CULL_HYB
-#else
-#define PQ_CULL_LAST PQ_CULL_RECT
-#endif
 _Static_assert(PQ_CULL_TRI == PQ_CULL_RECT + 1 && PQ_CULL_RAS == PQ_CULL_RECT + 2 && PQ_CULL_HYB == PQ_CULL_RECT + 3 || PQT_CULL_TRI > PF_LEVEL, "pf.c: the culler's parts are contiguous rows of pf_q.h");
 _Static_assert(PQ_REST == PF_SITE_LAST + 5 && PQ_CULL == PF_SITE_LAST + 1 && PQ_TICK == 4, "pf.c: the legacy fa_* aliases need the bucket order of pf_q.h");
 

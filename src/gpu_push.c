@@ -75,11 +75,9 @@ int push_packet(u32 m, const u32 *data, u32 c)
     return push_end();
 }
 
-#ifdef TELEM
 void push_kick(void)
 {
     u32 c = GC_DEV;
     __asm__ volatile ("call *%1" : "+c"(c) : "r"(0x188180u) : "eax", "edx", "memory");
 }
-#endif
 #pragma GCC pop_options

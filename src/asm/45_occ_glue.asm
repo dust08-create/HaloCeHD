@@ -140,9 +140,11 @@ occ_depth:                                    ; governor M0: the depth source (O
     call    OCC_hyb_collect                   ; wait); then the walk always (SEAM's ranges, the env cull's input), the BSP raster
     call    occ_xrest                         ; only if the depth was not ready (occ_draw mode 0 tests hyb_used), scenery + hi-Z
     call    occ_src_cpu
+%ifdef TELEM
     DETONLY call occ_xsave                    ; (the VERIFY mode is a --det-ctr build's, #796)
     DETONLY call OCC_hyb_verify               ; VERIFY mode (hyb_on 1): GPU vs CPU per texel
     DETONLY call occ_xrest
+%endif
     ret
 %endif
     call    occ_src_gpu
