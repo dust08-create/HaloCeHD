@@ -12,7 +12,7 @@ import (
 // holds no hash of h7.exe (#873), so a change to these files that alters the bytes needs a hand bump of cacheVersion.
 const (
 	cacheDigestFor = 12
-	cacheDigest    = "d4c875b32382fcc9" // #1227: .loc-filtered unity-TU --cov-branch + persist builds/<tag>.elf
+	cacheDigest    = "eda3366574f3f99c" // #1227: -fno-optimize-sibling-calls + 0xA000 occOff on DEV_COV_BRANCH + persist builds/<tag>.elf
 )
 
 func byteProducers(t *testing.T) string {

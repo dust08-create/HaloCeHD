@@ -149,6 +149,9 @@ func resolve(a *buildArgs, r *Recipe, root, flavour, tag string) (*spec, error) 
 		}
 	}
 	sp := &spec{r: r, tc: tc, root: root, fl: fl, on: on, tag: tag, opt: opt, ownerTest: a.ownerTest, dbgStats: a.dbgStats, detCtr: a.detCtr, dbg: dbg, covFiles: covFiles, defines: append(r.cDefines(fl, on, env), dbg...), asm: r.asmDefines(fl, on, env)}
+	if len(covFiles) > 0 {
+		sp.defines = append(sp.defines, "DEV_COV_BRANCH")
+	}
 	if !a.noKernel {
 		if sp.kern, err = loadKernelPin(root); err != nil {
 			return nil, err

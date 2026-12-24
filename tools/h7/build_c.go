@@ -78,7 +78,9 @@ func genPath(dir, name string) string { return filepath.ToSlash(filepath.Join(di
 // covBranchFlags instrument one object for #1099 slice 2a branch coverage:
 // trace-pc call sites plus -g1 line tables in occ.elf (0 B in occ.bin) so xbx
 // can addr2line the PCs dv_cov_tbl records. DEV_COV_BRANCH arms src/dev/cov_pc.c.
-var covBranchFlags = []string{"-fsanitize-coverage=trace-pc", "-g1", "-DDEV_COV_BRANCH"}
+// -fno-optimize-sibling-calls (#1227) is mandatory: a tail-call `jmp __sanitizer_cov_trace_pc`
+// would make dv_cov_record read the CALLER's return address and NOP out the caller's `call <func>`.
+var covBranchFlags = []string{"-fsanitize-coverage=trace-pc", "-fno-optimize-sibling-calls", "-g1", "-DDEV_COV_BRANCH"}
 
 // covPlan validates covFiles against the layer sources and splits it into the
 // layer paths to instrument individually and whether the occ unity TU must be

@@ -49,7 +49,7 @@ func TestCovBranchBlocksWhy(t *testing.T) {
 func TestFilterOccCovAsm(t *testing.T) {
 	asm := "" +
 		"\t.file 1 \"src/occ.c\"\n" +
-		"\t.file 2 \"src/occ_hyb.c\"\n" +
+		"\t.file 2 \"src\" \"occ_hyb.c\"\n" +
 		"\t.file 3 \"src/dev/telem.c\"\n" +
 		"\t.loc 1 10 0\n" +
 		"\tcall\t__sanitizer_cov_trace_pc\n" +
@@ -63,6 +63,16 @@ func TestFilterOccCovAsm(t *testing.T) {
 	got := filterOccCovAsm(asm, map[string]bool{"src/occ_hyb.c": true})
 	if want := 1; len(got) == 0 || countSubstr(got, "__sanitizer_cov_trace_pc") != want {
 		t.Fatalf("expected exactly %d cov call kept for src/occ_hyb.c, got:\n%s", want, got)
+	}
+	r := &Recipe{Flavours: []Flavour{{OccWhen: "-", OccPrio: 0, OccOff: 0x13680}}}
+	if off := r.occOff([]string{"TELEM", "DEV_COV_BRANCH"}); off != 0xA000 {
+		t.Fatalf("occOff(DEV_COV_BRANCH) = 0x%x, want 0xA000", off)
+	}
+	if s := (hwProofReceipt{Head: []byte(`"abc1234"`)}).headString(); s != "abc1234" {
+		t.Fatalf("headString(string) = %q", s)
+	}
+	if s := (hwProofReceipt{Head: []byte(`{"frame_us":10}`)}).headString(); s != "" {
+		t.Fatalf("headString(object) = %q", s)
 	}
 }
 
