@@ -153,7 +153,7 @@ u32 gp_glin(void)
     const u32 *dev = PBJ_DEV;
     u32 g;
     pbj_track(dev);
-    g = pbj_gpos();
+    g = pbj_gpos_checked();
     if (g < dev[4] || g >= dev[5]) return pbj_plast;
     return pbj_lin(dev, g);
 }
@@ -196,7 +196,7 @@ void gp_rgn_clear_all(void)
     for (r = 0u; r < GP_MAX_ACTIVE; r++) pbj_rgn[r][2] = 0u;
 }
 
-u32 gp_plin(void) { const u32 *dev = PBJ_DEV; return pbj_lin(dev, dev[0]); }
+u32 gp_plin(void) { const u32 *dev = PBJ_DEV; pbj_track(dev); return pbj_lin(dev, dev[0]); }
 
 void gp_reset_slots(void)
 {
@@ -227,10 +227,12 @@ static u32 gp_fsnap_dedup(const struct gp_frame_snap *cand, u32 *out_fidx)
 static u32 gp_can_fill_at(u32 sid, u32 margin, u32 put_lin, u32 glin, u32 ring)
 {
     const struct gp_slot *s = &gp_slots[sid];
+    u32 gap;
     if (!s->va || (s->meta & GP_META_USED_BIT)) return 0u;
     if (*(volatile const u32 *)s->va != GP_NOP(s->va)) return 0u;
     if (put_lin - s->lin + margin >= ring) return 0u;
-    if ((s32)(s->lin - glin) < (s32)margin) return 0u;
+    gap = ((s32)(s->lin - pbj_lap) >= 0 && (s32)(glin - pbj_lap) < 0) ? pbj_wrap_gap : 0u;
+    if ((s32)(s->lin - glin) - (s32)gap < (s32)margin) return 0u;
     return 1u;
 }
 
@@ -405,6 +407,7 @@ __attribute__((optimize("O2"))) u32 *gp_emit_epilogue(u32 *p, u32 sid)
     *p++ = 0x00040330u; *p++ = r.rs_poff_en;
     *p++ = 0x00080384u; *p++ = r.rs_poff_scale; *p++ = r.rs_poff_bias;
     if (r.ps_has) { *p++ = 0x00041E70u; *p++ = r.ps_texmodes; } /* NV097_SET_SHADER_STAGE_PROGRAM */
+    *p++ = 0x00041E9Cu; *p++ = 0u; /* keep NV097_SET_TRANSFORM_PROGRAM_LOAD off top ceiling */
     *p++ = 0x00041EA0u; *p++ = r.vs_start;
     *p++ = 0x00041EA4u; *p++ = 0u;
     *p++ = 0x00400B80u; for (i = 0u; i < 16u; i++) *p++ = fs->vsc[i];
@@ -435,7 +438,11 @@ u32 gp_commit(u32 sid, u32 bva, u32 bend, u32 confirm_min)
     *(volatile u32 *)s->va = GP_JMP(bva);
     __asm__ volatile ("sfence" ::: "memory"); /* flush WC line for patched word */
     s->meta |= GP_META_USED_BIT;
-    return ((s32)(s->lin - gp_glin()) < (s32)confirm_min) ? 2u : 1u;
+    {
+        u32 g2 = gp_glin();
+        u32 gap = ((s32)(s->lin - pbj_lap) >= 0 && (s32)(g2 - pbj_lap) < 0) ? pbj_wrap_gap : 0u;
+        return ((s32)(s->lin - g2) - (s32)gap < (s32)confirm_min) ? 2u : 1u;
+    }
 }
 
 /* occ_pbj.c pbj_gpos_at: GET inside active body maps back to slot ring word */
