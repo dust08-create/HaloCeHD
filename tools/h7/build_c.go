@@ -128,70 +128,43 @@ func parseAsmFileDirective(tr string) (id, filePath string, ok bool) {
 	}
 	id, rest = rest[:sp], strings.TrimSpace(rest[sp:])
 	var qs []string
-	for len(rest) > 0 && len(qs) < 2 {
-		if rest[0] != '"' {
-			break
-		}
-		i := 1
-		for i < len(rest) {
-			if rest[i] == '\\' && i+1 < len(rest) {
-				i += 2
-				continue
-			}
-			if rest[i] == '"' {
-				break
-			}
-			i++
-		}
-		if i >= len(rest) {
+	for len(qs) < 2 && strings.HasPrefix(rest, `"`) {
+		q, err := strconv.QuotedPrefix(rest)
+		if err != nil {
 			return "", "", false
 		}
-		uq, err := strconv.Unquote(rest[:i+1])
+		uq, err := strconv.Unquote(q)
 		if err != nil {
-			uq = rest[1:i]
+			uq = q[1 : len(q)-1]
 		}
-		qs = append(qs, uq)
-		rest = strings.TrimSpace(rest[i+1:])
+		qs, rest = append(qs, uq), strings.TrimSpace(rest[len(q):])
 	}
 	if len(qs) == 0 {
 		return "", "", false
 	}
-	p := qs[0]
-	if len(qs) == 2 {
-		p = qs[0] + "/" + qs[1]
-	}
-	return id, path.Clean(strings.ReplaceAll(p, "\\", "/")), true
+	return id, path.Clean(strings.ReplaceAll(strings.Join(qs, "/"), "\\", "/")), true
 }
 
-// filterOccCovAsm strips __sanitizer_cov_trace_pc calls outside want from GCC -S -g1 assembly (#1227).
-// Keeps unity-TU occ.c coverage scoped strictly to requested files so cave size stays within 0xBA000 and boot/DPC code is untouched.
 func filterOccCovAsm(asm string, want map[string]bool) (string, error) {
 	var out strings.Builder
 	out.Grow(len(asm))
-	wantID := map[string]bool{}
-	curWant := false
-	kept := 0
-	matchPath := func(p string) bool {
-		for w := range want {
-			w = path.Clean(strings.ReplaceAll(w, "\\", "/"))
-			base := strings.TrimPrefix(w, "src/")
-			if p == w || strings.HasSuffix(p, "/"+w) || p == base || strings.HasSuffix(p, "/"+base) {
-				return true
-			}
-		}
-		return false
-	}
+	wantID, curWant, kept := map[string]bool{}, false, 0
 	for line := range strings.SplitSeq(asm, "\n") {
 		tr := strings.TrimSpace(line)
+		f := strings.Fields(tr)
 		switch {
-		case strings.HasPrefix(tr, ".file ") || strings.HasPrefix(tr, ".file\t"):
-			if id, p, ok := parseAsmFileDirective(tr); ok && matchPath(p) {
-				wantID[id] = true
+		case len(f) >= 3 && f[0] == ".file":
+			if id, p, ok := parseAsmFileDirective(tr); ok {
+				for w := range want {
+					w = path.Clean(strings.ReplaceAll(w, "\\", "/"))
+					base := strings.TrimPrefix(w, "src/")
+					if p == w || strings.HasSuffix(p, "/"+w) || p == base || strings.HasSuffix(p, "/"+base) {
+						wantID[id] = true
+					}
+				}
 			}
-		case strings.HasPrefix(tr, ".loc ") || strings.HasPrefix(tr, ".loc\t"):
-			if f := strings.Fields(tr); len(f) >= 2 {
-				curWant = wantID[f[1]]
-			}
+		case len(f) >= 2 && f[0] == ".loc":
+			curWant = wantID[f[1]]
 		case strings.HasPrefix(tr, ".section") || strings.HasPrefix(tr, ".size"):
 			curWant = false
 		case strings.HasPrefix(tr, "call") && strings.Contains(tr, "__sanitizer_cov_trace_pc"):

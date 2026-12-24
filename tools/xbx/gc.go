@@ -13,31 +13,14 @@ import (
 	"time"
 )
 
-// Garbage collection of xbx's own outputs (#651, D-proc-158). xbx cleans what it writes: the
-// rules are the table tools/xbx/data/gc.tsv (per output kind: folder, mode, pattern, byte cap,
-// age cap, keep-newest-N). A writer calls gcAfterWrite(kind) after it writes; the dispatcher calls
-// gcAfterCommand(cmd) after a command whose "after" column lists it. Both are throttled to one
-// scan per kind per minute (agent/gc_state.json) and never fail a command. `xbx gc` runs every
-// kind now.
-//
-// What it will never delete: anything outside a rule's folder, anything outside the project
-// folder and agent folder, a path with a keep/ or .git component, agent/scenes.local.tsv, the
-// owner log, and a file that is not named by the rule's pattern.
-
+// GC of xbx's own outputs (#651, D-proc-158) driven by tools/xbx/data/gc.tsv.
 type gcRule struct {
-	Kind      string
-	Folder    string // as written in the table: shots: | agent:SUB | builds:
-	Mode      string // files | dirs | rotate | tags | tagdirs
-	Pattern   string
-	Max       int64           // byte cap (0 = none)
-	Age       xdur            // age cap (0 = none)
-	Keep      int             // newest N units are never deleted (rotate: copies kept)
-	After     xss             // commands that run this kind when they finish
-	Dir       string          // resolved folder
-	SymsDir   string          // builds rule: a deployed build's symbols are copied here before it is deleted
-	Deployed  map[string]bool // tags that were ever on the console
-	Fresh     map[string]bool // tags whose symbols were copied in this run (shared by the builds and syms rules)
-	BuildsDir string          // syms rule: where a deployed tag's build would be
+	Kind, Folder, Mode, Pattern, Dir, SymsDir, BuildsDir string
+	Max                                                  int64
+	Age                                                  xdur
+	Keep                                                 int
+	After                                                xss
+	Deployed, Fresh                                      map[string]bool
 }
 
 // gcRename is xrn; a test replaces it to make a rename fail.
@@ -56,25 +39,17 @@ func hasKeepDir(p string) bool {
 	return found
 }
 
-// keepBuildSyms copies the build's .nm and .map to dir/<tag>/<tag>.* unless that copy exists (the
-// copy made at deploy is the one that matches the console, so it is never replaced). A deployed
-// build with neither file has nothing to keep.
 func keepBuildSyms(dir string, u gcUnit) error {
-	d := pjoin(dir, u.Name)
-	for _, ext := range []string{".nm", ".map"} {
-		src, dst := "", pjoin(d, u.Name+ext)
-		for _, p := range u.Paths {
-			if xfb(p) == u.Name+ext {
-				src = p
-			}
-		}
-		if src == "" || exists(dst) {
+	for _, ext := range [2]string{".nm", ".map"} {
+		i := slices.IndexFunc(u.Paths, func(p string) bool { return xfb(p) == u.Name+ext })
+		dst := pjoin(dir, u.Name, u.Name+ext)
+		if i < 0 || exists(dst) {
 			continue
 		}
-		if err := copyFile(src, dst); err != nil {
+		if err := copyFile(u.Paths[i], dst); err != nil {
 			return err
 		}
-		if fi, err := xst(src); err == nil { // keep the build's age: the syms rule orders by it
+		if fi, err := xst(u.Paths[i]); err == nil {
 			os.Chtimes(dst, fi.ModTime(), fi.ModTime())
 		}
 	}
@@ -221,22 +196,16 @@ func isUnder(root, p string) bool {
 	return err == nil && rel != "." && rel != ".." && !xpre(rel, ".."+string(filepath.Separator))
 }
 
-// gcSafe says whether path may be deleted for a rule over dir, inside one of roots.
 func gcSafe(roots xss, dir, path string) bool {
 	if !isUnder(dir, path) || !slices.ContainsFunc(roots, func(r string) bool { return isUnder(r, path) }) {
 		return false
 	}
 	for _, part := range xsplit(filepath.ToSlash(filepath.Clean(path)), "/") {
-		switch xlow(part) {
-		case "keep", ".git", ".claude":
+		if slices.Contains(xss{"keep", ".git", ".claude"}, xlow(part)) {
 			return false
 		}
 	}
-	switch xlow(xfb(path)) {
-	case "scenes.local.tsv", "owner-log.tsv", "seat.lock", "config.json":
-		return false
-	}
-	return true
+	return !slices.Contains(xss{"scenes.local.tsv", "owner-log.tsv", "seat.lock", "config.json"}, xlow(xfb(path)))
 }
 
 // ---- listing ----
@@ -334,28 +303,14 @@ func flavour(tag string) string {
 
 // ---- plan ----
 
-// gcPlan picks what to delete from units (newest first). Tag modes keep the protected tags and
-// the newest Keep of each flavour and delete the rest; the others keep the newest Keep, delete
-// what is older than Age, then delete oldest first until the total is within Max.
-func gcPlan(rule gcRule, units []gcUnit, now xtm, protected map[string]bool) []gcUnit {
-	var del []gcUnit
-	// tagdirs (agent/syms): capped by size and age like folders, but a tag on the console or proven,
-	// one copied in this run, and a deployed tag whose build is gone (this is its only copy) stay.
-	locked := func(u gcUnit) bool {
-		if rule.Mode != "tagdirs" {
-			return false
-		}
-		return protected[u.Name] || rule.Fresh[u.Name] || (rule.Deployed[u.Name] && !exists(pjoin(rule.BuildsDir, u.Name+".xbe")))
-	}
+func gcPlan(rule gcRule, units []gcUnit, now xtm, protected map[string]bool) (del []gcUnit) {
 	if rule.Mode == "tags" {
 		seen := map[string]int{}
 		for _, u := range units {
-			if protected[u.Name] {
-				continue
-			}
-			seen[u.Flav]++
-			if seen[u.Flav] > rule.Keep {
-				del = append(del, u)
+			if !protected[u.Name] {
+				if seen[u.Flav]++; seen[u.Flav] > rule.Keep {
+					del = append(del, u)
+				}
 			}
 		}
 		return del
@@ -364,24 +319,17 @@ func gcPlan(rule gcRule, units []gcUnit, now xtm, protected map[string]bool) []g
 	for _, u := range units {
 		total += u.Size
 	}
-	gone := make([]bool, len(units))
 	for i := len(units) - 1; i >= rule.Keep; i-- {
-		if rule.Age > 0 && now.Sub(units[i].Mod) > rule.Age && !locked(units[i]) {
-			gone[i] = true
-			total -= units[i].Size
+		u := units[i]
+		if rule.Mode == "tagdirs" && (protected[u.Name] || rule.Fresh[u.Name] || (rule.Deployed[u.Name] && !exists(pjoin(rule.BuildsDir, u.Name+".xbe")))) {
+			continue
 		}
-	}
-	for i := len(units) - 1; i >= rule.Keep && rule.Max > 0 && total > rule.Max; i-- {
-		if !gone[i] && !locked(units[i]) {
-			gone[i] = true
-			total -= units[i].Size
-		}
-	}
-	for i, u := range units {
-		if gone[i] {
+		if (rule.Age > 0 && now.Sub(u.Mod) > rule.Age) || (rule.Max > 0 && total > rule.Max) {
+			total -= u.Size
 			del = append(del, u)
 		}
 	}
+	slices.Reverse(del)
 	return del
 }
 
@@ -423,22 +371,14 @@ func loadConsoleTags() map[string]consoleTag {
 	return m
 }
 
-func saveConsoleTags(m map[string]consoleTag) {
+func noteConsoleTag(slot, tag, fileTag string) {
+	m := loadConsoleTags()
+	m[slot] = consoleTag{Tag: tag, FileTag: fileTag, At: nowStamp()}
 	if p, err := agentPath("xbx_console_tags.json"); err == nil {
 		writeJSON(p, m, true)
 	}
 }
 
-// noteConsoleTag records that slot (dev, good or test) now holds the build tag / builds name fileTag.
-func noteConsoleTag(slot, tag, fileTag string) {
-	m := loadConsoleTags()
-	m[slot] = consoleTag{Tag: tag, FileTag: fileTag, At: nowStamp()}
-	saveConsoleTags(m)
-}
-
-// ---- run ----
-
-// gcRunRule applies one rule. dry reports and deletes nothing.
 func gcRunRule(rule gcRule, roots xss, now xtm, protected map[string]bool, dry bool) GCResult {
 	res := GCResult{Kind: rule.Kind, Dir: rule.Dir}
 	if rule.Mode == "rotate" {
@@ -451,18 +391,12 @@ func gcRunRule(rule gcRule, roots xss, now xtm, protected map[string]bool, dry b
 		}
 		return res
 	}
+	res.UnitsBefore = len(units)
 	for _, u := range units {
-		res.UnitsBefore++
 		res.BytesBefore += u.Size
 	}
 	for _, u := range gcPlan(rule, units, now, protected) {
-		ok := true
-		for _, p := range u.Paths {
-			if !gcSafe(roots, rule.Dir, p) {
-				ok = false
-			}
-		}
-		if !ok {
+		if slices.ContainsFunc(u.Paths, func(p string) bool { return !gcSafe(roots, rule.Dir, p) }) {
 			res.Notes = append(res.Notes, "not deleted (protected): "+u.Name)
 			continue
 		}
@@ -471,28 +405,23 @@ func gcRunRule(rule gcRule, roots xss, now xtm, protected map[string]bool, dry b
 			continue
 		}
 		if rule.Mode == "tags" && rule.SymsDir != "" && rule.Deployed[u.Name] && !dry {
-			// a build that was ever on the console: its symbols are kept before the build goes
 			if err := keepBuildSyms(rule.SymsDir, u); err != nil {
 				res.Failed++
 				res.Notes = append(res.Notes, "not deleted (symbols could not be kept: "+err.Error()+"): "+u.Name)
 				continue
 			}
 			if rule.Fresh != nil {
-				rule.Fresh[u.Name] = true // the syms rule must not delete it in this run
+				rule.Fresh[u.Name] = true
 			}
 		}
-		if !dry {
-			for _, p := range u.Paths {
-				if err := os.RemoveAll(p); err != nil {
-					res.Failed++
-					ok = false
-				}
+		ok := true
+		for _, p := range u.Paths {
+			if !dry && os.RemoveAll(p) != nil {
+				res.Failed, ok = res.Failed+1, false
 			}
 		}
 		if ok {
-			res.UnitsFreed++
-			res.BytesFreed += u.Size
-			res.Names = append(res.Names, u.Name)
+			res.UnitsFreed, res.BytesFreed, res.Names = res.UnitsFreed+1, res.BytesFreed+u.Size, append(res.Names, u.Name)
 		}
 	}
 	res.BytesAfter = res.BytesBefore - res.BytesFreed
@@ -537,45 +466,37 @@ func gcRotate(rule gcRule, roots xss, dry bool, res GCResult) GCResult {
 		return res
 	}
 	if rule.Keep >= 1 {
-		last := rot(rule.Keep)
-		if s := size(last); s >= 0 && xrm(last) == nil {
-			res.UnitsFreed++
-			res.BytesFreed += s
+		if s := size(rot(rule.Keep)); s >= 0 && xrm(rot(rule.Keep)) == nil {
+			res.UnitsFreed, res.BytesFreed = res.UnitsFreed+1, res.BytesFreed+s
 		}
 		for i := rule.Keep - 1; i >= 1; i-- {
 			gcRename(rot(i), rot(i+1))
 		}
 		if err := gcRename(tmp, base+".1"); err != nil {
 			res.Failed++
-			gcRename(tmp, base) // put it back
+			gcRename(tmp, base)
 		}
 	} else if xrm(tmp) == nil {
-		res.UnitsFreed++
-		res.BytesFreed += cur
+		res.UnitsFreed, res.BytesFreed = res.UnitsFreed+1, res.BytesFreed+cur
 	}
 	res.BytesAfter = res.BytesBefore - res.BytesFreed
 	return res
 }
 
-// gcAll runs every rule (or only the kind). It also reports stale symbol copies.
-func gcAll(rules []gcRule, only string, dry bool, now xtm) []GCResult {
-	roots, prot, deployed := gcRoots(), gcProtectedTags(), gcDeployedTags()
-	var out []GCResult
-	fresh := map[string]bool{}
+func gcAll(rules []gcRule, only string, dry bool, now xtm) (out []GCResult) {
+	roots, prot, deployed, fresh := gcRoots(), gcProtectedTags(), gcDeployedTags(), map[string]bool{}
 	for _, r := range rules {
 		if only != "" && r.Kind != only {
 			continue
 		}
 		r.Fresh = fresh
-		if r.Mode == "tags" {
+		switch r.Mode {
+		case "tags":
 			if a, err := agentDir(); err == nil {
-				r.SymsDir = pjoin(a, "syms")
-				r.Deployed = deployed
+				r.SymsDir, r.Deployed = pjoin(a, "syms"), deployed
 			}
-		}
-		if r.Mode == "tagdirs" {
-			r.Deployed = deployed
-			r.BuildsDir = r.Dir // placeholder replaced below
+		case "tagdirs":
+			r.Deployed, r.BuildsDir = deployed, r.Dir
 			if bd, err := gcResolve("builds:"); err == nil {
 				r.BuildsDir = bd
 			}
@@ -593,27 +514,21 @@ func gcAll(rules []gcRule, only string, dry bool, now xtm) []GCResult {
 	return out
 }
 
-// staleSyms lists tags whose kept symbol copy (agent/syms/<tag>/) differs in content from the
-// builds/ file of the same tag AND whose builds/ file is newer. (symFile prefers the kept copy.)
-func staleSyms(buildsDir, symsRoot string) xss {
+func staleSyms(buildsDir, symsRoot string) (stale xss) {
 	ents, err := os.ReadDir(symsRoot)
 	if err != nil {
 		return nil
 	}
-	var stale xss
 	for _, e := range ents {
 		if !e.IsDir() {
 			continue
 		}
 		tag := e.Name()
-		for _, ext := range []string{".nm", ".map"} {
+		for _, ext := range [2]string{".nm", ".map"} {
 			bp, kp := pjoin(buildsDir, tag+ext), pjoin(symsRoot, tag, tag+ext)
 			b, err1 := xst(bp)
 			k, err2 := xst(kp)
-			if err1 != nil || err2 != nil || !b.ModTime().After(k.ModTime()) {
-				continue
-			}
-			if b.Size() != k.Size() || fileSum(bp) != fileSum(kp) {
+			if err1 == nil && err2 == nil && b.ModTime().After(k.ModTime()) && (b.Size() != k.Size() || fileSum(bp) != fileSum(kp)) {
 				stale = append(stale, tag)
 				break
 			}
@@ -624,48 +539,34 @@ func staleSyms(buildsDir, symsRoot string) xss {
 }
 
 func fileSum(p string) [32]byte {
-	b, err := xrf(p)
-	if err != nil {
-		return [32]byte{}
+	if b, err := xrf(p); err == nil {
+		return sha256.Sum256(b)
 	}
-	return sha256.Sum256(b)
+	return [32]byte{}
 }
-
-// ---- automatic hooks ----
 
 func readGCState() (string, map[string]int64) {
 	m := map[string]int64{}
 	return readAgentJSON("gc_state.json", &m), m
 }
 
+func gcDueAt(m map[string]int64, kind string, now xtm) bool {
+	t, ok := m[kind]
+	return !(ok && now.Sub(time.Unix(t, 0)) < gcThrottle && now.After(time.Unix(t, 0)))
+}
+
 func gcDue(kind string, now xtm) bool {
 	p, m := readGCState()
-	t, ok := m[kind]
-	return p != "" && !(ok && now.Sub(time.Unix(t, 0)) < gcThrottle && now.After(time.Unix(t, 0)))
+	return p != "" && gcDueAt(m, kind, now)
 }
 
-func gcMark(kinds xss, now xtm) {
-	p, m := readGCState()
-	if p == "" {
-		return
-	}
-	for _, k := range kinds {
-		m[k] = now.Unix()
-	}
-	writeJSON(p, m, false)
-}
-
-// gcAfterWrite is the one line a writer calls after it wrote a file of this kind. It never fails
-// and never delays the command by more than one directory scan a minute.
 func gcAfterWrite(kind string) { gcAuto(os.Stderr, func(r gcRule) bool { return r.Kind == kind }) }
-
-// gcAfterCommand runs the kinds whose "after" column names the command that just finished.
 func gcAfterCommand(w io.Writer, cmd string) {
 	gcAuto(w, func(r gcRule) bool { return slices.Contains(r.After, cmd) })
 }
 
 func gcAuto(w io.Writer, pick func(gcRule) bool) {
-	defer func() { recover() }() // cleaning must never fail the command that triggered it
+	defer func() { recover() }()
 	if !gcEnabled() {
 		return
 	}
@@ -674,17 +575,20 @@ func gcAuto(w io.Writer, pick func(gcRule) bool) {
 	if err != nil {
 		return
 	}
+	p, st := readGCState()
+	if p == "" {
+		return
+	}
 	var sel []gcRule
-	var kinds xss
 	for _, r := range rules {
-		if pick(r) && gcDue(r.Kind, now) {
-			sel, kinds = append(sel, r), append(kinds, r.Kind)
+		if pick(r) && gcDueAt(st, r.Kind, now) {
+			sel, st[r.Kind] = append(sel, r), now.Unix()
 		}
 	}
 	if len(sel) == 0 {
 		return
 	}
-	gcMark(kinds, now)
+	writeJSON(p, st, false)
 	for _, res := range gcAll(sel, "", false, now) {
 		if res.BytesFreed > 0 || res.UnitsFreed > 0 {
 			xfp(w, "xbx: gc %s: freed %s (%d items), %s left\n", res.Kind, humanSize(res.BytesFreed), res.UnitsFreed, humanSize(res.BytesAfter))

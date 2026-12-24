@@ -3,13 +3,14 @@ package main
 const coldRebootRemovedMsg = "cold reboot removed from xbx: ask the user to cold-reset the Xbox directly"
 
 func init() {
-	register(&Cmd{
-		Name:  "launch",
-		Short: "removed: cold reboot requires the user",
-		Usage: "xbx launch",
-		Help:  "UNAVAILABLE — " + coldRebootRemovedMsg + "\n\nExample:\n  xbx --ticket N run LOCAL.xbe   (warm relaunch of a scratch build)",
-		Run: func(c *Ctx, _ []string) int {
-			return c.Refuse("unavailable", coldRebootRemovedMsg)
-		},
-	})
+	for _, c := range [2][2]string{
+		{"launch", "xbx --ticket N run LOCAL.xbe   (warm relaunch of a scratch build)"},
+		{"reboot", "xbx --ticket N relaunch   (warm relaunch of the running build)"},
+	} {
+		register(&Cmd{
+			Name: c[0], Short: "removed: cold reboot requires the user", Usage: "xbx " + c[0],
+			Help: "UNAVAILABLE — " + coldRebootRemovedMsg + "\n\nExample:\n  " + c[1],
+			Run:  func(ctx *Ctx, _ []string) int { return ctx.Refuse("unavailable", coldRebootRemovedMsg) },
+		})
+	}
 }
