@@ -697,11 +697,53 @@ void mem_release(mem_handle_t *h)
     memset(h, 0, sizeof *h);
 }
 
+#define MEM_MAX_TEMP_BUMPS 4u
+static struct {
+    mem_handle_t *h;
+    uint32_t      id;
+    uint8_t       prev_prio;
+    uint8_t       active;
+} mem_tb[MEM_MAX_TEMP_BUMPS];
+
+uint32_t mem_temp_bump(mem_handle_t *h, uint32_t owner_id, uint8_t boost_prio)
+{
+    u32 i, prev;
+    u8 bp;
+    int free_i = -1;
+    if (!h || !h->id || !owner_id) return 0u;
+    prev = mem_get_priority(h);
+    if (prev == 0u || prev == (u32)MEM_PRIO_FIXED) return 0u;
+    bp = boost_prio > (u8)MEM_PRIO_ELASTIC_MAX ? (u8)MEM_PRIO_ELASTIC_MAX : boost_prio;
+    for (i = 0u; i < MEM_MAX_TEMP_BUMPS; i++) {
+        if (mem_tb[i].active) {
+            if (mem_tb[i].id == h->id) return mem_set_priority(h, bp);
+        } else if (free_i < 0) free_i = (int)i;
+    }
+    if (free_i < 0 || !mem_set_priority(h, bp)) return 0u;
+    mem_tb[free_i].h = h;
+    mem_tb[free_i].id = h->id;
+    mem_tb[free_i].prev_prio = (u8)prev;
+    mem_tb[free_i].active = 1u;
+    return 1u;
+}
+
+static void mem_temp_bump_restore(void)
+{
+    u32 i;
+    for (i = 0u; i < MEM_MAX_TEMP_BUMPS; i++) {
+        if (!mem_tb[i].active) continue;
+        if (mem_tb[i].h && mem_tb[i].h->id == mem_tb[i].id)
+            (void)mem_set_priority(mem_tb[i].h, mem_tb[i].prev_prio);
+        mem_tb[i].h = 0; mem_tb[i].id = 0u; mem_tb[i].prev_prio = 0u; mem_tb[i].active = 0u;
+    }
+}
+
 void mem_frame_tick(void)
 {
     u32 i;
     if (!mem_swept) mem_arena_sweep();
     mem_frame_seq++;
+    mem_temp_bump_restore();
     mem_safe_tick();
     if (mem_frame_live && mem_frame_chunk < MEM_MAX_CHUNKS && mem_ch[mem_frame_chunk].in_use) {
         for (i = 0; i < MEM_MAX_SLOTS; i++) {

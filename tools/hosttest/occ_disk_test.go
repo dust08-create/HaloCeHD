@@ -21,7 +21,6 @@ const occDiskDriver = `
 #include <stdint.h>
 #include <string.h>
 #include "hal/fctx.h"
-#include "sched_contract.h"
 
 typedef uint8_t  u8;
 typedef uint32_t u32;
@@ -46,10 +45,6 @@ static u32 host_async_off, host_async_len;
 fc_pred_t fc_pred;
 
 static u32 mem_pressure_active(void) { return host_oom; }
-static u32 sched_safe_point(u32 opt_pass, u32 pass_id) {
-	(void)pass_id;
-	return (opt_pass && host_oom) ? (u32)SCHED_STALL_SKIP : (u32)SCHED_STALL_NONE;
-}
 
 static u32 fx_crc(const u8 *p, u32 n) {
 	u32 c = 0xFFFFFFFFu, i, k;

@@ -52,7 +52,7 @@ Builds are reproducible: the same commit and the same TAG give the same bytes an
 Size & backbone rules (`tools/h7/data/targets.tsv`, `#1153`, `#1222`):
 - **Unified exchange-rate banks (`#1222`):** Console release XBE uses one unified `hw/bank` (`1.0 ms` CPU = `1.0 ms` GPU = `1.0 MB` release RAM = `300 pts`; `1% = 100 pts` fee on feature close, `0` on `H7_BUG=1` / `Kind: bug`, max bank `600 pts`; `frame_us` is a per-scene stall guardrail, `118 MB` physical RAM cap is non-waivable; `xbe/release/bytes` is `report`). Each PC tool executable (`h7`, `xbx`, `oxosbuild`, `xbepack`, `re`, `scratch`) has its own isolated `tools/bank/<tool>` (`1%` code = `1%` CPU = `1%` Peak RSS = `100 pts`; zero cross-tool or tool↔console borrowing; Go edits require `h7 ab-tool` or owner `tool-waive <tool>`).
 - **Two RAM buckets:** `118 MB` release vs. `10 MB` dev/playtest reserve (`D-arch-237`; `src/dev/` and `src/playtest/` live outside Memory Manager enforcement).
-- **Backbone gates (`#1153`):** `bb-memory`, `bb-pf-gov` (`src/dev/*` exempt), and `bb-sched` enforce module boundaries via shrink-only `tools/h7/data/*_exceptions.tsv`.
+- **Backbone gates (`#1153`, `#1224`):** `bb-memory` and `bb-pf-gov` (`src/dev/*` exempt) enforce module boundaries via shrink-only `tools/h7/data/*_exceptions.tsv`.
 - **Tool code & checks:** Each PC tool executable ratchets down on owning issue closure (`tools/h7/checks` requires an owner grant). Only the owner grants exceptions.
 
 ## The console

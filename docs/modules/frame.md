@@ -44,7 +44,7 @@ Per-frame GPU work: not documented.
 ## Design
 
 Rendering must not leak interpolated transforms into the simulation; snapshot/apply/restore has explicit call boundaries (`src/interp.c`, `emu_interp`). Tick detail and scenery node-matrix skips depend on object type, movement and visibility checks (`src/tick.c`, `emu_nmx`). Attribution separates waits and dev overhead from useful CPU work so the governor can compare costs (`pf_frame`, `pf_window`).
-The required scheduler remains separate from governor and must not use stale frame data as an AA fallback. Pacing must preserve triple buffering across soft/adaptive modes (`present_hook`).
+Pacing must preserve triple buffering across soft/adaptive modes (`present_hook`), and never use stale frame data as an AA fallback.
 
 ## Window context (fctx, #139)
 

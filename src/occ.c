@@ -452,7 +452,6 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "pf.c"                         /* the profiling module's frame core (#327: quantities, thunks, frame close, windows, GPU idle split; was fa.c) */
 #include "gov.c"
 #include "gov_glue.c"                  /* governor frame glue / A/B / PERF OPTS (was 42_gov_glue_ab.asm, #55) */
-#include "sched.c"                       /* top-level L3 scheduler DAG, N+1 slots, stall selector (#477 Phase B5b) */
 #include "cbsp.c"                       /* collision-BSP node tests (was 52_cbsp.asm, #55) */
 #include "lights.c"                     /* dynamic-light scissor decisions (was 43_lights.asm, #55) */
 #include "gov_waits.c"                  /* frame waits, limiter, CPU levers (was 47/53, #55) */

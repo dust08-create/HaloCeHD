@@ -1,3 +1,0 @@
-# Shrink-only exception list for tools/h7 check bb-sched (#1153, backbone.md, scheduler.md).
-# Format: path<TAB>reg|dag|group|alias|orphan<TAB>sites
-# Ratchet: this list only shrinks. Do not add new files or increase counts.

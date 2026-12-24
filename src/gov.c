@@ -166,7 +166,6 @@ void gov_cache_register(mem_handle_t *h, u32 owner_id, u8 domain, u8 base_prio, 
     e->pf_cost_q = pf_cost_q; e->eff_prio = e->base_prio; e->active = 1u; e->rsv = 0u;
 }
 #pragma GCC pop_options
-uint32_t sched_mem_bump(mem_handle_t *h, uint32_t owner_id, uint8_t boost_prio);
 PF_CO static void gov_cache_tick(u32 bn, u32 mem_press)
 {
     u32 i;
@@ -195,7 +194,7 @@ PF_CO static void gov_cache_tick(u32 bn, u32 mem_press)
             u32 st = mem_resize(e->h, e->h->granted_bytes + e->step_b);
             if (st == (u32)MEM_ST_REFUSED && w_us >= 300u) {
                 u32 bp = (u32)e->eff_prio + 20u;
-                if (sched_mem_bump(e->h, e->owner_id, (u8)(bp > MEM_PRIO_ELASTIC_MAX ? MEM_PRIO_ELASTIC_MAX : bp)))
+                if (mem_temp_bump(e->h, e->owner_id, (u8)(bp > MEM_PRIO_ELASTIC_MAX ? MEM_PRIO_ELASTIC_MAX : bp)))
                     st = mem_resize(e->h, e->h->granted_bytes + e->step_b);
             }
             if (st == (u32)MEM_ST_GRANTED) { e->dwell = 3u; e->grow_reqs++; gov_cache_grows++; }
@@ -232,7 +231,6 @@ PF_CO static void gov_opath_tick(u32 bn, u32 over, u32 under, u32 gpu, u32 targe
         if (++gov_opath_cnt >= 2u) { gov_occ_path = want; gov_opath_cnt = 0u; gov_opath_dwell = 4u; gov_opath_switches++; }
     } else gov_opath_cnt = 0u;
 }
-void sched_frame_begin(const gov_plan_t *gov, uint32_t mem_pressure);
 u32 gov_ph[GPH_N], gov_ph_new;            /* asm: GPU us per phase of the last sample frame */
 /* governor GPU BUSY from the phase markers (asm gpu_frame fills, frame-2): g = GPU us, c = CPU us of each marker,
  * relative to window begin. The GPU waits for the CPU when it is starved; off = min(g - c) = the latency at the
@@ -1459,7 +1457,6 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
         gov_cache_tick(bn, mp);
         gov_occ_cht_tick(mp);
         gov_opath_tick(bn, over, under, gpu, target_us);
-        sched_frame_begin(gov_plan_current(), mp);
     }
     /* hybrid hook: ADAPTIVE QUALITY off, CPU-bound and over while SEAM draws = a window for the S-HYB path (no visual change) */
     gov_seam_hyw = gov_pf_n - gov_seam_fn <= 2u && !(gov_allow & GOV_AQ) && bn == GR_CPU && over;
