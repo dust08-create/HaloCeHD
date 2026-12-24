@@ -486,7 +486,7 @@ static void occ_disk_tick(void)
 #endif
     if (od_dirty && !od_in_flight && (od_grace || flush_req) && !fz_loading()) (void)od_commit_header();
     if (od_in_flight) return;
-    if (sched_safe_point(1u, 0xC104u) == (u32)SCHED_STALL_SKIP || mem_pressure_active()) return;
+    if (mem_pressure_active()) return;
     idx = od_pick_prefetch();
     if (idx != 0xFFFFFFFFu) (void)od_issue_async(idx);
 }

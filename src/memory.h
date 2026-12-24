@@ -49,6 +49,7 @@ uint32_t           mem_resize(mem_handle_t *h, uint32_t new_target_bytes);
 void               mem_release(mem_handle_t *h);
 uint32_t           mem_set_priority(const mem_handle_t *h, uint8_t prio);
 uint32_t           mem_get_priority(const mem_handle_t *h);
+uint32_t           mem_temp_bump(mem_handle_t *h, uint32_t owner_id, uint8_t boost_prio);
 uint32_t           mem_is_disk_backed(const mem_handle_t *h);
 uint32_t           mem_pending_shrink(const mem_handle_t *h);
 uint32_t           mem_ack_shrink(mem_handle_t *h, uint16_t retire_slot);

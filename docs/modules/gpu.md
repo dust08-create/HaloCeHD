@@ -58,4 +58,4 @@ V2 triple buffering remains required across present modes (`createdevice_hook`, 
 ## Open questions
 
 Full inventory enforcement for legacy assembly and console acceptance at all display/present combinations are not documented as complete.
-Offscreen elastic client integration is a memory-manager design contract, not an existing scheduler API.
+Offscreen elastic client integration is a memory-manager design contract (`memory.h`).

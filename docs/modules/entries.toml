@@ -19,7 +19,7 @@ memory = ["kern_boot", # asm label call from 10_core_hooks.asm kernel_init (#770
   "dv_avail_sample", # called by dev/telem.c and dev/xl/xl.c, both included into occ.c (unity build)
   "mem_acquire", "mem_resize", "mem_release", "mem_arena_sweep", "mem_frame_tick",
   "mem_stat_current", "mem_pressure_active", "mem_arena_free_bytes", "mem_arena_free_min_bytes",
-  "mem_set_priority", "mem_get_priority", "mem_is_disk_backed", "mem_pending_shrink", "mem_ack_shrink", "mem_safe_tick",
+  "mem_set_priority", "mem_get_priority", "mem_temp_bump", "mem_is_disk_backed", "mem_pending_shrink", "mem_ack_shrink", "mem_safe_tick",
   "mem_report_alloc", "mem_report_free", "mem_report_used_count",
 ]
 governor = ["rate_apply", "rate_key", "rate_label", "rate_move", "gov_glue_tick", "gov_glue_stats_tier", "gov_glue_popts", "gov_cache_register"]
@@ -59,10 +59,4 @@ profiling = ["pf_cal_boot", "pf_cal_tick", "pf_now", "pf_clk", "pf_cull_cyc", "p
   "pf_lw_t1", # PF_LW timing macros (pf.h): a static, reached only through the macro
   # S291_MEMO macro (pf.h): a static inline, reached only through the macro
   "pf_gov_end", # PF_GOV_SCOPE macro (pf.c): the cleanup attribute of the scope calls it (gov.c)
-]
-scheduler = ["sched_reset", "sched_slot_register", "sched_plan_build", "sched_plan_current", "sched_plan_order", "sched_stall_choose",
-  "sched_frame_begin", # called from gov.c:gov_frame at each governor window close
-  "sched_safe_point", # called from present_pacing.c:pp_frame_end_c (D-arch-162 safe-point stall drain + OOM skip)
-  "sched_slot_is_enabled", "sched_occ_slot_record", "sched_occ_slot_late", # called from dev/occ_hyb.c for N+1 occlusion slot arming + zero-wait fallback
-  "sched_mem_bump", # #1206 Slice 5b: temporary deadline priority boost restored at next sched_safe_point()
 ]

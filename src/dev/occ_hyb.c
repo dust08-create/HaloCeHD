@@ -447,7 +447,7 @@ void hyb_e(u32 count, u32 gcal)
                 break;
             }
         }
-        if (tried) sched_occ_slot_record(matched);
+        (void)tried; (void)matched;
     }
     /* (b) the head of N+1, unless the slot is committed */
     if (!(pt & HC_SLOT) || (hp.code & HC_LOST)) {
@@ -478,7 +478,7 @@ static void hyb_slot_arm_id(u32 sid)
     if (hy_slot_fno != occ_frame_no) { hy_slot_e = 0; hy_slot_fno = occ_frame_no; }
     if (!hyb_on || !(hyb_fl & HF_SLOT) || !occ_valid || !hy_primary || !hyb_va || !hy_vsh || !nrng) return;
     if (occ_st.windows != 1u || (TF_MSTYPE & 0x3000u) || hy_lock || (hyb_on == 2u && hy_last_path == 0)) return;
-    if (hyb_on == 2u && gov_opath_en && !sched_slot_is_enabled(SCHED_SLOT_N_PLUS_1_OCC)) return;
+    if (hyb_on == 2u && gov_opath_en && gov_occ_path != OCC_PATH_GPU) return;
     if (!gown_rawok()) return;                          /* (never inside a draw) */
     for (r = 0; r < nrng && !hy_use(r); r++) { }       /* this frame's ranges (the walk of N): any valid VB for the dummy draw */
     if (r >= nrng) return;
@@ -572,7 +572,7 @@ u32 hyb_collect(void)
     if (!hy_cam_match(&hy_ecam)) { hyb_st[H_CAMMIS]++; return 0; }
     if (hyb_force_late || !(e = hy_which())) {
         hp.late = 1; hyb_st[H_LATE]++; hy_code(HC_LATE);
-        (void)sched_occ_slot_late(occ_frame_no, 0xC101u);
+        { pf_pass_stall_t st = { 0xC101u, 0xC100u, 0u, 0u, 1u, (u8)PF_WAIT_GPU_FENCE, (u8)PF_STALL_GPU, 0u }; (void)pf_stall_record(&st); }
         return 0;                                       /* never wait: the CPU raster now */
     }
     hyb_st[H_READY]++; hy_code(HC_READY);
