@@ -304,6 +304,21 @@ o2_bsp1:
 ; culled range is redirected to its compact copy: slot base temporarily = (copy - IB) / 6 -
 ; first (occ_cull_early aligned the copies), EAX = visible count; nothing visible = skipped.
 o2_sub:
+%ifdef OCC_HYB
+    cmp     dword [OCC_hy_wldn_on], 0         ; #1171 Slice 2: S5..S10 mid-WLDN adaptive slots (0 reg clobber)
+    je      .wldn_done
+    inc     dword [OCC_hy_wldn_n]
+    cmp     dword [OCC_hy_wldn_cd], 0
+    jle     .wldn_done
+    dec     dword [OCC_hy_wldn_cd]
+    jnz     .wldn_done
+    pushad
+    call    occ_xsave
+    call    OCC_hyb_wldn_arm
+    call    occ_xrest
+    popad
+.wldn_done:
+%endif
     cmp     dword [OCC_occ_early], 0
     je 0x07A2F0
     cmp     dword [OCC_occ_valid], 0

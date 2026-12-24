@@ -76,8 +76,8 @@ typedef char hyb_layout_check[(H_NE == 2 && H_PCPU == 10 && H_LAT == 35 && H_EST
 enum { HC_HEAD = 1u, HC_SLOT = 2u, HC_READY = 4u, HC_LATE = 8u, HC_LOST = 0x10u, HC_USED = 0x20u, HC_VERIFY = 0x40u, HC_ELIG = 0x80u };
 
 u32 hyb_on = 2u; /* #1206 Slice A: default 2 (governor auto-select) in all flavours; TELEM pokes 0/1/2/3 */
-u32 hyb_fl = HF_DSTALL | HF_ERODE; /* HEAD WC-body + D-STALL + 3x3 MMX erode (HF_SLOT opt-in via TELEM poke; avoids pre-Present RT/idle stall) */
-u32 hyb_margin = 512u, hyb_gain = 100u;
+u32 hyb_fl = HF_DSTALL | HF_ERODE | HF_SLOT | HF_SLOTALL; /* #1171 Slice 2: 16 zero-cost NOP-JUMP slots armed every eligible frame */
+u32 hyb_margin = 2048u, hyb_gain = 100u;
 u32 hyb_used;    /* this window's occ_zb came from the GPU (occ_draw mode 0 skips) */
 u32 hyb_scn_used; /* ... and that GPU depth holds the scenery occluders too (occ_scen_raster only builds the hi-Z) */
 u32 hyb_va, hyb_bva; /* depth 0+1 (144 KB cached) / slot body (64..128 KB WC < 64 MiB); 0 = released */
@@ -119,7 +119,7 @@ static const mem_contract_t hy_depth_contract = {
 		.min_bytes    = 2u * HY_BYTES,
 		.target_bytes = 2u * HY_BYTES,
 		.max_bytes    = 2u * HY_BYTES,
-		.flags        = MEM_PRIO_FIXED,
+		.flags        = MEM_PRIO_FIXED | MEM_FLAG_LOW_64M,
 		.lifetime     = (u8)MEM_LIFE_MAP,
 		.mem_class    = (u8)MEM_CLASS_GPU_CONTIG,
 		.oom_policy   = (u8)MEM_OOM_REFUSE,
@@ -150,98 +150,22 @@ static const mem_contract_t hy_body_contract = {
 	.reserved   = 0u
 };
 
-/* ---- generic push-buffer slots (4 phase boundaries: gm_lgt, gm_trs, gm_post, hyb_present) ----
- * #1206 Slice D: the slot insertion point (a) is a TELEM poke (hyb_fl HF_SLOT, default off; hyb_slot_arm_id only ever gets sid 0): outside TELEM it is
- * compiled out (HY_SLOT_EN() is 0) and the slot table shrinks to the one slot the single pre-Present arming would use. */
+/* ---- #1171 Slice 2: GPU preemption slots delegated to gpu_preempt (64 bit-packed frame-deduped slots, 2.3 KB BSS) ---- */
+#define HS_N            GP_MAX_SLOTS
+#define HYB_SAFE_MARGIN GP_SAFE_MARGIN
+#define HYB_CONFIRM_MIN GP_CONFIRM_MIN
+#define HY_TAIL_DW      GP_TAIL_DW
+#define HY_SLOT_EN()    (hyb_fl & HF_SLOT)
+#define HS_JMP(phys)    GP_JMP(phys)
+#define HS_NOP(va)      GP_NOP(va)
+#define hs_glin         gp_glin
+
+u32 hy_wldn_on, hy_wldn_n, hy_wldn_cd, hy_wldn_sid;
+static u32 hy_wldn_stride = 2u, hy_trs_stride = 4u, hy_trs_last_n;
+static u32 hy_vs_slot, hy_vs_n, hy_vs_loaded;
+u32 hy_slot_hit_sid = 0xFFu; /* last winning slot: 0..63, 0xFE = HEAD, 0xFF = CPU */
 #ifdef TELEM
-#define HS_N 4u
-#define HY_SLOT_EN() (hyb_fl & HF_SLOT)
-#else
-#define HS_N 1u
-#define HY_SLOT_EN() (0u)
-#endif
-struct hslot { u32 va, lin, frame, gen, used; }; /* ring VA of reserved word, linear pos, arm frame, gown gen */
-struct hslot hs_tab[HS_N];
-#define HS_NR (HS_N + 1u)      /* [0..HS_N-1] armed slots, [HS_N] the head's WC JUMP body */
-u32 pbj_rgn[HS_NR][3]; /* body regions for pbj_gpos_at: { phys | 0x80000000 start, end, rva } */
-#ifdef TELEM
-static u32 hy_head_va, hy_head_fno; /* the head's ring JUMP word (gown_scan must skip it) */
-#endif
-
-static u32 hs_glin(void) /* the GPU's linear read position now (one MMIO read) */
-{
-	const u32 *dev = PBJ_DEV;
-	u32 g;
-	pbj_track(dev);
-	g = pbj_gpos();
-	if (g < dev[4] || g >= dev[5]) return pbj_plast;
-	return pbj_lin(dev, g);
-}
-
-#define HS_NOP(va) ((((u32)(va) + 4u) & 0x0FFFFFFFu) | 1u) /* JUMP(word + 4): no-op jump */
-
-static void hs_record(u32 id, u32 va)
-{
-	pbj_track(PBJ_DEV);
-	hs_tab[id].va = va;
-	hs_tab[id].lin = pbj_lin(PBJ_DEV, va);
-	hs_tab[id].frame = occ_frame_no;
-	hs_tab[id].gen = gown_gen_all;
-	hs_tab[id].used = 0;
-	pbj_rgn[id][2] = 0;
-	hy_z_rlin = hs_tab[id].lin + 4u;
-	hy_z_rlin_valid = 1u;
-}
-
-/* read-only pre-check before spending CPU writing the WC body: 1 = GET still >= margin bytes ahead */
-static u32 hs_can_fill(u32 id, u32 margin)
-{
-	const struct hslot *s = &hs_tab[id];
-	const u32 *dev = PBJ_DEV;
-	u32 ring = dev[0x3E8u / 4u] ? dev[0x3E8u / 4u] : dev[5] - dev[4];
-	if (*(volatile const u32 *)s->va != HS_NOP(s->va)) return 0;
-	pbj_track(dev);
-	if (pbj_lin(dev, dev[0]) - s->lin + margin >= ring) return 0;
-	if ((s32)(s->lin - hs_glin()) < (s32)margin) return 0;
-	return 1;
-}
-
-/* patch slot id to JUMP(body) if GPU is still >= margin bytes ahead: 0 = passed/reused, 1 = committed, 2 = race possibly lost */
-static u32 hs_fill(u32 id, u32 body, u32 bend, u32 margin)
-{
-	struct hslot *s = &hs_tab[id];
-	if (!hs_can_fill(id, margin)) return 0;
-	pbj_rgn[id][0] = (body & 0x0FFFFFFFu) | 0x80000000u;
-	pbj_rgn[id][1] = (bend & 0x0FFFFFFFu) | 0x80000000u;
-	pbj_rgn[id][2] = s->va + 4u;
-	__asm__ volatile ("sfence" ::: "memory"); /* body visible before ring JUMP word */
-	*(volatile u32 *)s->va = (body & 0x0FFFFFFFu) | 1u;
-	__asm__ volatile ("sfence" ::: "memory"); /* flush WC line for patched word */
-	s->used = 1;
-	return (s32)(s->lin - hs_glin()) < (s32)margin ? 2u : 1u;
-}
-
-/* occ_pbj.c pbj_gpos_at: a GET inside a slot body = the slot word; integer only */
-PBJ_GR u32 hs_gmap(u32 g)
-{
-	u32 k;
-	for (k = 0; k < HS_NR; k++)
-		if (pbj_rgn[k][2] && g >= pbj_rgn[k][0] && g < pbj_rgn[k][1])
-			return pbj_rgn[k][2] - 4u;
-	return 0;
-}
-
-#ifdef TELEM
-/* gpu_own.c CHECK frame scan: a JUMP at a reserved slot word is ours (no-op or body) - 1 = skip it */
-GO_GR u32 hs_slotword(u32 p)
-{
-	u32 k;
-	for (k = 0; k < HS_N; k++)
-		if (hs_tab[k].va == p && hs_tab[k].frame + 2u >= occ_frame_no)
-			return 1;
-	if (hy_head_va == p && hy_head_fno + 2u >= occ_frame_no) return 1;
-	return 0;
-}
+#define hy_snap_fail gp_snap_fail
 #endif
 
 /* ---- surfaces, shader, camera ---- */
@@ -376,7 +300,10 @@ __attribute__((target("no-sse,no-mmx"))) void hyb_snap_flush(void)
 struct hy_pend { u32 on, fno, k, e_head, e_slot, g0, verify, done, late, lat_done, code, scn_ok; };
 static struct hy_pend hp;
 static u32 hy_est_cpu, hy_est_hyb, hy_lock, hy_late_w, hy_probe, hy_last_path, hy_slot_hits, hy_sub_cyc, hy_rb_cyc;
-static u32 hy_body_rlin, hy_body_inuse, hy_body_fence;
+static u32 hy_body_rlin[2], hy_body_inuse[2], hy_body_fence[2];
+static inline u32 hy_bk(u32 k) { return (hyb_bbytes >= 2u * HY_BODY_MIN) ? (k & 1u) : 0u; }
+static inline u32 hy_bsz_of(void) { return (hyb_bbytes >= 2u * HY_BODY_MIN) ? (hyb_bbytes >> 1) : hyb_bbytes; }
+static inline u32 hy_bva_of(u32 k) { return hyb_bva + hy_bk(k) * hy_bsz_of(); }
 static u32 hy_scn_ok, hy_scn_cur;     /* last hy_body: scenery drawn or none eligible / the HEAD JUMP body's value (0 on the D3D path) */
 static u32 hy_e_fno = 0xFFFFFFFFu, hy_gcal = 1024u, hy_ds_frame = 0xFFFFFFFFu;
 static u32 hy_slot_k, hy_slot_e, hy_slot_front, hy_slot_fno = 0xFFFFFFFFu, hy_slot_mask, hy_slot_want;
@@ -429,42 +356,44 @@ static u32 hy_body_alloc(void)
 	return 1;
 }
 
-/* #1206 P0 fix: Slice B tail scenery vertices are DMA-fetched by PGRAPH after PFIFO pulls the return JUMP,
- * so occ_hyb_push reuse and release must wait for BOTH the body's WAIT_FOR_IDLE fence AND PFIFO GET >= hy_body_rlin. */
-static u32 hy_body_idle(void)
+/* #1206 P0 + #1171 ping-pong: two 64 KB halves inside 128 KB occ_hyb_push so Frame N+1 can
+ * inject into a mid-frame slot while Frame N's GPU occlusion pass is still in flight. */
+static u32 hy_body_idle_k(u32 k)
 {
-	u32 k;
-	if (!hy_body_inuse) return 1u;
-	if (hy_body_fence && !hy_landed(hy_body_fence)) return 0u;
-	if ((s32)(hs_glin() - hy_body_rlin) < 0) return 0u;
-	hy_body_inuse = 0u;
-	hy_body_fence = 0u;
-	for (k = 0; k < HS_NR; k++) pbj_rgn[k][2] = 0u;
+	u32 bk = hy_bk(k), lo, hi;
+	if (!hy_body_inuse[bk]) return 1u;
+	if (hy_body_fence[bk] && !hy_landed(hy_body_fence[bk])) return 0u;
+	if ((s32)(hs_glin() - hy_body_rlin[bk]) < 0) return 0u;
+	hy_body_inuse[bk] = 0u;
+	hy_body_fence[bk] = 0u;
+	lo = (hy_bva_of(k) & 0x0FFFFFFFu) | 0x80000000u;
+	hi = lo + hy_bsz_of();
+	gp_rgn_clear_range(lo, hi);
 	return 1u;
 }
 
 static void hy_poll_idle(void)
 {
 	u32 k;
-	for (k = 0; k < 2u; k++)
+	for (k = 0; k < 2u; k++) {
 		if (hy_z_fence[k] && hy_landed(hy_z_fence[k]))
 			hy_z_fence[k] = 0u;
-	(void)hy_body_idle();
+		(void)hy_body_idle_k(k);
+	}
 	if (hy_z_rlin_valid && (s32)(hs_glin() - hy_z_rlin) >= 0) hy_z_rlin_valid = 0u;
 }
 
 static void hy_try_release(u32 release_depth)
 {
-	u32 k;
 	hy_poll_idle();
-	if (hyb_bva && !hy_body_inuse) {
-		for (k = 0; k < HS_NR; k++) pbj_rgn[k][2] = 0u;
+	if (hyb_bva && !hy_body_inuse[0] && !hy_body_inuse[1]) {
+		gp_rgn_clear_all();
 		hyb_bva = 0u;
 		hyb_bbytes = 0u;
 		mem_release(&hy_body_h);
 	}
-	if (release_depth && hyb_va && !hy_body_inuse && !hy_z_rlin_valid && !hy_z_fence[0] && !hy_z_fence[1]) {
-		for (k = 0; k < HS_N; k++) hs_tab[k].va = 0u;
+	if (release_depth && hyb_va && !hy_body_inuse[0] && !hy_body_inuse[1] && !hy_z_rlin_valid && !hy_z_fence[0] && !hy_z_fence[1]) {
+		gp_reset_slots();
 		hy_slot_e = 0u;
 		hy_slot_mask = 0u;
 		hyb_va = 0u;
@@ -533,35 +462,29 @@ static u32 hy_state(u32 k, float fr, u32 do_clear)
 	return 1;
 }
 
-static u32 hy_body(u32 e, u32 ret, u32 gb, u32 ge);
+static u32 hy_body(u32 k, u32 e, u32 ret, u32 gb, u32 ge);
 
 /* (b1) HEAD as one ring JUMP into the WC body (D3D state already flushed by the caller's dummy draw): 0 = nothing committed */
 static u32 hy_head_jump(u32 k)
 {
-	u32 e, gb, ge, *p, bend;
+	u32 e, gb, ge, *p, bend, bva = hy_bva_of(k), bk = hy_bk(k);
 	if (!(e = gown_report(HY_SLOT0 + k))) return 0;
 	gb = gspan_slot_ent(GSPAN_G12(1), 0u);   /* D3D calls: before the push group */
 	ge = gspan_slot_ent(GSPAN_G12(1), 1u);
 	if (!(p = push_begin(1))) return 0;
-	bend = hy_body(e, (u32)p + 4u, gb, ge);
+	bend = hy_body(k, e, (u32)p + 4u, gb, ge);
 	if (!bend) { PUSH_EMIT(HS_NOP(p)); push_end(); return 0; } /* overflow: no-op word, caller falls back to D3D */
-	pbj_rgn[HS_N][0] = (hyb_bva & 0x0FFFFFFFu) | 0x80000000u;
-	pbj_rgn[HS_N][1] = (bend & 0x0FFFFFFFu) | 0x80000000u;
-	pbj_rgn[HS_N][2] = (u32)p + 4u;
+	gp_rgn_set_head(bva, bend, (u32)p + 4u);
 	__asm__ volatile ("sfence" ::: "memory"); /* body + pbj_rgn visible before the ring JUMP word */
-	PUSH_EMIT((hyb_bva & 0x0FFFFFFFu) | 1u);
-	if (!push_end()) { pbj_rgn[HS_N][2] = 0u; return 0; }
+	PUSH_EMIT(HS_JMP(bva));
+	if (!push_end()) { gp_rgn_set_head(0u, 0u, 0u); return 0; }
 	pbj_track(PBJ_DEV);
-	hy_body_inuse = 1u;
-	hy_body_fence = e;
-	hy_body_rlin = pbj_lin(PBJ_DEV, (u32)p) + 4u;
-	hy_z_rlin = hy_body_rlin;
+	hy_body_inuse[bk] = 1u;
+	hy_body_fence[bk] = e;
+	hy_body_rlin[bk] = pbj_lin(PBJ_DEV, (u32)p) + 4u;
+	hy_z_rlin = hy_body_rlin[bk];
 	hy_z_rlin_valid = 1u;
 	hy_scn_cur = hy_scn_ok;
-#ifdef TELEM
-	hy_head_va = (u32)p;
-	hy_head_fno = occ_frame_no;
-#endif
 	return e;
 }
 
@@ -574,7 +497,7 @@ static u32 hy_submit_head(u32 k)
 	e = 0;
 	hy_scn_cur = 0;                      /* only the WC-body JUMP carries the scenery */
 	for (r0 = 0; r0 < hy_n && !hy_use(r0); r0++) { }
-	if (r0 < hy_n && hy_body_alloc() && hy_body_idle()) {
+	if (r0 < hy_n && hy_body_alloc() && hy_body_idle_k(k)) {
 		/* state without the clear (hy_body clears Z), then a dummy draw flushes D3D's deferred state before the raw JUMP */
 		if (!hy_state(k, hy_front_e, 0u)) goto out;
 		hy_vbh[0].data = (u32)rng[r0].vb & 0x0FFFFFFFu;
@@ -717,11 +640,11 @@ static u32 hy_scn_sel(u8 *ord)
  * hy_rows_of gives x = 128 ndc_x + 128.53125, y = -72 ndc_y + 72.53125 (the CPU proj() maps), so the screen area (b-a)x(c-a) of the
  * perspective image is det / (az bz cz) with the y flip: < 0. Level front faces have area * front > 0, GPU state front = +1: FRONT_FACE
  * CW (0x900) + CULL_FACE BACK (0x405) keeps area > 0; the scenery needs the other half: CULL_FACE FRONT (0x404), independent of `front`. */
-static u32 *hy_scn_body(u32 *p)
+static u32 *hy_scn_body(u32 *p, u32 *base, u32 bbytes, u32 tail_dw)
 {
 	struct hy_sobj o[SC_N];
 	u8 ord[SC_N];
-	u32 m, i, tris = 0, *q;
+	u32 m, i, tris = 0, *q, eff_bytes;
 	hy_scn_ok = 0;
 	if (HY_SCN_OFF() || !occ_sctri) return p;
 	if (!(m = hy_scn_sel(ord))) { hy_scn_ok = 1; return p; }
@@ -730,16 +653,94 @@ static u32 *hy_scn_body(u32 *p)
 		o[i].ix = SC_IDX + 3u * e->tri0; o[i].vs = SC_VERT + 3u * e->v0; o[i].ntri = e->ntri; o[i].nv = e->nv;
 		tris += e->ntri;
 	}
-	if (!(q = hy_scn_pack(p, (u32 *)hyb_bva, hyb_bbytes, o, m, hy_front_e > 0.0f ? 0x405u : 0x404u))) { HY_ST_INC(H_SCN_FULL); return p; }
+	eff_bytes = (tail_dw > 20u && bbytes > (tail_dw - 20u) * 4u) ? (bbytes - (tail_dw - 20u) * 4u) : bbytes;
+	if (!(q = hy_scn_pack(p, base, eff_bytes, o, m, hy_front_e > 0.0f ? 0x405u : 0x404u))) { HY_ST_INC(H_SCN_FULL); return p; }
 	hy_scn_ok = 1;
 	HY_ST_ADD(H_SCN_OBJ, m); HY_ST_ADD(H_SCN_TRIS, tris);
 	return q;
 }
 
-/* (a) state-free WC body entered by a ring JUMP whose word is at ret - 4; returns end VA, 0 = does not fit */
-__attribute__((optimize("O2"))) static u32 hy_body(u32 e, u32 ret, u32 gb, u32 ge)
+/* ---- #1171 Slice 2: Top-slot VS load + Self-Contained NV097 Prologue (epilogue in gpu_preempt.c) ---- */
+static u32 hy_vs_ensure_top(void)
 {
-	u32 *p = (u32 *)hyb_bva, *lim = (u32 *)(hyb_bva + hyb_bbytes) - 20, r, i, st = 0;
+	u32 obj;
+	if (!hy_vsh) return 0u;
+	if (hy_vs_loaded) return 1u;
+	obj = hy_vsh & ~1u; /* D3D8 VS handle has bit 0 set to distinguish from FVF */
+	hy_vs_n = *(const u32 *)(obj + 0x10u);
+	if (!hy_vs_n || hy_vs_n > 16u) return 0u;
+	hy_vs_slot = 136u - hy_vs_n;
+	GC_LOADVS(hy_vsh, hy_vs_slot);
+	gp_set_vs_ceil(hy_vs_slot);
+	hy_vs_loaded = 1u;
+	return 1u;
+}
+
+__attribute__((optimize("O2"))) static u32 *hy_emit_prologue(u32 *p, u32 k, float fr, u32 zero_ps)
+{
+	*p++ = 0x00040110u; *p++ = 0u; /* WAIT_FOR_IDLE before surface switch */
+	*p++ = 0x00180200u;
+	*p++ = (HY_W << 16);
+	*p++ = (HY_H << 16);
+	*p++ = 0x00000113u;
+	*p++ = ((HY_W * 2u) << 16) | (HY_W * 2u);
+	*p++ = hy_qdata & 0x0FFFFFFFu;
+	*p++ = (hyb_va + k * HY_BYTES) & 0x0FFFFFFFu;
+	*p++ = 0x00100A20u; *p++ = 0x43008800u; *p++ = 0x42911000u; *p++ = 0u; *p++ = 0u;
+	*p++ = 0x00100AF0u; *p++ = 0x43000000u; *p++ = 0xC2900000u; *p++ = 0x477FFF00u; *p++ = 0u;
+	*p++ = 0x00080394u; *p++ = 0u; *p++ = 0x477FFF00u;
+	*p++ = 0x00040358u; *p++ = 0u;
+	*p++ = 0x0004030Cu; *p++ = 1u;
+	*p++ = 0x0004035Cu; *p++ = 1u;
+	*p++ = 0x00040354u; *p++ = 0x201u;
+	*p++ = 0x00040304u; *p++ = 0u;
+	*p++ = 0x0004033Cu; *p++ = 0u;
+	*p++ = 0x000402A8u; *p++ = 0u;
+	*p++ = 0x0004032Cu; *p++ = 0u;
+	*p++ = 0x000403A0u; *p++ = 0x900u;
+	*p++ = 0x00040308u; *p++ = 1u;
+	*p++ = 0x0004039Cu; *p++ = fr > 0.0f ? 0x405u : 0x404u;
+	*p++ = 0x00040330u; *p++ = 1u;
+	*p++ = 0x00080384u; *p++ = 0x3F800000u; *p++ = 0x40000000u;
+	if (zero_ps) { *p++ = 0x00041E70u; *p++ = 0u; } /* NV097_SET_SHADER_STAGE_PROGRAM = 0 (not 0x1E60 COMBINER_CONTROL!) */
+	*p++ = 0x00041EA0u; *p++ = hy_vs_slot;
+	return p;
+}
+
+__attribute__((optimize("O2"))) static u32 *hy_body_slot_core(u32 k, u32 e, u32 gb, u32 ge, u32 zero_ps)
+{
+	u32 bva = hy_bva_of(k), bsz = hy_bsz_of();
+	u32 *p = (u32 *)bva, *lim = (u32 *)(bva + bsz) - HY_TAIL_DW, r, i, st = 0;
+	hy_scn_ok = 0;
+	p = hy_emit_prologue(p, k, hy_front_e, zero_ps);
+	*p++ = 0x00041EA4u; *p++ = 0;
+	*p++ = 0x00400B80u;
+	for (i = 0; i < 16u; i++) { union { float f; u32 u; } x; x.f = hy_rows[i]; *p++ = x.u; }
+	if (gb && ge) { *p++ = 0x000417D0u; *p++ = (gb & 0x2FFFFFFu) | 0x1000000u; }
+	*p++ = 0x00081D98u; *p++ = ((HY_W - 1u) << 16); *p++ = ((HY_H - 1u) << 16);
+	*p++ = 0x000C1D8Cu; *p++ = 0x0000FFFFu; *p++ = 0u; *p++ = 0x00000001u;
+	for (r = 0; r < hy_n; r++) {
+		const u16 *ix = hy_ix(r);
+		u32 n = 3u * hy_nt(r);
+		if (!hy_use(r)) continue;
+		if (p + hy_draw_dw(n) > lim) return 0;
+		if (rng[r].stride != st) { st = rng[r].stride; *p++ = 0x00041760u; *p++ = (st << 8) | 0x32u; }
+		*p++ = 0x00041720u; *p++ = (u32)rng[r].vb & 0x0FFFFFFFu;
+		p = hy_idx_draw(p, ix, n);
+	}
+	p = hy_scn_body(p, (u32 *)bva, bsz, HY_TAIL_DW);
+	*p++ = 0x00040110u; *p++ = 0; /* WAIT_FOR_IDLE */
+	if (gb && ge) { *p++ = 0x000417D0u; *p++ = (ge & 0x2FFFFFFu) | 0x1000000u; }
+	*p++ = 0x000417D0u; *p++ = (e & 0x2FFFFFFu) | 0x1000000u;
+	HY_ST_ADD(H_BODY_DW, (u32)(p - (u32 *)bva));
+	return p;
+}
+
+/* (a) state-free WC body entered by a ring JUMP (HEAD path) whose word is at ret - 4; returns end VA, 0 = does not fit */
+__attribute__((optimize("O2"))) static u32 hy_body(u32 k, u32 e, u32 ret, u32 gb, u32 ge)
+{
+	u32 bva = hy_bva_of(k), bsz = hy_bsz_of();
+	u32 *p = (u32 *)bva, *lim = (u32 *)(bva + bsz) - 20, r, i, st = 0;
 	hy_scn_ok = 0;
 	*p++ = 0x00041EA4u; *p++ = 0;
 	*p++ = 0x00400B80u;
@@ -757,12 +758,12 @@ __attribute__((optimize("O2"))) static u32 hy_body(u32 e, u32 ret, u32 gb, u32 g
 		*p++ = 0x00041720u; *p++ = (u32)rng[r].vb & 0x0FFFFFFFu;
 		p = hy_idx_draw(p, ix, n);
 	}
-	p = hy_scn_body(p);                   /* #1206 Slice B: scenery occluders behind the BSP ranges, vertices in the buffer's tail */
+	p = hy_scn_body(p, (u32 *)bva, bsz, 20u); /* #1206 Slice B: scenery occluders behind the BSP ranges, vertices in the buffer's tail */
 	*p++ = 0x00040110u; *p++ = 0; /* WAIT_FOR_IDLE */
 	if (gb && ge) { *p++ = 0x000417D0u; *p++ = (ge & 0x2FFFFFFu) | 0x1000000u; }
 	*p++ = 0x000417D0u; *p++ = (e & 0x2FFFFFFu) | 0x1000000u;
-	*p++ = (ret & 0x0FFFFFFFu) | 1u; /* return JUMP behind the ring word that entered the body */
-	HY_ST_ADD(H_BODY_DW, (u32)(p - (u32 *)hyb_bva));
+	*p++ = HS_JMP(ret); /* return JUMP behind the ring word that entered the body */
+	HY_ST_ADD(H_BODY_DW, (u32)(p - (u32 *)bva));
 	return (u32)p;
 }
 
@@ -792,52 +793,51 @@ void hyb_e(u32 count, u32 gcal)
 	hy_rows_of(&hy_ecam);
 	hy_front_e = front;
 
-	/* (a) 4-slot scheduler injection: try earliest armed slot first (0:gm_lgt, 1:gm_trs, 2:gm_post, 3:hyb_present) */
-	if (HY_SLOT_EN() && hy_slot_k == k && hy_slot_e) {
-		u32 sid, gb = 0u, ge = 0u, g_armed = 0u, body_end = 0u;
+	/* (a) #1171 Slice 2: 64-slot gpu_preempt build-first zero-cost NOP-JUMP injection */
+	hy_slot_hit_sid = 0xFFu;
+	if (HY_SLOT_EN() && hy_vs_ensure_top() && hy_slot_mask) {
+		u32 sid = GP_SID_NONE, gb, ge, se, *tail, *bend;
 		hy_poll_idle();
-		for (sid = 0u; sid < HS_N; sid++) {
-			u32 f = 0u;
-			if (!hs_tab[sid].va || hs_tab[sid].frame + 1u != occ_frame_no || hs_tab[sid].used) continue;
-			if (hs_tab[sid].gen != gown_gen_all || hy_slot_front != (front > 0.0f ? 1u : 0u)) {
-				HY_ST_INC(H_S_STALE);
-				continue;
-			}
-			if (!hs_can_fill(sid, hyb_margin)) {
-				HY_ST_INC(H_S_PASSED);
-				continue;
-			}
-			if (!hy_body_alloc()) { HY_ST_INC(H_S_NOBODY); break; }
-			if (!body_end) {
-				u32 t1 = rdtsc32();
-				if (hy_body_idle()) {
-					if (!g_armed) {
-						gb = gspan_slot_ent(GSPAN_G12(1), 0u);
-						ge = gspan_slot_ent(GSPAN_G12(1), 1u);
-						g_armed = 1u;
+		if (hy_body_alloc() && hy_body_idle_k(k)) {
+			u32 bva = hy_bva_of(k), bk = hy_bk(k);
+			if (gp_claim(occ_frame_no - 1u, hyb_margin, &sid) && (se = gown_report(HY_SLOT0 + 2u + k)) != 0u) {
+				u32 t1 = pf_now(), want_ps = gp_slot_ps_has(sid);
+				gb = gspan_slot_ent(GSPAN_G12(1), 0u);
+				ge = gspan_slot_ent(GSPAN_G12(1), 1u);
+				tail = hy_body_slot_core(k, se, gb, ge, want_ps);
+				HY_ST_ADD(H_FILL_US, hy_us(pf_now() - t1));
+				if (!tail) {
+					HY_ST_INC(H_S_NOBODY);
+				} else {
+					u32 tries;
+					for (tries = 0u; tries < 4u; tries++) {
+						u32 f;
+						if (tries > 0u && !gp_claim(occ_frame_no - 1u, hyb_margin, &sid)) break;
+						if (gp_slot_ps_has(sid) != want_ps) { gp_slots[sid].meta |= GP_META_USED_BIT; continue; }
+						bend = gp_emit_epilogue(tail, sid);
+						gown_begin(GOR_HYB);
+						f = gp_commit(sid, bva, (u32)bend, HYB_CONFIRM_MIN);
+						gown_end(GOR_HYB, GO_PB);
+						if (!f) { HY_ST_INC(H_S_PASSED); continue; }
+						hy_body_inuse[bk] = 1u;
+						hy_body_fence[bk] = se;
+						hy_body_rlin[bk] = gp_slot_lin(sid) + 4u;
+						hy_z_rlin = hy_body_rlin[bk];
+						hy_z_rlin_valid = 1u;
+						hy_z_fence[k] = se;
+						e = se; pt |= HC_SLOT; hp.e_slot = e; hp.g0 = HY_PTIMER; hp.scn_ok = hy_scn_ok;
+						if (f == 2u) { HY_ST_INC(H_S_LOST); hy_code(HC_LOST); }
+						else { hy_slot_hit_sid = sid; if (hy_slot_hits < 4u) hy_slot_hits++; }
+						HY_ST_ADD(H_TRIS, hy_ntri);
+						HY_ST_ADD(H_RANGES, hy_n);
+						break;
 					}
-					body_end = hy_body(hy_slot_e, hs_tab[sid].va + 4u, gb, ge);
 				}
-				HY_ST_ADD(H_FILL_US, hy_us(rdtsc32() - t1));
-				if (!body_end) { HY_ST_INC(H_S_NOBODY); break; }
 			} else {
-				/* body already built this frame; retarget only the final return JUMP word */
-				*(volatile u32 *)(body_end - 4u) = ((hs_tab[sid].va + 4u) & 0x0FFFFFFFu) | 1u;
+				HY_ST_INC(H_S_PASSED);
 			}
-			gown_begin(GOR_HYB);
-			f = hs_fill(sid, hyb_bva, body_end, hyb_margin);
-			gown_end(GOR_HYB, GO_PB);
-			if (!f) { HY_ST_INC(H_S_PASSED); continue; }
-			hy_body_inuse = 1u;
-			hy_body_fence = hy_slot_e;
-			hy_body_rlin = hs_tab[sid].lin + 4u;
-			hy_z_fence[k] = hy_slot_e;
-			e = hy_slot_e; pt |= HC_SLOT; hp.e_slot = e; hp.g0 = HY_PTIMER; hp.scn_ok = hy_scn_ok;
-			if (f == 2u) { HY_ST_INC(H_S_LOST); hy_code(HC_LOST); }
-			else { if (hy_slot_hits < 4u) hy_slot_hits++; }
-			HY_ST_ADD(H_TRIS, hy_ntri);
-			HY_ST_ADD(H_RANGES, hy_n);
-			break;
+		} else {
+			HY_ST_INC(H_S_NOBODY);
 		}
 	}
 
@@ -845,9 +845,11 @@ void hyb_e(u32 count, u32 gcal)
 	if (!(pt & HC_SLOT) || (hp.code & HC_LOST)) {
 		u32 eh = hy_submit_head(k);
 		if (eh) {
-			if (hy_body_inuse && (hp.code & HC_LOST)) hy_body_fence = eh; /* ordered after lost slot: guaranteed to land */
+			u32 bk = hy_bk(k);
+			if (hy_body_inuse[bk] && (hp.code & HC_LOST)) hy_body_fence[bk] = eh; /* ordered after lost slot: guaranteed to land */
 			hp.scn_ok = (pt & HC_SLOT) ? (hp.scn_ok & hy_scn_cur) : hy_scn_cur; /* slot lost + head: either may be the last to run */
 			hp.e_head = eh; pt |= HC_HEAD; if (!e) e = eh;
+			if (hy_slot_hit_sid == 0xFFu) hy_slot_hit_sid = 0xFEu;
 		}
 	}
 	if (!e) { HY_ST_INC(H_SUBFAIL); HY_ST_INC(H_PCPU); return; }
@@ -865,72 +867,62 @@ void hyb_e(u32 count, u32 gcal)
 	HY_ST_ADD(H_SUB_US, hy_us(hy_sub_cyc));
 }
 
-/* (a) 4-slot reservation: sid=0 gm_lgt, sid=1 gm_trs, sid=2 gm_post, sid=3 hyb_present */
-static void hyb_slot_arm_id(u32 sid)
+/* (a) #1171 Slice 2: 64-slot gpu_preempt arming (macro phases tag 0..15 + dense mid-WLDN 20 + mid-TRS 21) */
+void hyb_slot_arm_id(u32 tag)
 {
 	CV_SCOPE(CV_HYB);
-	u32 k = (occ_frame_no + 1u) & 1u, r, n, *p, active_gpu;
-	if (sid >= HS_N) return;
+	if (!hyb_on || !HY_SLOT_EN()) return;
 	if (hy_slot_fno != occ_frame_no) {
-		hy_slot_e = 0u;
 		hy_slot_mask = 0u;
 		hy_slot_fno = occ_frame_no;
-		hy_slot_want = ((hyb_fl & HF_SLOTALL) || hy_slot_hits || hp.late || (occ_frame_no & 7u) == 0u) ? 1u : 0u;
-		if (hy_slot_hits) hy_slot_hits--;
+		hy_wldn_on = 0u;
+		hy_wldn_cd = 0u;
 	}
-	if (!hyb_on || !HY_SLOT_EN() || !occ_valid || !hy_primary || !hy_vsh) return;
-	if (occ_st.windows != 1u || (TF_MSTYPE & 0x3000u) || hy_lock) return;
+	if (tag == 4u) {
+		hy_wldn_n = 0u; hy_wldn_sid = 0u; hy_wldn_cd = hy_wldn_stride; hy_wldn_on = 1u;
+	} else if (tag >= 14u && tag <= 15u && hy_wldn_on) {
+		u32 st = hy_wldn_n / 32u;
+		hy_wldn_stride = st < 1u ? 1u : (st > 8u ? 8u : st);
+		hy_wldn_on = 0u; hy_wldn_cd = 0u;
+	}
+	if (tag == 14u && hy_trs_last_n) {
+		u32 st = hy_trs_last_n / 12u;
+		hy_trs_stride = st < 2u ? 2u : (st > 16u ? 16u : st);
+		hy_trs_last_n = 0u;
+	}
+	if (tag < 16u && (hy_slot_mask & (1u << tag))) return;
+	if (!occ_valid || !hy_primary || occ_st.windows != 1u || (TF_MSTYPE & 0x3000u) || hy_lock) return;
 	if (hyb_on != 3u && mem_pressure_active()) return;
-	if (hyb_on == 2u) {
-		if (gov_opath_en) {
-			active_gpu = (gov_occ_path == OCC_PATH_GPU);
-		} else {
-			active_gpu = (hy_last_path != 0u) || (hy_probe >= 31u);
-		}
-		if (!active_gpu) return;
-	}
-	if (!hy_slot_want) return;
-	if (!hyb_va && !hy_alloc()) return;
-	if (!gown_rawok()) return;
-	/* inside render_window (sid=0..2) nrng > 0; at hyb_present (sid=3) occ_restore cleared nrng -> use hy_n */
-	n = nrng ? nrng : (hy_snap_ok && hy_snap_fno == occ_frame_no ? hy_n : 0u);
-	if (!n) return;
-	for (r = 0; r < n && !hy_use(r); r++) { }
-	if (r >= n) return;
-
-	gown_begin(GOR_HYB);
-	gpu_ctx_save(&hy_ctx);
-	if (!hy_state(k, front, 0u)) goto out; /* Z-clear runs inside hy_body(), never on unused armed slots */
-	hy_vbh[0].data = (u32)rng[r].vb & 0x0FFFFFFFu;
-	GC_SETSTREAM(0, (u32)&hy_vbh[0], rng[r].stride);
-	HY_DRAWIDX(5u, 3u, hy_dummy);
-	if (!hy_slot_e) hy_slot_e = gown_report(HY_SLOT0 + 2u + k);
-	if (hy_slot_e && (p = push_begin(1)) != 0) {
-		PUSH_EMIT(HS_NOP(p));
-		if (push_end()) {
-			hs_record(sid, (u32)p);
-			hy_slot_mask |= (1u << sid);
-		} else if (!hy_slot_mask) {
-			hy_slot_e = 0u;
-		}
-	} else if (!hy_slot_mask) {
-		hy_slot_e = 0u;
-	}
-out:
-	gpu_ctx_restore(&hy_ctx);
-	gown_end(GOR_HYB, GO_RS | GO_REPORT | GO_KEEPRT);
-	if (hy_slot_mask & (1u << sid)) {
-		hy_slot_k = k;
-		hy_slot_front = front > 0.0f ? 1u : 0u;
+	if (!hyb_va || !hy_vs_ensure_top()) return;
+	if (gp_arm(tag) != GP_SID_NONE) {
+		hy_slot_mask |= (tag < 16u) ? (1u << tag) : (1u << 16);
 		HY_ST_INC(H_S_ARM);
 	}
 }
 
-/* D-STALL + pre-Present slot (31_present_pacing.asm; zero mid-frame RT switches in gm_lgt/gm_trs/gm_post) */
+void hyb_wldn_arm(void)
+{
+	if (hy_wldn_sid < 36u) {
+		hy_wldn_sid++;
+		hyb_slot_arm_id(20u);
+		hy_wldn_cd = (hy_wldn_sid < 36u) ? hy_wldn_stride : 0u;
+	}
+}
+
+void hyb_trs_tick(u32 fxn)
+{
+	u32 idx;
+	hy_trs_last_n = fxn;
+	if (!fxn || (fxn % hy_trs_stride)) return;
+	idx = fxn / hy_trs_stride;
+	if (idx >= 1u && idx <= 16u) hyb_slot_arm_id(21u); /* up to 16 adaptive mid-TRS slots */
+}
+
+/* D-STALL + pre-Present slot S15 (31_present_pacing.asm) */
 void hyb_present(u32 res_pending)
 {
 	CV_SCOPE(CV_HYB);
-	if (res_pending == 0xFFFFFFFFu) hyb_slot_arm_id(0u); /* single pre-Present slot after 3D+HUD, ahead of Present */
+	if (res_pending == 0xFFFFFFFFu) hyb_slot_arm_id(15u);
 	if (!hyb_on || !(hyb_fl & HF_DSTALL) || hy_ds_frame != occ_frame_no || !hyb_va || res_pending != 0xFFFFFFFFu) return;
 	if (GC_D(0x40C) != GC_DEV + 0x2150u || (TF_MSTYPE & 0x3000u) || !gown_rawok()) return;
 	gown_begin(GOR_HYB);

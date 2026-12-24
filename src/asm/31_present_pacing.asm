@@ -82,6 +82,18 @@ present_hook:
 %ifdef TELEM
     call    cv0_p0                        ; culler v2 V0 fence right before the flip (40_gpu_timing.asm)
 %endif
+    pushfd                                ; #1171 Slice 1: triple-buffer flip-ring tick (no-SSE, preserves regs)
+    cld
+    push    eax
+    push    ecx
+    push    edx
+    push    dword [g_cur_physH]
+    call    OCC_pp_tb_tick_c
+    add     esp, 4
+    pop     edx
+    pop     ecx
+    pop     eax
+    popfd
 %ifdef OCC_HYB
     call    hyb_p0                        ; D-STALL - our target bound, D3D defers FLIP_STALL behind N+1's depth pass
 %endif

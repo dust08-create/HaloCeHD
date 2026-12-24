@@ -207,6 +207,20 @@ cv0_p0:                                       ; called right before D3D_PRESENT 
 %%n:
     popfd
 %endmacro
+%macro HYB_SLOT_ARM 1                         ; #1171 Slice 2: arm zero-cost 1-dword NOP-JUMP slot sid (%1)
+    pushfd
+    cmp     dword [OCC_hyb_on], 0
+    je      %%n
+    pushad
+    call    occ_xsave
+    push    dword %1
+    call    OCC_hyb_slot_arm_id
+    add     esp, 4
+    call    occ_xrest
+    popad
+%%n:
+    popfd
+%endmacro
 %macro HYB_E 0                                ; hyb_e(count, gcal) at CALL render_windows (count = its 2nd stdcall argument)
     pushfd
     cmp     dword [OCC_hyb_on], 0
@@ -346,7 +360,13 @@ gm_sky:
     push    dword 0x17FCC0
     push    dword GM_SKY
     jmp     gm_common
-GM_THUNK gm_prep,  GM_PREP,  0x0D80C0
+gm_prep:
+%ifdef OCC_HYB
+    HYB_SLOT_ARM 0                            ; S0: post-SKY
+%endif
+    push    dword 0x0D80C0
+    push    dword GM_PREP
+    jmp     gm_common
 gm_obj:
 %ifdef TELEM
     T0D_PT  OCC_t0d_pt_obj                    ; collection point (render_objects entry)
@@ -355,10 +375,16 @@ gm_obj:
     push    dword GM_OBJ
     jmp     gm_common
 gm_bsp1:
+%ifdef OCC_HYB
+    HYB_SLOT_ARM 1                            ; S1: post-OBJ
+%endif
     push    dword 0x054740
     push    dword GM_BSP1
     jmp     gm_common
 gm_bsp1e:
+%ifdef OCC_HYB
+    HYB_SLOT_ARM 2                            ; S2: post-BSP1
+%endif
     XS_BEGIN
     call    occ_cull                          ; hidden env triangles -> degenerate
     XS_END  g_xs_cull                         ; (CULL column, not BSP1)
@@ -412,10 +438,22 @@ flr_test_hook:
     ret     4                                 ; pop caller's 4-byte float radius
 GM_THUNK gm_lgt,   GM_LGT,   0x093C00
 GM_THUNK gm_dc1,   GM_DC1,   0x07C200
-GM_THUNK gm_shd,   GM_SHD,   0x0758E0
+gm_shd:
+%ifdef OCC_HYB
+    HYB_SLOT_ARM 3                            ; S3: post-LGT
+%endif
+    push    dword 0x0758E0
+    push    dword GM_SHD
+    jmp     gm_common
 GM_THUNK gm_dc2,   GM_DC2,   0x07C200
 GM_THUNK gm_spl,   GM_SPL,   0x093DD0
-GM_THUNK gm_lmap,  GM_P1,    0x0769D0
+gm_lmap:
+%ifdef OCC_HYB
+    HYB_SLOT_ARM 4                            ; S4: post-SHD (also arms S5..S10 mid-WLDN cadence)
+%endif
+    push    dword 0x0769D0
+    push    dword GM_P1
+    jmp     gm_common
 GM_THUNK gm_p2,    GM_P2,    0x075780
 GM_THUNK gm_p3,    GM_P3,    0x054010
 GM_THUNK gm_p4,    GM_P4,    0x054010
@@ -427,6 +465,9 @@ GM_THUNK gm_wat,   GM_WAT,   0x054C10
 GM_THUNK gm_tr2,   GM_TR2,   0x05E270
 GM_THUNK gm_fog,   GM_FOG,   0x073FD0
 gm_post:
+%ifdef OCC_HYB
+    HYB_SLOT_ARM 14                           ; S14: post-TRS/FOG (also closes WLDN & adapts TRS stride)
+%endif
 %ifdef TELEM
     DETONLY cmp dword [OCC_gpass_on], 0       ; (6): empty pass (PC poke, default off; a --det-ctr build's, #796)
     DETONLY je .ne

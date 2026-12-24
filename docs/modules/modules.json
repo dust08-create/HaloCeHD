@@ -26,6 +26,10 @@
     "src/seam*.h",
     "src/dev/ea_skin.c"
   ],
+  "gpu_preempt": [
+    "src/gpu_preempt.h",
+    "src/gpu_preempt.c"
+  ],
   "gpu": [
     "src/texfilter_modes.h",
     "src/d3d_rs_shadow.h",

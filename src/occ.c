@@ -564,6 +564,8 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "res_modes.c"                  /* resolution mode tables, site patching, res_compute / res_apply_sites / res_request_for_map (was 30_res_modes.asm, #55) */
 #include "gpu_quad.c"                   /* screen quad via Begin / SetVertexData / End (every flavour; used by burst.c in dev/telem) */
 #include "gpu_rs.c"                     /* render-state / pixel-shader encodings shared by seam.c and burst.c (every flavour) */
+#include "gpu_preempt.h"                /* #1171: reusable 64-slot NV2A GPU preemption scheduler (64 bit-packed slots, 2.3 KB BSS) */
+#include "gpu_preempt.c"
 #include "fsx.c"                        /* the shared file layer, the Z: cache home and the ini (every flavour) */
 #ifdef OCC_DISK_WIP
 #include "occ_disk.c"                   /* #1206 Slice 6b: culler <map>.occ async Z: LRU backing + fc_pred prefetch (deferred, default OFF: see culler.md) */

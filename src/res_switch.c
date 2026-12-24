@@ -134,6 +134,88 @@ static void RES_SW_ATTR res_sw_load_pp(const struct res_sw_ctx *c)
 
 static u8 res_idle_retries;
 
+/* ---- #1171 Slice 1: Free-Running Triple Buffering + Safe Flip-Ring Reset ---- */
+#define TB_PGRAPH_SURF   (*(volatile const u32 *)0xFD400710u)
+#define TB_DEV_NUMBUFS   (*(volatile const u32 *)(0x18F800u + 0x214Cu))
+#define TB_DEV_FPUT      (*(volatile const u32 *)(0x18F800u + 0x2B60u))
+#define TB_DEV_FGET      (*(volatile const u32 *)(0x18F800u + 0x2518u))
+#define TB_DEV_FLAGS     (*(volatile u32 *)(0x18F800u + 0x000Cu))
+#define TB_MSTYPE        (*(volatile const u32 *)0x18F598u)
+#define TB_BLOCK_IDLE    ((void (PP_STD *)(void))0x1885B0u)    /* D3D_KickOffAndWaitForIdle */
+#define TB_BLOCK_VBL     ((void (PP_STD *)(void))0x181170u)    /* D3DDevice_BlockUntilVerticalBlank */
+
+u32 tb_on = 1u;                 /* #1171: 1 = free-running triple buffer (non-AA, 3-buf, <1080p); 0 = stock A/B */
+static u32 tb_applied = 0xFFFFFFFFu;
+u32 tb_reprogs;
+u32 tb_pgraph_surf_last;
+u32 tb_inflight_max;
+
+/* TB_RING_BEGIN (tools/hosttest/tb_flip_test.go compiles this block as is) */
+static void RES_SW_ATTR tb_ring_params(u32 on, u32 num_bufs, u32 is_aa, u32 phys_h, u32 *out_w, u32 *out_m)
+{
+    if (is_aa || num_bufs < 3u) {
+        *out_m = 2u;
+        *out_w = 1u;
+        return;
+    }
+    *out_m = 3u;
+    *out_w = (on && phys_h < 1080u) ? 1u : 2u;
+}
+
+static u32 RES_SW_ATTR tb_should_skip_lim(u32 on, u32 fps60, u32 num_bufs, u32 is_aa, u32 phys_h, u32 inflight, u32 loading)
+{
+    return (on && fps60 && num_bufs >= 3u && !is_aa && phys_h < 1080u && inflight < 2u && !loading) ? 1u : 0u;
+}
+/* TB_RING_END */
+
+void RES_SW_ATTR tb_drain_before_reset(void)
+{
+    u32 tries = 8u;
+    TB_BLOCK_IDLE();
+    while ((s32)(TB_DEV_FPUT - TB_DEV_FGET) > 0 && tries--)
+        TB_BLOCK_VBL();
+    TB_BLOCK_VBL();
+    TB_DEV_FLAGS &= ~0x100u;
+}
+
+void RES_SW_ATTR tb_program_flip_ring(u32 phys_h)
+{
+    u32 w = 1u, m = 2u, *p;
+    tb_ring_params(tb_on, TB_DEV_NUMBUFS, (TB_MSTYPE & 0x3000u) != 0u, phys_h, &w, &m);
+    if (!gown_rawok()) return;
+    gown_begin(GOR_HYB);
+    if ((p = push_begin(4)) != 0) {
+        PUSH_HDR(0x0120u, 3u); /* NV097_SET_FLIP_READ, SET_FLIP_WRITE, SET_FLIP_MODULO */
+        PUSH_EMIT(0u);
+        PUSH_EMIT(w);
+        PUSH_EMIT(m);
+        (void)push_end();
+    }
+    push_kick();
+    gown_end(GOR_HYB, 0u);
+    TB_BLOCK_IDLE();
+    tb_applied = tb_on;
+    tb_reprogs++;
+    tb_pgraph_surf_last = TB_PGRAPH_SURF;
+}
+
+void RES_SW_ATTR pp_tb_tick_c(u32 phys_h)
+{
+    u32 inf = TB_DEV_FPUT - TB_DEV_FGET;
+    tb_pgraph_surf_last = TB_PGRAPH_SURF;
+    if (inf < 8u && inf > tb_inflight_max) tb_inflight_max = inf;
+    if (tb_applied != tb_on && g_res_pending == 0xFFFFFFFFu && !g_loading_seen) {
+        tb_drain_before_reset();
+        tb_program_flip_ring(phys_h);
+    }
+}
+
+u32 RES_SW_ATTR tb_skip_lim_c(u32 phys_h)
+{
+    return tb_should_skip_lim(tb_on, set_fps, TB_DEV_NUMBUFS, (TB_MSTYPE & 0x3000u) != 0u,
+                              phys_h, TB_DEV_FPUT - TB_DEV_FGET, g_loading_seen);
+}
+
 /* Flush + wait until PFIFO drained (Put == Get) and PGRAPH is idle (0xFD400700 == 0), bounded to 250 ms.
  * Returns 1 when idle, 0 on timeout (caller restores current mode state and retries). */
 int RES_SW_ATTR res_gpu_idle_c(const struct res_sw_ctx *c)
@@ -278,13 +360,18 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
         *c->g_res_did_reset = 1;
         res_sw_load_pp(c);
 
-        /* let queued flips retire before the flip chain is torn down */
+        /* let queued flips retire before the flip chain is torn down (#1171: drain both
+         * D3D is_flip_pending and FPUT-FGET, wait one extra vblank edge so any active vblank
+         * ISR NV_PGRAPH_INCREMENT finishes, and clear stale deferred FLIP_STALL bit). */
         *c->g_res_tmp = 8;
-        while (c->is_flip_pending() != 0) {
+        while (c->is_flip_pending() != 0 ||
+               (s32)(RES_SW_U32P(c->d3d_dev + 0x2B60u)[0] - RES_SW_U32P(c->d3d_dev + 0x2518u)[0]) > 0) {
             c->block_vblank();
             if (--(*c->g_res_tmp) == 0)
                 break;
         }
+        c->block_vblank();
+        RES_SW_U32P(c->d3d_dev + 0x000Cu)[0] &= ~0x100u;
 
         c->hybrid_free();
         c->resolve_free();
@@ -349,6 +436,8 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
     *c->g_res_cur = sm;
     (*c->g_res_switches)++;
     c->gown_res_end(do_reset);
+    if (do_reset)
+        tb_program_flip_ring(*c->g_cur_physH);
 
     /* switching INTO 1080I sometimes leaves scan-out in a bad state;
      * schedule one forced full reset on the next present. */
