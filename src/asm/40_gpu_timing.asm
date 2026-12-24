@@ -365,13 +365,7 @@ gm_bsp1e:
     push    dword 0x060560
     push    dword GM_FLR
     jmp     gm_common
-gm_lgt:
-%ifdef OCC_HYB
-    HYB_CALL0 OCC_hyb_slot_arm_lgt            ; #1206 Slice A sid=0: after BSP1 + occ_cull + FLR
-%endif
-    push    dword 0x093C00
-    push    dword GM_LGT
-    jmp     gm_common
+GM_THUNK gm_lgt,   GM_LGT,   0x093C00
 GM_THUNK gm_dc1,   GM_DC1,   0x07C200
 GM_THUNK gm_shd,   GM_SHD,   0x0758E0
 GM_THUNK gm_dc2,   GM_DC2,   0x07C200
@@ -380,13 +374,7 @@ GM_THUNK gm_lmap,  GM_P1,    0x0769D0
 GM_THUNK gm_p2,    GM_P2,    0x075780
 GM_THUNK gm_p3,    GM_P3,    0x054010
 GM_THUNK gm_p4,    GM_P4,    0x054010
-gm_trs:
-%ifdef OCC_HYB
-    HYB_CALL0 OCC_hyb_slot_arm_trs            ; #1206 Slice A sid=1: before transparents/water/fog
-%endif
-    push    dword 0x054010
-    push    dword GM_TRS
-    jmp     gm_common
+GM_THUNK gm_trs,   GM_TRS,   0x054010
 GM_THUNK gm_p6,    GM_P6,    0x074D10
 GM_THUNK gm_bspe,  GM_FXP,   0x10C300
 GM_THUNK gm_tr1,   GM_TR1,   0x05E270
@@ -394,9 +382,6 @@ GM_THUNK gm_wat,   GM_WAT,   0x054C10
 GM_THUNK gm_tr2,   GM_TR2,   0x05E270
 GM_THUNK gm_fog,   GM_FOG,   0x073FD0
 gm_post:
-%ifdef OCC_HYB
-    HYB_CALL0 OCC_hyb_slot_arm                ; #1206 Slice A sid=2: after fog, before sun glow/HUD (all flavours)
-%endif
 %ifdef TELEM
     DETONLY cmp dword [OCC_gpass_on], 0       ; (6): empty pass (PC poke, default off; a --det-ctr build's, #796)
     DETONLY je .ne

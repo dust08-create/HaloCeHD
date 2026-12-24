@@ -9,8 +9,7 @@ culler = ["occ_sky_tiles", "occ_clear_tiles", "occ_sky_get", "occ_on_tick",
   "cv_enter", # CV_SCOPE macro (occ.c): the cost-split scope of seam.c opens in dev/cv0.c
   "cv_leave_i", # CV_SCOPE macro: the cleanup attribute of the scope calls it (a static inline of occ.c, reached through the macro)
   "hyb_e", # HYB_E asm macro (40_gpu_timing.asm) calls OCC_hyb_e from the gpu asm
-  "hyb_slot_arm_lgt", "hyb_slot_arm_trs", "hyb_slot_arm", # 40_gpu_timing.asm 4-slot N+1 occlusion arming
-  "hyb_present", # 31_present_pacing.asm D-STALL bind + sid=3 pre-Present slot
+  "hyb_present", # 31_present_pacing.asm D-STALL bind + pre-Present N+1 slot
 ]
 geaa = []
 gpu = ["sync_screen_alias", "loading_tick", "loading_present", "gpu_vs_keep", "gpu_vs_fix"]

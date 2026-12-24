@@ -766,15 +766,11 @@ out:
 	}
 }
 
-void hyb_slot_arm_lgt(void) { hyb_slot_arm_id(0u); } /* sid=0: gm_lgt (after BSP1 + occ_cull + FLR) */
-void hyb_slot_arm_trs(void) { hyb_slot_arm_id(1u); } /* sid=1: gm_trs (before transparents/water/fog) */
-void hyb_slot_arm(void)     { hyb_slot_arm_id(2u); } /* sid=2: gm_post (after fog, before sun glow/HUD) */
-
-/* D-STALL + sid=3 pre-Present slot (31_present_pacing.asm) */
+/* D-STALL + pre-Present slot (31_present_pacing.asm; zero mid-frame RT switches in gm_lgt/gm_trs/gm_post) */
 void hyb_present(u32 res_pending)
 {
 	CV_SCOPE(CV_HYB);
-	if (res_pending == 0xFFFFFFFFu) hyb_slot_arm_id(3u); /* sid=3: pre-Present fallback slot */
+	if (res_pending == 0xFFFFFFFFu) hyb_slot_arm_id(0u); /* single pre-Present slot after 3D+HUD, ahead of Present */
 	if (!hyb_on || !(hyb_fl & HF_DSTALL) || hy_ds_frame != occ_frame_no || !hyb_va || res_pending != 0xFFFFFFFFu) return;
 	if (GC_D(0x40C) != GC_DEV + 0x2150u || (TF_MSTYPE & 0x3000u) || !gown_rawok()) return;
 	gown_begin(GOR_HYB);
