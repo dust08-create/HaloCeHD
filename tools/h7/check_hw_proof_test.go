@@ -41,7 +41,7 @@ func TestJudgeHWProof_RuntimePass(t *testing.T) {
 		HeadSHA:  "662084aa11223344556677889900aabbccddeeff",
 		HeadTree: "deadbeef11223344556677889900aabbccddeeff",
 		ReadFile: memReader(map[string]string{
-			"receipts/987.json": `{"verdict":"PASS","commit":"662084aa","tree":"deadbeef"}`,
+			"receipts/987.json": `{"verdict":"PASS","commit":"662084aa","tree":"deadbeef","hit_blocks":["src/pf_ov.c:10"],"missed_blocks":[]}`,
 			"receipts/987.png":  "PNG",
 		}),
 	}
@@ -229,5 +229,99 @@ func TestJudgeHWProof_ReceiptRejectsTraversal(t *testing.T) {
 	fs := judgeHWProof(in)
 	if !hasRule(fs, "hw-proof/receipt") {
 		t.Fatalf("expected receipt traversal failure, got %+v", fs)
+	}
+}
+
+func branchCovInput(msg string, paths []string, approvals []string, receipts map[string]string) hwProofInput {
+	return hwProofInput{
+		Paths:          paths,
+		Message:        msg,
+		HeadSHA:        "662084aa11223344556677889900aabbccddeeff",
+		OwnerApprovals: approvals,
+		ReadFile:       memReader(receipts),
+	}
+}
+
+const branchCovMsg = "Closes #1222\nCaller: src/occ_hyb.c:occ_hyb\nHW-Receipt: receipts/a.json\nHW-Receipt: receipts/b.json\nVisual-Shot: https://example.invalid/s.png\n"
+
+func TestJudgeHWProof_BranchCoverageUnion(t *testing.T) {
+	paths := []string{"src/occ_hyb.c"}
+	a := `{"verdict":"PASS","commit":"662084aa","hit_blocks":["src/occ_hyb.c:50"],"missed_blocks":["src/occ_hyb.c:100"]}`
+	b := `{"verdict":"PASS","commit":"662084aa","hit_blocks":["src/occ_hyb.c:100"],"missed_blocks":[]}`
+	in := branchCovInput(branchCovMsg, paths, nil, map[string]string{"receipts/a.json": a, "receipts/b.json": b})
+	if fs := judgeHWProof(in); len(fs) != 0 {
+		t.Fatalf("union of receipts should cover src/occ_hyb.c:100, got %+v", fs)
+	}
+}
+
+func TestJudgeHWProof_BranchCoverageMissingData(t *testing.T) {
+	paths := []string{"src/occ_hyb.c"}
+	rc := `{"verdict":"PASS","commit":"662084aa"}`
+	files := map[string]string{"receipts/a.json": rc, "receipts/b.json": rc}
+	if fs := judgeHWProof(branchCovInput(branchCovMsg, paths, nil, files)); !hasRule(fs, "hw-proof/branch-coverage") {
+		t.Fatalf("expected hw-proof/branch-coverage without coverage data, got %+v", fs)
+	}
+	if fs := judgeHWProof(branchCovInput(branchCovMsg, paths, []string{"branch-waive *\n"}, files)); hasRule(fs, "hw-proof/branch-coverage") {
+		t.Fatalf("branch-waive * should waive missing coverage, got %+v", fs)
+	}
+	// hit_blocks with an empty missed_blocks is valid data.
+	ok := `{"verdict":"PASS","commit":"662084aa","hit_blocks":["src/occ_hyb.c:1"],"missed_blocks":[]}`
+	files = map[string]string{"receipts/a.json": ok, "receipts/b.json": rc}
+	if fs := judgeHWProof(branchCovInput(branchCovMsg, paths, nil, files)); hasRule(fs, "hw-proof/branch-coverage") {
+		t.Fatalf("hit_blocks with empty missed_blocks is valid coverage, got %+v", fs)
+	}
+}
+
+func TestJudgeHWProof_BranchCoverageUncoveredAndWaive(t *testing.T) {
+	paths := []string{"src/occ_hyb.c"}
+	a := `{"verdict":"PASS","commit":"662084aa","hit_blocks":["src/occ_hyb.c:50"],"missed_blocks":["src/occ_hyb.c:100","src/occ_hyb.c:200"]}`
+	b := `{"verdict":"PASS","commit":"662084aa","hit_blocks":["src/occ_hyb.c:60"],"missed_blocks":["src/occ_hyb.c:100"]}`
+	files := map[string]string{"receipts/a.json": a, "receipts/b.json": b}
+	fs := judgeHWProof(branchCovInput(branchCovMsg, paths, nil, files))
+	if !hasRule(fs, "hw-proof/branch-coverage") {
+		t.Fatalf("expected uncovered finding, got %+v", fs)
+	}
+	for _, f := range fs {
+		if f.Rule == "hw-proof/branch-coverage" && (!strings.Contains(f.Msg, "src/occ_hyb.c:100") || !strings.Contains(f.Msg, "src/occ_hyb.c:200")) {
+			t.Fatalf("finding must name both blocks, got %q", f.Msg)
+		}
+	}
+	fs = judgeHWProof(branchCovInput(branchCovMsg, paths, []string{"hw-waive\nbranch-waive src/occ_hyb.c:100\n"}, files))
+	var msg string
+	for _, f := range fs {
+		if f.Rule == "hw-proof/branch-coverage" {
+			msg = f.Msg
+		}
+	}
+	if msg == "" || strings.Contains(msg, "src/occ_hyb.c:100") || !strings.Contains(msg, "src/occ_hyb.c:200") {
+		t.Fatalf("branch-waive :100 must waive only :100, still failing :200; got %+v", fs)
+	}
+	fs = judgeHWProof(branchCovInput(branchCovMsg, paths, []string{"branch-waive src/occ_hyb.c:100\nbranch-waive .\\src\\occ_hyb.c:200\n"}, files))
+	if hasRule(fs, "hw-proof/branch-coverage") {
+		t.Fatalf("both blocks waived (slash-normalized), got %+v", fs)
+	}
+}
+
+func TestJudgeHWProof_BranchCoverageNotRequired(t *testing.T) {
+	rc := `{"verdict":"PASS","commit":"662084aa"}`
+	// Closeout touching only src/dev: no branch coverage needed.
+	in := branchCovInput("Closes #1222\nCaller: src/dev/cov_pc.c:f\nHW-Receipt: receipts/a.json\n", []string{"src/dev/cov_pc.c"}, nil, map[string]string{"receipts/a.json": rc})
+	if fs := judgeHWProof(in); hasRule(fs, "hw-proof/branch-coverage") {
+		t.Fatalf("src/dev-only closeout must not need branch coverage, got %+v", fs)
+	}
+	// Runtime change without Closes: no branch coverage needed.
+	in = branchCovInput("Parent: #1222\nCaller: src/occ_hyb.c:f\nHW-Receipt: receipts/a.json\nVisual-Shot: https://example.invalid/s.png\n", []string{"src/occ_hyb.c"}, nil, map[string]string{"receipts/a.json": rc})
+	if fs := judgeHWProof(in); hasRule(fs, "hw-proof/branch-coverage") {
+		t.Fatalf("non-closeout PR must not need branch coverage, got %+v", fs)
+	}
+}
+
+func TestBranchWaivesFrom(t *testing.T) {
+	w := branchWaivesFrom([]string{"valve xbe/release/bytes 0123abcd\r\nBranch-Waive  .\\src\\a.c:7 \nbranch-waive *\nbranch-waive\n"})
+	if !w["src/a.c:7"] || !w["*"] || len(w) != 2 {
+		t.Fatalf("unexpected waives %v", w)
+	}
+	if !reApproveLine.MatchString("branch-waive src/occ_hyb.c:412") || !reApproveLine.MatchString("branch-waive *") {
+		t.Fatal("reApproveLine must recognize branch-waive")
 	}
 }

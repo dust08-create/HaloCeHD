@@ -76,6 +76,9 @@ type hwProofReceipt struct {
 	Assertions    []hwAssertion      `json:"assertions,omitempty"`
 	CrashDumps    []hwCrashDumpProof `json:"crash_dumps,omitempty"`
 	VisualShots   sxStrs             `json:"visual_shots,omitempty"`
+	// Branch coverage written by `xbx bench --cov-branch-elf --cov-branch-diff` (#1222): sorted "path:line" keys; nil means absent.
+	HitBlocks    sxStrs `json:"hit_blocks,omitempty"`
+	MissedBlocks sxStrs `json:"missed_blocks,omitempty"`
 }
 
 type hwProofInput struct {
@@ -85,6 +88,8 @@ type hwProofInput struct {
 	HeadTree string
 	BuildTag string
 	ReadFile func(p string) ([]byte, error)
+	// OwnerApprovals are owner approval lines (valve/hw-waive/branch-waive ...); judged for `branch-waive <file:line>`.
+	OwnerApprovals []string
 }
 
 func hwFail(file, rule, msg, fix string) *Finding {
@@ -281,6 +286,64 @@ func validateHWReceipt(receiptPath string, in hwProofInput, requireCrash bool) (
 	return &r, nil
 }
 
+// touchesRuntimeC reports whether any path is a non-dev, non-playtest runtime C file (src/*.c).
+func touchesRuntimeC(paths sxStrs) bool {
+	for _, p := range paths {
+		p = path.Clean(strings.TrimPrefix(p, "./"))
+		if hp(p, "src/") && strings.HasSuffix(p, ".c") && !hp(p, "src/dev/") && !hp(p, "src/playtest/") {
+			return true
+		}
+	}
+	return false
+}
+
+// judgeBranchCoverage unites hit_blocks and missed_blocks over all valid receipts: a block is covered when any
+// receipt hit it or the owner waived it (`branch-waive <file:line>`, or `branch-waive *`).
+func judgeBranchCoverage(receipts []*hwProofReceipt, waives map[string]bool) sxFindings {
+	const rule = "hw-proof/branch-coverage"
+	hit, missed := map[string]bool{}, map[string]bool{}
+	hasData := false
+	for _, r := range receipts {
+		if r.HitBlocks != nil || r.MissedBlocks != nil {
+			hasData = true
+		}
+		for _, b := range r.HitBlocks {
+			hit[normBlock(b)] = true
+		}
+		for _, b := range r.MissedBlocks {
+			missed[normBlock(b)] = true
+		}
+	}
+	if waives["*"] {
+		return nil
+	}
+	if !hasData {
+		return sxFindings{*hwFail("", rule,
+			"closeout touches runtime C but no HW-Receipt carries branch coverage (hit_blocks/missed_blocks)",
+			"run `h7 build <tag> --dev --cov-branch`, then `xbx bench --cov-branch-elf <occ.elf> --cov-branch-diff <diff>` (several HW-Receipt: trailers are united), or ask the owner for 'branch-waive *'")}
+	}
+	var bad []string
+	for b := range missed {
+		if !hit[b] && !waives[b] {
+			bad = append(bad, b)
+		}
+	}
+	if len(bad) == 0 {
+		return nil
+	}
+	slices.Sort(bad)
+	shown := bad
+	if len(shown) > 20 {
+		shown = shown[:20]
+	}
+	msg := xsp("%d changed branch block(s) not covered by any HW-Receipt: %s", len(bad), strings.Join(shown, ", "))
+	if len(bad) > len(shown) {
+		msg += xsp(" (+%d more)", len(bad)-len(shown))
+	}
+	return sxFindings{*hwFail(bad[0], rule, msg,
+		"add a bench scene exercising these branches in another HW-Receipt: or request owner 'branch-waive <file:line>'")}
+}
+
 func judgeHWProof(in hwProofInput) sxFindings {
 	var hasRuntime, hasVisual, hasCrash bool
 	var visualPath string
@@ -344,6 +407,11 @@ func judgeHWProof(in hwProofInput) sxFindings {
 		}
 	}
 
+	// Rule 4 (#1222): closeout touching non-dev runtime C needs all changed branches covered by the union of the receipts.
+	if hasClose && len(receipts) > 0 && touchesRuntimeC(in.Paths) {
+		out = append(out, judgeBranchCoverage(receipts, branchWaivesFrom(in.OwnerApprovals))...)
+	}
+
 	// Rule 3: Visual-Shot reference required for visual path changes; local files must exist.
 	if hasVisual {
 		var shots sxStrs
@@ -382,6 +450,16 @@ func judgeHWProof(in hwProofInput) sxFindings {
 	return out
 }
 
+// hwOwnerApprovals loads the owner approval lines (local owner.tsv plus the ticket's owner comments, best-effort
+// like the budget check) only when a closeout touches runtime C, so other PRs never query GitHub.
+func hwOwnerApprovals(ctx xctx, e *Env, paths sxStrs, msg string) []string {
+	if !hwCloseIssueRe.MatchString(msg) || !touchesRuntimeC(paths) {
+		return nil
+	}
+	_, ap := ownerTexts(ctx, e, runTicket(ctx, e))
+	return []string{string(ap)}
+}
+
 func checkHWProof(ctx xctx, e *Env) (sxFindings, error) {
 	var paths sxStrs
 	for _, ch := range e.Changes {
@@ -408,11 +486,12 @@ func checkHWProof(ctx xctx, e *Env) (sxFindings, error) {
 	}
 
 	in := hwProofInput{
-		Paths:    paths,
-		Message:  msg,
-		HeadSHA:  headSHA,
-		HeadTree: headTree,
-		BuildTag: os.Getenv("H7_BUILD_TAG"),
+		Paths:          paths,
+		Message:        msg,
+		HeadSHA:        headSHA,
+		HeadTree:       headTree,
+		BuildTag:       os.Getenv("H7_BUILD_TAG"),
+		OwnerApprovals: hwOwnerApprovals(ctx, e, paths, msg),
 		ReadFile: func(p string) ([]byte, error) {
 			return e.Read(ctx, p)
 		},
