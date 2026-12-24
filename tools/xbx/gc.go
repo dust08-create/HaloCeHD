@@ -560,6 +560,15 @@ func gcDue(kind string, now xtm) bool {
 	return p != "" && gcDueAt(m, kind, now)
 }
 
+func gcMark(kinds xss, now xtm) {
+	if p, m := readGCState(); p != "" {
+		for _, k := range kinds {
+			m[k] = now.Unix()
+		}
+		writeJSON(p, m, false)
+	}
+}
+
 func gcAfterWrite(kind string) { gcAuto(os.Stderr, func(r gcRule) bool { return r.Kind == kind }) }
 func gcAfterCommand(w io.Writer, cmd string) {
 	gcAuto(w, func(r gcRule) bool { return slices.Contains(r.After, cmd) })
