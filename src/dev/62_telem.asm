@@ -658,10 +658,8 @@ tl_dc_dv:
     mov     eax, 25
 .k: inc     dword [tl_dc_vn + eax*4]
     pop     eax
-    push    ebx                               ; displaced: push ebx; mov ebx, [0x192390]
-    mov     ebx, [0x192390]
     DEV_END tl_dc_dv_dev
-    jmp     0x184237
+    jmp     dv_hook
 ;  governor tick study : object_update's node-matrix (0x8DDF0, stdcall handle) and map reconnect (0x8D760: EAX
 ;  handle, stdcall 2 args) calls timed with RDTSC -> OCC_nm_acc / OCC_nm_racc (buckets: seen x distance, type)
 nm_wrap:

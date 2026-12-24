@@ -147,9 +147,6 @@ void occ_bsp1_check(const u16 *idx, u32 ntri)
  * ------------------------------------------------------------------------------------ */
 #define PART_MIN_TEX 48            /* boxes smaller than this: not worth a scissor */
 #define PART_MAX_KEEP 900          /* keep more than 90% of the box: no scissor */
-#ifdef OCC_HYB
-extern void hyb_obj_tick(void);
-#endif
 static u32 obj_rect0(const float *datum, const s32 *vp, s32 *rc);
 u32 occ_obj_rect(const float *datum, const s32 *vp, s32 *rc)
 {   /* 'draw normally' results reused for 3-8 frames (partial scissors / hidden: tested every frame) */
@@ -158,11 +155,7 @@ u32 occ_obj_rect(const float *datum, const s32 *vp, s32 *rc)
     T0D_EV(10);
     if (!datum || !occ_valid) return 0;
     k = vt_key(1, (u32)datum, 0);
-    if (vt_recent(k)) { occ_st.otests++;
-#ifdef OCC_HYB
-        hyb_obj_tick();
-#endif
-        return 0; }
+    if (vt_recent(k)) { occ_st.otests++; return 0; }
 #ifdef TELEM
     {   u32 t_ = T0D_UPON ? rdtsc32() : 0, f_ = occ_st.frust;   /* M4b upside (CPU of tests that end hidden) */
         h = obj_rect0(datum, vp, rc);
@@ -171,9 +164,6 @@ u32 occ_obj_rect(const float *datum, const s32 *vp, s32 *rc)
     h = obj_rect0(datum, vp, rc);
 #endif
     vt_mark(k, h != 0);
-#ifdef OCC_HYB
-    if (h != 1u) hyb_obj_tick();
-#endif
     return h;
 }
 static u32 obj_rect0(const float *datum, const s32 *vp, s32 *rc)

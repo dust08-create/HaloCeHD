@@ -54,12 +54,51 @@ div_hook:
     test    eax, eax
     popad                                       ; flags survive popad
     jnz     .done
+%ifdef OCC_HYB
+    cmp     word [OCC_gp_gate], 1               ; active==1 && in_preempt==0?
+    jne     .orig
+    push    dword [esp + 12]                    ; indices, count, type (stdcall 3)
+    push    dword [esp + 12]
+    push    dword [esp + 12]
+    call    .orig                               ; stock DrawIndexedVertices ends in ret 12
+    jmp     .tick
+.orig:
+%endif
     push    ebp                                 ; displaced: push ebp; mov ebp, esp; sub esp, 8
     mov     ebp, esp
     sub     esp, 8
     jmp     0x1842D6
 .done:
+%ifdef OCC_HYB
+    cmp     word [OCC_gp_gate], 1
+    jne     .ret12
+.tick:
+    pushfd
+    pushad
+    cld
+    call    occ_xsave
+    call    OCC_gp_draw_tick
+    call    occ_xrest
+    popad
+    popfd
+.ret12:
+%endif
     ret     12
+
+dv_hook:
+%ifdef OCC_HYB
+    cmp     word [OCC_gp_gate], 1
+    jne     .orig
+    push    dword [esp + 12]                    ; VertexCount, StartVertex, PrimitiveType (stdcall 3)
+    push    dword [esp + 12]
+    push    dword [esp + 12]
+    call    .orig                               ; stock DrawVertices ends in ret 12
+    jmp     div_hook.tick
+.orig:
+%endif
+    push    ebx                                 ; displaced: push ebx; mov ebx, [0x192390]
+    mov     ebx, [0x192390]
+    jmp     0x184237
 PBC_POOL_BYTES  equ 0x100000                    ; 1 MB of recorded copies per map (gov_waits.c WL_PBC_BYTES)
 ; D3D's 'GPU read position' when GET is outside the ring (stock: NV_PFIFO_CACHE1_DMA_SUBROUTINE 0x324C & ~1) at
 ; 0x18804A / 0x18807B / 0x18847F / 0x188539 (20 bytes each -> CALL + NOPs): EAX = ring VA, other registers kept.

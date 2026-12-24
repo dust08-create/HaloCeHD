@@ -9,6 +9,6 @@
 # tag_suffix the tag letters this flavour owns (release none, playtest p, dev dev), see variants.tsv for the owner-test o and dbg-stats d markers.
 # SAVES_FOLDER (#778, D-arch-252) in c_defines = this flavour keeps ALL saves in <game folder>\saves (src/sv.c) and its image skips the stock E:\UDATA mapping (image.tsv saves_*). ON FOR DEV ONLY: it must not reach players before the
 #   import of the old saves exists (#772 S3, S4). S4 turns it on for playtest and release by adding SAVES_FOLDER to their c_defines (the 5-byte image patch and the C code follow from that one word; no other edit).
-release	-	-	SAVES_FOLDER	-	-	0	0x0CB00	0x79000	0x7F000	-
-playtest	--playtest	-	PLAYTEST,SAVES_FOLDER	PLAYTEST	PLAYTEST	1	0x0D000	0x82000	0x8D000	p
-dev	--dev	playtest	TELEM,PLAYTEST,DEVBUILD,SAVES_FOLDER	TELEM,PLAYTEST,DEVBUILD	TELEM	2	0x13680	0xBA000	0xCB000	dev
+release	-	-	SAVES_FOLDER	-	-	0	0x09000	0x79000	0x7F000	-
+playtest	--playtest	-	PLAYTEST,SAVES_FOLDER	PLAYTEST	PLAYTEST	1	0x0A000	0x82000	0x8D000	p
+dev	--dev	playtest	TELEM,PLAYTEST,DEVBUILD,SAVES_FOLDER	TELEM,PLAYTEST,DEVBUILD	TELEM	2	0x10000	0xBA000	0xCB000	dev

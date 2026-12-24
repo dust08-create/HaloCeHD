@@ -146,9 +146,6 @@ void occ_obj_sort(u32 n1)
 static float fxs[FX_N][4];
 static u16 fxs_stamp[FX_N];                       /* #1206 Slice D: u16 (window id & 0xFFFF; occ_fx_stamps_wrap zeroes them when the id wraps) */
 static void occ_fx_stamps_wrap(void) { u32 i; for (i = 0; i < FX_N; i++) fxs_stamp[i] = 0; }
-#ifdef OCC_HYB
-void hyb_trs_tick(u32 fxn);
-#endif
 u32 occ_fx(const u8 *e)
 {
     CV_SCOPE(CV_FX);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
@@ -156,9 +153,6 @@ u32 occ_fx(const u8 *e)
     T0D_EV(13);
     if (!e) return 0;
     occ_st.fxn++;
-#ifdef OCC_HYB
-    hyb_trs_tick(occ_st.fxn);        /* #1171 Slice 2: S11..S13 adaptive mid-TRS slots */
-#endif
     if (*(const u32 *)(e + 0xC) == 0) occ_st.fxcb++;
 #ifdef TELEM
     rtype_sph = 6;                                     /* the point + 1 test is measurement / the BACK+L3 experiment only: dev builds */

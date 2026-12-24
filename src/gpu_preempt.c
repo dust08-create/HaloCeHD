@@ -71,8 +71,8 @@ static u32 gp_pack_slot(struct gp_slot *dst, const struct gp_raw_slot *s)
     dst->meta        = (s->frame16 & 0xFFFFu)
                      | ((s->gen8 & 0xFFu) << 16)
                      | ((s->used != 0u) ? (1u << 24) : 0u)
-                     | ((s->fidx & 3u) << 25)
-                     | ((s->tag & 0x1Fu) << 27);
+                     | ((s->fidx & 7u) << 25)
+                     | ((s->tag & 0xFu) << 28);
     return 1u;
 }
 
@@ -103,8 +103,8 @@ static void gp_unpack_slot(struct gp_raw_slot *d, const struct gp_slot *s)
     d->frame16       = m & 0xFFFFu;
     d->gen8          = (m >> 16) & 0xFFu;
     d->used          = (m >> 24) & 1u;
-    d->fidx          = (m >> 25) & 3u;
-    d->tag           = (m >> 27) & 0x1Fu;
+    d->fidx          = (m >> 25) & 7u;
+    d->tag           = (m >> 28) & 0xFu;
 }
 /* GP_PACK_END */
 
@@ -117,8 +117,8 @@ static u32           gp_fsnap_fno[GP_FSNAP_MAX];
 
 _Static_assert(sizeof(struct gp_slot) == 32u, "gp_slot must be 32 B");
 _Static_assert(sizeof(struct gp_frame_snap) == 128u, "gp_frame_snap must be 128 B");
-_Static_assert(sizeof(gp_slots) + sizeof(gp_fsnap) + sizeof(pbj_rgn) + sizeof(gp_rgn_lin) <= 3072u,
-               "gpu_preempt BSS must stay <= 3 KB");
+_Static_assert(sizeof(gp_slots) + sizeof(gp_fsnap) + sizeof(pbj_rgn) + sizeof(gp_rgn_lin) <= 6144u,
+               "gpu_preempt BSS must stay <= 6 KB");
 
 #ifdef TELEM
 u32 gp_snap_fail[12];
@@ -191,6 +191,8 @@ void gp_rgn_clear_all(void)
     u32 r;
     for (r = 0u; r < GP_MAX_ACTIVE; r++) pbj_rgn[r][2] = 0u;
 }
+
+u32 gp_plin(void) { const u32 *dev = PBJ_DEV; return pbj_lin(dev, dev[0]); }
 
 void gp_reset_slots(void)
 {
@@ -308,7 +310,7 @@ u32 gp_arm(u32 tag)
     raw.frame16       = occ_frame_no & 0xFFFFu;
     raw.gen8          = gown_gen_all & 0xFFu;
     raw.used          = 0u;
-    raw.tag           = tag & 0x1Fu;
+    raw.tag           = tag & 0xFu;
 
     va = dev[0];
     if (va < dev[4] || va + 8u > dev[1] || va + 8u > dev[5]) { GP_SF(11); return GP_SID_NONE; }
@@ -338,7 +340,7 @@ u32 gp_claim_ps(u32 min_frame, u32 margin, s32 want_ps, u32 *out_sid)
     for (i = 0u; i < GP_MAX_SLOTS; i++) {
         u32 sid = (gp_wr + i) & (GP_MAX_SLOTS - 1u);
         u32 f16 = gp_slots[sid].meta & 0xFFFFu;
-        u32 fidx = (gp_slots[sid].meta >> 25) & 3u;
+        u32 fidx = (gp_slots[sid].meta >> 25) & 7u;
         u32 fno = gp_fsnap_fno[fidx];
         u32 dist;
         if (!fno || (fno & 0xFFFFu) != f16) continue;
@@ -363,7 +365,7 @@ u32 gp_claim(u32 min_frame, u32 margin, u32 *out_sid)
 __attribute__((optimize("O2"))) u32 *gp_emit_epilogue(u32 *p, u32 sid)
 {
     const struct gp_slot *s = &gp_slots[sid & (GP_MAX_SLOTS - 1u)];
-    const struct gp_frame_snap *fs = &gp_fsnap[(s->meta >> 25) & 3u];
+    const struct gp_frame_snap *fs = &gp_fsnap[(s->meta >> 25) & 7u];
     struct gp_raw_slot r;
     u32 i, vx, vw, vy, vh;
 

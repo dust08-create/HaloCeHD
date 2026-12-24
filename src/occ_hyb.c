@@ -160,10 +160,9 @@ static const mem_contract_t hy_body_contract = {
 #define HS_NOP(va)      GP_NOP(va)
 #define hs_glin         gp_glin
 
-u32 hy_wldn_on, hy_wldn_n, hy_wldn_cd, hy_wldn_sid;
-static u32 hy_wldn_stride = 2u, hy_trs_stride = 4u, hy_trs_last_n;
 static u32 hy_vs_slot, hy_vs_n, hy_vs_loaded;
-u32 hy_slot_hit_sid = 0xFFu; /* last winning slot: 0..63, 0xFE = HEAD, 0xFF = CPU */
+static u32 hy_mirror_fno;
+u32 hy_slot_hit_sid = 0xFFu; /* last winning slot: 0..127, 0xFE = HEAD, 0xFF = CPU */
 #ifdef TELEM
 #define hy_snap_fail gp_snap_fail
 #endif
@@ -409,7 +408,7 @@ static u32 hy_elig(u32 count)
 	const s16 *d = (const s16 *)HY_DESC0;
 	if (!occ_last.windows) why = 0;
 	else if (!hy_snap_ok || hy_snap_fno + 1u != occ_frame_no) why = 1;
-	else if (count != 2u || d[0] == -1 || ((const u8 *)HY_DESC0)[2] || hy_snap_win != 1u) why = 2;
+	else if (count != 2u || d[0] == -1 || ((const u8 *)HY_DESC0)[2] || (hy_snap_win != 1u && !(hy_snap_win == 2u && hy_mirror_fno == hy_snap_fno))) why = 2;
 	else if (TF_MSTYPE & 0x3000u) why = 3;
 	else if (hy_snap_ib != DYN_IB || hy_snap_map != pbc_mapgen) why = 4;
 	else if (!hy_qready(0)) why = 6;
@@ -494,6 +493,7 @@ static u32 hy_submit_head(u32 k)
 {
 	u32 r, i, e, r0;
 	gown_begin(GOR_HYB);
+	gp_gate.in_preempt++;
 	gpu_ctx_save(&hy_ctx);
 	e = 0;
 	hy_scn_cur = 0;                      /* only the WC-body JUMP carries the scenery */
@@ -528,6 +528,7 @@ static u32 hy_submit_head(u32 k)
 	}
 out:
 	gpu_ctx_restore(&hy_ctx);
+	gp_gate.in_preempt--;
 	hp.g0 = HY_PTIMER;
 	push_kick();
 	gown_end(GOR_HYB, GO_RS | GO_REPORT | GO_KEEPRT);
@@ -868,87 +869,49 @@ void hyb_e(u32 count, u32 gcal)
 	HY_ST_ADD(H_SUB_US, hy_us(hy_sub_cyc));
 }
 
-/* (a) #1171 Slice 2: 64-slot gpu_preempt arming (~30/frame so BOTH Frame N-1 & N stay resident for inflight=2 TB) */
-static u32 hy_obj_n, hy_obj_sid, hy_obj_cd, hy_obj_stride = 2u;
-static u32 hy_bsp1_stride = 2u, hy_wldn_cap = 6u, hy_wldn_tag = 20u, hy_wldn_cur_st = 1u;
+/* (a) #1171 Slice 2: automatic draw-call-paced 128-slot gpu_preempt (~56/frame across 2 frames + multi-window/mirror) */
+volatile struct gp_gate_s gp_gate;
+static u32 gp_draw_fno, gp_frame_draws, gp_frame_slots, gp_draw_cd, gp_draw_stride = 4u;
+static u32 gp_start_lin, gp_end_lin, gp_last_lin, gp_byte_stride = 4096u;
 
-void hyb_slot_arm_id(u32 tag)
+void gp_draw_tick(void)
 {
-	CV_SCOPE(CV_HYB);
-	if (!hyb_on || !HY_SLOT_EN()) return;
-	if (hy_slot_fno != occ_frame_no) {
-		if (hy_obj_n) {
-			u32 st = hy_obj_n / 7u;
-			hy_obj_stride = st < 1u ? 1u : (st > 16u ? 16u : st);
+	u32 lin;
+	if (!gp_gate.active || gp_gate.in_preempt || !hyb_on || !HY_SLOT_EN()) return;
+	if (!occ_valid || (TF_MSTYPE & 0x3000u) || hy_lock) return;
+	if ((hyb_on != 3u && mem_pressure_active()) || !hyb_va || !hy_vs_ensure_top()) return;
+	if (*(volatile const s16 *)0x2FC6C2 != 0) hy_mirror_fno = occ_frame_no;
+	lin = gp_plin();
+	if (gp_draw_fno != occ_frame_no) {
+		if (gp_frame_draws) {
+			u32 ds = gp_frame_draws / 56u, bs = (gp_end_lin - gp_start_lin) / 56u;
+			gp_draw_stride = ds < 1u ? 1u : (ds > 32u ? 32u : ds);
+			gp_byte_stride = bs < GP_SAFE_MARGIN ? GP_SAFE_MARGIN : (bs > 16384u ? 16384u : bs);
 		}
-		hy_obj_n = 0u; hy_obj_sid = 0u; hy_obj_cd = hy_obj_stride;
-		hy_slot_mask = 0u;
-		hy_slot_fno = occ_frame_no;
-		hy_wldn_on = 0u;
-		hy_wldn_cd = 0u;
+		gp_draw_fno = occ_frame_no; gp_frame_draws = gp_frame_slots = gp_draw_cd = 0u;
+		gp_start_lin = gp_last_lin = lin;
 	}
-	if (tag == 1u) {
-		hy_wldn_n = 0u; hy_wldn_sid = 0u; hy_wldn_cap = 6u; hy_wldn_tag = 19u;
-		hy_wldn_cur_st = hy_bsp1_stride; hy_wldn_cd = hy_bsp1_stride; hy_wldn_on = 1u;
-	} else if ((tag == 2u || tag == 4u) && hy_wldn_on && hy_wldn_tag == 19u) {
-		if (hy_wldn_n) {
-			u32 st = hy_wldn_n / 5u;
-			hy_bsp1_stride = st < 1u ? 1u : (st > 16u ? 16u : st);
-		}
-		hy_wldn_on = 0u; hy_wldn_cd = 0u;
-	}
-	if (tag == 4u) {
-		hy_wldn_n = 0u; hy_wldn_sid = 0u; hy_wldn_cap = 6u; hy_wldn_tag = 20u;
-		hy_wldn_cur_st = hy_wldn_stride; hy_wldn_cd = hy_wldn_stride; hy_wldn_on = 1u;
-	} else if (tag >= 14u && tag <= 15u && hy_wldn_on && hy_wldn_tag == 20u) {
-		if (hy_wldn_n) {
-			u32 st = hy_wldn_n / 5u;
-			hy_wldn_stride = st < 1u ? 1u : (st > 16u ? 16u : st);
-		}
-		hy_wldn_on = 0u; hy_wldn_cd = 0u;
-	}
-	if (tag == 14u && hy_trs_last_n) {
-		u32 st = hy_trs_last_n / 4u;
-		hy_trs_stride = st < 1u ? 1u : (st > 16u ? 16u : st);
-		hy_trs_last_n = 0u;
-	}
-	if (tag < 16u && (hy_slot_mask & (1u << tag))) return;
-	if (!occ_valid || !hy_primary || occ_st.windows != 1u || (TF_MSTYPE & 0x3000u) || hy_lock) return;
-	if (hyb_on != 3u && mem_pressure_active()) return;
-	if (!hyb_va || !hy_vs_ensure_top()) return;
-	if (gp_arm(tag) != GP_SID_NONE) {
-		hy_slot_mask |= (tag < 16u) ? (1u << tag) : (1u << 16);
+	gp_frame_draws++; gp_end_lin = lin;
+	if (gp_frame_slots >= 56u || (++gp_draw_cd < gp_draw_stride && (lin - gp_last_lin) < gp_byte_stride)) return;
+	gp_draw_cd = 0u;
+	if (gp_arm(0u) != GP_SID_NONE) {
+		gp_last_lin = gp_plin();
+		gp_frame_slots++;
+		hy_slot_mask = 1u;
 		HY_ST_INC(H_S_ARM);
 	}
 }
 
-void hyb_obj_tick(void)
+void hyb_slot_arm_id(u32 tag) /* pre-Present tail slot S15 only */
 {
-	if (!hyb_on || !HY_SLOT_EN()) return;
-	hy_obj_n++;
-	if (hy_obj_sid >= 8u) return;
-	if (hy_obj_cd > 1u) { hy_obj_cd--; return; }
-	hy_obj_sid++;
-	hyb_slot_arm_id(18u);
-	hy_obj_cd = hy_obj_stride;
-}
-
-void hyb_wldn_arm(void)
-{
-	if (hy_wldn_sid < hy_wldn_cap) {
-		hy_wldn_sid++;
-		hyb_slot_arm_id(hy_wldn_tag);
-		hy_wldn_cd = (hy_wldn_sid < hy_wldn_cap) ? hy_wldn_cur_st : 0u;
+	CV_SCOPE(CV_HYB);
+	gp_gate.active = 0u;
+	if (!hyb_on || !HY_SLOT_EN() || !occ_valid || (TF_MSTYPE & 0x3000u) || hy_lock) return;
+	if ((hyb_on != 3u && mem_pressure_active()) || !hyb_va || !hy_vs_ensure_top()) return;
+	if (gp_arm(tag & 0xFu) != GP_SID_NONE) {
+		hy_slot_mask = 1u;
+		HY_ST_INC(H_S_ARM);
 	}
-}
-
-void hyb_trs_tick(u32 fxn)
-{
-	u32 idx;
-	hy_trs_last_n = fxn;
-	if (!fxn || (fxn % hy_trs_stride)) return;
-	idx = fxn / hy_trs_stride;
-	if (idx >= 1u && idx <= 4u) hyb_slot_arm_id(21u); /* up to 4 adaptive mid-TRS slots */
 }
 
 /* D-STALL + pre-Present slot S15 (31_present_pacing.asm) */

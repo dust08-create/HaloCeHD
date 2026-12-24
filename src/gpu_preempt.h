@@ -1,9 +1,9 @@
 #ifndef GPU_PREEMPT_H
 #define GPU_PREEMPT_H
 
-#define GP_MAX_SLOTS    64u
+#define GP_MAX_SLOTS    128u
 #define GP_MAX_ACTIVE   4u
-#define GP_FSNAP_MAX    4u
+#define GP_FSNAP_MAX    8u
 #define GP_SAFE_MARGIN  1024u /* >= 2x NV2A CACHE1 (512 B) + prefetch; guarded by GP_CONFIRM_MIN */
 #define GP_CONFIRM_MIN  256u  /* post-sfence DMA_GET confirmation threshold */
 #define GP_TAIL_DW      96u   /* reserved words at body tail for NV097 epilogue + JUMP */
@@ -30,7 +30,7 @@ struct gp_slot { /* 32 B exact: bit-packed per-slot record */
     u32 ps_texmodes; /* NV097_SET_SHADER_STAGE_PROGRAM (0x1E70) */
     u32 strm0_off;
     u32 poff_scale, poff_bias;
-    u32 meta;        /* [15:0] frame16, [23:16] gen8, [24] used, [26:25] fidx, [31:27] tag */
+    u32 meta;        /* [15:0] frame16, [23:16] gen8, [24] used, [27:25] fidx, [31:28] tag */
 };
 
 struct gp_raw_slot {
@@ -46,12 +46,16 @@ struct gp_raw_slot {
 extern struct gp_slot       gp_slots[GP_MAX_SLOTS];
 extern struct gp_frame_snap gp_fsnap[GP_FSNAP_MAX];
 extern u32                  pbj_rgn[GP_MAX_ACTIVE][3];
+struct gp_gate_s { u8 active, in_preempt; };
+extern volatile struct gp_gate_s gp_gate;
 #ifdef TELEM
 extern u32                  gp_snap_fail[12];
 #endif
 
 void  gp_set_vs_ceil(u32 vs_top_slot);
 u32   gp_glin(void);
+u32   gp_plin(void);
+void  gp_draw_tick(void);
 u32   gp_rgn_bind(u32 bva, u32 bend, u32 ret_va, u32 lin);
 void  gp_rgn_set_head(u32 bva, u32 bend, u32 ret_va);
 void  gp_rgn_clear_range(u32 lo, u32 hi);

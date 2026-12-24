@@ -60,7 +60,7 @@ static void test_case(struct gp_raw_slot in) {
         out.strm0_off != in.strm0_off || out.ps_texmodes != in.ps_texmodes ||
         out.rs_poff_scale != in.rs_poff_scale || out.rs_poff_bias != in.rs_poff_bias ||
         out.frame16 != in.frame16 || out.gen8 != in.gen8 ||
-        out.used != !!in.used || out.fidx != (in.fidx & 3u) || out.tag != (in.tag & 0x1Fu)) {
+        out.used != !!in.used || out.fidx != (in.fidx & 7u) || out.tag != (in.tag & 0xFu)) {
         fprintf(stderr, "round-trip mismatch!\n");
         exit(2);
     }
@@ -68,7 +68,7 @@ static void test_case(struct gp_raw_slot in) {
 int main(void) {
     _Static_assert(sizeof(struct gp_slot) == 32u, "gp_slot must be 32 B");
     _Static_assert(sizeof(struct gp_frame_snap) == 128u, "gp_frame_snap must be 128 B");
-    _Static_assert(GP_MAX_SLOTS * sizeof(struct gp_slot) + GP_FSNAP_MAX * sizeof(struct gp_frame_snap) + GP_MAX_ACTIVE * 12u <= 3072u, "total BSS <= 3 KB");
+    _Static_assert(GP_MAX_SLOTS * sizeof(struct gp_slot) + GP_FSNAP_MAX * sizeof(struct gp_frame_snap) + GP_MAX_ACTIVE * 12u <= 6144u, "total BSS <= 6 KB");
 
     struct gp_raw_slot a = {
         .rs_zen = 1, .rs_zwrite = 1, .rs_ablend = 0, .rs_atest = 1,
@@ -76,7 +76,7 @@ int main(void) {
         .rs_ff = 0x900u, .rs_cwrite = 0x01010101u, .rs_zfunc = 0x203u, .rs_cull = 0x901u,
         .vs_start = 120u, .strm0_stride = 56u, .strm0_off = 0x01234560u,
         .ps_texmodes = 0x00008421u, .rs_poff_scale = 0x3F800000u, .rs_poff_bias = 0x40000000u,
-        .frame16 = 0xBEEFu, .gen8 = 0x5Au, .used = 0, .fidx = 3u, .tag = 21u
+        .frame16 = 0xBEEFu, .gen8 = 0x5Au, .used = 0, .fidx = 7u, .tag = 15u
     };
     test_case(a);
 
@@ -86,7 +86,7 @@ int main(void) {
         .rs_ff = 0x901u, .rs_cwrite = 0x00010001u, .rs_zfunc = 0x207u, .rs_cull = 0u,
         .vs_start = 0u, .strm0_stride = 252u, .strm0_off = 0x03FFFFFCu,
         .ps_texmodes = 0u, .rs_poff_scale = 0u, .rs_poff_bias = 0u,
-        .frame16 = 0x0001u, .gen8 = 0xFFu, .used = 1u, .fidx = 2u, .tag = 31u
+        .frame16 = 0x0001u, .gen8 = 0xFFu, .used = 1u, .fidx = 5u, .tag = 9u
     };
     test_case(b);
 
