@@ -14,3 +14,5 @@ occ_rbc_aux	src/occ_level.c	CONTINUOUS	96	384	512	Z_LRU	512	b30 live 256/256KB s
 occ_pcache	src/occ_objects.c	STEPPED	16	40	80	Z_LRU	64	b30 live peak 14.8KB (380/2048 slots); warm-loaded from <map>.occ	#1206
 occ_pbj	src/occ_pbj.c	CONTINUOUS	512	1024	1536	NONE	0	b30 live 1024/1024KB at t=211s (853k hits); LOW_DMA RAM-only LRU (no Z: disk)	#1206
 dch_t	src/occ_scenery.c	STEPPED	36	70	70	NONE	0	b30 live 99.9% hit (1.72M hits / 1050 misses)	#1206
+occ_hyb_depth	src/occ_hyb.c	FIXED	144	144	144	NONE	0	2x 256x144x2 LIN_D16 ping-pong GPU occlusion depth targets (lazy-acquired on GPU path, fence-idle released on CPU dwell/pressure)	#1206
+occ_hyb_push	src/occ_hyb.c	STEPPED	64	128	128	NONE	0	LOW_DMA <64MB WC slot body (~30k-60k indices; lazy-acquired on slot fill, released once GPU GET past hy_body_rlin)	#1206

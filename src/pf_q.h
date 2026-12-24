@@ -68,7 +68,7 @@ enum { PL_NONE, PL_LTRI, PL_RAD, PL_DEC, PL_RES, PL_ODT, PL_GEAA, PL_IP, PL_PTL,
     X(CULL_RECT, REL,  SPAN,  CULL,      OPATH)  /* obj_rect0: a sampled LEAF (1 call in 8, exact counts; pf_cyc covers the timed calls, the reader scales) */ \
     X(CULL_TRI,  DET,  SPAN,  CULL,      NONE)   /* tri_hidden: the level triangles' test (DET: only a --det-ctr build; two stamps per triangle) */ \
     X(CULL_RAS,  DET,  SPAN,  CULL,      NONE)   /* the raster of the BSP occluder draw (ex occ_rast_cyc) */ \
-    X(CULL_HYB,  DEV,  SPAN,  CULL,      NONE)   /* the hybrid GPU path: submit + readback CPU (occ_hyb.c); a sibling of the spans, NOT inside a CULL span (hyb_e / hyb_collect run outside them) */ \
+    X(CULL_HYB,  REL,  SPAN,  CULL,      NONE)   /* #1206 Slice A: hybrid GPU path submit + readback CPU (occ_hyb.c, all flavours); sibling of CULL spans */ \
     X(GEAA_CTR,  REL,  SPAN,  GEAA_REC,  NONE)   /* GEAA (#341 S3): the frame-contrast read (sc_poll), booked exactly (once per frame), inside REC. The one SEAM value = the hook (thunk, net of waits) + REC */ \
     /* the stats PAGE quantities (S5b, #350 of #342; D-arch-112: timings and event counts only). Per-frame rows (PACE_WAIT, OVL_CPU: the asm hooks add CYCLES to pf_cyc, TEAR: events to pf_cnt)
      * are closed by pf_frame into pf_us and into the page's period sum pf_ps (the page reads that sum, the formatter clears it); sample rows (the GPU read-back, frame-2) are added by gpu_frame

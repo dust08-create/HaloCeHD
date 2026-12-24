@@ -365,8 +365,9 @@ s32 occ_sky_rects(const s32 *vp, s32 *rc)
     T0D_EV(6);
     clr_n = -1; clr_keep = 1000;
     if (!occ_valid || vp[2] <= 0 || vp[3] <= 0) return -1;
-#ifdef OCC_HYB
-    if (hyb_used) return -1;                   /* (D5): GPU depth from last frame's ranges -> stock full clear / sky */
+#if defined(OCC_HYB) && defined(TELEM)
+    extern u32 hyb_sky_off;
+    if (hyb_used && hyb_sky_off) return -1;    /* #1206 Slice A: TELEM A/B escape poke (default 0 = conservative sky scissor enabled) */
 #endif
     if (!hiz_ok) { occ_hiz_build(); if (!hiz_ok) return -1; }   /* a raster since the build made the tiles stale: rebuild them (its own CULL span closes before ours opens) */
     t0 = PF_R0(CULL);

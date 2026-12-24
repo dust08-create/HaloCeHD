@@ -74,7 +74,7 @@ GM_PH      equ 25                             ; fine phases per frame
 ;   0x676..0x67F  free
 ;   0x680..0x68F  CV0 culler v2 V0 fences (telem, , src/dev/cv0.c): 0x680 + set*4 + k, 4 record sets, k 0 = gm_post of
 ;                 frame N, 1 = right before Present, 2 = right after Present, 3 = E (CALL render_windows @0xBCCC9) of frame N+1
-;   0x690..0x693  HYB culler hybrid fences (telem, , src/dev/occ_hyb.c): 0x690 + k head pass, 0x692 + k slot body (k = buffer)
+;   0x690..0x693  HYB culler hybrid fences (all flavours, src/occ_hyb.c): 0x690 + k head pass, 0x692 + k slot body (k = buffer)
 ;   0x694..0x6FF  free
 ;   0x700..0x702  OVL overlay GPU time   OVL_SLOT0 + set      30_res_modes.asm / 49_gpu_markers.asm
 ;   0x710..0x715  HY upscale pair        HY_SLOT0 + set*2 + k 49_gpu_markers.asm
@@ -172,6 +172,28 @@ g_xs_upsc  equ OCC_xs_upsc                    ; TSC: dynamic-resolution upscale 
 %%n:
     popfd
 %endmacro
+%macro CV0_CALL1 2                            ; C call(%2) while OCC_cv0_on != 0; every register and flag kept
+    pushfd
+    cmp     dword [OCC_cv0_on], 0
+    je      %%n
+    pushad
+    call    occ_xsave                         ; (gp registers untouched: %2 may be one)
+    push    %2
+    call    %1
+    add     esp, 4
+    call    occ_xrest
+    popad
+%%n:
+    popfd
+%endmacro
+t0d_pr:                                       ; called right after D3D_PRESENT in present_hook (31_present_pacing.asm)
+    CV0_PT  OCC_cv0_pt_p1                     ; the fence right after Present first (then T0d's)
+    T0D_PT  OCC_t0d_pt_pr
+    ret
+cv0_p0:                                       ; called right before D3D_PRESENT in present_hook: the pre-flip fence
+    CV0_PT  OCC_cv0_pt_p0
+    ret
+%endif
 %ifdef OCC_HYB
 %macro HYB_CALL0 1                            ; C call while OCC_hyb_on != 0; every register and flag kept
     pushfd
@@ -200,38 +222,14 @@ g_xs_upsc  equ OCC_xs_upsc                    ; TSC: dynamic-resolution upscale 
 %%n:
     popfd
 %endmacro
-%endif
-%macro CV0_CALL1 2                            ; C call(%2) while OCC_cv0_on != 0; every register and flag kept
-    pushfd
-    cmp     dword [OCC_cv0_on], 0
-    je      %%n
-    pushad
-    call    occ_xsave                         ; (gp registers untouched: %2 may be one)
-    push    %2
-    call    %1
-    add     esp, 4
-    call    occ_xrest
-    popad
-%%n:
-    popfd
-%endmacro
-; CALL 0x5DBC0 @0xBCCC9 (render_frame_windows -> render_windows, stdcall 6 args): T0d candidate (b), once a frame;
-; culler v2 point E (GPU position + E fence, src/dev/cv0.c cv0_pt_e)
+; CALL 0x5DBC0 @0xBCCC9 (render_frame_windows -> render_windows, stdcall 6 args): point E (all flavours) + T0d/CV0 (TELEM)
 t0d_rw:
-%ifdef OCC_HYB
     HYB_E                                     ; the hybrid depth pass (slot fill / head of N+1), first
-%endif
+%ifdef TELEM
     T0D_PT  OCC_t0d_pt_b
     CV0_PT  OCC_cv0_pt_e
+%endif
     jmp     0x05DBC0
-t0d_pr:                                       ; called right after D3D_PRESENT in present_hook (31_present_pacing.asm)
-    CV0_PT  OCC_cv0_pt_p1                     ; the fence right after Present first (then T0d's)
-    T0D_PT  OCC_t0d_pt_pr
-    ret
-cv0_p0:                                       ; called right before D3D_PRESENT in present_hook: the pre-flip fence
-    CV0_PT  OCC_cv0_pt_p0
-    ret
-%ifdef OCC_HYB
 hyb_p0:                                       ; right before D3D_PRESENT (after cv0_p0): D-STALL bind (not before a mode switch)
     pushfd
     cmp     dword [OCC_hyb_on], 0
@@ -245,7 +243,6 @@ hyb_p0:                                       ; right before D3D_PRESENT (after 
     popad
 .n: popfd
     ret
-%endif
 %endif
 ; thunk: CALL site in render_window -> marker, then the original target
 %macro GM_THUNK 3                             ; name, marker, original target
@@ -368,7 +365,13 @@ gm_bsp1e:
     push    dword 0x060560
     push    dword GM_FLR
     jmp     gm_common
-GM_THUNK gm_lgt,   GM_LGT,   0x093C00
+gm_lgt:
+%ifdef OCC_HYB
+    HYB_CALL0 OCC_hyb_slot_arm_lgt            ; #1206 Slice A sid=0: after BSP1 + occ_cull + FLR
+%endif
+    push    dword 0x093C00
+    push    dword GM_LGT
+    jmp     gm_common
 GM_THUNK gm_dc1,   GM_DC1,   0x07C200
 GM_THUNK gm_shd,   GM_SHD,   0x0758E0
 GM_THUNK gm_dc2,   GM_DC2,   0x07C200
@@ -377,7 +380,13 @@ GM_THUNK gm_lmap,  GM_P1,    0x0769D0
 GM_THUNK gm_p2,    GM_P2,    0x075780
 GM_THUNK gm_p3,    GM_P3,    0x054010
 GM_THUNK gm_p4,    GM_P4,    0x054010
-GM_THUNK gm_trs,   GM_TRS,   0x054010
+gm_trs:
+%ifdef OCC_HYB
+    HYB_CALL0 OCC_hyb_slot_arm_trs            ; #1206 Slice A sid=1: before transparents/water/fog
+%endif
+    push    dword 0x054010
+    push    dword GM_TRS
+    jmp     gm_common
 GM_THUNK gm_p6,    GM_P6,    0x074D10
 GM_THUNK gm_bspe,  GM_FXP,   0x10C300
 GM_THUNK gm_tr1,   GM_TR1,   0x05E270
@@ -385,6 +394,9 @@ GM_THUNK gm_wat,   GM_WAT,   0x054C10
 GM_THUNK gm_tr2,   GM_TR2,   0x05E270
 GM_THUNK gm_fog,   GM_FOG,   0x073FD0
 gm_post:
+%ifdef OCC_HYB
+    HYB_CALL0 OCC_hyb_slot_arm                ; #1206 Slice A sid=2: after fog, before sun glow/HUD (all flavours)
+%endif
 %ifdef TELEM
     DETONLY cmp dword [OCC_gpass_on], 0       ; (6): empty pass (PC poke, default off; a --det-ctr build's, #796)
     DETONLY je .ne
@@ -394,9 +406,6 @@ gm_post:
     DETONLY call occ_xrest
     DETONLY popad
     DETONLY .ne:
-%ifdef OCC_HYB
-    HYB_CALL0 OCC_hyb_slot_arm                ; insertion point (a) - the slot word for N+1's depth pass
-%endif
     T0D_PT  OCC_t0d_pt_gp                     ; end-of-frame fence probe (bit 32), after the 3D / the gpass
     cmp     dword [OCC_burst_hook], 0         ; frame burst capturing: through .after (burst_post after
     jne     .after                            ; the post-AA passes, before interface_draw)

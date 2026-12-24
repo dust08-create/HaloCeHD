@@ -33,9 +33,7 @@ typedef short s16;
 #else
 #define H7_FLIGHT_LOG(cat, ev, a0, a1, tsc) ((void)0) /* #1021: no dev/ include outside TELEM */
 #endif
-#ifdef TELEM
-#define OCC_HYB                  /* culler hybrid V1 (src/dev/occ_hyb.c), dev flavours only (release / playtest: none) */
-#endif
+#define OCC_HYB                  /* #1206 Slice A: culler hybrid V1 in all flavours (src/occ_hyb.c) */
 
 #define OW 256
 #define OH 144
@@ -500,9 +498,11 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #ifdef TELEM
 #include "dev/t0d.c"                       /* governor stage T0d measurements behind the t0d_on poke (debug builds) */
 #include "dev/cv0.c"                        /* culler v2 V0 meters behind the cv0_on poke (debug builds) */
-#ifdef OCC_HYB
-#include "dev/occ_hyb.c"                    /* culler hybrid V1 behind the hyb_on poke (dev builds) */
 #endif
+#ifdef OCC_HYB
+#include "occ_hyb.c"                        /* #1206 Slice A: culler hybrid V1 (all flavours; L1 mem_acquire + 4-slot arming) */
+#endif
+#ifdef TELEM
 #ifdef DETCTR
 #include "dev/ea_skin.c"                    /* hardware edge AA for far skinned characters behind the ea_skin poke (#796: a --det-ctr build's) */
 #endif
