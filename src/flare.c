@@ -142,6 +142,7 @@ FLR_NOSSE static void flr_ring_ensure(void)
 {
     if (flr_ring) return;
     (void)mem_acquire(&flr_ring_contract, &flr_h_ring);
+    if (!flr_h_ring.base_addr) __builtin_trap(); /* FIXED 12 KB OOM: crash loudly to OXOS watchdog */
     flr_ring = (struct flr_rec *)(uintptr_t)flr_h_ring.base_addr;
 }
 
@@ -372,12 +373,11 @@ s32 flr_test_c(u32 idx, const float *pos, float radius)
     occ_st.flrn++;
 #endif
     pb = FLR_ENTRY_PB_BY_IDX(idx);
-    if (!flr_project(pos, radius, ctr, half)) {
+    if (!flr_project(pos, radius, ctr, half) || !(ctr[2] >= 0.0f && half[0] >= 0.0f && half[1] >= 0.0f)) {
         if (flr_open_bank >= 0 && flr_bk[(u32)flr_open_bank].count < (u16)FLR_BANK_SLOTS)
             flr_bank_push((u32)flr_open_bank, pb, (flr_rep_t)0, 0);
         return 0;
     }
-    if (!(ctr[2] >= 0.0f && half[0] >= 0.0f && half[1] >= 0.0f)) return 0;
     hx = half[0] > 1.0f ? half[0] : 1.0f;
     hy = half[1] > 1.0f ? half[1] : 1.0f;
     x0 = flr_round_s16(ctr[0] - hx);
