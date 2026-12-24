@@ -73,7 +73,7 @@ typedef char hyb_layout_check[(H_NE == 2 && H_PCPU == 10 && H_LAT == 35 && H_EST
 enum { HC_HEAD = 1u, HC_SLOT = 2u, HC_READY = 4u, HC_LATE = 8u, HC_LOST = 0x10u, HC_USED = 0x20u, HC_VERIFY = 0x40u, HC_ELIG = 0x80u };
 
 u32 hyb_on = 2u; /* #1206 Slice A: default 2 (governor auto-select) in all flavours; TELEM pokes 0/1/2/3 */
-u32 hyb_fl = HF_DSTALL | HF_ERODE | HF_SLOT;
+u32 hyb_fl = HF_DSTALL | HF_ERODE; /* HEAD WC-body + D-STALL + 3x3 MMX erode (HF_SLOT opt-in via TELEM poke; avoids pre-Present RT/idle stall) */
 u32 hyb_margin = 512u, hyb_gain = 100u;
 u32 hyb_used;    /* this window's occ_zb came from the GPU (occ_draw mode 0 skips) */
 u32 hyb_va, hyb_bva; /* depth 0+1 (144 KB cached) / slot body (64..128 KB WC < 64 MiB); 0 = released */
