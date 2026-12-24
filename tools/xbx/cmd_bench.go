@@ -9,7 +9,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
-
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -1017,7 +1017,7 @@ func parseAddr2line(out string) xmb {
 }
 
 // covAddr2line resolves hit PCs to source lines against the dev occ.elf.
-// The mingw-prefixed name is tried second: the PM toolchain is Windows.
+// Tries i686-elf-addr2line (in H720_TOOLCHAIN, beside xbx, toolchain/bin, or PATH) before mingw/host addr2line.
 func covAddr2line(elf string, pcs xus) (xmb, error) {
 	if len(pcs) == 0 {
 		return xmb{}, nil
@@ -1026,8 +1026,21 @@ func covAddr2line(elf string, pcs xus) (xmb, error) {
 	for _, pc := range pcs {
 		xfp(&in, "%#x\n", pc)
 	}
+	var progs []string
+	addDir := func(d string) {
+		if d != "" {
+			progs = append(progs, filepath.Join(d, "i686-elf-addr2line.exe"), filepath.Join(d, "i686-elf-addr2line"))
+		}
+	}
+	addDir(os.Getenv("H720_TOOLCHAIN"))
+	if exe, err := os.Executable(); err == nil {
+		addDir(filepath.Dir(exe))
+	}
+	addDir(filepath.Join("..", "toolchain", "bin"))
+	addDir(filepath.Join("..", "..", "toolchain", "bin"))
+	progs = append(progs, "i686-elf-addr2line", "i686-w64-mingw32-addr2line", "addr2line")
 	var lastErr error
-	for _, prog := range []string{"i686-w64-mingw32-addr2line", "addr2line"} {
+	for _, prog := range progs {
 		cmd := exec.Command(prog, "-a", "-f", "-i", "-e", elf)
 		cmd.Stdin = strings.NewReader(in.String())
 		out, err := cmd.Output()
