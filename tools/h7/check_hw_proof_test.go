@@ -372,4 +372,14 @@ func TestCheckHWProof_DiskFallback(t *testing.T) {
 	if err != nil || !hasRule(fs, "hw-proof/receipt") {
 		t.Fatalf("expected traversal rejection, got err=%v fs=%+v", err, fs)
 	}
+	// OrigRoot + OrigHead fallback when running inside gate --merge temp worktree (#1229).
+	mDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(tmp, "m.json"), []byte(`{"ok":true,"head_sha":"b2296d5e"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("H7_PR_BODY", "Caller: src/dev/x.c:f\nHW-Receipt: .tmp/m.json\n")
+	e2 := &Env{Root: mDir, OrigRoot: dir, OrigHead: "b2296d5e0296e18fec2ab4ac3e035bc2cc77e711", Merged: true, Changes: e.Changes}
+	if fs, err := checkHWProof(t.Context(), e2); err != nil || len(fs) != 0 {
+		t.Fatalf("expected OrigRoot/OrigHead fallback PASS, got err=%v fs=%+v", err, fs)
+	}
 }
