@@ -362,9 +362,54 @@ gm_bsp1e:
     XS_BEGIN
     call    occ_cull                          ; hidden env triangles -> degenerate
     XS_END  g_xs_cull                         ; (CULL column, not BSP1)
-    push    dword 0x060560
+    push    dword flr_issue_wrap
     push    dword GM_FLR
     jmp     gm_common
+
+; ---- #1213: zero-stall batched lens flare visibility (src/flare.c) ----
+
+; Replaces CALL 0x060460 @0x080225 (rasterizer_frame_begin): cdecl void(void).
+; OCC_flr_update is target("no-sse,no-mmx"), so no occ_xsave/occ_xrest is needed.
+; When flr_async_on == 0, tail-jumps to stock 0x060460 (preserving ld_flare @0x0604DB).
+flr_update_hook:
+    cmp     dword [OCC_flr_async_on], 0
+    jne     .async
+    jmp     0x060460
+.async:
+    jmp     OCC_flr_update
+
+; Wraps 0x060560 inside GM_FLR (gm_bsp1e): cdecl void(void).
+; OCC_flr_batch_begin / OCC_flr_batch_end are target("no-sse,no-mmx").
+flr_issue_wrap:
+    cmp     dword [OCC_flr_async_on], 0
+    jne     .async
+    jmp     0x060560
+.async:
+    call    OCC_flr_batch_begin
+    call    0x060560
+    call    OCC_flr_batch_end
+    ret
+
+; Replaces CALL 0x062240 @0x060683 inside 0x060560.
+; Custom ABI: EAX = idx, EDX = const float *pos, [esp+4] = float radius (stdcall: ret 4).
+; Returns EAX = s32 expected_area; preserves EBX/ESI/EDI/EBP and XMM via occ_xsave/occ_xrest.
+flr_test_hook:
+    cmp     dword [OCC_flr_async_on], 0
+    jne     .async
+    jmp     0x062240
+.async:
+    push    ecx                               ; [esp+4]=retaddr, [esp+8]=radius
+    push    edx                               ; [esp+8]=retaddr, [esp+12]=radius
+    call    occ_xsave                         ; GP registers untouched; saves xmm0..7
+    push    dword [esp + 12]                  ; arg2: float radius
+    push    edx                               ; arg1: const float *pos
+    push    eax                               ; arg0: u32 idx
+    call    OCC_flr_test_c                    ; cdecl -> EAX = expected_area
+    add     esp, 12
+    call    occ_xrest                         ; GP registers untouched (preserves EAX)
+    pop     edx
+    pop     ecx
+    ret     4                                 ; pop caller's 4-byte float radius
 GM_THUNK gm_lgt,   GM_LGT,   0x093C00
 GM_THUNK gm_dc1,   GM_DC1,   0x07C200
 GM_THUNK gm_shd,   GM_SHD,   0x0758E0

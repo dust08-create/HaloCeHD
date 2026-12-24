@@ -42,7 +42,7 @@ filesystem = ["ud_boot", # called by kern_boot (kern.c): the saved DISK SPEED at
   "svs_tick", # src/sv_scan.c (#857), called once per Present by dev/telem.c telem_net_tick
   "svi_tick", # src/sv_imp.c (#867), the staged save import, called right after svs_tick
 ]
-fx = []
+fx = ["flr_update", "flr_batch_begin", "flr_batch_end", "flr_test_c", "flr_async_on", "flr_hiz_on"]
 hal = ["proj_view"]
 stock = []
 build = ["kx_export", "kx_has","sse_sqrt", "sse_rsqrt", "occ_node_r", "dev_lock", "dev_unlock"]

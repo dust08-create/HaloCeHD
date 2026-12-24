@@ -130,6 +130,7 @@
     "src/dev/ui_bake.h"
   ],
   "fx": [
+    "src/flare.c",
     "src/lights.c",
     "src/asm/43_lights.asm",
     "src/asm/46_sky.asm"
