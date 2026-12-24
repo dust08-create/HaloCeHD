@@ -36,6 +36,8 @@ func TestJudgeHWProof_NonRuntimeNoClose(t *testing.T) {
 	}
 }
 
+const testMotionJSON = `"motion_profile":"walk_strafe_pan_v1","motion_phases":["fwd","back","strafe_l","strafe_r","pan_slow","pan_fast"]`
+
 func TestJudgeHWProof_RuntimePass(t *testing.T) {
 	in := hwProofInput{
 		Paths:    []string{"src/pf_ov.c"},
@@ -43,7 +45,7 @@ func TestJudgeHWProof_RuntimePass(t *testing.T) {
 		HeadSHA:  "662084aa11223344556677889900aabbccddeeff",
 		HeadTree: "deadbeef11223344556677889900aabbccddeeff",
 		ReadFile: memReader(map[string]string{
-			"receipts/987.json": `{"verdict":"PASS","commit":"662084aa","tree":"deadbeef","hit_blocks":["src/pf_ov.c:10"],"missed_blocks":[]}`,
+			"receipts/987.json": `{"verdict":"PASS","commit":"662084aa","tree":"deadbeef","hit_blocks":["src/pf_ov.c:10"],"missed_blocks":[],` + testMotionJSON + `}`,
 			"receipts/987.png":  "PNG",
 		}),
 	}
@@ -248,7 +250,7 @@ const branchCovMsg = "Closes #1222\nCaller: src/occ_hyb.c:occ_hyb\nHW-Receipt: r
 
 func TestJudgeHWProof_BranchCoverageUnion(t *testing.T) {
 	paths := []string{"src/occ_hyb.c"}
-	a := `{"verdict":"PASS","commit":"662084aa","hit_blocks":["src/occ_hyb.c:50"],"missed_blocks":["src/occ_hyb.c:100"]}`
+	a := `{"verdict":"PASS","commit":"662084aa","hit_blocks":["src/occ_hyb.c:50"],"missed_blocks":["src/occ_hyb.c:100"],` + testMotionJSON + `}`
 	b := `{"verdict":"PASS","commit":"662084aa","hit_blocks":["src/occ_hyb.c:100"],"missed_blocks":[]}`
 	in := branchCovInput(branchCovMsg, paths, nil, map[string]string{"receipts/a.json": a, "receipts/b.json": b})
 	if fs := judgeHWProof(in); len(fs) != 0 {
@@ -329,7 +331,7 @@ func TestBranchWaivesFrom(t *testing.T) {
 }
 
 func TestJudgeHWProof_AcceptsXbxBenchJSON(t *testing.T) {
-	xbxJSON := `{"ok":true,"head_sha":"662084aa11223344556677889900aabbccddeeff","head":{"build_tag":"s1225ddev","cpu_ms":10.5},"hit_blocks":["src/occ_hyb.c:12"],"missed_blocks":[]}`
+	xbxJSON := `{"ok":true,"head_sha":"662084aa11223344556677889900aabbccddeeff","head":{"build_tag":"s1225ddev","cpu_ms":10.5},"hit_blocks":["src/occ_hyb.c:12"],"missed_blocks":[],` + testMotionJSON + `}`
 	in := branchCovInput("Closes #1227\nCaller: src/occ_hyb.c:hyb_e\nHW-Receipt: .tmp/bench.json\nVisual-Shot: https://example.invalid/s.png\n",
 		[]string{"src/occ_hyb.c"}, nil, map[string]string{".tmp/bench.json": xbxJSON})
 	if fs := judgeHWProof(in); len(fs) != 0 {
@@ -381,5 +383,59 @@ func TestCheckHWProof_DiskFallback(t *testing.T) {
 	e2 := &Env{Root: mDir, OrigRoot: dir, OrigHead: "b2296d5e0296e18fec2ab4ac3e035bc2cc77e711", Merged: true, Changes: e.Changes}
 	if fs, err := checkHWProof(t.Context(), e2); err != nil || len(fs) != 0 {
 		t.Fatalf("expected OrigRoot/OrigHead fallback PASS, got err=%v fs=%+v", err, fs)
+	}
+}
+
+func TestJudgeHWProof_MotionProof(t *testing.T) {
+	paths := []string{"src/occ_hyb.c"}
+	const msg = "Closes #1237\nCaller: src/occ_hyb.c:hyb_e\nHW-Receipt: receipts/a.json\nVisual-Shot: https://example.invalid/s.png\n"
+	const cov = `"hit_blocks":["src/occ_hyb.c:10"],"missed_blocks":[]`
+
+	okJSON := `{"verdict":"PASS","commit":"662084aa",` + cov + `,"motion_profile":"walk_strafe_pan_v1","motion_phases":[" FWD ","back","strafe_l","strafe_r","pan_slow","PAN_FAST"]}`
+	if fs := judgeHWProof(branchCovInput(msg, paths, nil, map[string]string{"receipts/a.json": okJSON})); len(fs) != 0 {
+		t.Fatalf("expected motion proof PASS, got %+v", fs)
+	}
+
+	staticJSON := `{"verdict":"PASS","commit":"662084aa",` + cov + `}`
+	fs := judgeHWProof(branchCovInput(msg, paths, nil, map[string]string{"receipts/a.json": staticJSON}))
+	if !hasRule(fs, "hw-proof/motion") {
+		t.Fatalf("expected hw-proof/motion for static receipt, got %+v", fs)
+	}
+
+	badProfJSON := `{"verdict":"PASS","commit":"662084aa",` + cov + `,"motion_profile":"static","motion_phases":["fwd","back","strafe_l","strafe_r","pan_slow","pan_fast"]}`
+	fs = judgeHWProof(branchCovInput(msg, paths, nil, map[string]string{"receipts/a.json": badProfJSON}))
+	if !hasRule(fs, "hw-proof/motion") {
+		t.Fatalf("expected hw-proof/motion for non-walk_strafe_pan_v1 profile, got %+v", fs)
+	}
+
+	partialJSON := `{"verdict":"PASS","commit":"662084aa",` + cov + `,"motion_profile":"walk_strafe_pan_v1","motion_phases":["fwd","back","strafe_l","strafe_r"]}`
+	fs = judgeHWProof(branchCovInput(msg, paths, nil, map[string]string{"receipts/a.json": partialJSON}))
+	if !hasRule(fs, "hw-proof/motion") || !strings.Contains(fs[0].Msg, "pan_slow") || !strings.Contains(fs[0].Msg, "pan_fast") {
+		t.Fatalf("expected missing pan_slow/pan_fast finding, got %+v", fs)
+	}
+
+	partA := `{"verdict":"PASS","commit":"662084aa",` + cov + `,"motion_profile":"walk_strafe_pan_v1","motion_phases":["fwd","back","strafe_l"]}`
+	partB := `{"verdict":"PASS","commit":"662084aa","motion_phases":["strafe_r","pan_slow","pan_fast"]}`
+	if fs = judgeHWProof(branchCovInput(branchCovMsg, paths, nil, map[string]string{"receipts/a.json": partA, "receipts/b.json": partB})); len(fs) != 0 {
+		t.Fatalf("multi-receipt motion union should pass, got %+v", fs)
+	}
+
+	if fs = judgeHWProof(branchCovInput(msg, paths, []string{"motion-waive\n"}, map[string]string{"receipts/a.json": staticJSON})); len(fs) != 0 {
+		t.Fatalf("motion-waive should pass static receipt, got %+v", fs)
+	}
+	if !motionWaivedFrom([]string{"Motion-Waive #1237\r\n"}) || motionWaivedFrom([]string{"branch-waive *\n"}) {
+		t.Fatal("motionWaivedFrom mismatch")
+	}
+	if !reApproveLine.MatchString("motion-waive") || !reApproveLine.MatchString("motion-waive #1237") {
+		t.Fatal("reApproveLine must recognize motion-waive")
+	}
+
+	devIn := branchCovInput("Closes #1237\nCaller: src/dev/x.c:f\nHW-Receipt: receipts/a.json\n", []string{"src/dev/x.c"}, nil, map[string]string{"receipts/a.json": staticJSON})
+	if fs = judgeHWProof(devIn); hasRule(fs, "hw-proof/motion") {
+		t.Fatalf("src/dev closeout must not require motion proof, got %+v", fs)
+	}
+	nonClose := branchCovInput("Parent: #1237\nCaller: src/occ_hyb.c:f\nHW-Receipt: receipts/a.json\nVisual-Shot: https://example.invalid/s.png\n", paths, nil, map[string]string{"receipts/a.json": staticJSON})
+	if fs = judgeHWProof(nonClose); hasRule(fs, "hw-proof/motion") {
+		t.Fatalf("non-closeout PR must not require motion proof, got %+v", fs)
 	}
 }

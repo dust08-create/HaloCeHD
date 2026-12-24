@@ -4,7 +4,7 @@ import "testing"
 
 func TestBBPfGovScanner(t *testing.T) {
 	files := map[string]string{
-		"src/pf.c":    "int x = pf_cyc[0];\n",
+		"src/pf.c":     "int x = pf_cyc[0];\n",
 		"src/feat_a.c": "void a(void) { PF_SPAN(PQ_SHD); int l = gov_level(GOV_LEV_SHD); }\n",
 		"src/feat_b.c": "void b(void) { PF_SPAN(PQ_SHD); int m = pf_mean[0]; gov_cache_register(&h, 1, 0, 100, 1, 2, 1, (u8)PQ_UNWRITTEN); }\n",
 		"src/bad_sh.c": "static u32 my_cyc_avg = 0;\n",

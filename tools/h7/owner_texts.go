@@ -24,7 +24,7 @@ const (
 
 var (
 	reGrantLine   = regexp.MustCompile(`(?m)^[ \t]*(?:Grant|Trade) #(\d+): ([^\s*]+) \+(\d+)[ \t]*$`)
-	reApproveLine = regexp.MustCompile(`(?mi)^[ \t]*(valve \S+ [0-9a-f]{8}|backoff \S+|tradeoff \S+(?: \+\d+)?|hw-waive(?:\s+\S+)?|branch-waive \S+|tool-waive(?:\s+\S+)?|no-ram-bank|mem-contract-ok \S+)[ \t]*$`)
+	reApproveLine = regexp.MustCompile(`(?mi)^[ \t]*(valve \S+ [0-9a-f]{8}|backoff \S+|tradeoff \S+(?: \+\d+)?|hw-waive(?:\s+\S+)?|branch-waive \S+|motion-waive(?:\s+\S+)?|tool-waive(?:\s+\S+)?|no-ram-bank|mem-contract-ok \S+)[ \t]*$`)
 )
 
 type ghComment struct {
@@ -118,4 +118,16 @@ func branchWaivesFrom(approvals []string) map[string]bool {
 // normBlock normalizes a coverage block key ("path:line") to slashes without a leading "./".
 func normBlock(s string) string {
 	return strings.TrimPrefix(strings.ReplaceAll(strings.TrimSpace(s), "\\", "/"), "./")
+}
+
+// motionWaivedFrom reports whether an owner `motion-waive` line is present (#1237).
+func motionWaivedFrom(approvals []string) bool {
+	for _, a := range approvals {
+		for l := range strings.SplitSeq(normNL(a), "\n") {
+			if f := strings.Fields(l); len(f) > 0 && strings.EqualFold(f[0], "motion-waive") {
+				return true
+			}
+		}
+	}
+	return false
 }

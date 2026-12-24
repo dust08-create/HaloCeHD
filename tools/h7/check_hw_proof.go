@@ -66,6 +66,9 @@ type hwProofReceipt struct {
 	// Branch coverage written by `xbx bench --cov-branch-elf --cov-branch-diff` (#1222): sorted "path:line" keys; nil means absent.
 	HitBlocks    sxStrs `json:"hit_blocks,omitempty"`
 	MissedBlocks sxStrs `json:"missed_blocks,omitempty"`
+	// Scripted player/camera motion proof written by `xbx bench --motion=true` (#1237).
+	MotionProfile string `json:"motion_profile,omitempty"`
+	MotionPhases  sxStrs `json:"motion_phases,omitempty"`
 }
 
 func (r hwProofReceipt) headString() string {
@@ -242,6 +245,46 @@ func judgeBranchCoverage(receipts []*hwProofReceipt, waives map[string]bool) sxF
 	return sxFindings{*hwFail(bad[0], rule, msg, "add a bench scene exercising these branches in another HW-Receipt: or request owner 'branch-waive <file:line>'")}
 }
 
+var hwMotionPhases = sxStrs{"fwd", "back", "strafe_l", "strafe_r", "pan_slow", "pan_fast"}
+
+func judgeMotionProof(receipts []*hwProofReceipt, waived bool) sxFindings {
+	if waived {
+		return nil
+	}
+	const (
+		rule = "hw-proof/motion"
+		fix  = "run xbx bench with default --motion=true, or ask owner for 'motion-waive'"
+	)
+	hasProfile, seen := false, map[string]bool{}
+	for _, r := range receipts {
+		if xtr(r.MotionProfile) == "walk_strafe_pan_v1" {
+			hasProfile = true
+		}
+		for _, ph := range r.MotionPhases {
+			if p := xlo(xtr(ph)); p != "" {
+				seen[p] = true
+			}
+		}
+	}
+	var missing sxStrs
+	for _, req := range hwMotionPhases {
+		if !seen[req] {
+			missing = append(missing, req)
+		}
+	}
+	if !hasProfile {
+		msg := `closeout touches runtime C but no HW-Receipt carries motion_profile "walk_strafe_pan_v1" (static-camera benchmark refused)`
+		if len(missing) > 0 {
+			msg += xsp("; missing motion_phases: %s", strings.Join(missing, ", "))
+		}
+		return sxFindings{*hwFail("", rule, msg, fix)}
+	}
+	if len(missing) > 0 {
+		return sxFindings{*hwFail("", rule, xsp("HW-Receipt motion_phases missing required phase(s): %s", strings.Join(missing, ", ")), fix)}
+	}
+	return nil
+}
+
 func judgeHWProof(in hwProofInput) sxFindings {
 	var hasRuntime, hasVisual, hasCrash bool
 	var visualPath string
@@ -283,6 +326,7 @@ func judgeHWProof(in hwProofInput) sxFindings {
 	}
 	if hasClose && len(receipts) > 0 && touchesRuntimeC(in.Paths) {
 		out = append(out, judgeBranchCoverage(receipts, branchWaivesFrom(in.OwnerApprovals))...)
+		out = append(out, judgeMotionProof(receipts, motionWaivedFrom(in.OwnerApprovals))...)
 	}
 	if hasVisual {
 		var shots sxStrs

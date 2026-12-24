@@ -105,7 +105,9 @@ func TestToolABUnmeasuredCPUFailsClosed(t *testing.T) {
 
 func TestToolABRefusesNonCanonicalDefaultReceipt(t *testing.T) {
 	var out, errw bytes.Buffer
-	run := func(_ context.Context, _ string, _ []string) (abSample, error) { return abSample{cpuMS: 10, rssKB: 4096}, nil }
+	run := func(_ context.Context, _ string, _ []string) (abSample, error) {
+		return abSample{cpuMS: 10, rssKB: 4096}, nil
+	}
 	code := runABToolCmd(&Ctx{Out: &out, Err: &errw}, "h7", "A", "B", "trivial", "aaaa1111", "bbbb2222", "", 3, []string{"help"}, run)
 	if code != ExitRefused || !strings.Contains(errw.String(), "non-canonical") {
 		t.Fatalf("expected ExitRefused on non-canonical default receipt, got code=%d err=%q", code, errw.String())
