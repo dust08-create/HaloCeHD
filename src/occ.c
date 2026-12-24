@@ -230,6 +230,7 @@ static inline void zspan(int y, int xl, int xr)
 static void proj_setup(void);
 #ifdef OCC_HYB
 extern u32 hyb_used;                      /* (occ_hyb.c): this window's occ_zb is the GPU depth */
+extern u32 hyb_scn_used;                  /* (occ_hyb.c): ... and it already holds the scenery occluders (#1206 Slice B) */
 static u32 hy_primary;                    /* window 0, not the mirror pass (occ_frame) */
 void hyb_snap(void);
 void hyb_late_poll(void);
@@ -253,7 +254,7 @@ u32 occ_frame(void)
     if (!occ_win_id) occ_win_id = 1;
     occ_mism0 = occ_mism;
 #ifdef OCC_HYB
-    hyb_used = 0;
+    hyb_used = 0; hyb_scn_used = 0;
     hy_primary = *(volatile const s16 *)0x2FC6C0 == 0 && *(volatile const s16 *)0x2FC6C2 == 0;
 #endif
     if (!occ_zb) return 0;

@@ -22,6 +22,11 @@
  * D16 d = 65535 (1 - c / w), Z LESS, cleared to 1.0; polygon offset slope 1.0 + 2 units, both farther.
  * Readback: q = floor((65535 - d) * 0.995 * 0.02 / c), then (HF_ERODE) 3x3 min into occ_zb; scenery + hi-Z follow as on CPU.
  * Conservative sky scissor is enabled on hyb_used frames (TELEM escape poke hyb_sky_off=0).
+ * #1206 Slice B: the active cached scenery occluders (occ_scenery.c sc[], drawn last frame, nearest first, SC_BUDGET) ride the same pass:
+ * hy_scn_pack copies their world vertices (12 B, float3) into the TAIL of the WC body buffer (top-down; commands grow bottom-up; one
+ * pre-fit, all or nothing -> hp.scn_ok) and draws them after the BSP ranges with NV097 SET_CULL_FACE (0x039C) = FRONT (scenery faces the camera
+ * with screen area < 0, the opposite of BSP front = +1, see hy_scn_body). hyb_scn_used = the GPU depth holds the scenery: occ_scen_raster
+ * then only builds the hi-Z (TELEM escape poke hyb_scn_off=1 disables it for A/B). 0 extra readback bytes, no extra memory contract.
  *
  * Pokes (TELEM): hyb_on 0 off | 1 VERIFY (DETCTR) | 2 HYBRID governor/auto (default) | 3 HYBRID forced.
  * L1 contracts (tools/h7/data/mem_contracts.tsv):
@@ -65,9 +70,10 @@ enum { /* hyb_st[]: APPEND ONLY (PC readers by index) */
 	H_EST_CPU = H_LAT + 20, H_EST_HYB, H_TRIS, H_RANGES, H_STALE_TEX, H_STALE_FR,
 	H_V_FR, H_V_TEX, H_V_UNSAFE, H_V_UTILE, H_V_MAXDQ, H_V_LOST, H_V_AGREE,
 	H_FILL_US, H_BODY_DW,
+	H_SCN_OBJ, H_SCN_TRIS, H_SCN_USED, H_SCN_FULL, /* #1206 Slice B: objects / triangles staged, frames used, set did not fit the WC buffer */
 	H_N
 };
-typedef char hyb_layout_check[(H_NE == 2 && H_PCPU == 10 && H_LAT == 35 && H_EST_CPU == 55 && H_N == 70) ? 1 : -1];
+typedef char hyb_layout_check[(H_NE == 2 && H_PCPU == 10 && H_LAT == 35 && H_EST_CPU == 55 && H_N == 74) ? 1 : -1];
 #endif
 
 enum { HC_HEAD = 1u, HC_SLOT = 2u, HC_READY = 4u, HC_LATE = 8u, HC_LOST = 0x10u, HC_USED = 0x20u, HC_VERIFY = 0x40u, HC_ELIG = 0x80u };
@@ -76,11 +82,14 @@ u32 hyb_on = 2u; /* #1206 Slice A: default 2 (governor auto-select) in all flavo
 u32 hyb_fl = HF_DSTALL | HF_ERODE; /* HEAD WC-body + D-STALL + 3x3 MMX erode (HF_SLOT opt-in via TELEM poke; avoids pre-Present RT/idle stall) */
 u32 hyb_margin = 512u, hyb_gain = 100u;
 u32 hyb_used;    /* this window's occ_zb came from the GPU (occ_draw mode 0 skips) */
+u32 hyb_scn_used; /* ... and that GPU depth holds the scenery occluders too (occ_scen_raster only builds the hi-Z) */
 u32 hyb_va, hyb_bva; /* depth 0+1 (144 KB cached) / slot body (64..128 KB WC < 64 MiB); 0 = released */
 
 #ifdef TELEM
 u32 hyb_force_late; /* #1206 Slice 5/7 test poke: 1 = force H_LATE zero-wait CPU fallback */
 u32 hyb_sky_off;    /* #1206 Slice A A/B escape poke: 0 = sky scissor enabled on hyb_used, 1 = disabled */
+u32 hyb_scn_off;    /* #1206 Slice B A/B escape poke: 0 = scenery in the GPU pass, 1 = CPU occ_scen_raster */
+#define HY_SCN_OFF()      (hyb_scn_off)
 u32 hyb_st[H_N];
 u8  hyb_ring[64];
 u32 hyb_ri;
@@ -96,6 +105,7 @@ u32 hyb_ri;
 #define HY_ST_SET(i, v)   ((void)0)
 #define HY_RING_PUSH(v)   ((void)0)
 #define HY_FORCE_LATE()   (0u)
+#define HY_SCN_OFF()      (0u)
 #define hy_us             pf_to_us   /* pf.h (all flavours) */
 #endif
 
@@ -236,11 +246,12 @@ static struct se_vbh hy_vbh[2];
 static u32 hy_vsh;
 static struct gpu_ctx hy_ctx;
 static const u16 hy_dummy[3] = { 0, 0, 0 };
+/* HY_CAM_BEGIN (tools/hosttest/occ_hyb_slicea_test.go compiles these blocks as is) */
 struct hy_cam { float R[3], U[3], F[3], P[3], tx0, ty1, sxk, syk, nearc; };
+/* HY_CAM_END */
 static struct hy_cam hy_ecam; /* the camera of the pending pass */
 static u8 hy_fr[0x190] __attribute__((aligned(16))); /* Halo frustum out (0x18C) */
 static float hy_bounds[4];
-static float hy_rows[16] __attribute__((aligned(16)));
 
 static u32 hy_cam_from(const float *pos, const float *fwd, const float *up, const float *verts, struct hy_cam *c)
 {
@@ -301,6 +312,8 @@ static u32 hy_cam_e(struct hy_cam *c)
 	return 1;
 }
 
+/* HY_ROWS_BEGIN */
+static float hy_rows[16] __attribute__((aligned(16)));
 static void hy_rows_of(const struct hy_cam *c)
 {
 	float r[4][3], t[4];
@@ -320,6 +333,7 @@ static void hy_rows_of(const struct hy_cam *c)
 		hy_rows[4 * k + 3] = t[k];
 	}
 }
+/* HY_ROWS_END */
 
 /* ---- occluder snapshot (occ_restore, before nrng = 0; rng[] untouched until next frame's walk) ---- */
 static u32 hy_n, hy_snap_fno, hy_snap_ib, hy_snap_map, hy_snap_win, hy_snap_ok, hy_ntri;
@@ -341,10 +355,11 @@ void hyb_snap(void)
 }
 
 /* ---- per-frame state ---- */
-struct hy_pend { u32 on, fno, k, e_head, e_slot, g0, verify, done, late, lat_done, code; };
+struct hy_pend { u32 on, fno, k, e_head, e_slot, g0, verify, done, late, lat_done, code, scn_ok; };
 static struct hy_pend hp;
 static u32 hy_est_cpu, hy_est_hyb, hy_lock, hy_late_w, hy_probe, hy_last_path, hy_slot_hits, hy_sub_cyc, hy_rb_cyc;
 static u32 hy_body_rlin, hy_body_inuse;
+static u32 hy_scn_ok, hy_scn_cur;     /* last hy_body: scenery drawn or none eligible / the HEAD JUMP body's value (0 on the D3D path) */
 static u32 hy_e_fno = 0xFFFFFFFFu, hy_gcal = 1024u, hy_ds_frame = 0xFFFFFFFFu;
 static u32 hy_slot_k, hy_slot_e, hy_slot_front, hy_slot_fno = 0xFFFFFFFFu, hy_slot_mask, hy_slot_want;
 static float hy_front_e;
@@ -516,6 +531,7 @@ static u32 hy_head_jump(u32 k)
 	hy_body_rlin = pbj_lin(PBJ_DEV, (u32)p) + 4u;
 	hy_z_rlin = hy_body_rlin;
 	hy_z_rlin_valid = 1u;
+	hy_scn_cur = hy_scn_ok;
 #ifdef TELEM
 	hy_head_va = (u32)p;
 	hy_head_fno = occ_frame_no;
@@ -530,6 +546,7 @@ static u32 hy_submit_head(u32 k)
 	gown_begin(GOR_HYB);
 	gpu_ctx_save(&hy_ctx);
 	e = 0;
+	hy_scn_cur = 0;                      /* only the WC-body JUMP carries the scenery */
 	for (r0 = 0; r0 < hy_n && !hy_use(r0); r0++) { }
 	if (r0 < hy_n && hy_body_alloc() && (!hy_body_inuse || (s32)(hs_glin() - hy_body_rlin) >= 0)) {
 		/* state without the clear (hy_body clears Z), then a dummy draw flushes D3D's deferred state before the raw JUMP */
@@ -572,10 +589,119 @@ out:
 	return e;
 }
 
+/* HY_SCN_BEGIN (tools/hosttest/occ_hyb_slicea_test.go compiles this block as is) */
+typedef u32 __attribute__((may_alias)) hy_u32a;
+struct hy_sobj { const u16 *ix; const float *vs; u16 ntri, nv; };   /* one scenery object: local u16 indices, world float3 vertices */
+
+/* BEGIN (5) + inline indices (two u16 per dword, <= 0x1FF dwords a chunk) + odd tail + END */
+__attribute__((optimize("O2"))) static u32 *hy_idx_draw(u32 *p, const u16 *ix, u32 n)
+{
+	u32 j = 0;
+	*p++ = 0x000417FCu; *p++ = 5u;
+	while (n - j >= 2u) {
+		u32 c = (n - j) / 2u, q;
+		if (c > 0x1FFu) c = 0x1FFu;
+		*p++ = 0x40000000u | (c << 18) | 0x1800u;
+		for (q = 0; q < c; q++, j += 2u) *p++ = (u32)ix[j] | ((u32)ix[j + 1u] << 16);
+	}
+	if (j < n) { *p++ = 0x00041808u; *p++ = ix[j]; }
+	*p++ = 0x000417FCu; *p++ = 0;
+	return p;
+}
+
+/* upper bound of the dwords of one draw of n indices: stride + array offset + BEGIN/END + chunk headers + odd tail */
+static inline u32 hy_draw_dw(u32 n) { return 8u + n / 2u + 2u * (n / 0x3FEu + 1u); }
+
+/* Pack the scenery set behind the BSP words (p, the first free word of the buffer at base, bbytes long) in the ONE WC buffer: commands grow up
+ * from p, the vertices (12 B, each object 16-byte aligned; copied here, never read by the GPU from cached memory) grow DOWN from the end;
+ * 20 words stay free for the body tail. The fit is checked first for the whole set, nothing is written otherwise (0 = does not fit).
+ * NV097 0x039C SET_CULL_FACE = 0x404 FRONT (front face stays CW 0x900 from hy_state): scenery front faces have screen area < 0
+ * (hy_scn_body), the BSP front = +1 state (0x405 BACK) would cull them. cull_end restores the BSP value. */
+__attribute__((optimize("O2"))) static u32 *hy_scn_pack(u32 *p, u32 *base, u32 bbytes, const struct hy_sobj *o, u32 m, u32 cull_end)
+{
+	u32 i, dw = (u32)(p - base) + 6u + 20u, vb = 0, vtop = bbytes;
+	for (i = 0; i < m; i++) {
+		dw += hy_draw_dw(3u * o[i].ntri);
+		vb += ((u32)o[i].nv * 12u + 15u) & ~15u;
+	}
+	if (dw * 4u + vb > bbytes) return 0;
+	*p++ = 0x0004039Cu; *p++ = 0x404u;
+	*p++ = 0x00041760u; *p++ = (12u << 8) | 0x32u;
+	for (i = 0; i < m; i++) {
+		u32 nb = (u32)o[i].nv * 12u, j;
+		hy_u32a *d;
+		const hy_u32a *s = (const hy_u32a *)o[i].vs;
+		vtop -= (nb + 15u) & ~15u;
+		d = (hy_u32a *)((u8 *)base + vtop);
+		for (j = 0; j < nb / 4u; j++) d[j] = s[j];
+		*p++ = 0x00041720u; *p++ = (u32)(__INTPTR_TYPE__)d & 0x0FFFFFFFu;
+		p = hy_idx_draw(p, o[i].ix, 3u * o[i].ntri);
+	}
+	*p++ = 0x0004039Cu; *p++ = cull_end;
+	return p;
+}
+/* HY_SCN_END */
+
+/* The scenery occluders the CPU occ_scen_raster() would raster for this camera (hy_ecam), same filters, nearest first, SC_BUDGET:
+ * drawn LAST frame (at E, frame N+1, occ_frame_no already counts it), valid cache entry, sphere in front, >= SC_MINPX texels radius. */
+static u32 hy_scn_sel(u8 *ord)
+{
+	const struct hy_cam *c = &hy_ecam;
+	float key[SC_N];
+	u32 i, k, m = 0, budget = SC_BUDGET;
+	for (i = 0; i < SC_N; i++) {
+		const struct scen *e = &sc[i];
+		float dx, dy, dz, z, r;
+		if (!e->datum || !e->ntri || e->need || e->drawn + 1u != occ_frame_no) continue;
+		if (!sc_same(e, e->datum) || ((((const u8 *)e->datum)[0x64]) & 0x1Fu) != 6u) continue;
+		dx = e->sph[0] - c->P[0]; dy = e->sph[1] - c->P[1]; dz = e->sph[2] - c->P[2];
+		z = dx * c->F[0] + dy * c->F[1] + dz * c->F[2]; r = e->sph[3];
+		if (z + r < ZN) continue;
+		if (z - r > ZN && r * c->sxk < SC_MINPX * (z - r)) continue;
+		key[m] = z - r; ord[m++] = (u8)i;
+	}
+	for (i = 1; i < m; i++) {
+		float kk = key[i]; u8 oo = ord[i]; int j = (int)i - 1;
+		while (j >= 0 && key[j] > kk) { key[j + 1] = key[j]; ord[j + 1] = ord[j]; j--; }
+		key[j + 1] = kk; ord[j + 1] = oo;
+	}
+	for (k = 0; k < m; k++) {
+		if (sc[ord[k]].ntri > budget) break;
+		budget -= sc[ord[k]].ntri;
+	}
+	return k;
+}
+
+/* hy_scn_ok := 1 when the pass holds exactly the set occ_scen_raster would raster (also none), 0 = the CPU raster must run.
+ * Winding (hy_scn_pack): occ_scenery.c orders every cached triangle with (b-a)x(c-a) along the outward vertex normal, so a face the camera
+ * sees has world (b-a)x(c-a).(cam-a) > 0 <=> view det[a b c] > 0 (view rows R = F x U, U, F, a left-handed map of the world: det < 0).
+ * hy_rows_of gives x = 128 ndc_x + 128.53125, y = -72 ndc_y + 72.53125 (the CPU proj() maps), so the screen area (b-a)x(c-a) of the
+ * perspective image is det / (az bz cz) with the y flip: < 0. Level front faces have area * front > 0, GPU state front = +1: FRONT_FACE
+ * CW (0x900) + CULL_FACE BACK (0x405) keeps area > 0; the scenery needs the other half: CULL_FACE FRONT (0x404), independent of `front`. */
+static u32 *hy_scn_body(u32 *p)
+{
+	struct hy_sobj o[SC_N];
+	u8 ord[SC_N];
+	u32 m, i, tris = 0, *q;
+	hy_scn_ok = 0;
+	if (HY_SCN_OFF() || !occ_sctri) return p;
+	if (!(m = hy_scn_sel(ord))) { hy_scn_ok = 1; return p; }
+	for (i = 0; i < m; i++) {
+		const struct scen *e = &sc[ord[i]];
+		o[i].ix = SC_IDX + 3u * e->tri0; o[i].vs = SC_VERT + 3u * e->v0; o[i].ntri = e->ntri; o[i].nv = e->nv;
+		tris += e->ntri;
+	}
+	if (!(q = hy_scn_pack(p, (u32 *)hyb_bva, hyb_bbytes, o, m, hy_front_e > 0.0f ? 0x405u : 0x404u))) { HY_ST_INC(H_SCN_FULL); return p; }
+	hy_scn_ok = 1;
+	HY_ST_ADD(H_SCN_OBJ, m); HY_ST_ADD(H_SCN_TRIS, tris);
+	return q;
+}
+
 /* (a) state-free WC body entered by a ring JUMP whose word is at ret - 4; returns end VA, 0 = does not fit */
 __attribute__((optimize("O2"))) static u32 hy_body(u32 e, u32 ret, u32 gb, u32 ge)
 {
 	u32 *p = (u32 *)hyb_bva, *lim = (u32 *)(hyb_bva + hyb_bbytes) - 20, r, i, st = 0;
+	hy_scn_ok = 0;
 	*p++ = 0x00041EA4u; *p++ = 0;
 	*p++ = 0x00400B80u;
 	for (i = 0; i < 16u; i++) { union { float f; u32 u; } x; x.f = hy_rows[i]; *p++ = x.u; }
@@ -585,21 +711,14 @@ __attribute__((optimize("O2"))) static u32 hy_body(u32 e, u32 ret, u32 gb, u32 g
 	*p++ = 0x000C1D8Cu; *p++ = 0x0000FFFFu; *p++ = 0u; *p++ = 0x00000001u;
 	for (r = 0; r < hy_n; r++) {
 		const u16 *ix = hy_ix(r);
-		u32 n = 3u * hy_nt(r), j = 0;
+		u32 n = 3u * hy_nt(r);
 		if (!hy_use(r)) continue;
-		if (p + 8 + n / 2u + 2u * (n / 0x3FEu + 1u) > lim) return 0;
+		if (p + hy_draw_dw(n) > lim) return 0;
 		if (rng[r].stride != st) { st = rng[r].stride; *p++ = 0x00041760u; *p++ = (st << 8) | 0x32u; }
 		*p++ = 0x00041720u; *p++ = (u32)rng[r].vb & 0x0FFFFFFFu;
-		*p++ = 0x000417FCu; *p++ = 5u;
-		while (n - j >= 2u) {
-			u32 c = (n - j) / 2u, q;
-			if (c > 0x1FFu) c = 0x1FFu;
-			*p++ = 0x40000000u | (c << 18) | 0x1800u;
-			for (q = 0; q < c; q++, j += 2u) *p++ = (u32)ix[j] | ((u32)ix[j + 1u] << 16);
-		}
-		if (j < n) { *p++ = 0x00041808u; *p++ = ix[j]; }
-		*p++ = 0x000417FCu; *p++ = 0;
+		p = hy_idx_draw(p, ix, n);
 	}
+	p = hy_scn_body(p);                   /* #1206 Slice B: scenery occluders behind the BSP ranges, vertices in the buffer's tail */
 	*p++ = 0x00040110u; *p++ = 0; /* WAIT_FOR_IDLE */
 	if (gb && ge) { *p++ = 0x000417D0u; *p++ = (ge & 0x2FFFFFFu) | 0x1000000u; }
 	*p++ = 0x000417D0u; *p++ = (e & 0x2FFFFFFu) | 0x1000000u;
@@ -618,7 +737,7 @@ void hyb_e(u32 count, u32 gcal)
 	u32 t0 = PF_R0(CULL_HYB), k = occ_frame_no & 1u, path = 0, e = 0, pt = 0;
 	if (hyb_on != 2u || !gov_opath_en) gov_occ_path = OCC_PATH_CPU;
 	if (gcal) hy_gcal = gcal;
-	hp.on = 0; hp.code = 0; hp.done = 0; hp.late = 0; hp.e_head = 0; hp.e_slot = 0; hp.lat_done = 0;
+	hp.on = 0; hp.code = 0; hp.done = 0; hp.late = 0; hp.e_head = 0; hp.e_slot = 0; hp.lat_done = 0; hp.scn_ok = 0;
 	hy_e_fno = occ_frame_no;
 	if (!hyb_on) return;
 	HY_ST_INC(H_FRAMES);
@@ -674,7 +793,7 @@ void hyb_e(u32 count, u32 gcal)
 			hy_body_inuse = 1u;
 			hy_body_rlin = hs_tab[sid].lin + 4u;
 			hy_z_fence[k] = hy_slot_e;
-			e = hy_slot_e; pt |= HC_SLOT; hp.e_slot = e; hp.g0 = HY_PTIMER;
+			e = hy_slot_e; pt |= HC_SLOT; hp.e_slot = e; hp.g0 = HY_PTIMER; hp.scn_ok = hy_scn_ok;
 			if (f == 2u) { HY_ST_INC(H_S_LOST); hy_code(HC_LOST); }
 			else { if (hy_slot_hits < 4u) hy_slot_hits++; matched = 1u; }
 			HY_ST_ADD(H_TRIS, hy_ntri);
@@ -687,7 +806,10 @@ void hyb_e(u32 count, u32 gcal)
 	/* (b) HEAD of N+1 unless slot committed */
 	if (!(pt & HC_SLOT) || (hp.code & HC_LOST)) {
 		u32 eh = hy_submit_head(k);
-		if (eh) { hp.e_head = eh; pt |= HC_HEAD; if (!e) e = eh; }
+		if (eh) {
+			hp.scn_ok = (pt & HC_SLOT) ? (hp.scn_ok & hy_scn_cur) : hy_scn_cur; /* slot lost + head: either may be the last to run */
+			hp.e_head = eh; pt |= HC_HEAD; if (!e) e = eh;
+		}
 	}
 	if (!e) { HY_ST_INC(H_SUBFAIL); HY_ST_INC(H_PCPU); return; }
 	hy_code(pt);
@@ -935,7 +1057,7 @@ u32 hyb_collect(void)
 {
 	CV_SCOPE(CV_HYB);
 	u32 t0, y, e;
-	hyb_used = 0;
+	hyb_used = 0; hyb_scn_used = 0;
 	if (!hp.on || hp.done || hp.fno != occ_frame_no || !occ_valid || !hy_primary || !hyb_va) return 0;
 	hp.done = 1;
 	if (!hy_cam_match(&hy_ecam)) { HY_ST_INC(H_CAMMIS); return 0; }
@@ -955,6 +1077,7 @@ u32 hyb_collect(void)
 		if (hy_rowto(hp.k, y, occ_zb + y * OW)) { zx0[y] = 0; zx1[y] = OW - 1u; }
 	zb_clr = occ_zb; hiz_ok = 0;
 	hyb_used = 1; HY_ST_INC(H_USED); hy_code(HC_USED);
+	if (hp.scn_ok) { hyb_scn_used = 1; HY_ST_INC(H_SCN_USED); }   /* #1206 Slice B: occ_scen_raster only builds the hi-Z */
 	hy_rb_cyc = PF_CLOSE(CULL_HYB, t0);
 	HY_ST_ADD(H_RB_US, hy_us(hy_rb_cyc));
 	HY_ST_INC(H_RB_N);

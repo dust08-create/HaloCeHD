@@ -403,6 +403,9 @@ void occ_scen_raster(void)
     T0D_EV(3);
     DET_WORK(t0d_scn = 0);
     if (!occ_valid) return;
+#ifdef OCC_HYB
+    if (hyb_used && hyb_scn_used) { occ_hiz_build(); return; }   /* #1206 Slice B: the GPU pass already drew these occluders (same set, same camera) */
+#endif
     if (!occ_sctri || !occ_sc_scr) { occ_hiz_build(); return; }   /* (always enabled; independent of governor pressure) */
     for (i = 0; i < SC_N; i++) {
         struct scen *e = &sc[i];
