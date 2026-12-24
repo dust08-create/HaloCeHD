@@ -148,7 +148,11 @@ static const mem_contract_t hy_body_contract = {
 #define HS_N 4u
 struct hslot { u32 va, lin, frame, gen, used; }; /* ring VA of reserved word, linear pos, arm frame, gown gen */
 struct hslot hs_tab[HS_N];
-u32 pbj_rgn[HS_N][3]; /* body regions for pbj_gpos_at: { phys | 0x80000000 start, end, rva } */
+#define HS_NR (HS_N + 1u)      /* [0..HS_N-1] armed slots, [HS_N] the head's WC JUMP body */
+u32 pbj_rgn[HS_NR][3]; /* body regions for pbj_gpos_at: { phys | 0x80000000 start, end, rva } */
+#ifdef TELEM
+static u32 hy_head_va, hy_head_fno; /* the head's ring JUMP word (gown_scan must skip it) */
+#endif
 
 static u32 hs_glin(void) /* the GPU's linear read position now (one MMIO read) */
 {
@@ -207,7 +211,7 @@ static u32 hs_fill(u32 id, u32 body, u32 bend, u32 margin)
 PBJ_GR u32 hs_gmap(u32 g)
 {
 	u32 k;
-	for (k = 0; k < HS_N; k++)
+	for (k = 0; k < HS_NR; k++)
 		if (pbj_rgn[k][2] && g >= pbj_rgn[k][0] && g < pbj_rgn[k][1])
 			return pbj_rgn[k][2] - 4u;
 	return 0;
@@ -221,6 +225,7 @@ GO_GR u32 hs_slotword(u32 p)
 	for (k = 0; k < HS_N; k++)
 		if (hs_tab[k].va == p && hs_tab[k].frame + 2u >= occ_frame_no)
 			return 1;
+	if (hy_head_va == p && hy_head_fno + 2u >= occ_frame_no) return 1;
 	return 0;
 }
 #endif
@@ -401,7 +406,7 @@ static void hy_poll_idle(void)
 		g = hs_glin(); have_g = 1u;
 		if ((s32)(g - hy_body_rlin) >= 0) {
 			hy_body_inuse = 0u;
-			for (k = 0; k < HS_N; k++) pbj_rgn[k][2] = 0u;
+			for (k = 0; k < HS_NR; k++) pbj_rgn[k][2] = 0u;
 		}
 	}
 	if (hy_z_rlin_valid) {
@@ -415,7 +420,7 @@ static void hy_try_release(u32 release_depth)
 	u32 k;
 	hy_poll_idle();
 	if (hyb_bva && !hy_body_inuse) {
-		for (k = 0; k < HS_N; k++) pbj_rgn[k][2] = 0u;
+		for (k = 0; k < HS_NR; k++) pbj_rgn[k][2] = 0u;
 		hyb_bva = 0u;
 		hyb_bbytes = 0u;
 		mem_release(&hy_body_h);
@@ -488,13 +493,53 @@ static u32 hy_state(u32 k, float fr, u32 do_clear)
 	return 1;
 }
 
-/* (b) HEAD: pass at head of N+1 through D3D, kicked */
+static u32 hy_body(u32 e, u32 ret, u32 gb, u32 ge);
+
+/* (b1) HEAD as one ring JUMP into the WC body (D3D state already flushed by the caller's dummy draw): 0 = nothing committed */
+static u32 hy_head_jump(u32 k)
+{
+	u32 e, gb, ge, *p, bend;
+	if (!(e = gown_report(HY_SLOT0 + k))) return 0;
+	gb = gspan_slot_ent(GSPAN_G12(1), 0u);   /* D3D calls: before the push group */
+	ge = gspan_slot_ent(GSPAN_G12(1), 1u);
+	if (!(p = push_begin(1))) return 0;
+	bend = hy_body(e, (u32)p + 4u, gb, ge);
+	if (!bend) { PUSH_EMIT(HS_NOP(p)); push_end(); return 0; } /* overflow: no-op word, caller falls back to D3D */
+	__asm__ volatile ("sfence" ::: "memory"); /* body visible before the ring JUMP word */
+	PUSH_EMIT((hyb_bva & 0x0FFFFFFFu) | 1u);
+	if (!push_end()) return 0;
+	pbj_track(PBJ_DEV);
+	pbj_rgn[HS_N][0] = (hyb_bva & 0x0FFFFFFFu) | 0x80000000u;
+	pbj_rgn[HS_N][1] = (bend & 0x0FFFFFFFu) | 0x80000000u;
+	pbj_rgn[HS_N][2] = (u32)p + 4u;
+	hy_body_inuse = 1u;
+	hy_body_rlin = pbj_lin(PBJ_DEV, (u32)p) + 4u;
+	hy_z_rlin = hy_body_rlin;
+	hy_z_rlin_valid = 1u;
+#ifdef TELEM
+	hy_head_va = (u32)p;
+	hy_head_fno = occ_frame_no;
+#endif
+	return e;
+}
+
+/* (b) HEAD: pass at head of N+1, kicked: a WC-body JUMP when the body is free, else through D3D */
 static u32 hy_submit_head(u32 k)
 {
-	u32 r, i, e;
+	u32 r, i, e, r0;
 	gown_begin(GOR_HYB);
 	gpu_ctx_save(&hy_ctx);
 	e = 0;
+	for (r0 = 0; r0 < hy_n && !hy_use(r0); r0++) { }
+	if (r0 < hy_n && hy_body_alloc() && (!hy_body_inuse || (s32)(hs_glin() - hy_body_rlin) >= 0)) {
+		/* state without the clear (hy_body clears Z), then a dummy draw flushes D3D's deferred state before the raw JUMP */
+		if (!hy_state(k, hy_front_e, 0u)) goto out;
+		hy_vbh[0].data = (u32)rng[r0].vb & 0x0FFFFFFFu;
+		GC_SETSTREAM(0, (u32)&hy_vbh[0], rng[r0].stride);
+		HY_DRAWIDX(5u, 3u, hy_dummy);
+		if ((e = hy_head_jump(k))) goto out;
+	}
+	/* D3D path: the one and only Z clear is in hy_state (the JUMP path never reaches here with a body pushed) */
 	if (!hy_state(k, hy_front_e, 1u)) goto out;
 	GC_SETVSCONST(-96, hy_rows, 4);
 	gspan_begin(GSPAN_G12(1));
@@ -527,8 +572,8 @@ out:
 	return e;
 }
 
-/* (a) state-free WC body for armed slot sid; returns end VA, 0 = does not fit */
-__attribute__((optimize("O2"))) static u32 hy_body(u32 e, u32 sid, u32 gb, u32 ge)
+/* (a) state-free WC body entered by a ring JUMP whose word is at ret - 4; returns end VA, 0 = does not fit */
+__attribute__((optimize("O2"))) static u32 hy_body(u32 e, u32 ret, u32 gb, u32 ge)
 {
 	u32 *p = (u32 *)hyb_bva, *lim = (u32 *)(hyb_bva + hyb_bbytes) - 20, r, i, st = 0;
 	*p++ = 0x00041EA4u; *p++ = 0;
@@ -558,7 +603,7 @@ __attribute__((optimize("O2"))) static u32 hy_body(u32 e, u32 sid, u32 gb, u32 g
 	*p++ = 0x00040110u; *p++ = 0; /* WAIT_FOR_IDLE */
 	if (gb && ge) { *p++ = 0x000417D0u; *p++ = (ge & 0x2FFFFFFu) | 0x1000000u; }
 	*p++ = 0x000417D0u; *p++ = (e & 0x2FFFFFFu) | 0x1000000u;
-	*p++ = ((hs_tab[sid].va + 4u) & 0x0FFFFFFFu) | 1u; /* return JUMP behind armed slot sid */
+	*p++ = (ret & 0x0FFFFFFFu) | 1u; /* return JUMP behind the ring word that entered the body */
 	HY_ST_ADD(H_BODY_DW, (u32)(p - (u32 *)hyb_bva));
 	return (u32)p;
 }
@@ -614,7 +659,7 @@ void hyb_e(u32 count, u32 gcal)
 						ge = gspan_slot_ent(GSPAN_G12(1), 1u);
 						g_armed = 1u;
 					}
-					body_end = hy_body(hy_slot_e, sid, gb, ge);
+					body_end = hy_body(hy_slot_e, hs_tab[sid].va + 4u, gb, ge);
 				}
 				HY_ST_ADD(H_FILL_US, hy_us(rdtsc32() - t1));
 				if (!body_end) { HY_ST_INC(H_S_NOBODY); break; }
@@ -738,50 +783,142 @@ void hyb_present(u32 res_pending)
 	HY_ST_INC(H_DSTALL);
 }
 
-/* ---- readback ---- */
-static u16 hr_q[OW], hr_h[3][OW], hr_out[OW];
+/* ---- readback: MMX/SSE1 only (Pentium III): q = (~d * F) >> 16 is pmulhuw (F <= 20866 as nearc >= 0.0625), the unsigned 16-bit min is
+ * pminsw on values XOR 0x8000; the eroded rows stay in that domain until the final store. Every asm block ends with emms. ---- */
+/* HY_RB_BEGIN (tools/hosttest/occ_hyb_slicea_test.go compiles this block as is) */
+static u16 hr_s[OW + 8] __attribute__((aligned(16)));   /* one q row (XOR 0x8000) at [4..OW+3], replicated edge pad at [3] and [OW+4] */
+static u16 hr_h[3][OW] __attribute__((aligned(16)));    /* horizontally eroded rows y-1, y, y+1 (XOR 0x8000) */
 static u32 hy_F; /* q = ((65535 - d) * F) >> 16 */
 
-__attribute__((optimize("O2"))) static void hy_fetch(u32 k, u32 y, u16 *q)
+/* one 256-texel source row -> dst, q ^ mask; returns the OR of all results (non-zero test of the plain row when mask = 0) */
+__attribute__((optimize("O2"))) static u32 hy_rb_fetch(const u32 *src, u16 *dst, u32 mask)
 {
-	const u32 *src = (const u32 *)(hyb_va + k * HY_BYTES + y * HY_W * 2u);
-	u32 x;
-	for (x = 0; x < HY_W * 2u; x += 32u) __builtin_prefetch((const u8 *)src + HY_W * 2u + x, 0, 0);
-	for (x = 0; x < HY_W / 2u; x++) {
-		u32 v = src[x];
-		q[2u * x]      = (u16)(((65535u - (v & 0xFFFFu)) * hy_F) >> 16);
-		q[2u * x + 1u] = (u16)(((65535u - (v >> 16)) * hy_F) >> 16);
-	}
+	u16 fv[4] __attribute__((aligned(8))), mv[4] __attribute__((aligned(8)));
+	u32 any, n = HY_W / 16u;
+	fv[0] = fv[1] = fv[2] = fv[3] = (u16)hy_F;
+	mv[0] = mv[1] = mv[2] = mv[3] = (u16)mask;
+	__asm__ volatile(
+		"movq   %[f], %%mm5\n\t"
+		"movq   %[m], %%mm7\n\t"
+		"pcmpeqw %%mm4, %%mm4\n\t"
+		"pxor   %%mm6, %%mm6\n\t"
+		"1:\n\t"
+		"prefetchnta 512(%[s])\n\t"                 /* the next source row */
+		"movq   (%[s]), %%mm0\n\t"
+		"movq   8(%[s]), %%mm1\n\t"
+		"movq   16(%[s]), %%mm2\n\t"
+		"movq   24(%[s]), %%mm3\n\t"
+		"pxor   %%mm4, %%mm0\n\t"                   /* 65535 - d */
+		"pxor   %%mm4, %%mm1\n\t"
+		"pxor   %%mm4, %%mm2\n\t"
+		"pxor   %%mm4, %%mm3\n\t"
+		"pmulhuw %%mm5, %%mm0\n\t"                  /* * F >> 16 */
+		"pmulhuw %%mm5, %%mm1\n\t"
+		"pmulhuw %%mm5, %%mm2\n\t"
+		"pmulhuw %%mm5, %%mm3\n\t"
+		"pxor   %%mm7, %%mm0\n\t"
+		"pxor   %%mm7, %%mm1\n\t"
+		"pxor   %%mm7, %%mm2\n\t"
+		"pxor   %%mm7, %%mm3\n\t"
+		"movq   %%mm0, (%[d])\n\t"
+		"movq   %%mm1, 8(%[d])\n\t"
+		"movq   %%mm2, 16(%[d])\n\t"
+		"movq   %%mm3, 24(%[d])\n\t"
+		"por    %%mm0, %%mm6\n\t"
+		"por    %%mm1, %%mm6\n\t"
+		"por    %%mm2, %%mm6\n\t"
+		"por    %%mm3, %%mm6\n\t"
+		"add    $32, %[s]\n\t"
+		"add    $32, %[d]\n\t"
+		"dec    %[n]\n\t"
+		"jnz    1b\n\t"
+		"movq   %%mm6, %%mm0\n\t"
+		"psrlq  $32, %%mm0\n\t"
+		"por    %%mm0, %%mm6\n\t"
+		"movd   %%mm6, %[any]\n\t"
+		"emms\n\t"
+		: [s] "+r"(src), [d] "+r"(dst), [n] "+r"(n), [any] "=m"(any)
+		: [f] "m"(fv), [m] "m"(mv)
+		: "memory", "cc");
+	return any;
 }
 
-__attribute__((optimize("O2"))) static void hy_herode(const u16 *q, u16 *h)
+/* h[x] = min(s[x-1], s[x], s[x+1]) over a padded row s (s points at the first texel, s[-1] and s[OW] are the replicated pad) */
+__attribute__((optimize("O2"))) static void hy_rb_herode(const u16 *s, u16 *h)
 {
-	u32 x;
-	h[0] = q[0] < q[1] ? q[0] : q[1];
-	for (x = 1; x < OW - 1u; x++) {
-		u16 a = q[x - 1u] < q[x] ? q[x - 1u] : q[x];
-		h[x] = a < q[x + 1u] ? a : q[x + 1u];
-	}
-	h[OW - 1u] = q[OW - 2u] < q[OW - 1u] ? q[OW - 2u] : q[OW - 1u];
+	__INTPTR_TYPE__ i = -(__INTPTR_TYPE__)(OW * 2u); /* pointer-sized: the hosttest also builds this on a 64-bit host */
+	s += OW; h += OW;
+	__asm__ volatile(
+		"1:\n\t"
+		"movq   -2(%[s],%[i]), %%mm0\n\t"
+		"movq   (%[s],%[i]), %%mm1\n\t"
+		"movq   2(%[s],%[i]), %%mm2\n\t"
+		"pminsw %%mm1, %%mm0\n\t"
+		"pminsw %%mm2, %%mm0\n\t"
+		"movq   %%mm0, (%[h],%[i])\n\t"
+		"add    $8, %[i]\n\t"
+		"jnz    1b\n\t"
+		"emms\n\t"
+		: [i] "+r"(i)
+		: [s] "r"(s), [h] "r"(h)
+		: "memory", "cc");
 }
 
-__attribute__((optimize("O2"))) static const u16 *hy_row(u32 k, u32 y)
+/* source row y -> hr_h[y % 3] (horizontal 3-tap min, XOR 0x8000) */
+__attribute__((optimize("O2"))) static void hy_rb_hrow(const u32 *base, u32 y)
 {
-	u32 x, er = hyb_fl & HF_ERODE;
-	const u16 *a, *b, *c;
-	if (!er) { hy_fetch(k, y, hr_out); return hr_out; }
-	if (y == 0) { hy_fetch(k, 0, hr_q); hy_herode(hr_q, hr_h[0]); }
-	if (y + 1u < OH) { hy_fetch(k, y + 1u, hr_q); hy_herode(hr_q, hr_h[(y + 1u) % 3u]); }
-	a = hr_h[(y ? y - 1u : 0u) % 3u];
-	b = hr_h[y % 3u];
-	c = hr_h[(y + 1u < OH ? y + 1u : y) % 3u];
-	for (x = 0; x < OW; x++) {
-		u16 m = a[x] < b[x] ? a[x] : b[x];
-		hr_out[x] = m < c[x] ? m : c[x];
-	}
-	return hr_out;
+	hy_rb_fetch(base + y * (HY_W / 2u), hr_s + 4, 0x8000u);
+	hr_s[3] = hr_s[4]; hr_s[OW + 4u] = hr_s[OW + 3u];
+	hy_rb_herode(hr_s + 4, hr_h[y % 3u]);
 }
 
+/* d[x] = (min(a[x], b[x], c[x])) ^ 0x8000; returns the OR of the results */
+__attribute__((optimize("O2"))) static u32 hy_rb_vmin(const u16 *a, const u16 *b, const u16 *c, u16 *d)
+{
+	static const u16 kx[4] __attribute__((aligned(8))) = { 0x8000, 0x8000, 0x8000, 0x8000 };
+	__INTPTR_TYPE__ i = -(__INTPTR_TYPE__)(OW * 2u); /* pointer-sized: the hosttest also builds this on a 64-bit host */
+	u32 any;
+	a += OW; b += OW; c += OW; d += OW;
+	__asm__ volatile(
+		"movq   %[k], %%mm7\n\t"
+		"pxor   %%mm6, %%mm6\n\t"
+		"1:\n\t"
+		"movq   (%[a],%[i]), %%mm0\n\t"
+		"movq   (%[b],%[i]), %%mm1\n\t"
+		"movq   (%[c],%[i]), %%mm2\n\t"
+		"pminsw %%mm1, %%mm0\n\t"
+		"pminsw %%mm2, %%mm0\n\t"
+		"pxor   %%mm7, %%mm0\n\t"
+		"por    %%mm0, %%mm6\n\t"
+		"movq   %%mm0, (%[d],%[i])\n\t"
+		"add    $8, %[i]\n\t"
+		"jnz    1b\n\t"
+		"movq   %%mm6, %%mm0\n\t"
+		"psrlq  $32, %%mm0\n\t"
+		"por    %%mm0, %%mm6\n\t"
+		"movd   %%mm6, %[any]\n\t"
+		"emms\n\t"
+		: [i] "+r"(i), [any] "=m"(any)
+		: [a] "r"(a), [b] "r"(b), [c] "r"(c), [d] "r"(d), [k] "m"(kx)
+		: "memory", "cc");
+	return any;
+}
+
+/* GPU depth surface k row y -> dst[OW] (q, HF_ERODE: 3x3 min with replicated edges); returns non-zero when the row has any q */
+__attribute__((optimize("O2"))) static u32 hy_rowto(u32 k, u32 y, u16 *dst)
+{
+	const u32 *base = (const u32 *)(hyb_va + k * HY_BYTES);
+	if (!(hyb_fl & HF_ERODE)) return hy_rb_fetch(base + y * (HY_W / 2u), dst, 0);
+	if (y == 0) hy_rb_hrow(base, 0);
+	if (y + 1u < OH) hy_rb_hrow(base, y + 1u);
+	return hy_rb_vmin(hr_h[(y ? y - 1u : 0u) % 3u], hr_h[y % 3u], hr_h[(y + 1u < OH ? y + 1u : y) % 3u], dst);
+}
+
+#ifdef DETCTR
+static u16 hr_out[OW] __attribute__((aligned(16)));
+__attribute__((optimize("O2"))) static const u16 *hy_row(u32 k, u32 y) { hy_rowto(k, y, hr_out); return hr_out; }
+#endif
+/* HY_RB_END */
 #ifdef TELEM
 static void hy_lat(u32 e)
 {
@@ -818,15 +955,8 @@ u32 hyb_collect(void)
 #endif
 	t0 = PF_R0(CULL_HYB);
 	hy_F = (u32)(0.995f * 0.02f / hy_ecam.nearc * 65536.0f);
-	for (y = 0; y < OH; y++) {
-		const u16 *q = hy_row(hp.k, y);
-		u32 *d = (u32 *)(occ_zb + y * OW), x, any = 0;
-		for (x = 0; x < OW / 2u; x++) {
-			u32 v = (u32)q[2u * x] | ((u32)q[2u * x + 1u] << 16);
-			d[x] = v; any |= v;
-		}
-		if (any) { zx0[y] = 0; zx1[y] = OW - 1u; }
-	}
+	for (y = 0; y < OH; y++)
+		if (hy_rowto(hp.k, y, occ_zb + y * OW)) { zx0[y] = 0; zx1[y] = OW - 1u; }
 	zb_clr = occ_zb; hiz_ok = 0;
 	hyb_used = 1; HY_ST_INC(H_USED); hy_code(HC_USED);
 	hy_rb_cyc = PF_CLOSE(CULL_HYB, t0);
