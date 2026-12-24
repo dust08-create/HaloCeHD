@@ -1,15 +1,15 @@
 key	measure	rule	param	band	grow	state	note
 targets/rows	rows	cap	20	-	none	report	#874 report-only (#936)
 tools/code	go-code	lock	-	-	budget	report	#1220 aggregate report-only; per-tool tools/code/* enforced independently
-tools/code/*	go-code	step	1	-	budget	on	#1220 per-tool 1% ratchet and bank (isolated per tool)
-tools/code/h7	go-code	step	1	-	budget	on	#1220 per-tool 1% ratchet and bank
-tools/code/ratchet	go-code	step	1	-	budget	on	#1220 per-tool 1% ratchet and bank
+tools/code/*	go-code	step	1	-	budget	report	#1222 report-only: PC tool code/CPU/RSS are judged by isolated unified tools/bank/<tool>
+tools/code/h7	go-code	step	1	-	budget	report	#1222 report-only: judged by unified tools/bank/h7 (includes tools/ratchet)
+tools/code/ratchet	go-code	step	1	-	budget	report	#1222 report-only: folded into unified tools/bank/h7
 tools/data	data-lines	step	1	-	budget	report	#915 report-only (#936)
 tools/test	go-test	step	1	-	none	report	#923 report-only (#936)
 tools/h7/checks	registry	lock	-	-	budget	on	#874 anti-check-deletion; adding checks requires owner grant (#1153)
 tools/h7/bench	cpu-seconds	step	5	4%	none	report	#874 report-only (#936)
-tools/cpu/*	cpu-ms	lock	-	4%	none	on	#1220 per-tool A/B median CPU ms (isolated per executable)
-tools/mem/*	rss-kb	lock	-	4%	none	on	#1220 per-tool A/B median peak RSS KB (isolated per executable)
+tools/cpu/*	cpu-ms	lock	-	4%	none	report	#1222 report-only: judged by isolated unified tools/bank/<tool>
+tools/mem/*	rss-kb	lock	-	4%	none	report	#1222 report-only: judged by isolated unified tools/bank/<tool>
 tools/terms/*	terms	step	1	-	none	report	#874 report-only (#936)
 xbe/release/bytes	cave-bytes	step	1	-	budget	report	#1222 report-only: release RAM/CPU/GPU are judged by the unified hw/bank from xbx bench --json A/B receipts
 xbe/release/bytes/module/*	symbol-bytes	lock	-	-	budget	report	#874 report-only (#936)
