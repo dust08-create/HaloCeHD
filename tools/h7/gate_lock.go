@@ -12,7 +12,7 @@ import (
 // until the whole-gate limit (gateTimeout) can pass on a tree that passes alone. `h7 gate` therefore takes one lock per machine, a directory
 // %LOCALAPPDATA%/h7/gate.lock (H7_GATE_LOCK overrides the path; "off" disables), made with os.Mkdir (atomic), and the
 // run starts after it. A second gate waits and says whom. A lock older than gateLockStale is a crashed
-// gate's and is taken over; a wait longer than gateLockWait goes on without the lock and says so. A nested
+// gate's and is taken over, and so is a lock whose recorded pid no longer runs (a killed build, #1222); a wait longer than gateLockWait goes on without the lock and says so. A nested
 // h7 (a check's child) inherits H7_GATE_LOCKED and does not take it again. Only main() takes the lock, so tests never queue.
 
 const (
@@ -55,6 +55,11 @@ func acquireGateLock(errw io.Writer, cmdName string) func() {
 		}
 		if time.Since(st.ModTime()) > gateLockStale {
 			os.RemoveAll(dir)
+			continue
+		}
+		if pid := lockHolderPID(dir); pid > 0 && pid != os.Getpid() && !pidAlive(pid) && lockHolderPID(dir) == pid {
+			xfp(errw, "h7 %s: the PC seat holder (pid %d) is gone; reclaiming the stale gate.lock\n", cmdName, pid)
+			os.RemoveAll(dir) // a killed build leaves its lock behind (the second read narrows the race with a fresh taker)
 			continue
 		}
 		if time.Now().After(deadline) {

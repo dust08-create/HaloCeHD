@@ -428,14 +428,21 @@ func TestBudgetMergeRequiresOwningIssueAndFailClosedLedger(t *testing.T) {
 			"expected budget/issue fail: %+v", rep.Checks)
 	})
 
-	// 2. Merge-mode PR with Closes #N, Fixes #N, Resolves #N, Parent: #N, or Part of: #N passes.
+	// 2. Merge-mode PR with Closes #N, Fixes #N or Resolves #N passes; Parent: #N / Part of: #N slices pass only on an
+	// integration branch (#1222), never on main.
 	for _, msg := range []string{"fix: x\n\nCloses #1220", "fix: x\n\nFixes #1220", "fix: x\n\nResolves #1220", "feat: s1\n\nParent: #1220", "feat: s1\n\nPart of: #1220"} {
 		t.Run("owning issue "+strings.Fields(msg)[2], func(t *testing.T) {
 			t.Setenv("H7_STATE", filepath.Join(t.TempDir(), "state"))
 			_, e := mkRepo(t, msg, "")
+			slice := strings.Contains(msg, "Parent") || strings.Contains(msg, "Part of")
 			rep := &Report{Merge: true}
+			addBudget(context.Background(), e, rep) // base "main": a slice here is refused
+			errIf(t, len(rep.Checks) == 0 || slice != (rep.Checks[0].Verdict == VFail) || slice != hasRule(rep.Checks[0].Findings, "budget/parent-slice"),
+				"slice=%t: wrong verdict for %q: %+v", slice, msg, rep.Checks)
+			e.Base = "origin/task/1220-integration" // the issue's integration branch: slices are what it takes
+			rep = &Report{Merge: true}
 			addBudget(context.Background(), e, rep)
-			errIf(t, len(rep.Checks) == 0 || rep.Checks[0].Verdict != VPass, "expected PASS for %q: %+v", msg, rep.Checks)
+			errIf(t, len(rep.Checks) == 0 || rep.Checks[0].Verdict != VPass, "expected PASS on an integration branch for %q: %+v", msg, rep.Checks)
 		})
 	}
 

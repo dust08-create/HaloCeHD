@@ -315,7 +315,7 @@ func judgeHWProof(in hwProofInput) sxFindings {
 		if !hasCaller && !hasUnwired {
 			out = append(out, Finding{
 				Rule: "hw-proof/caller", Msg: "runtime change lacks `Caller: <file:func>` or `unwired-helper` declaration",
-				Fix:  "add `Caller: <file:func>` (or `unwired-helper` if staging an unwired helper) to the PR/commit message",
+				Fix: "add `Caller: <file:func>` (or `unwired-helper` if staging an unwired helper) to the PR/commit message",
 			})
 		} else if hasUnwired && hasClose {
 			out = append(out, *hwFail("", "hw-proof/unwired-closeout",
@@ -325,18 +325,21 @@ func judgeHWProof(in hwProofInput) sxFindings {
 	}
 
 	// Rule 2: HW-Receipt JSON required for runtime changes or issue closeout.
-	var receipt *hwProofReceipt
+	// A PR may carry several HW-Receipt: trailers (one per scene set, #1222); every one must be valid, and their scenes are united.
+	var receipts []*hwProofReceipt
 	if hasRuntime || hasClose {
-		m := hwReceiptRe.FindStringSubmatch(in.Message)
-		if m == nil {
+		ms := hwReceiptRe.FindAllStringSubmatch(in.Message, -1)
+		if len(ms) == 0 {
 			out = append(out, *hwFail("", "hw-proof/receipt",
 				"missing `HW-Receipt: <path>` trailer for runtime change or issue closeout",
 				"add `HW-Receipt: <repo-relative-path-to-xbx-receipt.json>` with verdict PASS matching HEAD"))
-		} else {
-			var f *Finding
-			receipt, f = validateHWReceipt(m[1], in, requireCrash)
+		}
+		for _, m := range ms {
+			r, f := validateHWReceipt(m[1], in, requireCrash)
 			if f != nil {
 				out = append(out, *f)
+			} else {
+				receipts = append(receipts, r)
 			}
 		}
 	}
@@ -347,8 +350,8 @@ func judgeHWProof(in hwProofInput) sxFindings {
 		for _, m := range hwVisualShotRe.FindAllStringSubmatch(in.Message, -1) {
 			shots = append(shots, m[1])
 		}
-		if receipt != nil {
-			shots = append(shots, receipt.VisualShots...)
+		for _, r := range receipts {
+			shots = append(shots, r.VisualShots...)
 		}
 		if len(shots) == 0 {
 			out = append(out, *hwFail(visualPath, "hw-proof/visual-shot",

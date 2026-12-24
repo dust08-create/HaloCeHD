@@ -11,7 +11,7 @@ tools/h7/bench	cpu-seconds	step	5	4%	none	report	#874 report-only (#936)
 tools/cpu/*	cpu-ms	lock	-	4%	none	on	#1220 per-tool A/B median CPU ms (isolated per executable)
 tools/mem/*	rss-kb	lock	-	4%	none	on	#1220 per-tool A/B median peak RSS KB (isolated per executable)
 tools/terms/*	terms	step	1	-	none	report	#874 report-only (#936)
-xbe/release/bytes	cave-bytes	step	1	-	budget	on	#904 issue-scoped 1% ratchet (owner-ratified 2026-12-18)
+xbe/release/bytes	cave-bytes	step	1	-	budget	report	#1222 report-only: release RAM/CPU/GPU are judged by the unified hw/bank from xbx bench --json A/B receipts
 xbe/release/bytes/module/*	symbol-bytes	lock	-	-	budget	report	#874 report-only (#936)
 xbe/release/bytes/unassigned	symbol-bytes	step	1	-	none	report	#904 report-only (#936)
 xbe/release/total_bytes	xbe-bytes	step	1	-	budget	report	memEnd of the release xbe: loaded RAM footprint, stock sections included (report-only)
