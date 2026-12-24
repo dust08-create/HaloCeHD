@@ -11,4 +11,4 @@
 #   import of the old saves exists (#772 S3, S4). S4 turns it on for playtest and release by adding SAVES_FOLDER to their c_defines (the 5-byte image patch and the C code follow from that one word; no other edit).
 release	-	-	SAVES_FOLDER	-	-	0	0x09000	0x79000	0x7F000	-
 playtest	--playtest	-	PLAYTEST,SAVES_FOLDER	PLAYTEST	PLAYTEST	1	0x0A000	0x82000	0x8D000	p
-dev	--dev	playtest	TELEM,PLAYTEST,DEVBUILD,SAVES_FOLDER	TELEM,PLAYTEST,DEVBUILD	TELEM	2	0x10000	0xBA000	0xCB000	dev
+dev	--dev	playtest	TELEM,PLAYTEST,DEVBUILD,SAVES_FOLDER	TELEM,PLAYTEST,DEVBUILD	TELEM	2	0x0A000	0xBA000	0xCB000	dev
