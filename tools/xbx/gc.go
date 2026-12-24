@@ -201,11 +201,16 @@ func gcSafe(roots xss, dir, path string) bool {
 		return false
 	}
 	for _, part := range xsplit(filepath.ToSlash(filepath.Clean(path)), "/") {
-		if slices.Contains(xss{"keep", ".git", ".claude"}, xlow(part)) {
+		switch xlow(part) {
+		case "keep", ".git", ".claude":
 			return false
 		}
 	}
-	return !slices.Contains(xss{"scenes.local.tsv", "owner-log.tsv", "seat.lock", "config.json"}, xlow(xfb(path)))
+	switch xlow(xfb(path)) {
+	case "scenes.local.tsv", "owner-log.tsv", "seat.lock", "config.json":
+		return false
+	}
+	return true
 }
 
 // ---- listing ----
@@ -553,11 +558,6 @@ func readGCState() (string, map[string]int64) {
 func gcDueAt(m map[string]int64, kind string, now xtm) bool {
 	t, ok := m[kind]
 	return !(ok && now.Sub(time.Unix(t, 0)) < gcThrottle && now.After(time.Unix(t, 0)))
-}
-
-func gcDue(kind string, now xtm) bool {
-	p, m := readGCState()
-	return p != "" && gcDueAt(m, kind, now)
 }
 
 func gcMark(kinds xss, now xtm) {
