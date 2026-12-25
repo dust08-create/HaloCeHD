@@ -192,6 +192,7 @@ void gov_cache_register(mem_handle_t *h, u32 owner_id, u8 domain, u8 base_prio, 
     e->h = h; e->owner_id = owner_id; e->min_b = min_b; e->max_b = max_b; e->step_b = step_b;
     e->domain = domain; e->base_prio = base_prio > MEM_PRIO_ELASTIC_MAX ? (u8)MEM_PRIO_ELASTIC_MAX : base_prio;
     e->pf_cost_q = pf_cost_q; e->eff_prio = e->base_prio; e->active = 1u; e->rsv = 0u;
+    if (h->id) (void)mem_elastic_bind(h, (u16)owner_id, pf_cost_q, e->base_prio);
 }
 #ifndef H7_GOV_ARBITER_HOSTTEST
 #pragma GCC pop_options
@@ -228,8 +229,7 @@ PF_CO uint32_t gov_mem_arbiter_tick(uint32_t bn, uint32_t mem_press)
                 break;
             }
         }
-        cost_us = gov_stage_us(s->pf_stage);
-        if (!cost_us && reg) cost_us = gov_stage_us(reg->pf_cost_q);
+        cost_us = gov_stage_us(s->pf_stage ? s->pf_stage : (reg ? reg->pf_cost_q : 0u));
         match = reg ? gov_dom_match(bn, reg->domain) : (bn == GR_CPU);
         w_us = match ? cost_us : (cost_us >> 2);
         q64 = (s->granted_bytes + 65535u) >> 16;

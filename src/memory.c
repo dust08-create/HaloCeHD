@@ -680,6 +680,10 @@ uint32_t mem_resize(mem_handle_t *h, uint32_t new_target_bytes)
     if (sl->profile == (u8)MEM_PROFILE_FIXED || sl->profile == (u8)MEM_PROFILE_ARENA ||
         new_target_bytes < sl->min_b || new_target_bytes > sl->max_b)
         return mem_fail(0, (u8)MEM_ST_REFUSED);
+#ifdef TELEM
+    if (mem_inj_mode == 4u) return (uint32_t)MEM_ST_BLOCKED;
+    if (mem_inj_mode == 5u) return (uint32_t)MEM_ST_REFUSED;
+#endif
     want = mem_clamp_step(new_target_bytes, sl->min_b, sl->max_b, sl->step_b, sl->profile, MEM_DEF_ALIGN);
     if (want == sl->size) return (uint32_t)MEM_ST_GRANTED;
     sp = mem_span_find(sl->chunk, sl->base, 1u);
@@ -833,7 +837,11 @@ void mem_frame_tick(void)
         mem_frame_live = 0;
         mem_sync_free();
 #if (defined(TELEM) || defined(PLAYTEST)) && !defined(H7_MEMORY_HOSTTEST)
+#ifdef TELEM
+        if (mem_frame_leaks && !mem_in_drill) __builtin_trap();
+#else
         if (mem_frame_leaks) __builtin_trap();
+#endif
 #endif
     }
     if (mem_press_latch) mem_press_latch--;
@@ -1057,7 +1065,7 @@ const mem_oom_fault_t *mem_last_oom_fault(void) { return &mem_oom_last; }
 /* Zero-leak on-console self-test of every profile, resize path, and fault injection (--cov-branch). */
 static void mem_drill_run(void)
 {
-    u32 used0 = mem_st_own.used_bytes, ok = 0, bad = 0, last = 0, i, chunks = 0, low_cap = 0;
+    u32 used0 = mem_st_own.used_bytes, id0 = mem_next_id, leaks0 = mem_frame_leaks, ok = 0, bad = 0, last = 0, i, chunks = 0, low_cap = 0;
     mem_handle_t hf, hs, hc, ha, hl, hbad;
     mem_contract_t c;
     mem_in_drill = 1u;
@@ -1124,32 +1132,49 @@ static void mem_drill_run(void)
                 mem_is_disk_backed(&hz) == 1u && mem_is_disk_backed(&hs) == 0u) ok++;
             else { bad++; last = 16u; }
             /* 9. #1243 closed-loop elastic bind/ensure/hwm/arbiter/unbind/map_end drill (zero-leak) */
-            if (mem_elastic_bind(&hz, 0xD2u, 1u, 120u) &&
-                mem_elastic_bind(&hs, 0xD1u, 2u, 100u) &&
-                mem_elastic_bind(&hc, 0xD3u, 1u, 90u)) {
+            {
                 mem_elastic_stat_t snap[4];
+                mem_handle_t hinv = {0};
+                u32 b_ok = mem_elastic_bind(&hz, 0xD2u, 1u, 120u) &
+                           mem_elastic_bind(&hs, 0xD1u, 2u, 100u) &
+                           mem_elastic_bind(&hc, 0xD3u, 1u, 90u);
                 u32 sn = mem_elastic_snapshot(snap, 4u);
-                if (sn >= 3u &&
-                    mem_ensure(&hz, 8192u) == (u32)MEM_ST_GRANTED &&
-                    mem_ensure(&hz, 12288u) == (u32)MEM_ST_GRANTED &&
-                    mem_ensure(&hc, 8192u) == (u32)MEM_ST_GRANTED &&
-                    mem_ensure(&hz, 32768u) == (u32)MEM_ST_REFUSED) {
-                    u32 k;
-                    struct mem_slot *slz = mem_slot_find(hz.id);
-                    if (slz) slz->dwell_until = mem_frame_seq;
-                    for (k = 0u; k < 4u; k++) (void)mem_hwm_tick(&hz, 4096u, 2u);
-                    (void)gov_mem_arbiter_tick(1u, 0u);
-                    (void)gov_mem_arbiter_tick(2u, 1u);
-                    if (mem_elastic_unbind(&hz) && mem_elastic_unbind(&hs) &&
-                        mem_elastic_unbind(&hc) &&
-                        mem_last_oom_fault()->client_id == 0xD2u) ok++;
-                    else { bad++; last = 17u; }
-                } else { bad++; last = 17u; }
-            } else { bad++; last = 17u; }
+                u32 e1 = mem_ensure(&hz, 8192u);
+                u32 e2 = mem_ensure(&hz, 12288u);
+                u32 e3 = mem_ensure(&hc, 8192u);
+                u32 e4 = mem_ensure(&hz, 32768u);
+                u32 e5, e6, k, u_ok, p9;
+                struct mem_slot *slz = mem_slot_find(hz.id);
+                mem_inj_mode = 4u; e5 = mem_ensure(&hz, 16384u);
+                mem_inj_mode = 5u; e6 = mem_ensure(&hz, 16384u);
+                mem_inj_mode = 0u;
+                hinv.id = 0xDEAD0001u;
+                (void)mem_hwm_tick(&hinv, 0u, 2u);
+                if (slz) slz->dwell_until = mem_frame_seq;
+                for (k = 0u; k < 4u; k++) (void)mem_hwm_tick(&hz, 4096u, 2u);
+                (void)gov_mem_arbiter_tick(1u, 0u);
+                (void)gov_mem_arbiter_tick(2u, 1u);
+                u_ok = mem_elastic_unbind(&hz) & mem_elastic_unbind(&hs) & mem_elastic_unbind(&hc);
+                p9 = (u32)((b_ok != 0u) & (sn >= 3u) &
+                           (e1 == (u32)MEM_ST_GRANTED) & (e2 == (u32)MEM_ST_GRANTED) &
+                           (e3 == (u32)MEM_ST_GRANTED) & (e4 == (u32)MEM_ST_REFUSED) &
+                           (e5 == (u32)MEM_ST_BLOCKED) & (e6 == (u32)MEM_ST_REFUSED) &
+                           (u_ok != 0u) & (mem_last_oom_fault()->client_id == 0xD2u));
+                ok += p9;
+                bad += 1u - p9;
+            }
             mem_release(&hz);
         } else { bad++; last = 16u; }
     }
-    /* Release all & reset frame bump */
+    /* Exercise mem_frame_tick() arena leak sweep & mem_map_end() on drill-owned slots only */
+    mem_frame_tick();
+    mem_frame_leaks = leaks0;
+    for (i = 0u; i < MEM_MAX_SLOTS; i++)
+        if (mem_sl[i].id && mem_sl[i].id < id0 && mem_sl[i].rsv0 == (u8)MEM_LIFE_MAP) mem_sl[i].rsv0 |= 0x80u;
+    (void)mem_map_end();
+    for (i = 0u; i < MEM_MAX_SLOTS; i++)
+        if (mem_sl[i].id && mem_sl[i].id < id0) mem_sl[i].rsv0 &= 0x7Fu;
+    /* Release any remaining drill handles & reset frame bump */
     mem_release(&hf); mem_release(&hs); mem_release(&hc); mem_release(&ha); mem_release(&hl);
     (void)mem_frame_leak_count();
     mem_in_drill = 0u;
