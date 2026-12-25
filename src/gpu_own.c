@@ -186,6 +186,7 @@ GO_GR u32 gown_report(u32 slot)
     if (!gown_rawok()) return 0;                                      /* before arming: a refused entry is never left at -1 */
     return GO_VISENT(slot);
 }
+#ifdef TELEM
 /* task 215 (review t215 F1, knob shb_f1 2): NO_OPERATION + WAIT_FOR_IDLE (the nxdk_pgraph_tests pattern after redirecting colour) as
  * its own region, or inside the open one (as gown_stamp); R1 by gown_rawok (never inside a draw); no report entry: nothing is read
  * back. -> 1 = pushed */
@@ -199,6 +200,7 @@ GO_GR u32 gown_idle(u32 region)
     if (own) gown_end(region, GO_PB);
     return ok;
 }
+#endif
 GO_GR u32 gown_stamp(u32 slot, u32 region)
 {
     u32 e, own, w;
