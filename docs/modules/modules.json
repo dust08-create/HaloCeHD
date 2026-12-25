@@ -68,6 +68,7 @@
     "src/memory.h",
     "src/memory.c",
     "src/mem_sound.c",
+    "src/mem_tex.c",
     "src/fb_pool.c",
     "src/dev/dv_mem.c",
     "src/gpu_arena.c",
