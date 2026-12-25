@@ -6,6 +6,64 @@ HY_SLOT0 equ 0x710  ; report slot registry: 40_gpu_timing.asm
 PP_SLOT0 equ 0x720  ; report slot registry: 40_gpu_timing.asm
 LM_SLOT0 equ 0x44E  ; report slot registry: 40_gpu_timing.asm
 
+; #1321 (#55 Wave 3B): wait-booking aliases moved from retired 47_waits_limiter.asm
+g_ld_gpu     equ OCC_g_ld_gpu
+g_ld_frame   equ OCC_g_ld_frame
+g_ld_n       equ OCC_g_ld_n
+g_gw_w3      equ OCC_g_gw_w3
+g_gw_w10     equ OCC_g_gw_w10
+g_lm_us      equ OCC_g_lm_us
+g_wait_run   equ OCC_g_wait_run
+%ifdef DEVFLAV
+ld_dev_prev  equ OCC_ld_dev_prev
+%endif
+
+; LIMIT: Halo's frame limiter 0xBB060 (moved from retired 47_waits_limiter.asm next to lm_gmark).
+lim_wrap:
+    pushad
+    cmp     dword [D3D_DEV_PTR], 0
+    je      .nk
+    call    lm_gmark
+    mov     ecx, D3D_DEV
+    call    D3D_KICKOFF
+.nk:popad
+%ifdef TELEM
+    call    telem_burn
+%endif
+    pushfd
+    cld
+    push    eax
+    push    ecx
+    push    edx
+    push    dword [g_cur_physH]
+    call    OCC_tb_skip_lim_c
+    add     esp, 4
+    test    eax, eax
+    pop     edx
+    pop     ecx
+    pop     eax
+    jz      .do_lim
+    popfd
+    ret
+.do_lim:
+    popfd
+    push    eax
+    push    edx
+    push    byte 5
+    call    OCC_wl_begin
+    add     esp, 4
+    pop     edx
+    pop     eax
+    call    0x0BB060
+    push    eax
+    push    edx
+    push    byte 5
+    call    OCC_wl_end
+    add     esp, 4
+    pop     edx
+    pop     eax
+    ret
+
 ovl_gmark:
     pushad
     push    gm_ctx
@@ -265,7 +323,7 @@ gm_ctx:
     dd gm_end_begin_vis                       ; 0x1B4
     dd gm_gown_stamp                          ; 0x1B8
     dd gm_kickoff                             ; 0x1BC
-    dd ld_frame                               ; 0x1C0
+    dd OCC_ld_frame_c                         ; 0x1C0
     dd gm_get_vis_res                         ; 0x1C4
     dd gm_gov_gpu_busy                        ; 0x1C8
 
@@ -286,7 +344,6 @@ gt_issued:   dd 0
 gt_ts:       dd 0, 0
 gt_cnt:      dd 0
 gt_tpu:      dd 1
-g_wait_run:  dd 0
 g_gt_frames: dd 0                             ; presents in the stats period
 g_gt_prev:   dd 0
 g_gt_cprev:  dd 0                             ; CPU TSC at the last Present read

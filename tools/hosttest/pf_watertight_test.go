@@ -22,16 +22,12 @@ func TestWatertightProfilerInvariants(t *testing.T) {
 
 	// 1. Flare visibility spin (0x063460 @ 0x0604DA) must be hooked into WL_FLARE -> g_gw_gpu + PQ_FLARE_WAIT.
 	img := read("src/recipe/image.tsv")
-	if !strings.Contains(img, "rel32\t0x0604DB:0x063460:ld_flare") {
-		t.Fatalf("image.tsv missing ld_flare rel32 hook at 0x0604DB:0x063460")
-	}
-	asm := read("src/asm/47_waits_limiter.asm")
-	if !strings.Contains(asm, "%define WL_FLARE 3") || !strings.Contains(asm, "ld_flare:") || !strings.Contains(asm, "WL_END  WL_FLARE, g_gw_gpu") {
-		t.Fatalf("47_waits_limiter.asm missing WL_FLARE / ld_flare -> g_gw_gpu wiring")
+	if !strings.Contains(img, "rel32\t0x0604DB:0x063460:OCC_ld_flare") {
+		t.Fatalf("image.tsv missing OCC_ld_flare rel32 hook at 0x0604DB:0x063460")
 	}
 	waits := read("src/gov_waits.c")
-	if !strings.Contains(waits, "if (k <= WL_FLARE)") || !strings.Contains(waits, "PF_ADD(FLARE_WAIT, book);") || !strings.Contains(waits, "nested = g_ld_gpu - wl_g0;") {
-		t.Fatalf("gov_waits.c must book WL_FLARE (net of nested GPU waits) into GPU waits and PF_ADD(FLARE_WAIT, book)")
+	if !strings.Contains(waits, "ld_flare:") || !strings.Contains(waits, "if (k <= WL_FLARE)") || !strings.Contains(waits, "PF_ADD(FLARE_WAIT, book);") || !strings.Contains(waits, "nested = g_ld_gpu - wl_g0;") || !strings.Contains(waits, "g_gw_gpu += book;") {
+		t.Fatalf("gov_waits.c must hook ld_flare and book WL_FLARE (net of nested GPU waits) into g_gw_gpu and PF_ADD(FLARE_WAIT, book)")
 	}
 
 	// 2. PQ_GPU_MIRR registered in pf_q.h, populated in gpu_markers.c, and averaged in pf.c.

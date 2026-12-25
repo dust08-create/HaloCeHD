@@ -1,9 +1,7 @@
 /* gov_waits.c - governor wait booking + CPU-lever hook logic (#55; #included by occ.c after gov.c).
- * Ported from src/asm/47_waits_limiter.asm + src/asm/53_cpu_levers.asm, which keep only the
- * register-preserving entry/exit stubs (displaced instructions, tail jumps, the x87 LOD scale
- * and the MMX index-copy loop). The stubs call in here with the asm-owned wait counters
- * (&g_wait_all / &g_wait_run / &g_pw_wait / &g_gw_gpu, owned by 31/42/49) as pointers:
- * the C module cannot extern asm labels.
+ * Owns all wait-booking probes (retired src/asm/47_waits_limiter.asm in #1321) and CPU-lever hooks
+ * (retired src/asm/53_cpu_levers.asm in #1317). g_wait_run is C-owned here alongside g_wait_all,
+ * g_gw_gpu (gov.c), and g_pw_wait (present_pacing.c).
  *
  * Integer-only (no SSE / MMX / x87), so the stubs need no occ_xsave except where they already
  * had it (aip/att around the SSE pre-checks in tick.c). The region clock for the tick meters
@@ -33,9 +31,11 @@ static u32 wl_dev0[7];
 #endif
 static u8 wl_w10_on;                       /* the MakeRequestedSpace no-fence spin is running */
 
-u32 g_ld_gpu, g_ld_frame, g_ld_n;          /* LOAD stats period sums (asm: g_ld_* equates in 47) */
+u32 g_ld_gpu, g_ld_frame, g_ld_n;          /* LOAD stats period sums (asm: g_ld_* equates) */
 u32 g_gw_w3, g_gw_w10;                     /* cumulative TSC in the W3 / W10 spins (never reset) */
 u32 g_lm_us;                               /* GPU us idle in the limiter (49_gpu_markers writes it) */
+u32 g_wait_run;                            /* #1321: promoted from 49_gpu_markers.asm (phase CPU subtracts it) */
+extern u32 g_wait_all, g_gw_gpu, g_pw_wait;
 #ifdef H7_DBG_FLIGHT
 void h7_crumb_push(u32 ms, u16 stage, u16 flags, u32 arg0, u32 arg1);
 u32 g_h7_bot_seq;
@@ -86,10 +86,9 @@ void wl_begin(u32 k)
     if (k == WL_LIM) wl_s0 = pf_cyc[PQ_PACE_WAIT];
 }
 
-/* extra: &g_gw_gpu for WL_GW/W3/W10, &g_pw_wait for WL_VBL/WL_LIM, unused for WL_PACE.
- * Returns 0 only for WL_W10 when the spin was not running (the fence path reached the
- * shared exit: nothing to book); the stub ignores the value otherwise. */
-u32 wl_end(u32 k, u32 *wait_all, u32 *wait_run, u32 *extra)
+/* Books wait kind k into g_wait_all, g_wait_run, and g_gw_gpu (WL_GW..WL_FLARE) or
+ * g_pw_wait (WL_VBL/WL_LIM). Returns 0 only for WL_W10 when the spin was not running. */
+u32 wl_end(u32 k)
 {
     u32 dt, book;
 #ifdef TELEM
@@ -119,20 +118,20 @@ u32 wl_end(u32 k, u32 *wait_all, u32 *wait_run, u32 *extra)
             PF_ADD(FLARE_WAIT, book);
         }
         g_ld_gpu += book;
-        *extra += book;                    /* the governor's gw (never reset) */
+        g_gw_gpu += book;                  /* the governor's gw (never reset) */
     } else if (k == WL_VBL) {
-        *extra += dt;                      /* g_pw_wait: limiter / vblank waits */
+        g_pw_wait += dt;                   /* limiter / vblank waits */
         pf_ps[PQ_VBL_WAIT] += dt;
     } else if (k == WL_LIM) {
         u32 slp = pf_cyc[PQ_PACE_WAIT] - wl_s0;   /* Sleep(1)s inside, already counted */
-        *extra += dt;                      /* the whole limiter wait */
+        g_pw_wait += dt;                   /* the whole limiter wait */
         book = dt >= slp ? dt - slp : 0u;  /* only the non-Sleep part joins PACE / the waits */
         pf_cyc[PQ_PACE_WAIT] += book;
     } else {                               /* WL_PACE: Sleep */
         pf_cyc[PQ_PACE_WAIT] += dt;
     }
-    *wait_all += book;
-    *wait_run += book;
+    g_wait_all += book;
+    g_wait_run += book;
     return 1;
 }
 
@@ -523,5 +522,135 @@ __asm__(
     "    addl  $4, %esp\n"
     "    popl  %ecx\n"
     "    ret\n"
+
+    /* #1321 (#55 Wave 3B): retired src/asm/47_waits_limiter.asm wait-booking trampolines. */
+    ".globl ld_bot\n"
+    "ld_bot:\n"
+    "    pushl $0\n"
+    "    call  wl_begin\n"
+    "    addl  $4, %esp\n"
+    "    pushl 8(%esp)\n"
+    "    pushl 8(%esp)\n"
+    "    call  9f\n"
+    "    pushl %eax\n"
+    "    pushl %edx\n"
+    "    pushl $0\n"
+    "    call  wl_end\n"
+    "    addl  $4, %esp\n"
+    "    popl  %edx\n"
+    "    popl  %eax\n"
+    "    ret   $8\n"
+    "9:  pushl %ebp\n"
+    "    pushl %esi\n"
+    "    movl  0xC(%esp), %esi\n"
+    "    jmp   0x1882D6\n"
+
+    ".globl bot_spin_hook\n"
+    "bot_spin_hook:\n"
+    "    movl  (%edx), %ecx\n"
+    "    movl  %edi, %esi\n"
+    "    subl  %ecx, %esi\n"
+    "    cmpl  %esi, %eax\n"
+    "    jae   0x18838E\n"
+    "    pushl %eax\n"
+    "    pushl %edi\n"
+    "    pushl %edx\n"
+    "    call  bot_spin_wait\n"
+    "    addl  $12, %esp\n"
+    "    jmp   0x18838E\n"
+
+    ".globl w3_spin\n"
+    "w3_spin:\n"
+    "    pushl %ecx\n"
+    "    pushl $1\n"
+    "    call  wl_begin\n"
+    "    addl  $4, %esp\n"
+    "    popl  %ecx\n"
+    "10: call  0x187F50\n"
+    "    movl  0x2518(%esi), %edx\n"
+    "    movl  0x2B60(%esi), %eax\n"
+    "    subl  %edx, %eax\n"
+    "    cmpl  $2, %eax\n"
+    "    jae   10b\n"
+    "    pushl %ecx\n"
+    "    pushl $1\n"
+    "    call  wl_end\n"
+    "    addl  $4, %esp\n"
+    "    popl  %ecx\n"
+    "    jmp   0x1856AC\n"
+
+    ".globl w10_spin\n"
+    "w10_spin:\n"
+    "    pushl $2\n"
+    "    call  wl_begin\n"
+    "    addl  $4, %esp\n"
+    "    movl  $0x190, %ecx\n"
+    "    jmp   0x188510\n"
+
+    ".globl w10_end\n"
+    "w10_end:\n"
+    "    pushl %eax\n"
+    "    pushl %edx\n"
+    "    pushl $2\n"
+    "    call  wl_end\n"
+    "    addl  $4, %esp\n"
+    "    popl  %edx\n"
+    "    popl  %eax\n"
+    "    movl  %esi, %ecx\n"
+    "    call  0x188030\n"
+    "    jmp   0x188560\n"
+
+    ".globl ld_flare\n"
+    "ld_flare:\n"
+    "    pushl $3\n"
+    "    call  wl_begin\n"
+    "    addl  $4, %esp\n"
+    "    call  0x063460\n"
+    "    pushl %eax\n"
+    "    pushl $3\n"
+    "    call  wl_end\n"
+    "    addl  $4, %esp\n"
+    "    popl  %eax\n"
+    "    ret\n"
+
+    ".globl ld_vbl\n"
+    "ld_vbl:\n"
+    "    pushl %eax\n"
+    "    pushl %edx\n"
+    "    pushl $4\n"
+    "    call  wl_begin\n"
+    "    addl  $4, %esp\n"
+    "    popl  %edx\n"
+    "    popl  %eax\n"
+    "    call  11f\n"
+    "    pushl %eax\n"
+    "    pushl %edx\n"
+    "    pushl $4\n"
+    "    call  wl_end\n"
+    "    addl  $4, %esp\n"
+    "    popl  %edx\n"
+    "    popl  %eax\n"
+    "    ret\n"
+    "11: movl  0x192390, %eax\n"
+    "    jmp   0x181175\n"
+
+    ".globl ld_slp\n"
+    "ld_slp:\n"
+    "    pushl $6\n"
+    "    call  wl_begin\n"
+    "    addl  $4, %esp\n"
+    "    pushl 4(%esp)\n"
+    "    call  12f\n"
+    "    pushl %eax\n"
+    "    pushl %edx\n"
+    "    pushl $6\n"
+    "    call  wl_end\n"
+    "    addl  $4, %esp\n"
+    "    popl  %edx\n"
+    "    popl  %eax\n"
+    "    ret   $4\n"
+    "12: pushl $0\n"
+    "    pushl 8(%esp)\n"
+    "    jmp   0x12EC1\n"
 );
 #endif
