@@ -103,6 +103,8 @@
     "src/dev/i303.c",
     "src/dev/scall.c",
     "src/dev/disk_sim.c",
+    "src/dev/mem_pressure.c",
+    "src/dev/wkdm_p3.c",
     "src/dev/devdir.c",
     "src/dev/disk_model.h",
     "src/dev/prof.c",
