@@ -1058,8 +1058,8 @@ uint32_t mem_map_end(void)
     return swept;
 }
 
-uint32_t mem_frame_leak_count(void) { return mem_frame_leaks; }
-const mem_oom_fault_t *mem_last_oom_fault(void) { return &mem_oom_last; }
+__attribute__((noinline)) uint32_t mem_frame_leak_count(void) { return mem_frame_leaks; }
+__attribute__((noinline)) const mem_oom_fault_t *mem_last_oom_fault(void) { return &mem_oom_last; }
 
 #ifdef TELEM
 /* Zero-leak on-console self-test of every profile, resize path, and fault injection (--cov-branch). */
@@ -1150,6 +1150,7 @@ static void mem_drill_run(void)
                 mem_inj_mode = 0u;
                 hinv.id = 0xDEAD0001u;
                 (void)mem_hwm_tick(&hinv, 0u, 2u);
+                (void)mem_hwm_tick(&hs, 16384u, 2u);
                 if (slz) slz->dwell_until = mem_frame_seq;
                 for (k = 0u; k < 4u; k++) (void)mem_hwm_tick(&hz, 4096u, 2u);
                 (void)gov_mem_arbiter_tick(1u, 0u);
