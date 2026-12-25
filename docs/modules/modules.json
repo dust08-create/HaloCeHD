@@ -75,6 +75,7 @@
   "governor": [
     "src/gov.h",
     "src/gov_contract.h",
+    "src/gov_lookahead.h",
     "src/gov.c",
     "src/gov_waits.c",
     "src/gpu_bot.h",

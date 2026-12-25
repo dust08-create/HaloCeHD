@@ -371,6 +371,7 @@ void GM_ATTR gpu_mark_c(const struct gm_ctx *c, u32 marker)
 #ifdef TELEM
     gm_sub_step(c, marker);
 #endif
+    gov_la_step(marker, c->gm_wb, c->gm_lgt, c->gm_present);
     if (*c->g_gmark == 0u)
         return;
     t0 = pf_now();
