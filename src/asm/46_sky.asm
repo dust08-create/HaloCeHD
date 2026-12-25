@@ -29,6 +29,7 @@ sky_draw_hook:
 .stock_raw:
     jmp     0x0A26B0                          ; stock
 .defer:
+    mov     byte [OCC_g_late_sky_drawn], 1    ; #1287 B2: skybox actually deferred this window
     ret     0x2C
 
 ; #1192 Phase 1 wrapper called from gm_sky (40_gpu_timing.asm) in place of 0x17FCC0.
@@ -37,12 +38,13 @@ late_sky_early_wrap:
     call    OCC_late_sky_begin_early
     call    0x17FCC0
     call    OCC_late_sky_end_early
+    call    clr_fix                           ; #1287 B2: skip clear if skybox deferred, else occ_clear_tiles
     ret
 
 ; #1192 Phase 2 entry called from gm_bsp1e (40_gpu_timing.asm) right after opaque OBJ + BSP1.
 ; Preserves all GP registers; no-op (single byte check) when bypassed/indoor/mirror/off.
 late_sky_draw:
-    cmp     byte [OCC_g_late_sky_pend], 0
+    cmp     byte [OCC_g_late_sky_drawn], 0
     je      .done
     pushad
     call    OCC_late_sky_begin_late

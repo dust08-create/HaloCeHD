@@ -352,7 +352,6 @@ gm_sky:
     popad
     popfd
 .sky_noseam:
-    call    clr_fix                           ;
 %ifdef DETCTR                                 ; (#796: the colour-clear probe is a --det-ctr build's)
     pushfd                                   ; the fh point must inherit the complete hook context
     pushad

@@ -59,6 +59,7 @@ enum {
 u8  g_late_sky = 1u;
 u8  g_late_sky_mode;
 u8  g_late_sky_pend;
+u8  g_late_sky_drawn; /* #1287 B2: 1 iff Phase 1 actually deferred a 0xA26B0 skybox draw */
 
 /* Lightweight telemetry counters (readable via xbx peek / hosttest). */
 #if defined(TELEM) || defined(H7_LATE_SKY_HOSTTEST)
@@ -96,9 +97,10 @@ void late_sky_clamp_vsm(u32 *rows)
 
 void late_sky_on_wb(void)
 {
-    g_late_sky_pend = 0u;
-    g_late_sky_mode = LSKY_STOCK;
-    lsky_z_pushed   = 0u;
+    g_late_sky_pend  = 0u;
+    g_late_sky_drawn = 0u;
+    g_late_sky_mode  = LSKY_STOCK;
+    lsky_z_pushed    = 0u;
 }
 
 void late_sky_begin_early(void)
