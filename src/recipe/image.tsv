@@ -358,5 +358,8 @@ abs32	0x209040:0x000CA160:mod_opts_save
 abs32	0x208938:0x000C7400:gdi2_dispatch
 # Former [0x170000, 0x180E40) rows (section-generic since PR #1142).
 rel32	0x18014D:0x0A26B0:sky_draw_hook
+rel32	0x066891:0x182D50:sky_zenable_hook
+rel32	0x06F8B1:0x182D50:sky_zenable_hook
+rel32	0x070315:0x182D50:sky_zenable_hook
 rel32	0x17A800:0x12AA3:ptex_yield
 rel32	0x17A865:0x17A750:ptex_wrap

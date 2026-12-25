@@ -11,7 +11,7 @@ Preserve stock appearance while avoiding work outside contributing pixels.
 `src/asm/43_lights.asm`, `src/asm/46_sky.asm`; light-volume state, sky visibility test grid and legacy scissor calls.
 Light paths 0x93C00/0x93DD0 collect BSP through 0x544D0/0x547A0; sky stock draw 0xA26B0 is called at 0x18014C (assembly file headers, patch table).
 
-Files: `src/asm/43_lights.asm`, `src/asm/46_sky.asm`.
+Files: `src/asm/43_lights.asm`, `src/asm/46_sky.asm`, `src/late_sky.c`.
 
 ## Does NOT own
 

@@ -134,6 +134,7 @@
   ],
   "fx": [
     "src/flare.c",
+    "src/late_sky.c",
     "src/lights.c",
     "src/asm/43_lights.asm",
     "src/asm/46_sky.asm"

@@ -76,8 +76,9 @@ GT_GR u32 gm_seam_vis_c(void)
  * g_vsm_win / g_vsm_inf are gpu_ctx.c's, included before this file. The stub tail-jumps to
  * 0x183F90 with the stack as the stock call left it; ESI / EDI are callee-saved here and the
  * stub keeps ECX, as the asm body did. */
+extern u8 g_late_sky_mode;              /* late_sky.c (#1192): 2 = LSKY_DRAW (clamp Z_clip == W_clip) */
 struct vsm_blk { u32 w[32]; };          /* one block copy = the asm rep movsd (DF clear, as at the stock call) */
-GT_GR void vsm_hook_c(const u32 *rows, u32 z0, u32 z1)
+GT_GR void vsm_hook_c(u32 *rows, u32 z0, u32 z1)
 {
     u32 win;
     *(struct vsm_blk *)&g_vsm[0][0] = *(const struct vsm_blk *)rows;
@@ -88,6 +89,12 @@ GT_GR void vsm_hook_c(const u32 *rows, u32 z0, u32 z1)
     g_vsm_inf[3]++;
     if (!win && z0 == 0xBF800000u && z1 == z0)   /* (-1.0f, -1.0f): window begin's upload */
         *(struct vsm_blk *)&g_vsm_win[0][0] = *(const struct vsm_blk *)&g_vsm[0][0];
+    if (g_late_sky_mode == 2u) {                 /* #1192: programmable-VS sky depth = exact Z_ndc 1.0f */
+        rows[8]  = rows[12];
+        rows[9]  = rows[13];
+        rows[10] = rows[14];
+        rows[11] = rows[15];
+    }
 }
 
 /* ---- nup_hook stamp (every flavour) ---------------------------------------------------------

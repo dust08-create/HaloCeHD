@@ -286,6 +286,7 @@ gm_wb:
     push    g_wb_flag
     call    OCC_gm_wb_c
     add     esp, 4
+    call    OCC_late_sky_on_wb                ; #1192: clear per-window late-sky pending/mode state
     pop     edx
     pop     ecx
     pop     eax
@@ -367,7 +368,7 @@ gm_sky:
 %ifdef OCC_HYB
     mov     byte [OCC_gp_gate], 1             ; enable automatic draw-paced preemption for this 3D window (incl. mirror/split-screen)
 %endif
-    push    dword 0x17FCC0
+    push    dword late_sky_early_wrap         ; #1192: runs 0x17FCC0 for lights/anim, defers 0xA26B0 when gated ON
     push    dword GM_SKY
     jmp     gm_common
 gm_prep:
@@ -389,9 +390,14 @@ gm_bsp1e:
     XS_BEGIN
     call    occ_cull                          ; hidden env triangles -> degenerate
     XS_END  g_xs_cull                         ; (CULL column, not BSP1)
-    push    dword flr_issue_wrap
+    push    dword flr_late_sky_wrap
     push    dword GM_FLR
     jmp     gm_common
+
+; #1192: draw deferred late skybox after opaque OBJ+BSP1, strictly before flares/gm_trs/transparents.
+flr_late_sky_wrap:
+    call    late_sky_draw
+    jmp     flr_issue_wrap
 
 ; ---- #1213: zero-stall batched lens flare visibility (src/flare.c) ----
 
