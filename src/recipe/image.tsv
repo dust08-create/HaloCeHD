@@ -206,6 +206,9 @@ patch	0x1830A0:83,ec,38,53,55:e9,00,00,00,00
 d32	0x1830A1:0x0:OCC_gown_clear
 patch	0x1882D0:55,56,8b,74,24,0c:e9,00,00,00,00,90
 d32	0x1882D1:0x0:ld_bot
+# #1198: bounded idle-GPU recovery for CDevice_BlockOnFence spin loop (0x188384..0x18838D)
+patch	0x188384:8b,0a,8b,f7,2b,f1,3b,c6,72,f6:e9,00,00,00,00,90,90,90,90,90
+d32	0x188385:0x0:bot_spin_hook
 patch	0x181170:a1:e9
 patch	0x185694:e8,b7,28,00,00:e9,00,00,00,00
 d32	0x185695:0x0:w3_spin

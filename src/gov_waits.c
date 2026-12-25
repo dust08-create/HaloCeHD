@@ -42,6 +42,14 @@ u32 g_h7_bot_seq;
 u32 g_h7_bot_last[8];                      /* ret_eip, a1(fence), a2(flags), dev_put, dev_last_fence, notif_val, pfifo_put, pfifo_get */
 #endif
 
+#ifdef TELEM
+u32 g_bot_kick;
+u32 g_bot_break;
+u32 bot_drill_req;
+u32 bot_drill_res[4];
+static void bot_drill_run(void);
+#endif
+
 void wl_begin(u32 k)
 {
     wl_t0[k] = wl_now();
@@ -84,6 +92,9 @@ void wl_begin(u32 k)
 u32 wl_end(u32 k, u32 *wait_all, u32 *wait_run, u32 *extra)
 {
     u32 dt, book;
+#ifdef TELEM
+    if (bot_drill_req) { bot_drill_req = 0u; bot_drill_run(); }
+#endif
     if (k == WL_W10) {
         if (!wl_w10_on) return 0;
         wl_w10_on = 0;
@@ -250,5 +261,66 @@ void aip_begin_c(void) { aip_t0 = wl_rt(); }
 void aip_end_c(void) { aip_post(wl_rt() - aip_t0); }
 void att_begin_c(void) { att_t0 = wl_rt(); }
 void att_end_c(void) { att_post(wl_rt() - att_t0); }
+
+/* #1198: bounded idle-GPU recovery for CDevice_BlockOnFence spin loop (0x00188384). */
+#include "gpu_bot.h"
+
+static void bot_hw_mmio(u32 *put, u32 *get, u32 *pg)
+{
+    *put = *(const volatile u32 *)0xFD003240u; /* mmio-safe: #1198 >=5ms slow-path PFIFO PUT hang check */
+    *get = *(const volatile u32 *)0xFD003244u; /* mmio-safe: #1198 >=5ms slow-path PFIFO GET hang check */
+    *pg  = *(const volatile u32 *)0xFD400700u; /* mmio-safe: #1198 >=5ms slow-path PGRAPH_STATUS hang check */
+}
+
+static void bot_hw_kick(void)
+{
+    u32 c = *(const volatile u32 *)0x192390u;
+#ifdef TELEM
+    g_bot_kick++;
+#endif
+    __asm__ volatile ("call *%1" : "+c"(c) : "r"(0x188180u) : "eax", "edx", "memory");
+}
+
+void bot_spin_wait(const volatile u32 *ref_ptr, u32 cur_time, u32 diff_target)
+{
+    u32 broke = bot_spin_loop(ref_ptr, cur_time, diff_target, pf_tsc_us, wl_now, bot_hw_mmio, bot_hw_kick);
+#ifdef TELEM
+    if (broke) g_bot_break++;
+#else
+    (void)broke;
+#endif
+}
+
+#ifdef TELEM
+static u32 bot_dr_tstep, bot_dr_mstep, bot_dr_kicks;
+static volatile u32 bot_dr_ref;
+static u32 bot_dr_now(void)
+{
+    static const u32 ts[] = { 0u, 1000u, 6000u, 12000u, 18000u, 24000u, 34000u, 44000u, 56000u, 70000u };
+    u32 s = bot_dr_tstep++;
+    return (s < 10u ? ts[s] : 80000u) * 733u;
+}
+static void bot_dr_mmio(u32 *put, u32 *get, u32 *pg)
+{
+    u32 s = bot_dr_mstep++;
+    if (s == 0u || s == 2u) { *put = 0x100u; *get = 0x080u; *pg = 1u; }
+    else { *put = 0x100u; *get = 0x100u; *pg = 0u; }
+}
+static void bot_dr_kick(void) { bot_dr_kicks++; }
+static void bot_drill_run(void)
+{
+    u32 r_norm, r_broke, p, g, pg;
+    bot_dr_ref = 10u; bot_dr_tstep = 0u;
+    r_norm = bot_spin_loop(&bot_dr_ref, 10u, 0u, 733u, bot_dr_now, bot_dr_mmio, bot_dr_kick);
+    bot_dr_tstep = 0u; bot_dr_mstep = 0u; bot_dr_kicks = 0u; bot_dr_ref = 5u;
+    r_broke = bot_spin_loop(&bot_dr_ref, 10u, 0u, 733u, bot_dr_now, bot_dr_mmio, bot_dr_kick);
+    bot_hw_mmio(&p, &g, &pg);
+    bot_hw_kick();
+    bot_drill_res[0] = 1u;
+    bot_drill_res[1] = r_norm;
+    bot_drill_res[2] = r_broke;
+    bot_drill_res[3] = bot_dr_kicks + ((p ^ g ^ pg) == 0xFFFFFFFFu ? 1u : 0u);
+}
+#endif
 
 #pragma GCC pop_options
