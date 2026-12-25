@@ -75,50 +75,67 @@ static void tf_stage(u32 s, u32 tex, u32 filt)
 
 /* TEXTURE FILTER (ANTI-ALIASING page; was 36_tex_filter.asm, whose hooks now only call these). D3D's deferred
  * texture-stage states (0x18F180 + stage * 0x80, Halo's XDK order: MAGFILTER 13, MINFILTER 14, MIPFILTER 15,
- * MAXANISOTROPY 18): for a stage with a bilinear swizzled 2D texture, TRILINEAR = mip point -> linear; ANISO 2X / 4X
- * = min / mag anisotropic + trilinear. Swapped in only for the flush and restored after it (tfl_flush), so Halo's
- * view is intact. Integer only (general-regs-only): the asm hooks save no XMM state. The entries take their
- * arguments in EAX / EDX (regparm), as the hooks load them. */
+ * MAXANISOTROPY 18). #1124: upgrade MINFILTER (14) only on stages 0-1 for swizzled 2D non-cube mipmapped (>1 mip)
+ * textures (skips stages 2-3 lightmaps/detail/cubemaps, keeps stock MAGFILTER & MIPFILTER, skips 1-mip HUD/flares).
+ * Swapped in only for the flush and restored after it (tfl_flush), so Halo's view is intact. Integer only
+ * (general-regs-only): the asm hooks save no XMM state. Args in EAX / EDX (regparm). */
 #define TFL_GRO           __attribute__((target("general-regs-only"), optimize("Os")))
 #define TFL_REG           __attribute__((regparm(2)))   /* called from 36_tex_filter.asm only: EAX, EDX */
 #define TFL_TSS(s)        ((volatile u32 *)(0x18F180u + (s) * 0x80u))
 #define TFL_DEVTEX(s)     (*(volatile const u32 *)((u32)(GC_DEV) + 0xBA0u + (s) * 4u))   /* device's bound textures */
 #define TFL_DIRTY         (*(u32 *)((u32)(GC_DEV) + 8u))      /* device dirty flags (one OR to memory, as the asm) */
-static u32 tfl_save[4][4];            /* per stage: mag, min, mip, aniso as Halo set them */
-static u8 tfl_elig[4];                /* per stage: eligible at the last flush */
+#define TFL_STAGES        2u                                  /* #1124: stages 0-1 (diffuse/base); skip stages 2-3 */
+static u32 tfl_save[TFL_STAGES][2];                           /* per stage: min(14), aniso(18) as Halo set them */
+static u8  tfl_elig[TFL_STAGES];                              /* per stage: eligible at the last flush */
+static u8  tfl_mod_mask;                                      /* bitmask of stages modified by active flush */
 
-/* 1 if a swizzled (+0x10 Size 0) 2D (format dimensionality 2) non-cube texture */
+/* 1 if a swizzled (+0x10 Size 0) 2D (dim 2) non-cube mipmapped (>1 level) texture */
 static TFL_GRO TFL_REG __attribute__((noinline)) u32 tfl_eligible(u32 tex)
 {
     const volatile u32 *t = (const volatile u32 *)tex;
     u32 f;
-    if (!tex || t[4]) return 0;
+    if (!tex || t[4]) return 0u;
     f = t[3];
-    return !(f & 4u) && ((f >> 4) & 0xFu) == 2u;
+    return !(f & 4u) && ((f >> 4) & 0xFu) == 2u && ((f >> 16) & 0xFu) > 1u;
 }
 
-/* tex_filter_hook, around the flush: aniso = tf_aniso[(set_texfilt - 1) & 1] (never 0) before it forces the filters in
- * D3D's copy (Halo's mag / min / mip / aniso saved); aniso = 0 after it puts all four stages back to Halo's values */
+/* tex_filter_hook, around the flush: aniso != 0 upgrades MINFILTER (14) + MAXANISOTROPY (18) on eligible stages 0-1;
+ * aniso == 0 restores only the stages modified by the matching pre-flush call. */
 TFL_GRO TFL_REG void tfl_flush(u32 aniso)
 {
-    static const u8 idx[4] = { 13, 14, 15, 18 };
-    u32 s, k;
-    for (s = 0; s < 4; s++) {
-        volatile u32 *d = TFL_TSS(s);
-        for (k = 0; k < 4; k++)
-            if (aniso) tfl_save[s][k] = d[idx[k]]; else d[idx[k]] = tfl_save[s][k];
-        if (!aniso) continue;
+    u32 s;
+    if (!aniso) {
+        u32 m = tfl_mod_mask;
+        tfl_mod_mask = 0u;
+        for (s = 0u; m; s++, m >>= 1) {
+            if (m & 1u) {
+                volatile u32 *d = TFL_TSS(s);
+                d[14] = tfl_save[s][0];
+                d[18] = tfl_save[s][1];
+            }
+        }
+        return;
+    }
+    tfl_mod_mask = 0u;
+    for (s = 0u; s < TFL_STAGES; s++) {
+        volatile u32 *d;
         tfl_elig[s] = (u8)tfl_eligible(TFL_DEVTEX(s));
-        if (!tfl_elig[s] || (d[14] != 2u && d[13] != 2u)) continue;   /* bilinear min or mag only */
-        if (d[15] == 1u) d[15] = 2u;                                   /* mip POINT -> LINEAR (trilinear) */
-        d[13] = 3u; d[14] = 3u;                                        /* D3DTEXF_ANISOTROPIC */
+        if (!tfl_elig[s]) continue;
+        d = TFL_TSS(s);
+        if (d[14] != 2u) continue;        /* bilinear minification only; never touch MAGFILTER (13) or MIPFILTER (15) */
+        tfl_save[s][0] = d[14];
+        tfl_save[s][1] = d[18];
+        d[14] = 3u;                       /* D3DTEXF_ANISOTROPIC (minification only) */
         d[18] = aniso;
+        tfl_mod_mask |= (u8)(1u << s);
     }
 }
 
-/* settex_hook (override active): re-run the filter flush only when this stage's eligibility changes */
+/* settex_hook (override active): re-run the filter flush only for stages 0-1 whose eligibility changed */
 TFL_GRO TFL_REG void tfl_settex(u32 tex, u32 stage)
 {
-    if (tfl_eligible(tex) != tfl_elig[stage & 3u]) TFL_DIRTY |= 0x10u;
+    u32 s = stage & 3u;
+    if (s >= TFL_STAGES) return;
+    if (tfl_eligible(tex) != tfl_elig[s]) TFL_DIRTY |= 0x10u;
 }
 
