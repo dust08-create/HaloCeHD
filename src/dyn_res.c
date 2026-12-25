@@ -30,7 +30,6 @@
 
 #define DYN_MODE        6u                /* DYN_MODE (00_header.asm): DYNAMIC RESOLUTION row of res_modes */
 #define DYN_STEP        36                /* one level step, in render-height lines */
-#define DYN_UP_BASE     2u                /* windows (8 frames) at target before a probe up */
 #define DYN_TEST_FRAMES 4u                /* frames between dyn_test sweep shots */
 
 extern u8 set_dyn, set_dyn_max, set_dyn_min, set_fps, set_vsync; /* ui_opts.c: effective per-map settings */
@@ -38,10 +37,6 @@ extern u32 g_res_cur, g_res_pending;      /* gpu_res.c: mode in force, pending r
 extern u32 g_loading_override;            /* gpu_res.c: loading screen forced plain 720P */
 extern u32 g_hy_active;                   /* gpu_hybrid.c: the UI state is on this frame */
 extern u32 g_resolve_push;                /* gpu_resolve.c: D3D push pointer after the last resolve */
-extern u32 gov_policy;                    /* gov.c: 1 / 2 = the governor drives the size, dyn_tick stands down */
-extern u32 gov_gpu_lim;                   /* gov.c: last window was GPU-limited (the cut evidence) */
-extern u32 gov_gpu_med;                   /* gov.c: smoothed GPU estimate at this size (us) */
-extern u32 gov_res_cut_ok;                /* gov.c: cut gate (zeroed here on every size change) */
 void pf_cal_tick(void);                   /* pf.c: the 1 s TSC-rate fallback (asm tsc_calibrate) */
 
 /* the bridge to the asm-owned state (table in 33_dyn_res.asm, this order) */
@@ -62,17 +57,7 @@ static const u16 dyn_min_tab[9] = { 360, 432, 468, 540, 576, 720, 324, 288, 252 
 u32 g_dyn_H;                              /* render height in use (0 = dynamic resolution off) */
 u32 g_dyn_maxH = 720;
 u32 g_dyn_minH = 360;
-u32 g_dyn_sum, g_dyn_n;                   /* the open 8-frame window: sum (us), frames in it */
-u32 g_dyn_good;                           /* consecutive at-target windows */
-u32 g_dyn_probe;                          /* windows left in which a slow window fails the probe */
-u32 g_dyn_up_wait = DYN_UP_BASE;          /* at-target windows before a probe up (doubles on a failed probe) */
 u32 g_dyn_changes;                        /* level changes so far (overlay DYN) */
-u8 g_dyn_valid;                           /* g_dyn_tsc holds a live stamp */
-u32 g_dyn_tsc;                            /* last frame's TSC stamp (low) */
-u32 g_dyn_ema;                            /* trimmed window average at the last cut (debug view) */
-u32 g_dyn_skip;                           /* skip judging the first window after a level change */
-u32 g_dyn_gdiv = 1;                       /* GPU us the step-down size was computed from */
-u32 g_dyn_win[8] __attribute__((aligned(4))); /* the window's frame times (us) */
 u32 g_dyn_fps = 30;                       /* governor target frame rate (30 / 60) */
 u32 g_dyn_test;                           /* ini dyn_test: sweep shots instead of controlling */
 u32 g_dyn_tcount;                         /* frames until the next sweep shot */
@@ -122,7 +107,6 @@ static DYN_GR void dyn_apply(s32 h, const struct dyn_bridge *b)
     dyn_quarter_resize(b);
     g_resolve_push = 0;
     g_dyn_changes++;
-    g_dyn_skip = 1;
 }
 
 DYN_GR void dyn_set_level_c(s32 h, const struct dyn_bridge *b)
@@ -148,8 +132,6 @@ DYN_GR u32 dyn_request_c(u32 mode, const struct dyn_bridge *b)
     g_dyn_minH = minH;
     g_dyn_H = maxH;                       /* start at MAX (buffers sized for it) */
     dyn_write_mode(b);
-    g_dyn_valid = 0;
-    g_dyn_up_wait = DYN_UP_BASE;
     return DYN_MODE;
 }
 
@@ -177,39 +159,11 @@ static DYN_GR void dyn_test_step(const struct dyn_bridge *b)
     g_dyn_tcount = DYN_TEST_FRAMES;
 }
 
-/* round(H * sqrt(t / g)) exactly as the asm's fild / fidiv / fsqrt / fmulp /
- * fistp did (round to nearest, ties to even), in integer arithmetic only.
- * H <= 720 and t <= 28666 (0.86 * 1e6/30), so every product fits u64 and no
- * 64-bit division is needed: binary-search n = floor(H * sqrt(t / g)) over
- * [0, H] (a value above H clamps to the one-step cut either way), then
- * compare 4 H^2 t against g (2n+1)^2 for the rounding. */
-static DYN_GR u32 dyn_sqrt_round(u32 h, u32 t, u32 g)
+/* Once per frame from present_hook: runs only the ini dyn_test sweep
+ * countdown; dynamic resolution scaling is driven by src/gov.c (#1263). */
+DYN_GR void dyn_tick_c(const struct dyn_bridge *b)
 {
-    u64 lhs = (u64)h * h * t;             /* (H * sqrt(t/g))^2 * g */
-    u32 lo = 0, hi = h;
-    u64 mid2;
-    while (lo < hi) {
-        u32 mid = (lo + hi + 1u) >> 1;
-        if ((u64)mid * mid * g <= lhs) lo = mid;
-        else hi = mid - 1u;
-    }
-    mid2 = (u64)(2u * lo + 1u) * (2u * lo + 1u) * g;
-    if (4u * lhs > mid2) return lo + 1u;
-    if (4u * lhs == mid2) return lo + (lo & 1u);   /* exact .5: fistp rounds to even */
-    return lo;
-}
-
-/* the controller, once per frame from present_hook: from the measured frame
- * time pick the next render height (DYN_STEP granularity) within the
- * min/max of the menu setting; idle while loading / switching. */
-DYN_GR void dyn_tick_c(const struct dyn_bridge *b, u32 dyn_force, u32 gov_en)
-{
-    u32 now, us, avg, budget, i, largest, second;
-    if (g_res_cur != DYN_MODE || g_res_pending != 0xFFFFFFFFu || g_loading_override) {
-        g_dyn_valid = 0;
-        g_dyn_ema = 0;
-        goto clear;
-    }
+    if (g_res_cur != DYN_MODE || g_res_pending != 0xFFFFFFFFu || g_loading_override) return;
     if (g_hy_active) return;
     /* ini dyn_test=1: controller off; the screenshot press shoots the
      * current level, flips max<->min, and shoots again DYN_TEST_FRAMES later */
@@ -217,94 +171,7 @@ DYN_GR void dyn_tick_c(const struct dyn_bridge *b, u32 dyn_force, u32 gov_en)
         if (!g_dyn_tcount) return;
         if (--g_dyn_tcount) return;
         dyn_test_step(b);
-        return;
     }
-    if (dyn_force) goto clear;            /* governor forced height: no controller */
-    if (gov_en && (gov_policy == 1u || gov_policy == 2u)) goto clear; /* the governor drives the size */
-    /* Evaluate windows rather than a per-frame EMA: a single missed vblank
-     * under vsync must not drive repeated drops to the minimum resolution.
-     * 8-frame windows of frame time (us), mean of the 6 fastest;
-     * r = avg / B (B = 1e6/TARGET)
-     * r > 1.10 -> H *= sqrt(0.86/r) (nearest 36-line step, at least one);
-     *   a single 50 ms frame in 8 (r 1.06) does not count
-     * r <= 1.03 for up_wait windows -> +1 step; a slow window within
-     *   2 windows after = failed probe -> up_wait x2, a survived probe resets it
-     * frames > 250 ms (load / pause) restart the window */
-    now = pf_now();
-    us = now - g_dyn_tsc;
-    g_dyn_tsc = now;
-    if (!g_dyn_valid) {
-        g_dyn_valid = 1;
-        goto clear;
-    }
-    pf_cal_tick();                        /* cycles per us measured (upgrades / overclocks need the measured rate) */
-    us = pf_to_us(us);
-    if (us > 250000u) goto clear;
-    g_dyn_win[g_dyn_n] = us;
-    g_dyn_sum += us;
-    if (++g_dyn_n < 8u) return;
-    if (g_dyn_skip) {                     /* first window after a level change: a switch can cost a */
-        g_dyn_skip = 0;                   /* frame or two (Halo re-sizes per-window state), never judge it */
-        goto clear;
-    }
-    /* trimmed mean = (sum - 2 largest) / 6: one or two spikes per window
-     * (CPU hitches, streaming: resolution can't fix those) don't count */
-    largest = 0;
-    second = 0;
-    for (i = 0; i < 8u; i++) {
-        u32 v = g_dyn_win[i];
-        if (v > largest) { second = largest; largest = v; }
-        else if (v > second) second = v;
-    }
-    avg = (g_dyn_sum - largest - second) / 6u;
-    budget = 1000000u / g_dyn_fps;        /* B */
-    if (avg * 100u > budget * 110u) {     /* slow window */
-        g_dyn_good = 0;
-        /* a slow window moves the size only when the GPU is what holds the
-         * frame back (gov.c gov_gpu_evidence, last governor window: the CPU
-         * waited on the GPU, or late with no limiter / vblank slack). Under
-         * vsync a frame is quantised (33.3 when 16.7 is missed): at FRAME
-         * RATE 60 any CPU-caused miss read r = 2 here and the size stepped
-         * to the minimum and never came back. */
-        if (!gov_gpu_lim) goto clear;
-        if (g_dyn_probe) {                /* a probe just failed: wait longer, and just undo it */
-            u32 wait;
-            g_dyn_probe = 0;              /* (vsync turns a small overload into a 50 ms frame: */
-            wait = g_dyn_up_wait * 2u;    /* r says 1.5 when it is barely over) */
-            g_dyn_up_wait = wait <= 16u ? wait : 16u;
-            dyn_apply((s32)g_dyn_H - DYN_STEP, b);
-            gov_res_cut_ok = 0;           /* estimate is for the old size until GR_CONF windows at this one */
-            goto clear;
-        }
-        if (!gov_res_cut_ok) goto clear;  /* a cut also needs GR_CONF governor windows at this size (else
-                                           * gov_gpu_med is still the pre-cut estimate: a 3-step cut repeated ~1.5 s) */
-        /* newH = H * sqrt(0.86 B / GPU) on the governor's smoothed GPU
-         * estimate (gov_gpu_med), not the vsync-quantised frame time;
-         * nearest step, at least one, at most 3 (gov.c GR_MAXSTEP) */
-        g_dyn_ema = avg;                  /* kept for the debug view */
-        g_dyn_gdiv = gov_gpu_med ? gov_gpu_med : budget; /* no estimate: one step */
-        *b->res_tmp = (budget * 86u) / 100u;
-        i = dyn_sqrt_round(g_dyn_H, *b->res_tmp, g_dyn_gdiv);
-        *b->res_tmp = i;
-        i = ((i + DYN_STEP / 2) / DYN_STEP) * DYN_STEP;
-        if ((s32)i > (s32)g_dyn_H - DYN_STEP) i = g_dyn_H - DYN_STEP;         /* at least one step */
-        if ((s32)i < (s32)g_dyn_H - 3 * DYN_STEP) i = g_dyn_H - 3 * DYN_STEP; /* at most 3 steps per window */
-        dyn_apply((s32)i, b);
-        gov_res_cut_ok = 0;
-        goto clear;
-    }
-    if (g_dyn_probe && --g_dyn_probe == 0u)
-        g_dyn_up_wait = DYN_UP_BASE;      /* probe survived: base wait again */
-    if (avg * 100u > budget * 103u) goto clear;   /* not at target */
-    if (++g_dyn_good < g_dyn_up_wait) goto clear;
-    g_dyn_good = 0;
-    if ((s32)g_dyn_H >= (s32)g_dyn_maxH) goto clear;
-    dyn_apply((s32)g_dyn_H + DYN_STEP, b);
-    gov_res_cut_ok = 0;                   /* estimate is for the old size until GR_CONF windows at this one */
-    g_dyn_probe = 2;                      /* a slow window within 2 = failed probe */
-clear:
-    g_dyn_sum = 0;
-    g_dyn_n = 0;
 }
 
 /* dyn_clock: EAX = TSC low (own label: emu stub) */

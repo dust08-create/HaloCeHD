@@ -336,10 +336,6 @@ u32 gov_pf_fr, gov_pf_cpu, gov_pf_gpu, gov_pf_gage = 255u, gov_pf_tgt, gov_pf_n;
                                           * frames) / target (0 = inactive: menu, loading, a stall) / frame count */
 u32 gov_slack_us, gov_gw_us, gov_fr_us;   /* last window means: limiter+vblank slack, CPU wait on the GPU, frame (us) */
 u32 gov_gpu_med;                          /* last window: smoothed GPU estimate (median of 3, at the current size; us) */
-u32 gov_res_cut_ok;                       /* last window: gov_gpu_lim AND GR_CONF windows at this size - legacy dyn_tick's
-                                           * cut gate (it zeroes it on every size change: dyn_set_level) */
-u32 gov_res_H;                            /* asm (gov_step): the height in use (g_dyn_H) - policy 0 / 3 sizes are set by
-                                           * dyn_tick, not gov_lv[GL_RES] */
 u32 gov_gpu_evidence(u32 frame, u32 cpu, u32 gw, u32 gpu, u32 target)
 {
     u32 slack = gov_sub(frame, cpu + gw), why = 0;
@@ -355,10 +351,8 @@ static s32 gr_dir;                        /* last window changed the size: +1 up
 static u32 gr_g0, gr_bn0, gr_lv0;         /* ... GPU span, bottleneck, level before it */
 u32 gov_res_F, gov_res_changes;           /* overlay / telemetry: F x 1000, changes */
 /* governor A/B: the resolution controller (PC-pokeable; same lever, same apply path):
- *   0 none (governor no resolution lever, DYNAMIC RESOLUTION's own controller runs if the mode is on)
  *   1 model (gr_*: learned GPU model, per 0.5 s window, jumps down / probes up)
- *   2 frame-history (Unreal-style: 16-frame history, headroom, panic after 3 frames over, 1 step up per period)
- *   3 legacy (dyn_tick, the asm controller; the governor leaves the size alone) */
+ *   2 frame-history (Unreal-style: 16-frame history, headroom, panic after 3 frames over, 1 step up per period) */
 u32 gov_policy = 1;
 #define GU_HIST  16u
 #define GU_PER   8u                       /* frames between non-panic changes */
@@ -719,7 +713,7 @@ PF_CO static u32 gov_better_gpu_lever(void)
 }
 
 /* ---- governor resolution lever ---- */
-static u32 gr_on(void) { return (gov_policy == 1u || gov_policy == 2u) && (gov_allow & GBIT(GL_RES)) && gov_res_steps && gov_res_maxH >= 360u; }
+static u32 gr_on(void) { return (gov_allow & GBIT(GL_RES)) && gov_res_steps && gov_res_maxH >= 360u; }
 static float gr_p(u32 lv)                 /* pixels at level lv / pixels at max (W ~ H: 16:9 kept) */
 {
     float h = (float)(gov_res_maxH - (lv > gov_res_steps ? gov_res_steps : lv) * GR_STEP) / (float)gov_res_maxH;
@@ -746,14 +740,8 @@ static float gr_predict(u32 g, u32 lv_from, u32 lv_to)  /* GPU time at lv_to fro
 {
     return gr_predict_s(gr_scene(g, lv_from), lv_from, lv_to);
 }
-/* the size level in use: the governor's (policy 1 / 2) or, under dyn_tick (policy 0 / 3), the asm's height */
-static u32 gr_lvnow(void)
-{
-    if (gov_policy == 1u || gov_policy == 2u) return gov_lv[GL_RES];
-    if (!gov_res_H || gov_res_H >= gov_res_maxH) return 0;
-    return (gov_res_maxH - gov_res_H + GR_STEP / 2u) / GR_STEP;
-}
-static u32 gr_lvlast;
+/* the size level in use (governor-owned; legacy policy 0/3 dyn_tick pruned in #1263) */
+static u32 gr_lvnow(void) { return gov_lv[GL_RES]; }
 static void gr_hpush(u32 g)               /* per window, after gr_hynow: this window's scene time + level */
 {
     u32 i, lv = gr_lvnow();
@@ -1314,9 +1302,6 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
     if (gpu_us) { gov_pf_gpu = gpu_us; gov_pf_gage = 0; } else if (gov_pf_gage < 255u) gov_pf_gage++;
     gov_seam_hyf += gov_seam_hyw;                                        /* frames that would use the hybrid SEAM path */
     if (!gov_odt_en && !gov_shd_en) gov_allow &= ~(1u << GL_SHD);
-    if (gov_policy != 1u && gov_policy != 2u) gov_allow &= ~(1u << GL_RES);   /* policy 0 / 3 = DYNAMIC
-                          * RESOLUTION's own dyn_tick drives the size; with bit 5 left set the asm re-applied level 0 (the
-                          * max) every frame after gov_frame and undid each dyn_tick step */
     gov_allow &= ~((1u << GL_SPEC) | (1u << GL_OCC) | GBIT(GL_SEAM));   /* reserved slots, never allowed (level forced 0 below; GL_SEAM since #1093) */
     for (i = 0; i < GL_N; i++) if (!(gov_allow & GBIT(i))) gov_lv[i] = 0;
     gov_lod_k = gov_odt_en ? gov_lod_tab[gov_lv[GL_SHD] > 4u ? 4u : gov_lv[GL_SHD]] : 1.0f;
@@ -1415,20 +1400,13 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
     gov_frame_eval(gw_fr, cpu, gpu, gw, target_us, &lim, &bn, &over, &under);
     lr_judge(cpu, gpu, lim);                             /* the gain slot of the step the last window close applied (+ verdict) */
     { u32 d = lim > gv_llast ? lim - gv_llast : gv_llast - lim; if (gv_llast) gv_ljit = gv_ljit ? gv_ljit + (u32)(((s32)d - (s32)gv_ljit) / 4) : d; gv_llast = lim; }
-    {   /* GPU-limit evidence + the smoothed estimate for this window (every policy: legacy dyn_tick reads
-         * gov_gpu_lim too; it runs with the governor off / policy 3, when gov_allow is 0) */
+    {   /* GPU-limit evidence + the smoothed estimate for this window */
         gov_fr_us = gw_fr; gov_gw_us = gw; gov_slack_us = gov_sub(gw_fr, cpu + gw);
         gov_gpu_why = gov_gpu_evidence(gw_fr, cpu, gw, gpu, target_us);
         gov_gpu_lim = (gov_gpu_why & (GE_GPUWAIT | GE_LATE)) ? 1u : 0u;
-        u32 mixed = 0;
-        if (gr_lvnow() != gr_lvlast) {            /* policy 0 / 3: dyn_tick moved the size during this window - the */
-            gr_lvlast = gr_lvnow();               /* window is mixed: not in the history, not a window at the size */
-            if (gov_policy != 1u && gov_policy != 2u) { gr_since = 0; mixed = 1; }
-        }
-        if (!mixed) gr_hpush(gpu);
+        gr_hpush(gpu);
         gov_gpu_med = gr_med(0);
-        if (!mixed && gr_since < 0xFFFFu) gr_since++;
-        gov_res_cut_ok = gov_gpu_lim && gr_since >= GR_CONF;
+        if (gr_since < 0xFFFFu) gr_since++;
     }
     gov_last_cpu = cpu; gov_last_gpu = gpu; gov_last_lim = lim; gov_last_target = target_us; gov_last_bn = bn;
     {
@@ -1639,7 +1617,7 @@ void gov_reset(void)
     gph_have = 0; gp_lever = -1; gov_ph_new = 0; gov_omni = gw_omni = gov_oarea = gw_oarea = gov_sarea = gw_sarea = 0; gw_ls = gw_lq = gw_se = gp_se = 0.0f;
     gu_n = gu_i = gu_over = gu_since = 0;
     gr_hyf = 5000.0f; gr_hynow = 0.0f; gw_hy = gw_hyn = 0;
-    gr_F = 0.6f; gr_since = GR_CONF; gr_hn = 0; gr_dir = 0; gov_gpu_lim = gov_gpu_why = gov_gpu_med = gov_res_cut_ok = 0; gr_lvlast = 0; gov_res_F = 600u; gov_res_changes = 0;
+    gr_F = 0.6f; gr_since = GR_CONF; gr_hn = 0; gr_dir = 0; gov_gpu_lim = gov_gpu_why = gov_gpu_med = 0; gov_res_F = 600u; gov_res_changes = 0;
     for (i = 0; i < CL_N; i++) { gov_cl_lv[i] = 0; gov_cl_est[i] = 0; }
     gov_meter[GL_SEAM] = 0;
     gov_seam_hyw = gov_seam_hyf = 0; gov_seam_path = SEAM_PATH_CPU; gov_seam_fn = 0;
@@ -1694,7 +1672,9 @@ u32 g_ovl_fr;                             /* stats overlay CPU this frame (TSC; 
 u32 g_gm_sel;                             /* GPU marker set index (49_gpu_markers.asm reads) */
 u32 g_lgt_last_us;                        /* light receiver-clip CPU us (gpu_markers.c writes) */
 u8 g_lgt_mr = 1u;                         /* governor multi-rect light scissor (45_occ_glue.asm reads) */
-u32 g_dyn_force;                          /* PC-forced dynamic-resolution height (0 = off) */
+#ifdef TELEM
+u32 g_dyn_force;                          /* PC-forced dynamic-resolution height (0 = off; dev-only #1263) */
+#endif
 u32 gov_t;                                /* last frame's TSC stamp */
 u32 gov_cpu_tsc;                          /* this frame's CPU busy (TSC) */
 u32 gov_gw_prev;                          /* g_gw_gpu at the last frame */
@@ -1772,7 +1752,6 @@ static s32 gg_step(u32 frame_tsc)
         if (steps) allow |= 32u;
     }
     gov_res_steps = steps;
-    gov_res_H = g_dyn_H;
     if (!g_gov_en) allow = 0;
     gov_allow = allow;
     pf_wait = &g_wait_all;
@@ -1787,10 +1766,13 @@ static s32 gg_step(u32 frame_tsc)
     g_lgt_live = gov_lv[1] < 2u ? 1u : 0u;
     g_gov_lv = gov_lv[2] > 4u ? 4u : gov_lv[2];
     h = 0xFFFFFFFFu;
+#ifdef TELEM
     if (g_dyn_force) {
         if (g_res_cur == GG_DYN_MODE && g_dyn_force != g_dyn_H)
             h = g_dyn_force;
-    } else if (gov_allow & 32u) {
+    } else
+#endif
+    if (gov_allow & 32u) {
         u32 want = gov_res_maxH - 36u * gov_lv[5];
         if (want != g_dyn_H) h = want;
     }
