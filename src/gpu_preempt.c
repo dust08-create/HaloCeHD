@@ -158,6 +158,15 @@ u32 gp_glin(void)
     (void)pbj_gpos_checked();
     return pbj_plast;
 }
+
+/* #1285: branchless fail-closed & 4 GB wrap-safe slot margin check.
+ * When pbj_gpos_checked()==0 (gok==0), stale pbj_plast must never authorize patching s->va. */
+static inline u32 gp_margin_ok(u32 slin, u32 put_lin, u32 glin, u32 ring, u32 margin, u32 gap, u32 gok)
+{
+    u32 in_ring = (u32)((s32)(put_lin - slin) + (s32)margin < (s32)ring);
+    u32 ahead   = (u32)((s32)(slin - glin) - (s32)gap >= (s32)margin);
+    return gok & in_ring & ahead;
+}
 /* GP_GLIN_END */
 
 static u32 gp_rgn_find_free(u32 glin)
@@ -234,16 +243,14 @@ static u32 gp_fsnap_dedup(const struct gp_frame_snap *cand, u32 *out_fidx)
     return 1u;
 }
 
-static u32 gp_can_fill_at(u32 sid, u32 margin, u32 put_lin, u32 glin, u32 ring)
+static u32 gp_can_fill_at(u32 sid, u32 margin, u32 put_lin, u32 glin, u32 ring, u32 gok)
 {
     const struct gp_slot *s = &gp_slots[sid];
     u32 gap;
     if (!s->va || (s->meta & GP_META_USED_BIT)) return 0u;
     if (*(volatile const u32 *)s->va != GP_NOP(s->va)) return 0u;
-    if (put_lin - s->lin + margin >= ring) return 0u;
     gap = ((s32)(s->lin - pbj_lap) >= 0 && (s32)(glin - pbj_lap) < 0) ? pbj_wrap_gap : 0u;
-    if ((s32)(s->lin - glin) - (s32)gap < (s32)margin) return 0u;
-    return 1u;
+    return gp_margin_ok(s->lin, put_lin, glin, ring, margin, gap, gok);
 }
 
 u32 gp_arm(u32 tag)
@@ -370,7 +377,7 @@ u32 gp_claim_ps(u32 min_frame, u32 margin, s32 want_ps, u32 *out_sid)
 {
     const u32 *dev = PBJ_DEV;
     u32 ring = dev[0x3E8u / 4u];
-    u32 glin = gp_glin(), put_lin = pbj_lin(dev, dev[0]), i;
+    u32 gok = pbj_gpos_checked() != 0u, glin = pbj_plast, put_lin = pbj_lin(dev, dev[0]), i;
     u32 best_sid = GP_SID_NONE, best_dist = 0xFFFFFFFFu;
 
     if (gp_rgn_find_free(glin) >= GP_MAX_ACTIVE) return 0u;
@@ -384,7 +391,7 @@ u32 gp_claim_ps(u32 min_frame, u32 margin, s32 want_ps, u32 *out_sid)
         if ((s16)(f16 - (min_frame & 0xFFFFu)) < 0) break;
         if (!fno || (fno & 0xFFFFu) != f16) continue;
         if (want_ps >= 0 && gp_slot_ps_has(sid) != (u32)want_ps) continue;
-        if (!gp_can_fill_at(sid, margin, put_lin, glin, ring)) continue;
+        if (!gp_can_fill_at(sid, margin, put_lin, glin, ring, gok)) continue;
         dist = gp_slots[sid].lin - glin;
         if (dist < best_dist) { best_dist = dist; best_sid = sid; }
     }
@@ -453,11 +460,11 @@ u32 gp_commit(u32 sid, u32 bva, u32 bend, u32 confirm_min)
 {
     const u32 *dev = PBJ_DEV;
     u32 ring = dev[0x3E8u / 4u];
-    u32 glin = gp_glin(), put_lin = pbj_lin(dev, dev[0]), k;
+    u32 gok = pbj_gpos_checked() != 0u, glin = pbj_plast, put_lin = pbj_lin(dev, dev[0]), k;
     struct gp_slot *s;
 
     if (sid >= GP_MAX_SLOTS) return 0u;
-    if (!gp_can_fill_at(sid, confirm_min, put_lin, glin, ring)) return 0u;
+    if (!gp_can_fill_at(sid, confirm_min, put_lin, glin, ring, gok)) return 0u;
     k = gp_rgn_find_free(glin);
     if (k >= GP_MAX_ACTIVE) return 0u;
 
@@ -471,9 +478,9 @@ u32 gp_commit(u32 sid, u32 bva, u32 bend, u32 confirm_min)
     __asm__ volatile ("sfence" ::: "memory"); /* flush WC line for patched word */
     s->meta |= GP_META_USED_BIT;
     {
-        u32 g2 = gp_glin();
+        u32 g2ok = pbj_gpos_checked() != 0u, g2 = pbj_plast;
         u32 gap = ((s32)(s->lin - pbj_lap) >= 0 && (s32)(g2 - pbj_lap) < 0) ? pbj_wrap_gap : 0u;
-        return ((s32)(s->lin - g2) - (s32)gap < (s32)confirm_min) ? 2u : 1u;
+        return (g2ok & (u32)((s32)(s->lin - g2) - (s32)gap >= (s32)confirm_min)) ? 1u : 2u;
     }
 }
 

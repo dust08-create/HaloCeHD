@@ -178,6 +178,26 @@ int main(void) {
         if (gl != 0x11000u) fail("in-ring current-lap progress mismatch", gl, 0x11000u);
     }
 
+    /* 6. #1285: gp_margin_ok() fail-closed on gok==0, 4 GB u32 wraparound, 8 KB margin & ring guard. */
+    {
+        const u32 M8K = 8192u;
+        /* (a) gok == 0 (pbj_gpos_checked() failed) -> MUST fail closed even with ample margin */
+        if (gp_margin_ok(0x00004000u, 0x00008000u, 0x00001000u, RSZ, M8K, 0u, 0u) != 0u)
+            fail("gok==0 must fail closed", 1u, 0u);
+        /* (b) 4 GB wrap: glin=0xFFFFF000, slin=0x00002000 (+12 KB >= 8 KB), put=0x00005000 -> PASS */
+        if (gp_margin_ok(0x00002000u, 0x00005000u, 0xFFFFF000u, RSZ, M8K, 0u, 1u) != 1u)
+            fail("4GB wrap +12KB margin should pass", 0u, 1u);
+        /* (c) 4 GB wrap: glin=0xFFFFF000, slin=0x00000800 (+6 KB < 8 KB) -> FAIL */
+        if (gp_margin_ok(0x00000800u, 0x00005000u, 0xFFFFF000u, RSZ, M8K, 0u, 1u) != 0u)
+            fail("4GB wrap +6KB < 8KB margin must fail", 1u, 0u);
+        /* (d) GPU already passed slot: glin=0x00002000, slin=0x00001000 (-4 KB) -> FAIL */
+        if (gp_margin_ok(0x00001000u, 0x00005000u, 0x00002000u, RSZ, M8K, 0u, 1u) != 0u)
+            fail("passed slot must fail", 1u, 0u);
+        /* (e) 4 GB wrap ring overflow: put_lin - slin + margin >= RSZ -> FAIL */
+        if (gp_margin_ok(0xFFFF8000u, 0x00007000u, 0xFFFF0000u, RSZ, M8K, 0u, 1u) != 0u)
+            fail("4GB wrap ring-full guard must fail", 1u, 0u);
+    }
+
     return 0;
 }
 `
