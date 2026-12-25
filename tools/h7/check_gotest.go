@@ -101,7 +101,8 @@ func checkGoTest(ctx context.Context, e *Env) ([]Finding, error) {
 	if prog == "" {
 		return nil, xef("no Go toolchain: put go on PATH or keep toolchain/go/bin in the project folder")
 	}
-	pre := []string{"test", "-short", "-trimpath", "-cover", "-count=1"} // skip testlog hashing of repo/game assets opened by h7 tests (#940)
+	env = append(slices.Clone(env), "GOMEMLIMIT=192MiB")
+	pre := []string{"test", "-short", "-trimpath", "-ldflags=-s -w", "-cover", "-count=1"} // skip DWARF gen + testlog hashing (#940, #1245)
 	out, err := goTestRun(ctx, e, func(a ...string) ([]byte, error) { return runGo(ctx, e.Root, prog, env, a...) }, append(pre, args...))
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
@@ -152,7 +153,7 @@ func failedPackages(out []byte) []string {
 func goTestRun(ctx context.Context, e *Env, run func(...string) ([]byte, error), args []string) ([]byte, error) {
 	out, err := run(args...)
 	if bad := failedPackages(out); err != nil && ctx.Err() == nil && len(bad) > 0 {
-		out2, err2 := run(append([]string{"test", "-short", "-trimpath", "-cover", "-count=1"}, bad...)...)
+		out2, err2 := run(append([]string{"test", "-short", "-trimpath", "-ldflags=-s -w", "-cover", "-count=1"}, bad...)...)
 		out = append(out, out2...)
 		if err2 == nil {
 			e.Note("gotest", "flaky: %s failed once and passed on a rerun", strings.Join(bad, " "))

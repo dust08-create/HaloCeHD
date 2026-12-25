@@ -182,73 +182,92 @@ const tTable = "kind\tfolder\tmode\tpattern\tskip\tmax_mb\tmax_age_days\tkeep_ne
 
 func TestTidyWorkFolders(t *testing.T) {
 	t.Parallel()
-	p := newProj(t)
-	merged := p.worktree(t, 101, "CLOSED")
-	uncommitted := p.worktree(t, 102, "CLOSED")
-	untracked := p.worktree(t, 103, "CLOSED")
-	unmerged := p.worktree(t, 104, "CLOSED")
-	open := p.worktree(t, 105, "OPEN")
-	linked := p.worktree(t, 106, "CLOSED")
-	inuse := p.worktree(t, 107, "CLOSED")
-	tfile(t, filepath.Join(uncommitted, "a.txt"), "changed\n")
-	tfile(t, filepath.Join(untracked, "new.txt"), "new\n")
-	tfile(t, filepath.Join(unmerged, "b.txt"), "b\n")
-	tgit(t, unmerged, "add", "-A")
-	tgit(t, unmerged, "commit", "-qm", "work")
-	outside := filepath.Join(t.TempDir(), "outside")
-	tfile(t, filepath.Join(outside, "precious.txt"), "precious")
-	tlink(t, filepath.Join(linked, "out"), outside)
-	// git status would list the link as untracked (a different keep reason); ignore it so the link test is the one that decides
-	tfile(t, filepath.Join(p.repo, ".git", "info", "exclude"), "out\n")
-	var held *os.File
-	if runtime.GOOS == "windows" {
-		var err error
-		if held, err = os.Open(filepath.Join(inuse, "a.txt")); err != nil {
-			t.Fatal(err)
+	t.Run("remove and dry run", func(t *testing.T) {
+		t.Parallel()
+		p := newProj(t)
+		merged := p.worktree(t, 101, "CLOSED")
+		d := p.tidy(true, tTable)
+		d.run(context.Background())
+		if v := d.verdict("worktrees", "wt/101"); !strings.HasPrefix(v, "remove") {
+			t.Fatalf("dry run on the clean merged folder: %q", v)
 		}
-		defer held.Close()
-	}
-
-	// a dry run changes nothing
-	d := p.tidy(true, tTable)
-	d.run(context.Background())
-	if v := d.verdict("worktrees", "wt/101"); !strings.HasPrefix(v, "remove") {
-		t.Fatalf("dry run on the clean merged folder: %q", v)
-	}
-	if _, err := os.Stat(merged); err != nil {
-		t.Fatal("a dry run removed a folder")
-	}
-
-	r := p.tidy(false, tTable)
-	r.run(context.Background())
-	want := map[string]string{"wt/102": "keep: UNSAVED", "wt/103": "keep: UNSAVED", "wt/104": "keep: branch not merged",
-		"wt/105": "keep: ticket #105 is open", "wt/106": "keep: holds a link"}
-	if runtime.GOOS == "windows" {
-		want["wt/107"] = "busy"
-	}
-	for path, w := range want {
-		if v := r.verdict("worktrees", path); !strings.HasPrefix(v, w) {
-			t.Errorf("%s: got %q, want prefix %q", path, v, w)
+		if _, err := os.Stat(merged); err != nil {
+			t.Fatal("a dry run removed a folder")
 		}
-	}
-	if v := r.verdict("worktrees", "wt/101"); !strings.HasPrefix(v, "remove") {
-		t.Errorf("clean merged closed: %q", v)
-	}
-	if _, err := os.Stat(merged); err == nil {
-		t.Error("the finished work folder is still there")
-	}
-	errIf(t, tgit(t, p.repo, "branch", "--list", "task/101-x") == "", "the branch must stay")
-	for _, d := range []string{uncommitted, untracked, unmerged, open, linked, inuse} {
-		if _, err := os.Stat(d); err != nil {
-			t.Errorf("%s was removed", filepath.Base(d))
+		r := p.tidy(false, tTable)
+		r.run(context.Background())
+		if v := r.verdict("worktrees", "wt/101"); !strings.HasPrefix(v, "remove") {
+			t.Errorf("clean merged closed: %q", v)
 		}
-	}
-	if b, err := os.ReadFile(filepath.Join(outside, "precious.txt")); err != nil || string(b) != "precious" {
-		t.Error("the link target was touched")
-	}
-	if b, _ := os.ReadFile(filepath.Join(untracked, "new.txt")); string(b) != "new\n" {
-		t.Error("untracked file lost")
-	}
+		if _, err := os.Stat(merged); err == nil {
+			t.Error("the finished work folder is still there")
+		}
+		errIf(t, tgit(t, p.repo, "branch", "--list", "task/101-x") == "", "the branch must stay")
+	})
+	t.Run("keep dirty and unmerged", func(t *testing.T) {
+		t.Parallel()
+		p := newProj(t)
+		uncommitted := p.worktree(t, 102, "CLOSED")
+		untracked := p.worktree(t, 103, "CLOSED")
+		unmerged := p.worktree(t, 104, "CLOSED")
+		tfile(t, filepath.Join(uncommitted, "a.txt"), "changed\n")
+		tfile(t, filepath.Join(untracked, "new.txt"), "new\n")
+		tfile(t, filepath.Join(unmerged, "b.txt"), "b\n")
+		tgit(t, unmerged, "add", "-A")
+		tgit(t, unmerged, "commit", "-qm", "work")
+		r := p.tidy(false, tTable)
+		r.run(context.Background())
+		for path, w := range map[string]string{"wt/102": "keep: UNSAVED", "wt/103": "keep: UNSAVED", "wt/104": "keep: branch not merged"} {
+			if v := r.verdict("worktrees", path); !strings.HasPrefix(v, w) {
+				t.Errorf("%s: got %q, want prefix %q", path, v, w)
+			}
+		}
+		for _, d := range []string{uncommitted, untracked, unmerged} {
+			if _, err := os.Stat(d); err != nil {
+				t.Errorf("%s was removed", filepath.Base(d))
+			}
+		}
+		if b, _ := os.ReadFile(filepath.Join(untracked, "new.txt")); string(b) != "new\n" {
+			t.Error("untracked file lost")
+		}
+	})
+	t.Run("keep open linked and inuse", func(t *testing.T) {
+		t.Parallel()
+		p := newProj(t)
+		open := p.worktree(t, 105, "OPEN")
+		linked := p.worktree(t, 106, "CLOSED")
+		inuse := p.worktree(t, 107, "CLOSED")
+		outside := filepath.Join(t.TempDir(), "outside")
+		tfile(t, filepath.Join(outside, "precious.txt"), "precious")
+		tlink(t, filepath.Join(linked, "out"), outside)
+		tfile(t, filepath.Join(p.repo, ".git", "info", "exclude"), "out\n")
+		if runtime.GOOS == "windows" {
+			held, err := os.Open(filepath.Join(inuse, "a.txt"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer held.Close()
+		}
+		r := p.tidy(false, tTable)
+		r.run(context.Background())
+		want := map[string]string{"wt/105": "keep: ticket #105 is open", "wt/106": "keep: holds a link"}
+		if runtime.GOOS == "windows" {
+			want["wt/107"] = "busy"
+		}
+		for path, w := range want {
+			if v := r.verdict("worktrees", path); !strings.HasPrefix(v, w) {
+				t.Errorf("%s: got %q, want prefix %q", path, v, w)
+			}
+		}
+		for _, d := range []string{open, linked, inuse} {
+			if _, err := os.Stat(d); err != nil {
+				t.Errorf("%s was removed", filepath.Base(d))
+			}
+		}
+		if b, err := os.ReadFile(filepath.Join(outside, "precious.txt")); err != nil || string(b) != "precious" {
+			t.Error("the link target was touched")
+		}
+	})
 }
 
 func TestTidyTrashRestoreAndNeverTouched(t *testing.T) {

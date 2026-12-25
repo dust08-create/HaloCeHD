@@ -391,55 +391,86 @@ func TestAllTouchedToolsPaidCreditsAggregate(t *testing.T) {
 	errIf(t, len(rep.Checks) == 0 || rep.Checks[0].Verdict != VPass, "all-touched-tools-paid should pass aggregate tools/code: %+v", rep.Checks)
 }
 
-func TestBudgetMergeRequiresOwningIssueAndFailClosedLedger(t *testing.T) {
-	mkRepo := func(t *testing.T, msg string, priorParent string) (string, *Env) {
-		t.Helper()
-		dir := t.TempDir()
-		gitFx(t, dir, "init", "-q", "-b", "main")
-		write(t, dir, targetsFile, "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\ntools/code/*\tgo-code\tstep\t1\t-\tbudget\ton\tper-tool\n")
-		write(t, dir, termsFile, "halo\n")
-		write(t, dir, "tools/x/a.go", "package x\nvar a = 1\nvar b = 2\n")
-		gitFx(t, dir, "add", "-A")
-		gitFx(t, dir, "commit", "-q", "-m", "base")
-		if priorParent != "" {
-			write(t, dir, "src/s1.c", "int s1;\n")
-			gitFx(t, dir, "add", "-A")
-			gitFx(t, dir, "commit", "-q", "-m", "slice 1\n\nParent: #"+priorParent)
-		}
-		gitFx(t, dir, "checkout", "-q", "-b", "work")
-		write(t, dir, "docs/note.md", "work\n")
-		gitFx(t, dir, "add", "-A")
-		gitFx(t, dir, "commit", "-q", "-m", msg)
-		e, _, err := prepare(context.Background(), dir, "main", ModeGate, realClock{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		e.Merged = true
-		return dir, e
+func seedBudgetRepo(t *testing.T, priorParent string) string {
+	t.Helper()
+	seed := t.TempDir()
+	gitFx(t, seed, "init", "-q", "-b", "main")
+	write(t, seed, targetsFile, "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\ntools/code/*\tgo-code\tstep\t1\t-\tbudget\ton\tper-tool\n")
+	write(t, seed, termsFile, "halo\n")
+	write(t, seed, "tools/x/a.go", "package x\nvar a = 1\nvar b = 2\n")
+	gitFx(t, seed, "add", "-A")
+	gitFx(t, seed, "commit", "-q", "-m", "base")
+	if priorParent != "" {
+		write(t, seed, "src/s1.c", "int s1;\n")
+		gitFx(t, seed, "add", "-A")
+		gitFx(t, seed, "commit", "-q", "-m", "slice 1\n\nParent: #"+priorParent)
 	}
+	return seed
+}
+
+func cloneBudgetRepo(t *testing.T, seed, msg string) (string, *Env) {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS(seed)); err != nil {
+		t.Fatal(err)
+	}
+	gitFx(t, dir, "checkout", "-q", "-b", "work")
+	write(t, dir, "docs/note.md", "work\n")
+	gitFx(t, dir, "add", "-A")
+	gitFx(t, dir, "commit", "-q", "-m", msg)
+	e, _, err := prepare(context.Background(), dir, "main", ModeGate, realClock{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Merged = true
+	return dir, e
+}
+
+func TestBudgetMergeRequiresOwningIssueAndFailClosedLedger(t *testing.T) {
+	t.Setenv("H7_STATE", filepath.Join(t.TempDir(), "state"))
+	seedBase := seedBudgetRepo(t, "")
+	seedP1206 := seedBudgetRepo(t, "1206")
+
+	// Fast in-memory trailer matrix (< 1 ms): checks all 5 trailer forms without 5x git repos.
+	t.Run("trailer matrix", func(t *testing.T) {
+		t.Parallel()
+		for _, tc := range []struct {
+			msg   string
+			slice bool
+		}{
+			{"fix: x\n\nCloses #1220", false},
+			{"fix: x\n\nFixes #1220", false},
+			{"fix: x\n\nResolves #1220", false},
+			{"feat: s1\n\nParent: #1220", true},
+			{"feat: s1\n\nPart of: #1220", true},
+		} {
+			errIf(t, (parentSliceWhy(tc.msg) != "") != tc.slice, "parentSliceWhy(%q)", tc.msg)
+			errIf(t, !tc.slice && !closesRe.MatchString(tc.msg), "closesRe(%q)", tc.msg)
+		}
+	})
 
 	// 1. Merge-mode PR without an owning issue fails closed.
 	t.Run("missing owning issue fails", func(t *testing.T) {
-		t.Setenv("H7_STATE", filepath.Join(t.TempDir(), "state"))
-		_, e := mkRepo(t, "chore: tweak note", "")
+		t.Parallel()
+		_, e := cloneBudgetRepo(t, seedBase, "chore: tweak note")
 		rep := &Report{Merge: true}
 		addBudget(context.Background(), e, rep)
 		errIf(t, len(rep.Checks) == 0 || rep.Checks[0].Verdict != VFail || !hasRule(rep.Checks[0].Findings, "budget/issue"),
 			"expected budget/issue fail: %+v", rep.Checks)
 	})
 
-	// 2. Merge-mode PR with Closes #N, Fixes #N or Resolves #N passes; Parent: #N / Part of: #N slices pass only on an
-	// integration branch (#1222), never on main.
-	for _, msg := range []string{"fix: x\n\nCloses #1220", "fix: x\n\nFixes #1220", "fix: x\n\nResolves #1220", "feat: s1\n\nParent: #1220", "feat: s1\n\nPart of: #1220"} {
+	// 2. End-to-end Closes #N and Parent: #N integration checks (main vs integration branch).
+	for _, msg := range []string{"fix: x\n\nCloses #1220", "feat: s1\n\nParent: #1220"} {
+		msg := msg
 		t.Run("owning issue "+strings.Fields(msg)[2], func(t *testing.T) {
-			t.Setenv("H7_STATE", filepath.Join(t.TempDir(), "state"))
-			_, e := mkRepo(t, msg, "")
-			slice := strings.Contains(msg, "Parent") || strings.Contains(msg, "Part of")
+			t.Parallel()
+			_, e := cloneBudgetRepo(t, seedBase, msg)
+			slice := strings.Contains(msg, "Parent")
 			rep := &Report{Merge: true}
-			addBudget(context.Background(), e, rep) // base "main": a slice here is refused
+			addBudget(context.Background(), e, rep)
 			errIf(t, len(rep.Checks) == 0 || slice != (rep.Checks[0].Verdict == VFail) || slice != hasRule(rep.Checks[0].Findings, "budget/parent-slice"),
 				"slice=%t: wrong verdict for %q: %+v", slice, msg, rep.Checks)
-			e.Base = "origin/task/1220-integration" // the issue's integration branch: slices are what it takes
+			e.Base = "origin/task/1220-integration"
 			rep = &Report{Merge: true}
 			addBudget(context.Background(), e, rep)
 			errIf(t, len(rep.Checks) == 0 || rep.Checks[0].Verdict != VPass, "expected PASS on an integration branch for %q: %+v", msg, rep.Checks)
@@ -448,9 +479,10 @@ func TestBudgetMergeRequiresOwningIssueAndFailClosedLedger(t *testing.T) {
 
 	// 3. Prior code-touching Parent: #1206 slices on main without issue/1206/* in values.tsv fail closed on Closes #1206.
 	for _, msg := range []string{"close\n\nParent: #1206\nCloses #1206", "close without parent trailer\n\nCloses #1206"} {
+		msg := msg
 		t.Run("missing ledger fails closed", func(t *testing.T) {
-			t.Setenv("H7_STATE", filepath.Join(t.TempDir(), "state"))
-			_, e := mkRepo(t, msg, "1206")
+			t.Parallel()
+			_, e := cloneBudgetRepo(t, seedP1206, msg)
 			rep := &Report{Merge: true}
 			addBudget(context.Background(), e, rep)
 			errIf(t, len(rep.Checks) == 0 || rep.Checks[0].Verdict != VFail || !hasRule(rep.Checks[0].Findings, "budget/ledger") ||
@@ -461,9 +493,10 @@ func TestBudgetMergeRequiresOwningIssueAndFailClosedLedger(t *testing.T) {
 
 	// 4. Mixing Parent: #200 with closing tracked #1206 or two distinct Parent issues fails closed.
 	for _, msg := range []string{"mix\n\nParent: #200\nCloses #1206", "two parents\n\nParent: #200\nPart of: #201"} {
+		msg := msg
 		t.Run("mixed parent trailers fail", func(t *testing.T) {
-			t.Setenv("H7_STATE", filepath.Join(t.TempDir(), "state"))
-			_, e := mkRepo(t, msg, "1206")
+			t.Parallel()
+			_, e := cloneBudgetRepo(t, seedP1206, msg)
 			rep := &Report{Merge: true}
 			addBudget(context.Background(), e, rep)
 			errIf(t, len(rep.Checks) == 0 || rep.Checks[0].Verdict != VFail || !hasRule(rep.Checks[0].Findings, "budget/issue"),
@@ -473,18 +506,11 @@ func TestBudgetMergeRequiresOwningIssueAndFailClosedLedger(t *testing.T) {
 
 	// 5. Reopened issue (prior Parent: #1206 already settled by Closes #1206 on main) does not false-fail on a new Fixes #1206.
 	t.Run("reopened issue after prior close passes", func(t *testing.T) {
-		t.Setenv("H7_STATE", filepath.Join(t.TempDir(), "state"))
+		t.Parallel()
 		dir := t.TempDir()
-		gitFx(t, dir, "init", "-q", "-b", "main")
-		gitFx(t, dir, "config", "user.email", "t@t")
-		gitFx(t, dir, "config", "user.name", "t")
-		write(t, dir, targetsFile, "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\n")
-		write(t, dir, termsFile, "")
-		gitFx(t, dir, "add", "-A")
-		gitFx(t, dir, "commit", "-q", "-m", "base")
-		write(t, dir, "src/s1.c", "int s1;\n")
-		gitFx(t, dir, "add", "-A")
-		gitFx(t, dir, "commit", "-q", "-m", "slice 1\n\nParent: #1206")
+		if err := os.CopyFS(dir, os.DirFS(seedP1206)); err != nil {
+			t.Fatal(err)
+		}
 		write(t, dir, "src/s2.c", "int s2;\n")
 		gitFx(t, dir, "add", "-A")
 		gitFx(t, dir, "commit", "-q", "-m", "settle 1\n\nCloses #1206")

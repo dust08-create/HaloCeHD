@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"runtime"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"time"
@@ -47,15 +49,29 @@ func runChecks(ctx context.Context, e *Env, ds []Decision) []CheckResult {
 			ds[i].Run, ds[i].Because = false, "skipped: "+strings.TrimPrefix(d.Because, "needed by ")+" expired"
 		}
 	}
-	for first := range 2 {
+	prevLim := debug.SetMemoryLimit(96 << 20)
+	defer debug.SetMemoryLimit(prevLim)
+	for phase := range 3 { // 0: needed builds, 1: fast checks, 2: gotest isolated to avoid peak RSS stacking (#1245)
+		if phase == 2 {
+			runtime.GC()
+		}
 		done := make(chan struct{}, len(ds))
 		n := 0
 		for i, d := range ds {
-			switch {
-			case !d.Run:
-				rows[i] = CheckResult{ID: d.Check.ID, Verdict: VSkipped, SkippedBecause: d.Because}
+			if !d.Run {
+				if phase == 0 {
+					rows[i] = CheckResult{ID: d.Check.ID, Verdict: VSkipped, SkippedBecause: d.Because}
+				}
 				continue
-			case (first == 0) != needed[d.Check.ID]:
+			}
+			wantPhase := 1
+			switch {
+			case needed[d.Check.ID]:
+				wantPhase = 0
+			case d.Check.ID == "gotest":
+				wantPhase = 2
+			}
+			if phase != wantPhase {
 				continue
 			}
 			n++

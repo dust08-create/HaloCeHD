@@ -186,6 +186,8 @@ func TestBudgetHWBankGate(t *testing.T) {
 	cpu := func(b, h, ram float64) hwReceipt {
 		return hwRcpt("", []hwScene{hwOne("a30_sun", 16, b, 100)}, []hwScene{hwOne("a30_sun", 16, h, ram)})
 	}
+	eFeat := bankRepo(t, "feat: x\n\nCloses #1222", nil, nil)
+	eBug := bankRepo(t, "fix: x\n\nKind: bug\nCloses #1222", nil, nil)
 	for _, c := range []struct {
 		name    string
 		r       hwReceipt
@@ -203,7 +205,11 @@ func TestBudgetHWBankGate(t *testing.T) {
 		{"118 MB cap is not waivable", cpu(10, 5, 119), "hw/bank\t600\n", "hw-waive\n", "feat: x\n\nCloses #1222", VFail, 600},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			e := bankRepo(t, c.bug, nil, nil)
+			t.Setenv("H7_STATE", filepath.Join(t.TempDir(), "state"))
+			e := eFeat
+			if strings.Contains(c.bug, "Kind: bug") {
+				e = eBug
+			}
 			c.r.HeadSHA = e.Head
 			writeStateFile(t, "receipts/"+short(e.Head)+".json", jsonOf(t, c.r))
 			if c.bank != "" {
@@ -227,24 +233,24 @@ func TestBudgetHWBankGate(t *testing.T) {
 	}
 
 	t.Run("receipt missing is only pending before merge", func(t *testing.T) {
-		e := bankRepo(t, "feat: x\n\nCloses #1222", nil, nil)
+		t.Setenv("H7_STATE", filepath.Join(t.TempDir(), "state"))
 		rep := &Report{ReleaseChanged: true, Merge: true}
-		addBudget(context.Background(), e, rep)
+		addBudget(context.Background(), eFeat, rep)
 		errIf(t, rep.HWBank != nil || !strings.Contains(strings.Join(rep.Checks[0].Info, "\n"), "hw/bank pending"), "%+v", rep.Checks)
 	})
 	t.Run("release unchanged: not judged", func(t *testing.T) {
-		e := bankRepo(t, "feat: x\n\nCloses #1222", nil, nil)
+		t.Setenv("H7_STATE", filepath.Join(t.TempDir(), "state"))
 		rep := &Report{}
-		addBudget(context.Background(), e, rep)
+		addBudget(context.Background(), eFeat, rep)
 		errIf(t, rep.HWBank != nil, "no console change, no console bank")
 	})
 	t.Run("stale or head-only receipts count for nothing", func(t *testing.T) {
-		e := bankRepo(t, "feat: x\n\nCloses #1222", nil, nil)
+		t.Setenv("H7_STATE", filepath.Join(t.TempDir(), "state"))
 		stale := cpu(10, 8, 100)
 		stale.HeadSHA = "deadbeef"
-		writeStateFile(t, "receipts/"+short(e.Head)+".json", jsonOf(t, stale))
+		writeStateFile(t, "receipts/"+short(eFeat.Head)+".json", jsonOf(t, stale))
 		rep := &Report{ReleaseChanged: true}
-		addBudget(context.Background(), e, rep)
+		addBudget(context.Background(), eFeat, rep)
 		errIf(t, rep.HWBank != nil, "a stale receipt must not settle a bank")
 	})
 }
@@ -373,12 +379,13 @@ func TestBudgetToolBanksGate(t *testing.T) {
 	base := map[string]string{"tools/h7/a.go": "package h7\n" + pad, "tools/xbx/b.go": "package xbx\n" + pad}
 	work := map[string]string{"tools/h7/a.go": "package h7\n" + pad + "var h7grew = 1\n", "tools/xbx/b.go": "package xbx\n" + pad + "var xbxgrew = 1\n"}
 	h := toolArgvHash("h7_gate", "gate", "--merge")
+	e := bankRepo(t, "feat: x\n\nCloses #1222", base, work)
 	for _, c := range []struct {
 		name, owner string
 		xbxVerdict  string
 	}{{"xbx grew, no waiver", "", "FAIL"}, {"bare tool-waive does not help", "tool-waive\n", "FAIL"}, {"tool-waive xbx", "tool-waive xbx\n", "PASS"}} {
 		t.Run(c.name, func(t *testing.T) {
-			e := bankRepo(t, "feat: x\n\nCloses #1222", base, work)
+			t.Setenv("H7_STATE", filepath.Join(t.TempDir(), "state"))
 			writeStateFile(t, "receipts/tool_ab_h7_"+short(e.Head)+".json", `{"ok":true,"mode":"ab","tool":"h7","base_sha":"`+e.MergeBase+`","head_sha":"`+e.Head+`","workload":"h7_gate","argv_hash":"`+h+
 				`","exit_match":true,"samples":3,"base_cpu_ms":1000,"head_cpu_ms":800,"base_rss_kb":10000,"head_rss_kb":10000,"delta_cpu_ms":-200,"noise_cpu_ms":1,"delta_rss_kb":0,"noise_rss_kb":10}`)
 			if c.owner != "" {
