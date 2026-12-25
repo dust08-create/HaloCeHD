@@ -101,6 +101,7 @@ enum { PL_NONE, PL_LTRI, PL_RAD, PL_DEC, PL_RES, PL_ODT, PL_GEAA, PL_IP, PL_PTL,
     X(CULL_GPU,  REL,  SPAN,  NONE,      OPATH)  /* #1206 Slice 5: GPU occlusion depth pass span (GSPAN_G12(1), frame-2 readback), us per sample */ \
     X(SEAM_GPU,  REL,  SPAN,  NONE,      GEAA)   /* #1206 Slice 5: GEAA GPU pass span (GSPAN_AA1(4), frame-2 readback), us per sample */ \
     X(GPU_MIRR,  REL,  SPAN,  NONE,      NONE)   /* #1225: pre-window GPU time (planar mirror reflection / secondary window), us per sample */ \
+    X(PTL_GPU,   REL,  SPAN,  NONE,      PTL)    /* #1286 S2: isolated GPU particle pass span (GSPAN_G12(2), frame-2 readback), us per sample */ \
     /* ---- the marker: the rows above have a writer ---- */ \
     X(LIVE,      REL,  COUNT, NONE,      NONE) \
     X(CULL_CAT,  DEV,  IDX,   CULL,      NONE)   /* the CV_* categories of occ.c (22 + reserved): still cv0.c's exclusive scopes (S6) */ \
