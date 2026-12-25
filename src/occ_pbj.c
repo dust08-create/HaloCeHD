@@ -83,10 +83,14 @@ PBJ_GR static void pbj_track(const u32 *dev)
     }
     pbj_wlast = w;
 }
-/* linear position of a ring VA the GPU has reached (it is at most one lap behind the CPU's write pointer); monotonic */
+/* linear position of a ring VA the GPU has reached (it is at most one lap behind the CPU's write pointer); monotonic.
+ * #1323 (#1206): if CPU wrapped dev[0] past a lagging GPU GET still on pbj_lapprev (1080i >1-frame lag),
+ * lp = pbj_lapprev + off is already >= pbj_plast; FIFO invariant (PUT_lin - GET_lin < ring) proves g cannot be on pbj_lap. */
 PBJ_GR static void pbj_seen(const u32 *dev, u32 g)
 {
-    u32 l = g <= dev[0] ? pbj_lap + (g - dev[4]) : pbj_lapprev + (g - dev[4]);
+    u32 off = g - dev[4];
+    u32 lp = pbj_lapprev + off;
+    u32 l = (g <= dev[0] && (s32)(lp - pbj_plast) < 0) ? (pbj_lap + off) : lp;
     if ((s32)(l - pbj_plast) > 0) pbj_plast = l;
 }
 /* the GPU's push-buffer read position (ring VA) for a GET value (| 0x80000000) - D3D's 'GET outside the ring' readers

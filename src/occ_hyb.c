@@ -382,7 +382,7 @@ static void hy_poll_idle(void)
 			hy_z_fence[k] = 0u;
 		(void)hy_body_idle_k(k);
 	}
-	if (hy_z_rlin_valid && (s32)(hs_glin() - hy_z_rlin) >= 0) hy_z_rlin_valid = 0u;
+	if (hy_z_rlin_valid && !hy_z_fence[0] && !hy_z_fence[1] && (s32)(hs_glin() - hy_z_rlin) >= 0) hy_z_rlin_valid = 0u;
 }
 
 static void hy_try_release(u32 release_depth)
