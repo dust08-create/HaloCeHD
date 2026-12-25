@@ -112,6 +112,7 @@ static u8               mem_swept, mem_frame_chunk = 0xFFu, mem_low_wb_chunk = 0
 uint32_t mem_inj_mode;
 uint32_t mem_drill_req;
 uint32_t mem_drill_res[8] __attribute__((aligned(4)));
+static u8 mem_in_drill;
 static void mem_drill_run(void);
 #endif
 
@@ -896,7 +897,11 @@ static void mem_record_oom(u32 need_b, u32 max_b, u16 cid, u16 fl)
     mem_oom_last.client_id  = cid;
     mem_oom_last.flags      = fl;
 #if (defined(TELEM) || defined(PLAYTEST)) && !defined(H7_MEMORY_HOSTTEST)
+#ifdef TELEM
+    if (!mem_in_drill) __builtin_trap();
+#else
     __builtin_trap();
+#endif
 #endif
 }
 
@@ -1055,6 +1060,7 @@ static void mem_drill_run(void)
     u32 used0 = mem_st_own.used_bytes, ok = 0, bad = 0, last = 0, i, chunks = 0, low_cap = 0;
     mem_handle_t hf, hs, hc, ha, hl, hbad;
     mem_contract_t c;
+    mem_in_drill = 1u;
     if (!mem_swept) mem_arena_sweep();
     for (i = 0; i < MEM_MAX_CHUNKS; i++) if (mem_ch[i].in_use) {
         chunks++;
@@ -1117,11 +1123,36 @@ static void mem_drill_run(void)
             if (mem_acquire(&c, &hz) == (u32)MEM_ST_GRANTED &&
                 mem_is_disk_backed(&hz) == 1u && mem_is_disk_backed(&hs) == 0u) ok++;
             else { bad++; last = 16u; }
+            /* 9. #1243 closed-loop elastic bind/ensure/hwm/arbiter/unbind/map_end drill (zero-leak) */
+            if (mem_elastic_bind(&hz, 0xD2u, 1u, 120u) &&
+                mem_elastic_bind(&hs, 0xD1u, 2u, 100u) &&
+                mem_elastic_bind(&hc, 0xD3u, 1u, 90u)) {
+                mem_elastic_stat_t snap[4];
+                u32 sn = mem_elastic_snapshot(snap, 4u);
+                if (sn >= 3u &&
+                    mem_ensure(&hz, 8192u) == (u32)MEM_ST_GRANTED &&
+                    mem_ensure(&hz, 12288u) == (u32)MEM_ST_GRANTED &&
+                    mem_ensure(&hc, 8192u) == (u32)MEM_ST_GRANTED &&
+                    mem_ensure(&hz, 32768u) == (u32)MEM_ST_REFUSED) {
+                    u32 k;
+                    struct mem_slot *slz = mem_slot_find(hz.id);
+                    if (slz) slz->dwell_until = mem_frame_seq;
+                    for (k = 0u; k < 4u; k++) (void)mem_hwm_tick(&hz, 4096u, 2u);
+                    (void)gov_mem_arbiter_tick(1u, 0u);
+                    (void)gov_mem_arbiter_tick(2u, 1u);
+                    if (mem_elastic_unbind(&hz) && mem_elastic_unbind(&hs) &&
+                        mem_elastic_unbind(&hc) &&
+                        mem_last_oom_fault()->client_id == 0xD2u) ok++;
+                    else { bad++; last = 17u; }
+                } else { bad++; last = 17u; }
+            } else { bad++; last = 17u; }
             mem_release(&hz);
         } else { bad++; last = 16u; }
     }
     /* Release all & reset frame bump */
     mem_release(&hf); mem_release(&hs); mem_release(&hc); mem_release(&ha); mem_release(&hl);
+    (void)mem_frame_leak_count();
+    mem_in_drill = 0u;
     if (mem_frame_chunk < MEM_MAX_CHUNKS) mem_ch[mem_frame_chunk].frame_top = mem_ch[mem_frame_chunk].size;
     mem_frame_live = 0; mem_press_latch = 0;
     mem_sync_free();
