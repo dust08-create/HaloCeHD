@@ -27,7 +27,6 @@ ORG 0x3B5000
 
 %include "asm/00_header.asm"             ; PART 0  constants, PATCH macros, UI-tag constants
 %include "asm/10_core_hooks.asm"         ; PART 1  entry point, memory expansion, HUD / text / loading hooks
-%include "asm/11_patch_table.asm"        ; STATIC PATCH TABLE: every byte change to stock code, verified before write
 %include "asm/20_menu.asm"               ; PART 2  MOD OPTIONS menu (runtime-injected native UI), settings bytes
 %include "asm/30_res_modes.asm"          ; PART 3  resolution modes, res_compute, site table, requests
 %include "asm/31_present_pacing.asm"     ; createdevice / present hooks, vsync, fixed frame target, vblank + throttle hooks, interpolation wraps
