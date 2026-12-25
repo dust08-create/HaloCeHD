@@ -76,11 +76,4 @@ sky_zenable_hook:
 .stock:
     jmp     0x182D50
 
-ALIGN 4
-g_sky_skipped:   dd 0                         ; ABI telemetry counters (kept zeroed after #1259 prune)
-g_sky_scissored: dd 0
-g_sky_last_s:    dd 0
-g_sky_last_c:    dd 0
-ALIGN 4
-
 ; ---------------------------------------------------------------------------
