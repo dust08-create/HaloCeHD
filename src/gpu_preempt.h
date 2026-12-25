@@ -46,6 +46,7 @@ struct gp_raw_slot {
 extern struct gp_slot       *gp_slots;
 extern struct gp_frame_snap *gp_fsnap;
 extern u32                  pbj_rgn[GP_MAX_ACTIVE][3];
+extern u32                  gp_armed;
 struct gp_gate_s { u8 active, in_preempt; };
 extern volatile struct gp_gate_s gp_gate;
 #ifdef TELEM
