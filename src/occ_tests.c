@@ -431,12 +431,3 @@ s32 occ_clear_tiles(const s32 **rc)           /* the colour clear's rects (gown_
     *rc = skc.crc;
     return skc.cn;
 }
-s32 occ_sky_get(const s32 *vp, s32 *rc)      /* the sky draw hook (46_sky.asm, under occ_xsave): this window's tiles, computed here when clr_fix has not */
-{
-    const s32 *tc; s32 n;
-    (void)vp;                                 /* (occ_sky_tiles reads the same device viewport words) */
-    if (!occ_valid) return -1;
-    n = occ_sky_tiles(&tc);
-    if (n > 0) __builtin_memcpy(rc, tc, (u32)n * 16u);
-    return n;
-}
