@@ -538,7 +538,6 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "present_pacing.c"             /* present pacing / Present-time frame logic (was 31_present_pacing.asm, #55) */
 #include "pf.c"                         /* the profiling module's frame core (#327: quantities, thunks, frame close, windows, GPU idle split; was fa.c) */
 #include "gov.c"
-#include "gov_glue.c"                  /* governor frame glue / A/B / PERF OPTS (was 42_gov_glue_ab.asm, #55) */
 #include "cbsp.c"                       /* collision-BSP node tests (was 52_cbsp.asm, #55) */
 #include "lights.c"                     /* dynamic-light scissor decisions (was 43_lights.asm, #55) */
 #include "gov_waits.c"                  /* frame waits, limiter, CPU levers (was 47/53, #55) */

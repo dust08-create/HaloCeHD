@@ -153,7 +153,7 @@ gm_sets:    dd (1 << GM_N) - 1                ; 0 ALL
             dd GM_OLD | GM_FXG                ; 5 OLD+FX
             dd GMB(GM_PRESENT)                ; 6 NONE (only the end-of-frame marker)
             dd GMB(GM_WB) | GMB(GM_PRESENT)   ; 7 LITE: window begin + end (GPU load)
-g_gm_sel    equ OCC_g_gm_sel                  ; C-owned (src/gov_glue.c)
+g_gm_sel    equ OCC_g_gm_sel                  ; C-owned (src/gov.c)
 
 ALIGN 4
 gm_ctx:

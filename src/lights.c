@@ -30,7 +30,12 @@ u32 lsc_rent, lsc_rsave;                 /* governor-scaled entry + its saved ra
 u8  g_lgt_nst = 1, lsc_mused, g_lgt_cur, g_lgt_live = 1;
 u32 g_lgt_near;                          /* spot-light draws left stock (camera at the light) */
 u8  lsc_lst[0x44];                       /* light clip volume (shadow-struct layout; sphere_scissor mode 4 reads) */
-s32 lsc_ltab[18] = { 0, -1, 0,  0, 1, 0,  4, -1, 0,  4, 1, 0,  8, 1, 0,  8, -1, 0 };   /* clip planes; [2,5,8,11,14,17] = bounds */
+struct lsc_plane lsc_ltab[6] = {         /* #1252: IEEE-754 float signs (-1.0f/+1.0f), NOT integer -1 (NaN) / +1 (denormal) */
+    { 0u, -1.0f, 0.0f }, { 0u,  1.0f, 0.0f },
+    { 4u, -1.0f, 0.0f }, { 4u,  1.0f, 0.0f },
+    { 8u,  1.0f, 0.0f }, { 8u, -1.0f, 0.0f },
+};
+_Static_assert(sizeof(lsc_ltab) == 72u, "lsc_ltab 6x12 layout");
 u32 lsc_lc;                              /* light centre for the clip volume */
 float lsc_lr;                            /* light radius (after governor scaling) */
 u32 lsc_ck0;                             /* g_lsc_cone when the pass began */
@@ -51,7 +56,10 @@ typedef void (__attribute__((stdcall)) *set_scissors_fn)(u32 count, u32 exclusiv
 
 static void lsc_restore_radius(void)
 {
-    if (lsc_rent) *(u32 *)(lsc_rent + 0x34) = lsc_rsave;
+    if (lsc_rent) {
+        *(u32 *)(lsc_rent + 0x34) = lsc_rsave;
+        lsc_rent = 0;
+    }
 }
 
 /* clip volume for the receivers: cone-bounded spot -> box along its axis
@@ -80,8 +88,9 @@ static void lgt_volume_c(void)
         lat = far = near = lsc_lr * 1.02f;
     }
     if (lat < 0.0001f || far < 0.0001f) return;   /* degenerate (NaN: proceeds, as comiss/jb) */
-    lsc_ltab[2] = lsc_ltab[5] = lsc_ltab[8] = lsc_ltab[11] = (s32)fbits(lat);
-    lsc_ltab[14] = (s32)fbits(near); lsc_ltab[17] = (s32)fbits(far);
+    lsc_ltab[0].off_scale = lsc_ltab[1].off_scale = lsc_ltab[2].off_scale = lsc_ltab[3].off_scale = lat;
+    lsc_ltab[4].off_scale = near;
+    lsc_ltab[5].off_scale = far;
     lst[0x40 / 4] = 0x3F800000u;         /* plane offsets absolute (r = 1) */
     g_lgt_cur = 1;
 }
@@ -97,32 +106,36 @@ static float lsc_dist2(const float *p)
  * the scissor (stub calls sphere_scissor, then lsc_post_c, then the target). */
 u32 lsc_pre_c(const float *centre, u32 *args)
 {
+    u32 lent = 0;
     float *radius = (float *)&args[1];
     if (!(g_popts_eff & POPT_LSC))       /* culling without PERF OPTS: hidden light skipped, else stock */
         return occ_valid && occ_light(centre, *radius) ? 1 : 0;
-    lsc_cone_e = 0;
-    if ((g_popts_eff & POPT_CONE) && args[0] < 0x80u && args[0] < *(const u32 *)LIGHT_TAB_N)
-        lsc_cone_e = LIGHT_TAB + args[0] * 0x38u;
+    if (args[0] < 0x80u && args[0] < *(const u32 *)LIGHT_TAB_N)
+        lent = LIGHT_TAB + args[0] * 0x38u;
+    lsc_cone_e = (g_popts_eff & POPT_CONE) ? lent : 0u;
     lsc_omni = 1;
-    if (lsc_cone_e && *(const u32 *)lsc_cone_e &&
-        !(*(const float *)(*(const u32 *)lsc_cone_e + 0x14) > 1.59f)) {   /* spot / hemi tag (NaN counts, as comiss/ja) */
+    if (lent && *(const u32 *)lent &&
+        !(*(const float *)(*(const u32 *)lent + 0x14) > 1.59f)) {   /* spot / hemi tag (NaN counts, as comiss/ja) */
         lsc_omni = 0;
         /* a spot light with the camera inside its sphere or within 6 units of
          * its origin fills the screen: draw it fully stock (the own
          * flashlight lost its centre beam / hard-cut on our path) */
         if (g_lgt_nst && (lsc_dist2(centre) < *radius * *radius ||
-                          lsc_dist2((const float *)(lsc_cone_e + 4)) < 36.0f)) {
+                          lsc_dist2((const float *)(lent + 4)) < 36.0f)) {
             g_lgt_near++;
             return 0;
         }
     }
     lsc_rent = 0;
     if (g_gov_lv && lsc_omni) {          /* governor shrinks omni lights: sphere arg + entry radius, restored after */
-        *radius *= g_gov_rs;
-        if (args[0] < 0x80u && args[0] < *(const u32 *)LIGHT_TAB_N) {
-            lsc_rent = LIGHT_TAB + args[0] * 0x38u;
-            lsc_rsave = *(u32 *)(lsc_rent + 0x34);
-            *(float *)(lsc_rent + 0x34) *= g_gov_rs;
+        float rs = g_gov_rs;
+        if (rs < 0.5f) rs = 0.5f;        /* #1252: strict 50% radius floor */
+        else if (rs > 1.0f) rs = 1.0f;
+        *radius *= rs;
+        if (lent) {
+            lsc_rent = lent;
+            lsc_rsave = *(u32 *)(lent + 0x34);
+            *(float *)(lent + 0x34) *= rs;
         }
     }
     if (occ_valid && occ_light(centre, *radius)) { lsc_restore_radius(); return 1; }   /* hidden: skip */
