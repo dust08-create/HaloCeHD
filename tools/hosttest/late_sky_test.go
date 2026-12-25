@@ -36,23 +36,17 @@ static s16 host_light_count;
 static u8  host_flag_1f99cf;
 static u8  host_flag_2e352a;
 
-static u32 host_dev_valid = 1u;
-static u32 host_dev_vp[6];
-static u32 host_set_vp_calls;
-static u32 host_last_vp[6];
-static u32 host_vp_history[8][6];
+static u32 host_vsm[32];
+static u32 host_set_vsc_calls;
+static u32 host_vsc_history[8][32];
 
-static void host_set_viewport(const u32 *vp)
+static void host_set_vsc(const u32 *rows)
 {
     u32 i;
-    if (host_set_vp_calls < 8u) {
-        for (i = 0u; i < 6u; i++) host_vp_history[host_set_vp_calls][i] = vp[i];
+    if (host_set_vsc_calls < 8u) {
+        for (i = 0u; i < 32u; i++) host_vsc_history[host_set_vsc_calls][i] = rows[i];
     }
-    for (i = 0u; i < 6u; i++) {
-        host_last_vp[i] = vp[i];
-        host_dev_vp[i]  = vp[i];
-    }
-    host_set_vp_calls++;
+    host_set_vsc_calls++;
 }
 
 #define LSKY_SKY_ON               host_sky_on
@@ -62,9 +56,8 @@ static void host_set_viewport(const u32 *vp)
 #define LSKY_LIGHT_COUNT          host_light_count
 #define LSKY_FLAG_1F99CF          host_flag_1f99cf
 #define LSKY_FLAG_2E352A          host_flag_2e352a
-#define LSKY_D3D_DEV_PTR          host_dev_valid
-#define LSKY_SET_VIEWPORT(vp)     host_set_viewport(vp)
-#define LSKY_DEV_VP_READ(dev, i)  ((void)(dev), host_dev_vp[(i)])
+#define LSKY_VSM_SRC              host_vsm
+#define LSKY_SET_VSC(rows)        host_set_vsc(rows)
 
 #include "late_sky.c"
 
@@ -79,8 +72,7 @@ static void eq(const char *name, u32 got, u32 want)
 
 static void reset_host(void)
 {
-    gp_gate.active = 1u;
-    gp_gate.in_preempt = 0u;
+    u32 i;
     host_sky_on = 1u;
     host_is_mirror = 0u;
     host_bink_handle = 0u;
@@ -88,16 +80,13 @@ static void reset_host(void)
     host_light_count = 2;
     host_flag_1f99cf = 0u;
     host_flag_2e352a = 0u;
-    host_dev_valid = 1u;
-    host_dev_vp[0] = 0u;
-    host_dev_vp[1] = 0u;
-    host_dev_vp[2] = 1280u;
-    host_dev_vp[3] = 720u;
-    host_dev_vp[4] = 0x00000000u; /* MinZ = 0.0f */
-    host_dev_vp[5] = 0x3F800000u; /* MaxZ = 1.0f */
-    host_set_vp_calls = 0u;
-    memset(host_last_vp, 0, sizeof host_last_vp);
-    memset(host_vp_history, 0, sizeof host_vp_history);
+    for (i = 0u; i < 32u; i++) host_vsm[i] = 0x3F000000u + i;
+    host_vsm[8]  = 0x3D6910DAu; host_vsm[9]  = 0x3F7E62C4u;
+    host_vsm[10] = 0x3DC72568u; host_vsm[11] = 0x42B29F3Eu;
+    host_vsm[12] = 0x3D690D36u; host_vsm[13] = 0x3F7E5ECBu;
+    host_vsm[14] = 0x3DC7224Bu; host_vsm[15] = 0x42B2BC74u;
+    host_set_vsc_calls = 0u;
+    memset(host_vsc_history, 0, sizeof host_vsc_history);
 
     g_late_sky = 1u;
     g_lsky_deferred = 0u;
@@ -144,13 +133,8 @@ int main(void)
     eq("bink_pend", g_late_sky_pend, 0u);
     eq("bink_begin_late", late_sky_begin_late(), 0u);
 
-    /* 6. Full two-phase outdoor/ui.map flow + viewport clamp + state save/restore + gp_gate guard */
+    /* 6. Full two-phase outdoor/ui.map flow + Z_clip==W_clip VSC clamp + state save/restore */
     reset_host();
-    /* Split-screen quadrant test: non-zero X/Y/W/H and custom MinZ/MaxZ */
-    host_dev_vp[0] = 640u; host_dev_vp[1] = 360u;
-    host_dev_vp[2] = 640u; host_dev_vp[3] = 360u;
-    host_dev_vp[4] = 0x3DCCCCCDu; /* 0.1f */
-    host_dev_vp[5] = 0x3F666666u; /* 0.9f */
 
     late_sky_begin_early();
     eq("p1_mode", g_late_sky_mode, LSKY_DEFER);
@@ -176,34 +160,28 @@ int main(void)
     host_flag_2e352a = 1u;
 
     late_sky_vp_push();
-    eq("vp_push_calls", host_set_vp_calls, 1u);
-    eq("vp_push_x", host_vp_history[0][0], 640u);
-    eq("vp_push_y", host_vp_history[0][1], 360u);
-    eq("vp_push_w", host_vp_history[0][2], 640u);
-    eq("vp_push_h", host_vp_history[0][3], 360u);
-    eq("vp_push_minz", host_vp_history[0][4], 0x3F800000u);
-    eq("vp_push_maxz", host_vp_history[0][5], 0x3F800000u);
-    eq("vp_push_preempt", gp_gate.in_preempt, 1u);
+    eq("vsc_push_calls", host_set_vsc_calls, 1u);
+    eq("vsc_push_r0", host_vsc_history[0][0], host_vsm[0]);
+    eq("vsc_push_r2_0", host_vsc_history[0][8], host_vsm[12]);
+    eq("vsc_push_r2_1", host_vsc_history[0][9], host_vsm[13]);
+    eq("vsc_push_r2_2", host_vsc_history[0][10], host_vsm[14]);
+    eq("vsc_push_r2_3", host_vsc_history[0][11], host_vsm[15]);
+    eq("vsc_push_r3_3", host_vsc_history[0][15], host_vsm[15]);
 
     /* Double push is a no-op */
     late_sky_vp_push();
-    eq("vp_push_idem_calls", host_set_vp_calls, 1u);
-    eq("vp_push_idem_preempt", gp_gate.in_preempt, 1u);
+    eq("vsc_push_idem_calls", host_set_vsc_calls, 1u);
 
     late_sky_vp_pop();
-    eq("vp_pop_calls", host_set_vp_calls, 2u);
-    eq("vp_pop_x", host_vp_history[1][0], 640u);
-    eq("vp_pop_y", host_vp_history[1][1], 360u);
-    eq("vp_pop_w", host_vp_history[1][2], 640u);
-    eq("vp_pop_h", host_vp_history[1][3], 360u);
-    eq("vp_pop_minz", host_vp_history[1][4], 0x3DCCCCCDu);
-    eq("vp_pop_maxz", host_vp_history[1][5], 0x3F666666u);
-    eq("vp_pop_preempt", gp_gate.in_preempt, 0u);
+    eq("vsc_pop_calls", host_set_vsc_calls, 2u);
+    eq("vsc_pop_r2_0", host_vsc_history[1][8], host_vsm[8]);
+    eq("vsc_pop_r2_1", host_vsc_history[1][9], host_vsm[9]);
+    eq("vsc_pop_r2_2", host_vsc_history[1][10], host_vsm[10]);
+    eq("vsc_pop_r2_3", host_vsc_history[1][11], host_vsm[11]);
 
     /* Double pop is a safe no-op */
     late_sky_vp_pop();
-    eq("vp_pop_idem_calls", host_set_vp_calls, 2u);
-    eq("vp_pop_idem_preempt", gp_gate.in_preempt, 0u);
+    eq("vsc_pop_idem_calls", host_set_vsc_calls, 2u);
 
     late_sky_end_late();
     eq("p2_end_mode", g_late_sky_mode, LSKY_STOCK);

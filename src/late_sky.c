@@ -1,6 +1,6 @@
 /* late_sky.c - #1192: late skybox rendering with NV2A Early-Z rejection (module: fx).
  *
- * #included at the tail of src/occ_hyb.c (after gp_gate is defined, all flavours).
+ * #included at the tail of src/occ_hyb.c (all flavours).
  * Pure integer / no-SSE / no-MMX (safe to call from ASM hooks without occ_xsave/occ_xrest).
  *
  * Stock render_window (0x05D410) draws the skybox (0x17FCC0) EARLY before any opaque world
@@ -19,14 +19,16 @@
  *     - Temporarily saves & zeroes render_dt ([0x2FEB8C] = 0.0f) and saturates sky-light
  *       count ([0x2FC66C] = 8) so 0x17FCC0 builds identical node matrices with zero duplicate
  *       animation advance or light submission.
- *     - Sets g_late_sky_mode = LSKY_DRAW (2): sky_draw_hook clamps D3D viewport MinZ=MaxZ=1.0f
- *       via D3DDevice_SetViewport (0x1817F0) around 0x0A26B0 (while pausing OCC_HYB preemption
- *       via gp_gate.in_preempt so preemption cannot restore [0,1] mid-sky), and the 3 sky
- *       ZEnable hooks (0x066891, 0x06F8B1, 0x070315) set ZENABLE=TRUE, ZWRITEENABLE=FALSE,
- *       ZFUNC=LESSEQUAL (0x203) instead of ZENABLE=FALSE.
- *     - Untouched background pixels hold Clear Z=1.0f (0x00FFFFFF); opaque pixels hold Z<1.0f
- *       and are rejected by NV2A Early-Z/Z-cull before pixel shading, preserving depth intact.
- *     - Restores exact viewport, scissors, [0x2FEB8C], [0x2FC66C], [0x1F99CF], [0x2E352A].
+ *     - Sets g_late_sky_mode = LSKY_DRAW (2): sky_draw_hook forces Z_clip == W_clip
+ *       (Row 2 = Row 3 in programmable VS constants c-96..c-93 via 0x183F90, and in-place
+ *       inside vsm_hook_c for 0x066889's 0x07E2F0 sky-range upload) so every skybox vertex
+ *       produces bit-exact Z_ndc = Z_clip / W_clip == 1.0f (0x00FFFFFF; NV2A programmable VS
+ *       ignores D3DDevice_SetViewport MinZ/MaxZ). The 3 sky ZEnable hooks (0x066891,
+ *       0x06F8B1, 0x070315) set ZENABLE=TRUE, ZWRITEENABLE=FALSE, ZFUNC=LESSEQUAL (0x203).
+ *     - Untouched background pixels hold Clear Z=1.0f (0x00FFFFFF); opaque world pixels hold
+ *       Z<1.0f (even distant cliffs/boulders/trees) and are rejected by NV2A Early-Z/Z-cull
+ *       before pixel shading, preserving depth intact.
+ *     - Restores exact c-96..c-89 view constants, [0x2FEB8C], [0x2FC66C], [0x1F99CF], [0x2E352A].
  */
 #ifndef H7_LATE_SKY_HOSTTEST
 #pragma GCC push_options
@@ -41,9 +43,8 @@
 #define LSKY_LIGHT_COUNT          (*(volatile s16 *)0x2FC66Cu)
 #define LSKY_FLAG_1F99CF          (*(volatile u8 *)0x1F99CFu)
 #define LSKY_FLAG_2E352A          (*(volatile u8 *)0x2E352Au)
-#define LSKY_D3D_DEV_PTR          (*(volatile const u32 *)0x192390u)
-#define LSKY_SET_VIEWPORT(vp)     ((void (LSKY_STD *)(const u32 *))0x1817F0u)(vp)
-#define LSKY_DEV_VP_READ(dev, i)  (((volatile const u32 *)(uintptr_t)(dev))[(0xB00u >> 2) + (i)])
+#define LSKY_VSM_SRC              ((const u32 *)&g_vsm[0][0])
+#define LSKY_SET_VSC(rows)        ((void (LSKY_STD *)(s32, const u32 *, u32))0x183F90u)(-96, (rows), 8u)
 #endif
 
 enum {
@@ -52,7 +53,6 @@ enum {
     LSKY_DRAW  = 2u
 };
 
-#define LSKY_FLOAT_ONE_BITS 0x3F800000u
 #define LSKY_LIGHT_CAP      ((s16)8)
 
 /* Runtime A/B toggle: 1 = late skybox w/ NV2A Early-Z (default), 0 = stock early skybox. */
@@ -69,8 +69,8 @@ static u32 lsky_saved_dt;
 static s16 lsky_saved_lcnt;
 static u8  lsky_saved_1f99cf;
 static u8  lsky_saved_2e352a;
-static u8  lsky_vp_pushed;
-static u32 lsky_saved_vp[6];
+static u8  lsky_z_pushed;
+static u32 lsky_saved_vsm[32];
 
 static inline u32 late_sky_gate_eval(u8 enable, u8 sky_on, u16 is_mirror, u32 bink_handle)
 {
@@ -81,11 +81,22 @@ static inline u32 late_sky_gate_eval(u8 enable, u8 sky_on, u16 is_mirror, u32 bi
     return 1u;
 }
 
+/* Force Z_clip == W_clip (Row 2 = Row 3 in c-96..c-93) so every programmable-VS
+ * skybox vertex computes bit-exact Z_ndc = Z_clip / W_clip == 1.0f (0x00FFFFFF)
+ * with zero float cancellation error and zero NV2A frustum clipping. */
+void late_sky_clamp_vsm(u32 *rows)
+{
+    rows[8]  = rows[12];
+    rows[9]  = rows[13];
+    rows[10] = rows[14];
+    rows[11] = rows[15];
+}
+
 void late_sky_on_wb(void)
 {
     g_late_sky_pend = 0u;
     g_late_sky_mode = LSKY_STOCK;
-    lsky_vp_pushed  = 0u;
+    lsky_z_pushed   = 0u;
 }
 
 void late_sky_begin_early(void)
@@ -136,29 +147,24 @@ void late_sky_end_late(void)
 
 void late_sky_vp_push(void)
 {
-    u32 dev = LSKY_D3D_DEV_PTR;
-    u32 vp_sky[6];
+    u32 sky_vsm[32];
     u32 i;
-    if (!dev || lsky_vp_pushed) return;
-    for (i = 0u; i < 6u; i++) lsky_saved_vp[i] = LSKY_DEV_VP_READ(dev, i);
-    for (i = 0u; i < 4u; i++) vp_sky[i] = lsky_saved_vp[i];
-    vp_sky[4] = LSKY_FLOAT_ONE_BITS;      /* MinZ = 1.0f */
-    vp_sky[5] = LSKY_FLOAT_ONE_BITS;      /* MaxZ = 1.0f */
-    lsky_vp_pushed = 1u;
-#ifdef OCC_HYB
-    gp_gate.in_preempt++;
-#endif
-    LSKY_SET_VIEWPORT(vp_sky);
+    if (lsky_z_pushed) return;
+    for (i = 0u; i < 32u; i++) {
+        u32 w = LSKY_VSM_SRC[i];
+        lsky_saved_vsm[i] = w;
+        sky_vsm[i] = w;
+    }
+    late_sky_clamp_vsm(sky_vsm);
+    lsky_z_pushed = 1u;
+    LSKY_SET_VSC(sky_vsm);
 }
 
 void late_sky_vp_pop(void)
 {
-    if (!lsky_vp_pushed) return;
-    lsky_vp_pushed = 0u;
-    LSKY_SET_VIEWPORT(lsky_saved_vp);
-#ifdef OCC_HYB
-    if (gp_gate.in_preempt > 0u) gp_gate.in_preempt--;
-#endif
+    if (!lsky_z_pushed) return;
+    lsky_z_pushed = 0u;
+    LSKY_SET_VSC(lsky_saved_vsm);
 }
 
 #ifndef H7_LATE_SKY_HOSTTEST
