@@ -1,0 +1,196 @@
+package hosttest
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func extractMarkedBlock(t *testing.T, relPath, beg, end string) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "..", relPath))
+	if err != nil {
+		t.Fatalf("read %s: %v", relPath, err)
+	}
+	s := string(raw)
+	i0 := strings.Index(s, beg)
+	i1 := strings.Index(s, end)
+	if i0 < 0 || i1 < 0 || i1 <= i0 {
+		t.Fatalf("markers %q..%q not found in %s", beg, end, relPath)
+	}
+	return s[i0 : i1+len(end)]
+}
+
+func TestPBJGposCheckedAndLapProgress(t *testing.T) {
+	if _, err := exec.LookPath("gcc"); err != nil {
+		t.Skip("gcc not on PATH")
+	}
+	pbjBlock := extractMarkedBlock(t, filepath.Join("src", "occ_pbj.c"), "/* PBJ_GPOS_BEGIN", "/* PBJ_GPOS_END */")
+	glinBlock := extractMarkedBlock(t, filepath.Join("src", "gpu_preempt.c"), "/* GP_GLIN_BEGIN", "/* GP_GLIN_END */")
+	gmapBlock := extractMarkedBlock(t, filepath.Join("src", "gpu_preempt.c"), "/* GP_GMAP_BEGIN", "/* GP_GMAP_END */")
+
+	harness := `
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef uint32_t u32;
+typedef uint16_t u16;
+typedef uint8_t  u8;
+typedef int32_t  s32;
+
+#define OCC_HYB 1
+#define GP_MAX_ACTIVE 4u
+#define PBJ_GR
+
+struct pbj_cp { u32 va, end, rva, rlin; };
+
+static u32 fake_dev[0x400];
+static u32 fake_mmio_get;
+static u32 fake_mmio_sub;
+static struct pbj_cp fake_c[4];
+static struct pbj_cp *pbj_c = fake_c;
+static u32 pbj_nc;
+static u32 pbj_gin, pbj_gout, pbj_wraps;
+static u32 pbj_wlast, pbj_lap, pbj_lapprev, pbj_plast, pbj_wrap_gap;
+static u32 pbj_rgn[GP_MAX_ACTIVE][3];
+static u32 gp_rgn_lin[GP_MAX_ACTIVE];
+
+#define PBJ_DEV           ((const u32 *)fake_dev)
+#define PBJ_MMIO_GET(dev) ((void)(dev), fake_mmio_get)
+#define PBJ_MMIO_SUB(dev) ((void)(dev), fake_mmio_sub)
+
+` + pbjBlock + `
+` + gmapBlock + `
+` + glinBlock + `
+
+static void reset_state(u32 ring_base, u32 ring_sz, u32 put) {
+    memset(fake_dev, 0, sizeof fake_dev);
+    memset(fake_c, 0, sizeof fake_c);
+    memset(pbj_rgn, 0, sizeof pbj_rgn);
+    memset(gp_rgn_lin, 0, sizeof gp_rgn_lin);
+    fake_dev[0] = put;
+    fake_dev[4] = ring_base;
+    fake_dev[5] = ring_base + ring_sz;
+    fake_dev[0x3E8u / 4u] = ring_sz;
+    pbj_nc = 0;
+    pbj_gin = pbj_gout = pbj_wraps = 0;
+    pbj_wlast = put;
+    pbj_lap = pbj_lapprev = pbj_plast = pbj_wrap_gap = 0;
+    fake_mmio_get = put & 0x0FFFFFFFu;
+    fake_mmio_sub = 0;
+}
+
+static void fail(const char *msg, u32 got, u32 want) {
+    fprintf(stderr, "FAIL: %s (got=0x%08x want=0x%08x)\n", msg, got, want);
+    exit(1);
+}
+
+int main(void) {
+    const u32 RING = 0x81000000u;
+    const u32 RSZ  = 0x00010000u;
+
+    /* 1. Stale inactive 0x324C (bit 0 == 0) rejected by pbj_gpos_checked() & gp_glin() (hs_glin).
+     * PUT > GET (no wrap): GPU previously at 0x1000, live hy_body_rlin = 0x5000.
+     * Stale 0x324C holds ring VA RING + 0x8000 (<= PUT, past hy_body_rlin) with bit 0 == 0. */
+    reset_state(RING, RSZ, RING + 0x9000u);
+    pbj_plast = 0x1000u;
+    fake_mmio_get = 0x02500000u;           /* outside ring, outside pbj_c / pbj_rgn */
+    fake_mmio_sub = 0x01008000u;           /* bit 0 == 0: stale inactive DMA_SUBROUTINE */
+    {
+        const u32 hy_body_rlin = 0x5000u;
+        u32 g = pbj_gpos_checked();
+        if (g != 0u) fail("stale 0x324C must return 0 from pbj_gpos_checked", g, 0u);
+        if (pbj_plast != 0x1000u) fail("stale 0x324C must not advance pbj_plast", pbj_plast, 0x1000u);
+        u32 gl = gp_glin();
+        if (gl != 0x1000u) fail("gp_glin must hold pbj_plast on stale 0x324C", gl, 0x1000u);
+        if ((s32)(gl - hy_body_rlin) >= 0) fail("stale 0x324C falsely passed hy_body_rlin", gl, hy_body_rlin);
+    }
+
+    /* 2. Active 0x324C (bit 0 == 1) accepted by pbj_gpos_checked() & advances gp_glin(). */
+    fake_mmio_sub = 0x01006001u;           /* bit 0 == 1: active subroutine at RING + 0x6000 */
+    {
+        u32 g = pbj_gpos_checked();
+        if (g != RING + 0x6000u) fail("active 0x324C ring VA mismatch", g, RING + 0x6000u);
+        if (pbj_plast != 0x6000u) fail("active 0x324C must advance pbj_plast", pbj_plast, 0x6000u);
+        u32 gl = gp_glin();
+        if (gl != 0x6000u) fail("gp_glin on active 0x324C mismatch", gl, 0x6000u);
+    }
+
+    /* 3. pbj_gpos_at() & gp_glin() inside a previous-lap pbj_c[lo] copy after PUT wrapped past rva.
+     * Must advance pbj_plast using pbj_c[lo].rlin - 4u (previous lap), NOT +1 lap! */
+    reset_state(RING, RSZ, RING + 0x2004u);
+    pbj_c[0].va   = 0x82000000u;
+    pbj_c[0].end  = 0x82000400u;
+    pbj_c[0].rva  = RING + 0x2004u;        /* JUMP word at RING + 0x2000 */
+    pbj_c[0].rlin = 0x00002004u;           /* lap 0 linear return point */
+    pbj_nc = 1u;
+    pbj_plast = 0x1800u;
+
+    /* CPU advances PUT near end of ring, then wraps past rva (RING + 0x3000 > rva). */
+    fake_dev[0] = RING + 0xF000u;
+    pbj_track(PBJ_DEV);
+    fake_dev[0] = RING + 0x3000u;          /* wrap -> pbj_lapprev = 0, pbj_lap = 0x10000 */
+    pbj_track(PBJ_DEV);
+    if (pbj_lap != RSZ || pbj_lapprev != 0u) fail("expected wrap to lap 1", pbj_lap, RSZ);
+
+    /* GPU GET is still inside pbj_c[0] from lap 0 while PUT is ahead of rva in lap 1. */
+    fake_mmio_get = (pbj_c[0].va + 0x40u) & 0x0FFFFFFFu;
+    {
+        u32 r = pbj_gpos_at(pbj_c[0].va + 0x40u);
+        if (r != RING + 0x2000u) fail("pbj_gpos_at copy return ring VA", r, RING + 0x2000u);
+        if (pbj_plast != 0x2000u) fail("pbj_gpos_at jumped pbj_plast by +1 lap", pbj_plast, 0x2000u);
+        /* Copy must still NOT be considered free (pbj_plast - rlin == -4 < 0). */
+        if ((s32)(pbj_plast - pbj_c[0].rlin) >= 0) fail("active pbj_c copy prematurely freed", pbj_plast, pbj_c[0].rlin);
+        /* gp_glin() must ALSO return lap 0 (0x2000), not lap 1 (0x12000). */
+        u32 gl = gp_glin();
+        if (gl != 0x2000u) fail("gp_glin jumped +1 lap on previous-lap pbj_c copy", gl, 0x2000u);
+    }
+
+    /* 4. Same previous-lap wrap hazard for active preemption body in pbj_rgn[0] (hs_gmap_lin). */
+    pbj_rgn[0][0] = 0x82100000u;
+    pbj_rgn[0][1] = 0x82101000u;
+    pbj_rgn[0][2] = RING + 0x2404u;        /* slot JUMP word at RING + 0x2400 */
+    gp_rgn_lin[0] = 0x00002400u;           /* lap 0 linear position */
+    fake_mmio_get = 0x02100200u;
+    {
+        u32 r = pbj_gpos_at(0x82100200u);
+        if (r != RING + 0x2400u) fail("pbj_gpos_at hs_gmap return ring VA", r, RING + 0x2400u);
+        if (pbj_plast != 0x2400u) fail("pbj_gpos_at jumped pbj_plast by +1 lap on pbj_rgn", pbj_plast, 0x2400u);
+        u32 gl = gp_glin();
+        if (gl != 0x2400u) fail("gp_glin jumped +1 lap on previous-lap pbj_rgn", gl, 0x2400u);
+        /* Body return lin is 0x2404; must not be considered idle yet. */
+        if ((s32)(gl - 0x2404u) >= 0) fail("active hy_body prematurely idle", gl, 0x2404u);
+    }
+
+    /* 5. Normal in-ring GET progress in previous lap (> PUT) and current lap (<= PUT). */
+    fake_mmio_get = (RING + 0x8000u) & 0x0FFFFFFFu; /* > PUT (0x3000) -> previous lap 0x8000 */
+    {
+        u32 gl = gp_glin();
+        if (gl != 0x8000u) fail("in-ring previous-lap progress mismatch", gl, 0x8000u);
+    }
+    fake_mmio_get = (RING + 0x1000u) & 0x0FFFFFFFu; /* <= PUT (0x3000) -> current lap 0x11000 */
+    {
+        u32 gl = gp_glin();
+        if (gl != 0x11000u) fail("in-ring current-lap progress mismatch", gl, 0x11000u);
+    }
+
+    return 0;
+}
+`
+	tmp := t.TempDir()
+	cpath := filepath.Join(tmp, "pbj_gpos_test.c")
+	epath := filepath.Join(tmp, "pbj_gpos_test.exe")
+	if err := os.WriteFile(cpath, []byte(harness), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("gcc", "-O2", "-Wall", "-Wextra", "-Werror", cpath, "-o", epath).CombinedOutput(); err != nil {
+		t.Fatalf("gcc failed: %v\n%s", err, out)
+	}
+	if out, err := exec.Command(epath).CombinedOutput(); err != nil {
+		t.Fatalf("pbj_gpos_test failed: %v\n%s", err, out)
+	}
+}

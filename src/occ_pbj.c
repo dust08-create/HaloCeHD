@@ -53,10 +53,21 @@ u32 pbj_k = 8u, pbj_nc, pbj_cur, pbj_busy, pbj_gin, pbj_gout, pbj_wraps;
 u32 pbj_t5[8], pbj_t5n;                    /* the staged empty-copy test (pbc_on 5, dev builds only) */
 #endif
 u32 pbj_wlast, pbj_lap, pbj_lapprev, pbj_plast, pbj_wrap_gap;   /* linear push-buffer positions: lap start (current / previous) & early-wrap gap */
+#ifndef PBJ_DEV
 #define PBJ_DEV   (*(u32 *volatile *)0x192390u)
+#endif
+#ifndef PBJ_MMIO_GET
+#define PBJ_MMIO_GET(dev) (*(volatile u32 *)((dev)[0x2304u / 4u] + 0x44u))
+#endif
+#ifndef PBJ_MMIO_SUB
+#define PBJ_MMIO_SUB(dev) (*(volatile u32 *)((dev)[0x404u / 4u] + 0x324Cu))
+#endif
 /* linear position of a ring VA the CPU has written (this lap or the last one): shared by cv0.c and occ_hyb.c's slots */
 static inline u32 pbj_lin(const u32 *dev, u32 va) { return va <= dev[0] ? pbj_lap + (va - dev[4]) : pbj_lapprev + (va - dev[4]); }
+#ifndef PBJ_GR
 #define PBJ_GR    __attribute__((target("general-regs-only")))   /* integer only: div_hook / pbj_getfix call these without saving x87 / MMX / SSE */
+#endif
+/* PBJ_GPOS_BEGIN (tools/hosttest/pbj_gpos_test.go compiles this block as is) */
 PBJ_GR static void pbj_track(const u32 *dev)
 {
     u32 w = dev[0];
@@ -77,39 +88,52 @@ PBJ_GR static void pbj_seen(const u32 *dev, u32 g)
 /* the GPU's push-buffer read position (ring VA) for a GET value (| 0x80000000) - D3D's 'GET outside the ring' readers
  * come here with the GET they just read (asm pbj_getfix; HW a 2nd MMIO GET read here = 2% of all CPU work) */
 #ifdef OCC_HYB
-PBJ_GR u32 hs_gmap(u32 g);                /* (occ_hyb.c): GET inside a push-buffer slot body -> the slot word */
+PBJ_GR u32 hs_gmap(u32 g);                /* (gpu_preempt.c): GET inside a push-buffer slot body -> the slot word */
+PBJ_GR u32 hs_gmap_lin(u32 g, u32 *rlin); /* (gpu_preempt.c): same + exact linear pos (avoids lap-guess jump) */
 #endif
 PBJ_GR u32 pbj_gpos_at(u32 g)
 {
     const u32 *dev = PBJ_DEV;
     u32 lo, hi, r;
+#ifdef OCC_HYB
+    u32 rlin;
+#endif
     pbj_track(dev);                                      /* #1205/#1171: always sync wrap state before mapping GET */
     if (g >= dev[4] && g < dev[5]) r = g;
 #ifdef OCC_HYB
-    else if ((r = hs_gmap(g)) != 0) { }
+    else if ((r = hs_gmap_lin(g, &rlin)) != 0) {
+        if ((s32)(rlin - pbj_plast) > 0) pbj_plast = rlin;
+        return r;
+    }
 #endif
     else if (pbj_c && pbj_nc && g >= pbj_c[0].va && g < pbj_c[pbj_nc - 1u].end) {
         lo = 0; hi = pbj_nc;                            /* copies are allocated in address order */
         while (hi - lo > 1u) { u32 m = (lo + hi) >> 1; if (pbj_c[m].va <= g) lo = m; else hi = m; }
         if (!(g < pbj_c[lo].end && pbj_c[lo].rva)) goto stock;
         pbj_gin++; r = pbj_c[lo].rva - 4u;              /* its use's JUMP word */
+        if ((s32)((pbj_c[lo].rlin - 4u) - pbj_plast) > 0) pbj_plast = pbj_c[lo].rlin - 4u;
+        return r;
     } else {
 stock:  pbj_gout++;
-        return (*(volatile u32 *)(dev[0x404u / 4u] + 0x324Cu) & ~1u) | 0x80000000u;
+        return (PBJ_MMIO_SUB(dev) & ~1u) | 0x80000000u;
     }
     pbj_seen(dev, r);                                    /* monotonic linear progress for copy & preemption reuse */
     return r;
 }
-/* #1171: preemption-safe GET reader — rejects inactive (bit 0 == 0) stale 0x324C DMA_SUBROUTINE */
-PBJ_GR static u32 pbj_gpos_checked(void)
+/* #1171/#1205: preemption-safe GET reader — rejects inactive (bit 0 == 0) stale 0x324C DMA_SUBROUTINE */
+PBJ_GR u32 pbj_gpos_checked(void)
 {
     const u32 *dev = PBJ_DEV;
-    u32 raw = *(volatile u32 *)(dev[0x2304u / 4u] + 0x44u) | 0x80000000u;
+    u32 raw = PBJ_MMIO_GET(dev) | 0x80000000u;
     u32 gout0 = pbj_gout, r = pbj_gpos_at(raw);
-    if (pbj_gout != gout0 && !(*(volatile u32 *)(dev[0x404u / 4u] + 0x324Cu) & 1u)) return 0u;
+    if (pbj_gout != gout0) {
+        if (!(PBJ_MMIO_SUB(dev) & 1u)) return 0u;
+        if (r >= dev[4] && r < dev[5]) pbj_seen(dev, r);
+    }
     return r;
 }
-PBJ_GR u32 pbj_gpos(void) { return pbj_gpos_at(*(volatile u32 *)(PBJ_DEV[0x2304u / 4u] + 0x44u) | 0x80000000u); }
+PBJ_GR u32 pbj_gpos(void) { return pbj_gpos_at(PBJ_MMIO_GET(PBJ_DEV) | 0x80000000u); }
+/* PBJ_GPOS_END */
 /* the GPU's linear position: an MMIO GET read (~1 us) at most every pbj_tint TSC cycles, else the last known one */
 u32 pbj_tint = 700000u, pbj_tlast, pbj_reads;
 PBJ_GR static u32 pbj_glin(const u32 *dev)
