@@ -1,6 +1,6 @@
 # Halo720 PM Guide
 
-Provider-neutral operating card for the project manager. Read `AGENTS.md` first. Keep this file under 50 lines.
+Provider-neutral operating card for the project manager. Keep this file under 50 lines.
 
 ## Role
 
@@ -25,6 +25,5 @@ Provider-neutral operating card for the project manager. Read `AGENTS.md` first.
 ## Post-Compaction Recovery
 
 After compaction or starting a fresh session, restore full state in order:
-1. Read `AGENTS.md` (project rules, split-kernel build setup, console safety).
-2. Read `PM.md` (this file).
-3. Read GitHub issue `#58` (`gh issue view 58`) and `H7_STATE/values.tsv` for active tracks, blockers, and ratchet bank state.
+1. Read `PM.md` (this file).
+2. Read GitHub issue `#58` (`gh issue view 58`) and `H7_STATE/values.tsv` for active tracks, blockers, and ratchet bank state.
