@@ -32,6 +32,7 @@
   ],
   "gpu": [
     "src/texfilter_modes.h",
+    "src/vsc_dedup.h",
     "src/d3d_rs_shadow.h",
     "src/gpu_ctx.c",
     "src/gpu_own.c",

@@ -149,3 +149,6 @@ TFL_GRO TFL_REG void tfl_settex(u32 tex, u32 stage)
     if (tfl_eligible(tex) != tfl_elig[s]) TFL_DIRTY |= 0x10u;
 }
 
+#include "vsc_dedup.h"
+
+

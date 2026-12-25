@@ -193,9 +193,12 @@ void gpu_vs_keep(struct gpu_vsk *k)
     k->halo_vs = GC_HALO_VS;
     memcpy(k->vsc, g_vsm, sizeof k->vsc);
 }
+void vsc_dedup_invalidate(void);
+
 void gpu_vs_fix(const struct gpu_vsk *k)
 {
     u32 obj = GC_D(0x470), n = 12;
+    vsc_dedup_invalidate();
     if (obj && (*(volatile u32 *)(obj + 4u) & 4u)) {
         GC_SETVSCONST(-96, k->vsc, 2);
         if (*(volatile u32 *)(obj + 0x10u) > n) n = *(volatile u32 *)(obj + 0x10u);
@@ -251,6 +254,7 @@ void gpu_ctx_restore(const struct gpu_ctx *c)
     if (fog) GC_SETRS(0x52, c->rs[0x52]);
     GC_SETVIEWPORT(c->vp);                                     /* (SetRenderTarget resets it to the full surface) */
     /* 6. vertex-shader recipe */
+    vsc_dedup_invalidate();
     GC_SETVSCONST(-96, c->vsc, GC_NVSC);                       /* hw 0..3, always (before the shader: a passthrough redoes c0/c1) */
     GC_SETVS(c->vs_h);                                         /* D3D's own shader, also 0 / an FVF (Halo: 0xD4F54 sets 0) */
     gc_vs_reselect(c->halo_vs, c->vs_h, 136u);                 /* our pass may have loaded anything anywhere */

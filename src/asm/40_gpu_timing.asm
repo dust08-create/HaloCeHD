@@ -589,4 +589,23 @@ nup_hook:
     pop     eax
     jmp     0x183F90
 
+; #1271: static VS constant upload dedup at d3d_SetVertexShaderConstant (0x183F90, stdcall 3 args).
+; OCC_vsc_dedup_check is general-regs-only cdecl (preserves EBX/ESI/EDI/EBP and x87/XMM; 0x183F90
+; clobbers EAX/ECX/EDX/flags). On hit (EAX != 0), skip pushbuffer write cleanly via ret 12.
+vsc_dedup_hook:
+    push    dword [esp + 12]                  ; count
+    push    dword [esp + 12]                  ; data
+    push    dword [esp + 12]                  ; start_reg
+    call    OCC_vsc_dedup_check
+    add     esp, 12
+    test    eax, eax
+    jnz     .skip
+    push    ebp
+    mov     ebp, esp
+    push    ecx
+    mov     edx, [ebp + 8]
+    jmp     0x183F97
+.skip:
+    ret     12
+
 ; ---------------------------------------------------------------------------

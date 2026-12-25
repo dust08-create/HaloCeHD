@@ -219,8 +219,10 @@ void pp_resolve_latch_c(void)             /* stats: resolves / hybrid this frame
 /* Post-dbg_present_tick frame-end safe point (#1206 Slice 3): runs strictly after
  * occ_pub -> occ_restore() so MEM_LIFE_FRAME culler scratch can be cleared cleanly
  * before mem_frame_tick() reclaims the frame bump arena. */
+void vsc_dedup_invalidate(void);
 void pp_frame_end_c(void)
 {
+    vsc_dedup_invalidate();
     occ_arena_end_frame();
     mem_frame_tick();
 }
