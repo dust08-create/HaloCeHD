@@ -1177,7 +1177,7 @@ static void mem_drill_run(void)
         if (mem_sl[i].id && mem_sl[i].id < id0) mem_sl[i].rsv0 &= 0x7Fu;
     /* Release any remaining drill handles & reset frame bump */
     mem_release(&hf); mem_release(&hs); mem_release(&hc); mem_release(&ha); mem_release(&hl);
-    (void)mem_frame_leak_count();
+    bad += (u32)(mem_frame_leak_count() != leaks0);
     mem_in_drill = 0u;
     if (mem_frame_chunk < MEM_MAX_CHUNKS) mem_ch[mem_frame_chunk].frame_top = mem_ch[mem_frame_chunk].size;
     mem_frame_live = 0; mem_press_latch = 0;
