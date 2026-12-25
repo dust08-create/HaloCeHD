@@ -125,13 +125,19 @@ func hwBankScenes(rs []hwReceipt) []ratchet.HWSceneSample {
 		for _, b := range r.Base.Scenes {
 			baseBy[b.Scene] = b
 		}
+		noiseBy := map[string]int64{}
+		for _, d := range r.SceneDeltas {
+			if d.Scene != "" && d.NoiseMS > 0 {
+				noiseBy[d.Scene] = microsOf(d.NoiseMS)
+			}
+		}
 		for _, h := range r.Head.Scenes {
 			b, ok := baseBy[h.Scene]
 			if !ok || h.Scene == "" || seen[h.Scene] {
 				continue
 			}
 			seen[h.Scene] = true
-			s := ratchet.HWSceneSample{Scene: h.Scene}
+			s := ratchet.HWSceneSample{Scene: h.Scene, NoiseUs: noiseBy[h.Scene]}
 			both := func(bv, hv float64, conv func(float64) int64, bd, hd *int64) {
 				if bv > 0 && hv > 0 {
 					*bd, *hd = conv(bv), conv(hv)
