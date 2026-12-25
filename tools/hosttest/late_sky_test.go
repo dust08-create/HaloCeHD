@@ -203,13 +203,17 @@ int main(void)
     eq("wb_clears_mode", g_late_sky_mode, LSKY_STOCK);
     eq("wb_blocks_late", late_sky_begin_late(), 0u);
 
-    /* 8. Fail-closed if toggle flipped OFF between Phase 1 and Phase 2 */
+    /* 8. Mid-frame toggle OFF cleanly finishes the already-deferred frame, then bypasses next frame */
     reset_host();
     late_sky_begin_early();
     late_sky_end_early();
     g_late_sky = 0u;
-    eq("mid_toggle_fail_closed", late_sky_begin_late(), 0u);
-    eq("mid_toggle_mode", g_late_sky_mode, LSKY_STOCK);
+    eq("mid_toggle_finishes_frame", late_sky_begin_late(), 1u);
+    eq("mid_toggle_mode_draw", g_late_sky_mode, LSKY_DRAW);
+    late_sky_end_late();
+    late_sky_begin_early();
+    eq("next_frame_bypassed", g_late_sky_pend, 0u);
+    eq("next_frame_mode_stock", g_late_sky_mode, LSKY_STOCK);
 
     if (fails) return 1;
     printf("OK late_sky_hosttest\n");

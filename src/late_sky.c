@@ -120,11 +120,7 @@ void late_sky_end_early(void)
 u32 late_sky_begin_late(void)
 {
     if (!g_late_sky_pend) return 0u;
-    g_late_sky_pend = 0u;
-    if (!late_sky_gate_eval(g_late_sky, LSKY_SKY_ON, LSKY_IS_MIRROR, LSKY_BINK_HANDLE)) {
-        g_late_sky_mode = LSKY_STOCK;
-        return 0u;
-    }
+    g_late_sky_pend    = 0u;
     lsky_saved_dt      = LSKY_RENDER_DT_U32;
     lsky_saved_lcnt    = LSKY_LIGHT_COUNT;
     lsky_saved_1f99cf  = LSKY_FLAG_1F99CF;
