@@ -17,7 +17,7 @@ D3D device is [0x192390]; colour/depth targets are dev+0x40C/+0x410; viewport is
 The colour clear of a window's main target is decided in C (#592, D-arch-157, D-arch-167): `gown_clr_hook` (`gpu_own.c`; the asm `clr_hook` at 0x7E9AB is only glue: target 0 + `g_wb_flag`, then a call) drops the colour clear at window begin (EAX 0xF3 -> 0x03, depth and stencil stay) unless `[0x2E3198]` (a video plays, so render_window skips the sky call and `clr_fix`) is set, and records the colour and `gown_clr_pend`. `gown_clrfix` (from `clr_fix` in gm_sky, after the culler pass) issues the owed clear as one `GOR_CLRFIX` region over `occ_clear_tiles`' rects, or the full viewport when the window has no culler buffer (main menu, hybrid depth, no build). There is no UI-map or cinematic exclusion and no `POPT_CLR` (bit 0x01 of the PERF OPTS byte is retired; the other bits keep their values): the clear covers every pixel that has no opaque occluder, whatever the scene.
 Clear 0x1830A0 is redirected to `gown_clear`; window stage hooks at 0x5D4C6/0x5D8C1 feed `gm_wb`/`gm_post` (patch table).
 
-Files: `src/asm/30_res_modes.asm`, `src/asm/32_res_switch.asm`, `src/asm/33_dyn_res.asm`, `src/asm/34_msaa_resolve.asm`, `src/asm/35_hybrid_480w.asm`, `src/asm/36_tex_filter.asm`, `src/asm/40_gpu_timing.asm`, `src/asm/41_clear.asm`, `src/asm/48_alpha_test.asm`, `src/asm/49_gpu_markers.asm`, `src/asm/50_zoom.asm`, `src/gpu_ctx.c`, `src/gpu_own.c`, `src/dev/gpu_pass.c`, `src/gpu_push.c`, `src/gpu_quad.c`, `src/gpu_rs.c`, `src/gpu_res.c`, `src/gpu_resolve.c`, `src/gpu_hybrid.c`, `src/gpu_span.c`, `src/gpu_surf.c`, `src/occ_pbj.c`.
+Files: `src/asm/30_res_modes.asm`, `src/asm/32_res_switch.asm`, `src/asm/33_dyn_res.asm`, `src/asm/34_msaa_resolve.asm`, `src/asm/35_hybrid_480w.asm`, `src/asm/40_gpu_timing.asm`, `src/asm/41_clear.asm`, `src/asm/48_alpha_test.asm`, `src/asm/49_gpu_markers.asm`, `src/asm/50_zoom.asm`, `src/gpu_ctx.c`, `src/gpu_own.c`, `src/dev/gpu_pass.c`, `src/gpu_push.c`, `src/gpu_quad.c`, `src/gpu_rs.c`, `src/gpu_res.c`, `src/gpu_resolve.c`, `src/gpu_hybrid.c`, `src/gpu_span.c`, `src/gpu_surf.c`, `src/occ_pbj.c`, `src/wldn_p4.c`, `src/wldn_opt.c`.
 
 ## Does NOT own
 
@@ -43,6 +43,7 @@ Per-mode allocations and permanent allocation counters are exposed by `gsurf_mod
 
 - D-geaa-8: keep V2 triple buffered; use double buffering only for diagnostics. [no check yet]
 - D-geaa-9: a crash-197 fix keeps the triple-buffer benefit in every present mode (ON / SOFT / ADAPTIVE / OFF); stock functions may change as needed for proper triple buffering. [no check yet]
+- `#1316` zero-density BSP Pass 6 fog skip (`src/wldn_opt.c`): hooks `0x5D7B8` (`0x74D10`) and `0x5D7D6` (`0x54010`) to skip both Pass 6 fog setup and draw bit-exact losslessly when both `g_render_fog.atmospheric_maximum_density` (`0x2FC8B8`) and `planar_maximum_density` (`0x2FC8E4`) are IEEE-754 exact zero (`+0.0f`/`-0.0f`); tracks `g_wldn_p6_skipped` / `g_wldn_p6_drawn`.
 - Restore exactly the GPU state classes touched by each ownership region. [no check yet]
 - D-arch-139 (owner 12-07, #435, Q5): the PBJ cache belongs to gpu.
 - D-arch-140 (owner 12-07, #435, Q6): the HUD scaling hooks belong to gpu.

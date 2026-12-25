@@ -41,6 +41,7 @@
     "src/gpu_rs.c",
     "src/wldn_p4.c",
     "src/gpu_span.c",
+    "src/wldn_opt.c",
     "src/gpu_res.c",
     "src/gpu_resolve.c",
     "src/gpu_hybrid.c",

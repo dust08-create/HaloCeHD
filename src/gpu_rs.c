@@ -216,5 +216,6 @@ __asm__(".text\n"
         "    jmp  0x181956\n");
 
 #include "wldn_p4.c"                    /* #1297/#1337: BSP Pass 4 (0x75C10) lossless sub-1-LSB reflection skip + live-pokable step */
+#include "wldn_opt.c"                   /* #1316 (#1297 S1): zero-density BSP Pass 6 fog skip */
 #endif /* !H7_TFL_HOSTTEST */
 
