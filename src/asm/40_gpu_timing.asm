@@ -367,9 +367,12 @@ gm_sky:
 %ifdef OCC_HYB
     mov     byte [OCC_gp_gate], 1             ; enable automatic draw-paced preemption for this 3D window (incl. mirror/split-screen)
 %endif
-    push    dword late_sky_early_wrap         ; #1192: runs 0x17FCC0 for lights/anim, defers 0xA26B0 when gated ON
+    push    dword gm_sky_wrap                 ; #1192: runs 0x17FCC0 for lights/anim, defers 0xA26B0 when gated ON
     push    dword GM_SKY
     jmp     gm_common
+gm_sky_wrap:
+    call    OCC_late_sky_early_wrap
+    jmp     clr_fix                           ; #1287 B2: skip clear if skybox deferred, else occ_clear_tiles
 gm_prep:
     push    dword 0x0D80C0
     push    dword GM_PREP
@@ -395,7 +398,7 @@ gm_bsp1e:
 
 ; #1192: draw deferred late skybox after opaque OBJ+BSP1, strictly before flares/gm_trs/transparents.
 flr_late_sky_wrap:
-    call    late_sky_draw
+    call    OCC_late_sky_draw
     jmp     flr_issue_wrap
 
 ; ---- #1213: zero-stall batched lens flare visibility (src/flare.c) ----
