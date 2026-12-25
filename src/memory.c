@@ -890,12 +890,14 @@ uint32_t mem_arena_free_bytes(void)
     return __atomic_load_n(&mem_free_now, __ATOMIC_RELAXED);
 }
 
+#if defined(TELEM) || defined(PLAYTEST) || defined(H7_MEMORY_HOSTTEST)
 uint32_t mem_arena_free_min_bytes(void)
 {
     u32 cur = __atomic_load_n(&mem_free_now, __ATOMIC_RELAXED);
     u32 prev = __atomic_exchange_n(&mem_free_win_min, cur, __ATOMIC_RELAXED);
     return prev < cur ? prev : cur;
 }
+#endif
 
 static void mem_record_oom(u32 need_b, u32 max_b, u16 cid, u16 fl)
 {

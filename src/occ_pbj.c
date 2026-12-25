@@ -260,6 +260,7 @@ PBJ_GR static int pbj_init(void)
  * index pairs: ~125 streams per map): anything else is refused (the copy is dropped, the draw goes stock), pbj_segbad counts.
  * 1 = the copy [va, end) is pure index data with its end JUMP last. CHECK mode re-checks every replayed copy (gpu_own.c). */
 u32 pbj_segbad;
+#ifdef TELEM
 PBJ_GR u32 pbj_seg_ok(const u32 *w, const u32 *end)
 {
     u32 h, n, a32 = 0;
@@ -271,6 +272,7 @@ PBJ_GR u32 pbj_seg_ok(const u32 *w, const u32 *end)
     }
     return w == end - 1 && ((*w & 3u) == 1u || *w == 0x00020000u);
 }
+#endif
 /* (c): coverage (every flavour, cumulative; telem keeps the last frame's deltas, gown_frame): DrawIndexedVertices calls
  * that reached the cache, those served by a replay (BEGIN / JUMP / END = 5 ring dwords, the indices fetched from the pool) and
  * the index counts of each; fresh = total - replay (the stock copy: ~count / 2 + count / 1022 + 1 ring dwords written by the CPU). */

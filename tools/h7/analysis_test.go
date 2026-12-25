@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/binary"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"sort"
 	"strings"
@@ -294,4 +296,22 @@ func TestFirstErrorKeepsTheRealError(t *testing.T) {
 	if err := firstError(ctx, []error{context.Canceled}); err == nil || !strings.Contains(err.Error(), "interrupted") {
 		t.Errorf("only cancellations: %v", err)
 	}
+}
+
+func TestAsmRefsIncludesImageTSV(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	must := func(err error) {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(os.MkdirAll(filepath.Join(dir, "src", "asm"), 0o755))
+	must(os.MkdirAll(filepath.Join(dir, "src", "recipe"), 0o755))
+	must(os.WriteFile(filepath.Join(dir, "src", "asm", "a.asm"), []byte("call OCC_from_asm ; comment OCC_ignored\n"), 0o644))
+	must(os.WriteFile(filepath.Join(dir, "src", "recipe", "image.tsv"), []byte("# comment OCC_commented\nd32\t0x1830A1:0x0:OCC_gown_clear\nrel32\t0x100:0x200:ui_opts_init\n"), 0o644))
+	refs, err := asmRefs(dir)
+	must(err)
+	errIf(t, !refs["from_asm"] || refs["ignored"], "asm refs: %v", refs)
+	errIf(t, !refs["gown_clear"] || !refs["OCC_gown_clear"] || !refs["ui_opts_init"] || refs["commented"], "image.tsv refs: %v", refs)
 }

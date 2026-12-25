@@ -575,7 +575,10 @@ const struct lreg lr_tab[LR_N] __attribute__((aligned(4))) = {
  * GR_GPU) | the verdict << 4 (LJ_*). The reachability estimate (gv_reach) uses e[2] x the steps left once n > 0, the priors before. */
 struct lgain { s16 v[3], e[3]; u16 n, rsv; };   /* v = last measured relief {CPU busy, GPU estimate, own measure / step} us (+-32 ms), e = EMA 1/4, n = samples */
 struct lgain lr_gain[LR_N];               /* frame attribution: levers (xbx peek) */
-u32 lr_ntab = LR_N, lr_nstart, lr_njudge;
+#ifdef TELEM
+u32 lr_ntab = LR_N;
+#endif
+u32 lr_nstart, lr_njudge;
 static s32 lr_cur = -1;
 static const u8 lr_gl[GL_N] = { 0xFF, LR_LTRI, LR_RAD, 0xFF, LR_DEC, LR_RES, LR_ODT, LR_GEAA };
 static const u8 lr_cl[CL_N] = { LR_IP, LR_PTL, LR_TL, LR_AI };
