@@ -152,15 +152,13 @@ static u32 gp_head_va, gp_head_fno;
 
 void gp_set_vs_ceil(u32 vs_top_slot) { gp_ensure_mem(); gp_vs_ceil = vs_top_slot; }
 
+/* GP_GLIN_BEGIN (tools/hosttest/pbj_gpos_test.go compiles this block as is) */
 u32 gp_glin(void)
 {
-    const u32 *dev = PBJ_DEV;
-    u32 g;
-    pbj_track(dev);
-    g = pbj_gpos_checked();
-    if (g < dev[4] || g >= dev[5]) return pbj_plast;
-    return pbj_lin(dev, g);
+    (void)pbj_gpos_checked();
+    return pbj_plast;
 }
+/* GP_GLIN_END */
 
 static u32 gp_rgn_find_free(u32 glin)
 {
@@ -479,15 +477,24 @@ u32 gp_commit(u32 sid, u32 bva, u32 bend, u32 confirm_min)
     }
 }
 
-/* occ_pbj.c pbj_gpos_at: GET inside active body maps back to slot ring word */
-PBJ_GR u32 hs_gmap(u32 g)
+/* GP_GMAP_BEGIN (tools/hosttest/pbj_gpos_test.go compiles this block as is) */
+/* occ_pbj.c pbj_gpos_at: GET inside active body maps back to slot ring word (+ exact linear pos) */
+PBJ_GR u32 hs_gmap_lin(u32 g, u32 *out_lin)
 {
     u32 k;
     for (k = 0u; k < GP_MAX_ACTIVE; k++)
-        if (pbj_rgn[k][2] && g >= pbj_rgn[k][0] && g < pbj_rgn[k][1])
+        if (pbj_rgn[k][2] && g >= pbj_rgn[k][0] && g < pbj_rgn[k][1]) {
+            if (out_lin) *out_lin = gp_rgn_lin[k];
             return pbj_rgn[k][2] - 4u;
+        }
     return 0u;
 }
+
+PBJ_GR u32 hs_gmap(u32 g)
+{
+    return hs_gmap_lin(g, 0);
+}
+/* GP_GMAP_END */
 
 #ifdef TELEM
 /* gpu_own.c CHECK frame scan: skip our reserved slot NOP/JUMP words */
