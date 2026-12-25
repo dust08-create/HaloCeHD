@@ -115,6 +115,7 @@ uint32_t mem_drill_req;
 uint32_t mem_drill_res[8] __attribute__((aligned(4)));
 static u8 mem_in_drill;
 static void mem_drill_run(void);
+void dev_mem_pressure_tick(void);
 #endif
 
 static inline u32 mem_up(u32 v, u32 a) { return (v + (a - 1u)) & ~(a - 1u); }
@@ -858,6 +859,7 @@ void mem_frame_tick(void)
 #endif
 #ifdef TELEM
     if (mem_drill_req) { mem_drill_req = 0; mem_drill_run(); }
+    dev_mem_pressure_tick();
 #endif
 }
 
@@ -1197,6 +1199,7 @@ static void mem_drill_run(void)
     mem_drill_res[6] = low_cap;
     mem_drill_res[7] = last;
 }
+#include "dev/mem_pressure.c"
 #endif
 
 #ifndef H7_MEMORY_HOSTTEST
