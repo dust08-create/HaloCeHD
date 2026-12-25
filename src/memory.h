@@ -66,6 +66,56 @@ uint32_t           mem_pressure_active(void);
 uint32_t           mem_arena_free_bytes(void);
 uint32_t           mem_arena_free_min_bytes(void);
 
+/* Closed-loop elastic registry, ensure/HWM, and OOM/leak diagnostics (#1243). */
+#define MEM_HWM_DECAY_DEFAULT  120u
+#define MEM_ELAST_FL_Z_LRU     0x01u
+#define MEM_ELAST_FL_SHRINK    0x02u
+#define MEM_ELAST_FL_DEGRADED  0x04u
+
+typedef struct mem_elastic_stat_s {
+    uint32_t handle_id;
+    uint32_t granted_bytes;
+    uint32_t peak_bytes;
+    uint32_t used_bytes;
+    uint16_t client_id;
+    uint16_t hwm_low_frames;
+    uint16_t grow_count;
+    uint16_t degraded_frames;
+    uint16_t oom_count;
+    uint8_t  pf_stage;
+    uint8_t  base_prio;
+    uint8_t  eff_prio;
+    uint8_t  flags;
+    uint16_t reserved;
+} mem_elastic_stat_t;
+_Static_assert(sizeof(mem_elastic_stat_t) == 32, "mem_elastic_stat_t layout");
+
+typedef struct mem_oom_fault_s {
+    uint32_t need_bytes;
+    uint32_t max_bytes;
+    uint32_t frame_seq;
+    uint16_t client_id;
+    uint16_t flags;
+} mem_oom_fault_t;
+_Static_assert(sizeof(mem_oom_fault_t) == 16, "mem_oom_fault_t layout");
+
+#define MEM_CONTRACT_STATIC_CHECK(prof, life, minb, tgtb, maxb, stpb, flg) \
+    _Static_assert(((maxb) > 0u) && ((minb) <= (tgtb)) && ((tgtb) <= (maxb)) && \
+        ((prof) != MEM_PROFILE_FIXED || ((minb) == (maxb) && (stpb) == 0u && !((flg) & MEM_FLAG_BACK_Z_LRU))) && \
+        ((prof) != MEM_PROFILE_STEPPED || ((stpb) > 0u && (maxb) > (minb))) && \
+        ((prof) != MEM_PROFILE_CONTINUOUS || ((stpb) == 0u && (maxb) > (minb))) && \
+        ((prof) != MEM_PROFILE_ARENA || ((life) == MEM_LIFE_FRAME && (stpb) == 0u && !((flg) & MEM_FLAG_BACK_Z_LRU))), \
+        "mem_contract profile invariant")
+
+uint32_t               mem_elastic_bind(const mem_handle_t *h, uint16_t client_id, uint8_t pf_stage, uint8_t base_prio);
+uint32_t               mem_elastic_unbind(const mem_handle_t *h);
+uint32_t               mem_elastic_snapshot(mem_elastic_stat_t *out, uint32_t cap);
+uint32_t               mem_ensure(mem_handle_t *h, uint32_t need_bytes);
+uint32_t               mem_hwm_tick(mem_handle_t *h, uint32_t used_bytes, uint16_t decay_frames);
+uint32_t               mem_map_end(void);
+uint32_t               mem_frame_leak_count(void);
+const mem_oom_fault_t *mem_last_oom_fault(void);
+
 #ifdef TELEM
 extern uint32_t mem_inj_mode;
 extern uint32_t mem_drill_req;

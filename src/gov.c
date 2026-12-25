@@ -54,8 +54,9 @@
  * CPU-bound with GPU headroom (no resolution cut traded for its GPU fill; a step that leaves the frame GPU-bound is reverted).
  * Extending: a lever = an entry in gl[] (kind, linked phases, visual cost, max) + the asm that applies gov_lv[i];
  * GK_RES-style continuous levers with their own model get a case in gov_cont_*. */
+#ifndef H7_GOV_ARBITER_HOSTTEST
 #include "stock/stock.h"                 /* STK_MAP_TYPE */
-#include "gov_contract.h"                /* #477 Phase B4b: canonical 8-lever plan contract */
+#include "gov.h"                         /* #1243 Slice 2: gov_mem_arbiter_tick + gov_contract.h */
 #pragma GCC push_options
 #pragma GCC optimize("Os")               /* cold: runs once per frame / 0.5 s window, size over speed (as pf.c PF_CO) */
 void gov_reset(void);                    /* gov_frame calls it at each menu <-> map boundary */
@@ -128,8 +129,34 @@ u32 gov_meter[GL_N];                      /* asm: CPU us of the lever's work thi
 #define OCC_PATH_GPU 1u
 #define OCC_PATH_RSV_OFF 2u                /* reserved (r3): never selected */
 u32 gov_occ_path = OCC_PATH_GPU;          /* #1206: GPU raster locked in (~0.20 ms GPU saves 2-3.5 ms CPU); zero-wait CPU fallback on late/pressure */
-/* ---- #1206 Slice 4: Generalized elastic cache priority (us/KB), LR_OPATH dual-path selector & occ_cht lever ---- */
-#define GOV_CACHE_MAX 12u
+#else
+#include <stdint.h>
+#include "gov.h"
+#include "memory.h"
+#ifndef H7_TYPES_DEFINED
+typedef uint32_t u32;
+typedef int32_t  s32;
+typedef uint16_t u16;
+typedef uint8_t  u8;
+#define H7_TYPES_DEFINED 1
+#endif
+#ifndef PF_CO
+#define PF_CO
+#endif
+#define GR_CPU 1u
+#define GR_GPU 2u
+enum { GOV_DOM_CPU_CACHE = 0, GOV_DOM_GPU_RT = 1, GOV_DOM_DMA_STREAM = 2, GOV_DOM_IO_LRU = 3 };
+#ifndef PQ_LIVE
+#define PQ_LIVE 64u
+#endif
+extern uint32_t pf_mean[PQ_LIVE];
+extern uint32_t pf_med3[PQ_LIVE];
+#endif
+/* ---- #1206 Slice 4 / #1243 Slice 2: Generalized elastic cache priority (us/MB), LR_OPATH dual-path selector & occ_cht lever ---- */
+#define GOV_CACHE_MAX         12u
+#define GOV_MEM_SNAP_MAX      24u
+#define GOV_MEM_PRIO_DEADBAND 4u
+#define GOV_MEM_LOW_FRAMES    30u
 struct gov_cache_ent {
     mem_handle_t *h;
     u32 owner_id, min_b, max_b, step_b;
@@ -138,6 +165,7 @@ struct gov_cache_ent {
 };
 static struct gov_cache_ent gov_caches[GOV_CACHE_MAX] __attribute__((aligned(4)));
 u32 gov_cache_n, gov_cache_grows, gov_cache_prio_updates;
+#ifndef H7_GOV_ARBITER_HOSTTEST
 u32 gov_opath_en = 1u, gov_opath_switches;
 u32 gov_cht_en = 1u, gov_cht_changes;
 static u8 gov_opath_cnt, gov_opath_dwell, gov_cht_dwell;
@@ -147,6 +175,7 @@ extern u32 hyb_on;
 #endif
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")
+#endif
 void gov_cache_register(mem_handle_t *h, u32 owner_id, u8 domain, u8 base_prio, u32 min_b, u32 max_b, u32 step_b, u8 pf_cost_q)
 {
     u32 i;
@@ -164,30 +193,84 @@ void gov_cache_register(mem_handle_t *h, u32 owner_id, u8 domain, u8 base_prio, 
     e->domain = domain; e->base_prio = base_prio > MEM_PRIO_ELASTIC_MAX ? (u8)MEM_PRIO_ELASTIC_MAX : base_prio;
     e->pf_cost_q = pf_cost_q; e->eff_prio = e->base_prio; e->active = 1u; e->rsv = 0u;
 }
+#ifndef H7_GOV_ARBITER_HOSTTEST
 #pragma GCC pop_options
+#endif
+
+PF_CO static u32 gov_stage_us(u32 stage)
+{
+    u32 a, b;
+    if (!stage || stage >= (u32)PQ_LIVE) return 0u;
+    a = pf_mean[stage];
+    b = pf_med3[stage];
+    return b > a ? b : a;
+}
+
+PF_CO static u32 gov_dom_match(u32 bn, u8 domain)
+{
+    return (bn == GR_CPU) ? (domain == GOV_DOM_CPU_CACHE || domain == GOV_DOM_IO_LRU)
+                          : (domain == GOV_DOM_GPU_RT || domain == GOV_DOM_DMA_STREAM);
+}
+
+PF_CO uint32_t gov_mem_arbiter_tick(uint32_t bn, uint32_t mem_press)
+{
+    mem_elastic_stat_t snap[GOV_MEM_SNAP_MAX];
+    u32 n = mem_elastic_snapshot(snap, GOV_MEM_SNAP_MAX), i, j, updates = 0u;
+    for (i = 0u; i < n; i++) {
+        const mem_elastic_stat_t *s = &snap[i];
+        struct gov_cache_ent *reg = 0;
+        u32 cost_us, match, w_us, q64, boost, pen = 0u, diff;
+        s32 prio;
+        if (!s->handle_id || s->base_prio >= MEM_PRIO_FIXED) continue;
+        for (j = 0u; j < gov_cache_n; j++) {
+            if (gov_caches[j].active && gov_caches[j].h && gov_caches[j].h->id == s->handle_id) {
+                reg = &gov_caches[j];
+                break;
+            }
+        }
+        cost_us = gov_stage_us(s->pf_stage);
+        if (!cost_us && reg) cost_us = gov_stage_us(reg->pf_cost_q);
+        match = reg ? gov_dom_match(bn, reg->domain) : (bn == GR_CPU);
+        w_us = match ? cost_us : (cost_us >> 2);
+        q64 = (s->granted_bytes + 65535u) >> 16;
+        if (!q64) q64 = 1u;
+        boost = (w_us / q64) >> 2;
+        if (boost > 80u) boost = 80u;
+        if (s->degraded_frames) boost += 24u;
+        if (s->oom_count) boost += 32u;
+        if (s->grow_count > 2u) boost += 12u;
+        if (s->flags & MEM_ELAST_FL_Z_LRU) pen += mem_press ? 28u : 14u;
+        if (s->hwm_low_frames >= GOV_MEM_LOW_FRAMES || (s->granted_bytes && s->peak_bytes * 2u < s->granted_bytes))
+            pen += mem_press ? 24u : 12u;
+        if (mem_press && !match) pen += 16u;
+        prio = (s32)s->base_prio + (s32)boost - (s32)pen;
+        if (prio < 1) prio = 1;
+        if (prio > (s32)MEM_PRIO_ELASTIC_MAX) prio = (s32)MEM_PRIO_ELASTIC_MAX;
+        diff = (u32)prio > s->eff_prio ? (u32)prio - s->eff_prio : s->eff_prio - (u32)prio;
+        if (diff >= GOV_MEM_PRIO_DEADBAND || s->oom_count || (s->flags & MEM_ELAST_FL_DEGRADED)) {
+            mem_handle_t mh = {0};
+            mh.id = s->handle_id;
+            if (mem_set_priority(&mh, (u8)prio)) {
+                if (reg) reg->eff_prio = (u8)prio;
+                gov_cache_prio_updates++;
+                updates++;
+            }
+        }
+    }
+    return updates;
+}
+
+#ifndef H7_GOV_ARBITER_HOSTTEST
 PF_CO static void gov_cache_tick(u32 bn, u32 mem_press)
 {
     u32 i;
+    (void)gov_mem_arbiter_tick(bn, mem_press);
     for (i = 0u; i < gov_cache_n; i++) {
         struct gov_cache_ent *e = &gov_caches[i];
-        u32 cost_us, m_us, match, w_us, step_kb, boost, prio;
+        u32 cost_us, w_us;
         if (!e->active || !e->h || !e->h->id) continue;
-        cost_us = (e->pf_cost_q && e->pf_cost_q < (u32)PQ_LIVE) ? pf_mean[e->pf_cost_q] : 0u;
-        m_us = (e->pf_cost_q && e->pf_cost_q < (u32)PQ_LIVE) ? pf_med3[e->pf_cost_q] : 0u;
-        if (m_us > cost_us) cost_us = m_us;
-        match = (bn == GR_CPU) ? (e->domain == GOV_DOM_CPU_CACHE || e->domain == GOV_DOM_IO_LRU)
-                               : (e->domain == GOV_DOM_GPU_RT || e->domain == GOV_DOM_DMA_STREAM);
-        w_us = match ? cost_us : (cost_us >> 2);
-        step_kb = e->step_b >= 1024u ? (e->step_b >> 10) : 1u;
-        boost = (w_us * 4u) / step_kb;
-        if (boost > 120u) boost = 120u;
-        prio = (u32)e->base_prio + boost;
-        if (prio > MEM_PRIO_ELASTIC_MAX) prio = MEM_PRIO_ELASTIC_MAX;
-        if ((u8)prio != e->eff_prio) {
-            mem_set_priority(e->h, (u8)prio);
-            e->eff_prio = (u8)prio;
-            gov_cache_prio_updates++;
-        }
+        cost_us = gov_stage_us(e->pf_cost_q);
+        w_us = gov_dom_match(bn, e->domain) ? cost_us : (cost_us >> 2);
         if (e->dwell) { e->dwell--; continue; }
         if (w_us >= 150u && !mem_press && e->h->granted_bytes + e->step_b <= e->max_b) {
             u32 st = mem_resize(e->h, e->h->granted_bytes + e->step_b);
@@ -1850,3 +1933,4 @@ void gov_glue_stats_tier(void)
     }
 }
 #pragma GCC pop_options
+#endif

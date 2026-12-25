@@ -73,6 +73,7 @@
     "src/asm/51_fb_pool.asm"
   ],
   "governor": [
+    "src/gov.h",
     "src/gov_contract.h",
     "src/gov.c",
     "src/gov_waits.c",

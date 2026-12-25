@@ -322,3 +322,50 @@ func TestBBMemTouchedFileRatchet(t *testing.T) {
 		t.Fatalf("waived rename should pass: %v", got)
 	}
 }
+
+func TestBBMemoryR1ToR5(t *testing.T) {
+	okTSV := strings.Join([]string{
+		"fx\tsrc/fx.c\tFIXED\tMAP\t64\t64\t64\t0\tNONE\t0\tFIXED_RT\tNONE\t255\t64KB fixed\t#1243",
+		"st\tsrc/st.c\tSTEPPED\tMAP\t16\t16\t64\t16\tZ_LRU\t64\t-\tCULL\t110\t16KB peak\t#1243",
+		"ar\tsrc/ar.c\tARENA\tFRAME\t16\t32\t64\t0\tNONE\t0\tFRAME_SCRATCH\tNONE\t200\t32KB peak\t#1243",
+	}, "\n")
+	ct, bad := parseBBMemContracts(okTSV)
+	if len(bad) != 0 || len(ct) != 3 {
+		t.Fatalf("expected valid 15-col TSV, got bad=%v len=%d", bad, len(ct))
+	}
+	badTSV := strings.Join([]string{
+		"bad_step\tsrc/a.c\tSTEPPED\tMAP\t16\t16\t50\t16\tZ_LRU\t64\t-\tCULL\t110\t16KB\t#1243",
+		"bad_arena\tsrc/b.c\tARENA\tMAP\t16\t32\t64\t0\tNONE\t0\tFRAME_SCRATCH\tNONE\t200\t16KB\t#1243",
+		"bad_nodisk\tsrc/c.c\tCONTINUOUS\tMAP\t16\t32\t64\t0\tNONE\t0\t-\tCULL\t120\t16KB\t#1243",
+	}, "\n")
+	if _, errs := parseBBMemContracts(badTSV); len(errs) != 3 {
+		t.Fatalf("expected 3 R1/R5 errors, got %d: %v", len(errs), errs)
+	}
+	files := sxStrMap{
+		"src/fx.c": "mem_contract_t c = { .profile = MEM_PROFILE_FIXED }; mem_acquire(&c,&h); mem_release(&h);",
+		"src/st.c": "mem_contract_t c = { .profile = MEM_PROFILE_STEPPED }; mem_acquire(&c,&h); mem_elastic_bind(&h,1,1,110); mem_ensure(&h,32); mem_release(&h);",
+		"src/ar.c": "mem_contract_t c = { .profile = MEM_PROFILE_ARENA }; mem_acquire(&c,&h); mem_release(&h);",
+	}
+	if f := judgeBBMemRules(files, ct, ""); len(f) != 0 {
+		t.Fatalf("expected 0 R2-R5 findings on valid files, got %v", f)
+	}
+	broken := sxStrMap{
+		"src/st.c": "mem_contract_t c = { .profile = MEM_PROFILE_FIXED }; mem_acquire(&c,&h); mem_elastic_bind(&h,1,1,110);",
+	}
+	if f := judgeBBMemRules(broken, ct, ""); len(f) < 4 {
+		t.Fatalf("expected R2+R3(release)+R3(unbind)+R4 findings, got %v", f)
+	}
+	// R5: NONE-backed elastic cache with non-(LOW_DMA|HOT_NO_SPILL) none_reason requires owner mem-nodisk-ok.
+	r5TSV := "nd\tsrc/nd.c\tCONTINUOUS\tMAP\t16\t32\t64\t0\tNONE\t0\tFRAME_SCRATCH\tCULL\t120\t32KB peak\t#1243\n"
+	r5Ct, r5Bad := parseBBMemContracts(r5TSV)
+	if len(r5Bad) != 0 || len(r5Ct) != 1 {
+		t.Fatalf("expected R5 test row to parse, got bad=%v", r5Bad)
+	}
+	r5Files := sxStrMap{"src/nd.c": "mem_contract_t c = { .profile = MEM_PROFILE_CONTINUOUS }; mem_acquire(&c,&h); mem_ensure(&h,32); mem_release(&h);"}
+	if f := judgeBBMemRules(r5Files, r5Ct, ""); len(f) != 1 || !sxContains(f[0].Msg, "R5") {
+		t.Fatalf("expected 1 R5 finding without mem-nodisk-ok, got %v", f)
+	}
+	if f := judgeBBMemRules(r5Files, r5Ct, "mem-nodisk-ok nd\n"); len(f) != 0 {
+		t.Fatalf("expected 0 findings with mem-nodisk-ok nd, got %v", f)
+	}
+}
