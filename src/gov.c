@@ -57,6 +57,7 @@
 #ifndef H7_GOV_ARBITER_HOSTTEST
 #include "stock/stock.h"                 /* STK_MAP_TYPE */
 #include "gov.h"                         /* #1243 Slice 2: gov_mem_arbiter_tick + gov_contract.h */
+#include "gov_lookahead.h"               /* #1260: intra-frame budget-aware governor lookahead */
 #pragma GCC push_options
 #pragma GCC optimize("Os")               /* cold: runs once per frame / 0.5 s window, size over speed (as pf.c PF_CO) */
 void gov_reset(void);                    /* gov_frame calls it at each menu <-> map boundary */
@@ -1386,6 +1387,44 @@ const gov_plan_t *gov_plan_current(void)
 {
     return gov_plan_valid(&gov_plan) ? &gov_plan : NULL;
 }
+static struct gov_la_state gov_la;
+static u32 gov_la_t0, gov_la_tgt = 33333u, gov_la_pre_us, gov_la_rend_us, gov_la_bdec, gov_la_brad;
+static u8  gov_la_app;
+#ifdef TELEM
+u32 gov_la_hits;                          /* #1260: frames trimmed by intra-frame lookahead */
+#endif
+
+/* #1260: intra-frame budget-aware lookahead invoked at render-window phase markers (no-sse,no-mmx). */
+static __attribute__((target("no-sse,no-mmx"))) void gov_la_step(u32 marker, u32 gm_wb, u32 gm_lgt, u32 gm_pres)
+{
+    if (marker == gm_wb) {
+        gov_la_t0 = pf_now();
+        gov_la.cp_us[0] = 0u; gov_la.cp_us[1] = 0u; gov_la.trim = 0u;
+        gov_la_bdec = gov_lv[GL_DEC]; gov_la_brad = gov_lv[GL_RAD];
+        gov_la_app = 0u;
+    } else if (marker == 4u || marker == gm_lgt) {
+        u32 cp = (u32)(marker == gm_lgt);
+        u32 el = pf_to_us(pf_now() - gov_la_t0);
+        if (gov_la_eval(&gov_la, cp, el + gov_la_pre_us, gov_la_tgt) && !gov_la_app) {
+            gov_la_app = 1u;
+            gov_lv[GL_DEC] += ((gov_allow >> GL_DEC) & 1u) & (u32)(gov_lv[GL_DEC] < 4u);
+            gov_lv[GL_RAD] += ((gov_allow >> GL_RAD) & 1u) & (u32)(gov_lv[GL_RAD] < 4u);
+#ifdef TELEM
+            gov_la_hits++;
+#endif
+        }
+    } else if (marker == gm_pres) {
+        u32 rend = pf_to_us(pf_now() - gov_la_t0);
+        gov_la_rend_us = rend;
+        gov_la_close(&gov_la, rend + gov_la_pre_us);
+        if (gov_la_app) {
+            gov_lv[GL_DEC] = gov_la_bdec;
+            gov_lv[GL_RAD] = gov_la_brad;
+            gov_la_app = 0u;
+        }
+    }
+}
+
 static u32 gov_ui_map;                   /* the last frame's map was the UI map (main menu) */
 void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)
 {
@@ -1420,6 +1459,8 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
         gov_cyc_ip = gov_cyc_ptl = 0;
         return;
     }
+    gov_la_tgt = target_us;
+    { u32 d = cpu_us - gov_la_rend_us; gov_la_pre_us = d & (u32)(-(s32)(cpu_us > gov_la_rend_us)); }
     {   /* #1252: 3-frame rolling median rejects single-frame CPU/GPU/wait spikes before window & fast-lane evaluation */
         u32 cm = gov_r3_push(gov_c3, &gov_c3_i, &gov_c3_n, cpu_us);
         u32 gm = gpu_us ? gov_r3_push(gov_g3, &gov_g3_i, &gov_g3_n, gpu_us) : 0u;
