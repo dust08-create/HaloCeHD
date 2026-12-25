@@ -2,9 +2,7 @@
 # knob<TAB>class<TAB>lever id or -<TAB>why. class: lever = changes frame cost (trades some quality); fixed = no frame-cost effect (debug, correctness, owner settings). opt = always-on exact optimization with no visible or gameplay effect (nmx_on, obi_on, the scissors; D-arch-130, D-arch-138), or one whose visible change the owner judges negligible and names his OK in the row (D-arch-147); the lever check does not accept the class yet (#434 S1).
 # A lever row names its LR_* id (src/gov.c enum) and that id must have an lr_ord row (the visibility rank lives only there). Only src/gov.c or the knob's owning module may write a lever knob.
 # The owner keeps this file. Rows whose why starts "unclassified: owner" are proposals the owner has not decided; they are fixed until he says otherwise (#133).
-SHD_BLUR_MAX_PX	fixed	-	unclassified: owner - shadow constant, saves GPU work without a stated quality trade
-SHD_RCV_SCIS	fixed	-	unclassified: owner - shadow constant, saves GPU work without a stated quality trade
-SHD_RCV_SKIP	fixed	-	unclassified: owner - shadow constant, saves GPU work without a stated quality trade
+SHD_BLUR_MAX_PX	fixed	-	baked compile-time shadow constant (150 px, #1278 / #136 S1)
 arena_on	fixed	-	memory sizing or enable, no per-frame work change
 cm_n_off	fixed	-	debug / telemetry / test poke (dev flavours)
 cm_n_on	fixed	-	debug / telemetry / test poke (dev flavours)
@@ -33,14 +31,14 @@ g_pf_dist	fixed	-	HW A/B showed no difference; kept stock
 g_res_pending	fixed	-	correctness state: a mode request applied after the next Present, no frame-cost lever
 g_slow_pm	fixed	-	debug / telemetry / test poke (dev flavours)
 gcs_hold	fixed	-	unclassified: owner - governor policy tuning (trigger, headroom, significance, order, restore wait)
-gov_fast	fixed	-	unclassified: owner - governor policy tuning (trigger, headroom, significance, order, restore wait)
-gov_gf_trig	fixed	-	unclassified: owner - governor policy tuning (trigger, headroom, significance, order, restore wait)
-gov_hist_head	fixed	-	unclassified: owner - governor policy tuning (trigger, headroom, significance, order, restore wait)
+gov_fast	fixed	-	baked compile-time const in release (#1278 / #136 S1); TELEM-only poke
+gov_gf_trig	fixed	-	baked compile-time const in release (#1278 / #136 S1); TELEM-only poke
+gov_hist_head	fixed	-	baked compile-time const in release (#1278 / #136 S1); TELEM-only poke
 gov_res_aim	lever	LR_RES	gov.c: % of the target the resolution step aims the GPU at
 gov_res_up	lever	LR_RES	gov.c: % of the target a resolution step up must be predicted under
 gov_shd_en	fixed	-	unclassified: owner - governor policy tuning (trigger, headroom, significance, order, restore wait)
-gov_sig_def	fixed	-	unclassified: owner - governor policy tuning (trigger, headroom, significance, order, restore wait)
-gov_sig_pct	fixed	-	unclassified: owner - governor policy tuning (trigger, headroom, significance, order, restore wait)
+gov_sig_def	fixed	-	baked compile-time const in release (#1278 / #136 S1); TELEM-only poke
+gov_sig_pct	fixed	-	baked compile-time const in release (#1278 / #136 S1); TELEM-only poke
 gpass_on	fixed	-	debug / telemetry / test poke (dev flavours)
 hyb_on	fixed	-	debug / telemetry / test poke (dev flavours)
 i3_ab	fixed	-	debug / telemetry / test poke (dev flavours)
@@ -109,7 +107,7 @@ set_texf_sp	fixed	-	owner setting (mod menu / ini)
 set_vsync_menu	fixed	-	owner setting (mod menu / ini)
 set_vsync_mp	fixed	-	owner setting (mod menu / ini)
 set_vsync_sp	fixed	-	owner setting (mod menu / ini)
-shb_f1	fixed	-	unclassified: owner - shadow constant, saves GPU work without a stated quality trade
+shb_f1	fixed	-	baked compile-time const in release (#1278 / #136 S1); TELEM-only poke
 t0d_clk_req	fixed	-	debug / telemetry / test poke (dev flavours)
 t0d_on	fixed	-	debug / telemetry / test poke (dev flavours)
 t0d_reset	fixed	-	debug / telemetry / test poke (dev flavours)

@@ -81,7 +81,11 @@ u32 shd_rank(u32 shadow);                 /* src/features/shadows.c */
  * 8 binds), mirror 3 (24 at 64, 6 binds); docs/modules/shadows.md gives the cost / scene evidence. */
 u8 shb_on;
 u8 shb_rmax = 4u, shb_rmax_m = 3u;      /* TABLE VALUES: max rounds on a non-mirror / a mirror frame (reasons: task file) */
+#ifdef TELEM
 u8 shb_f1;                                /* KNOB (default 0): blur scratch mitigation, header comment */
+#else
+#define shb_f1 0u                         /* #1278 (#136 S1): baked compile-time constant in release/playtest */
+#endif
 static u16 shb_units;                     /* planned map cells this round (64 = 1, 128 = 4), excludes scratch */
 u8 shb_walk;                              /* asm reads: 0 none, 1 probe, 2 cast, 3 recv */
 u32 shb_nexth;                            /* asm reads (shb_t_obj): the handle of the round's next planned object */
@@ -280,14 +284,14 @@ GO_GR void shb_cbind(void)
  * 0x6A630's setters never change it, so no second SetViewport is needed (220c, #6). */
 /* shb_f1 2: NO_OPERATION + WAIT_FOR_IDLE (the nxdk_pgraph_tests pattern after redirecting colour) before the blur samples what the
  * caster just wrote into scratch: gpu_own.c's gown_idle, its own GOR_SHB region (gown_rawok's rule; no report entry: nothing is read back). */
+#ifdef TELEM
 GO_GR static void shb_idle(void)
 {
-#ifdef TELEM
     if (gown_idle(GOR_SHB)) shb_st[SHB_IDLE]++;
-#else
-    gown_idle(GOR_SHB);
-#endif
 }
+#else
+#define shb_idle() ((void)0)
+#endif
 /* @0x5B151 in the CAST walk (instead of the receiver walk): the blur into the slot; no window rebind. Runs after the caster draw
  * (0x5B60C before 0x5B613): the slot is complete here -> the item's CAST mark (F3) */
 GO_GR void shb_cast_walk(void)

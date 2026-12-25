@@ -442,8 +442,12 @@ u8 gov_tfilt_lv;                          /* #1124 ADAPTIVE rung 0..3 */
 static const u8 gov_tfilt_tab[4] = { 4u, 3u, 1u, 0u }; /* TRI+4X, TRI+2X, ANISO 2X, DEFAULT */
 #define GU_HIST  16u
 #define GU_PER   8u                       /* frames between non-panic changes */
+#ifdef TELEM
 u32 gov_hist_head = 12u;                  /* policy 2: % headroom under the target (PC-pokeable) */
 #define GU_HEAD  gov_hist_head
+#else
+#define GU_HEAD  12u                      /* #1278 (#136 S1): baked compile-time constant in release/playtest */
+#endif
 static u32 gu_h[GU_HIST], gu_n, gu_i, gu_over, gu_since;
 
 static u32 gw_t, gw_n, gw_cpu, gw_gpu, gw_gw, gw_gpun, gw_fr, gw_hy, gw_hyn;
@@ -500,7 +504,12 @@ u32 gov_cl_lv[CL_N];                      /* levels (tests / PC) */
 u32 gov_cl_est[CL_N];                     /* last window: CPU us / frame the next step would remove (overlay / tests) */
 static u32 cl_saved[CL_N][4];             /* (CL_AI included) */             /* estimate when each step was shed = its cost to restore */
 u32 gov_cyc_ip, gov_cyc_ptl;              /* asm: TSC of the interpolation work / particle update since the last frame (ip: pf.c PQ_IP only) */
+#ifdef TELEM
 u32 gov_sig_pct = 2u, gov_sig_def = 5u;  /* significance: % of the target / % of the deficit (PC-pokeable) */
+#else
+#define gov_sig_pct 2u                    /* #1278 (#136 S1): baked compile-time constants in release/playtest */
+#define gov_sig_def 5u
+#endif
 u32 gov_sig_last, gov_declined;           /* overlay / tests: last significance threshold; lossy steps not worth it */
 static u32 gw_cptl, tl_prev[6];
 static u32 cm_ptl, cm_tl[6], cm_ai[6], ai_prev[6];       /* us / frame: particles, node matrices per class (full rate) */
@@ -1131,7 +1140,12 @@ PF_CO static __attribute__((noinline)) u32 gv_go(u32 id, u32 bn, u32 lim, u32 cp
 #define GF_COOL  6u                       /* frames without a plan after one found nothing to step */
 #define GF_CONT  30u                      /* frames after a judge in which a FOLLOW-UP plan triggers at 92 % */
 #define GF_HOLD  100000u                  /* us: kept velocity step may step again almost immediately (~3 frames) */
+#ifdef TELEM
 u32 gov_fast = 1u, gov_gf_trig = 102u;    /* #1252: per-frame active velocity trigger (>102% target, was 115%) */
+#else
+#define gov_fast    1u                    /* #1278 (#136 S1): baked compile-time constants in release/playtest */
+#define gov_gf_trig 102u
+#endif
 u32 gov_gf_plans, gov_gf_steps, gov_gf_kept, gov_gf_rev, gov_gf_n;   /* readout / tests: plans, steps, judged kept / reverted, entries of the last plan */
 u8 gov_gf_ord[GF_NP];                     /* the last plan's LR ids in the order applied (LR_RES included) */
 struct gfe { u8 id, k; u16 rsv; u32 o0; };
