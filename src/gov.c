@@ -574,7 +574,7 @@ const struct lreg lr_tab[LR_N] __attribute__((aligned(4))) = {
     { LR_FGL,   GL_SHD,  LR_GPU | LR_CPU, 0,      LV_LOD,  PQ_NONE,  PQ_NONE,     0, PHB(GM_OBJ_) | PHB(GM_FLR_) }, /* #1225: object detail (GM_OBJ) + object shadow pass (0x5B710 in GM_FLR) */
     { LR_FGL,   GL_SEAM, LR_CPU | LR_GPU | LR_MEM, 0, LV_LOD, PQ_SEAM, PQ_SEAM_GPU, 0, PHB(GM_POST_) },             /* GEAA: isolated CPU + GPU span */
     { LR_FCL,   CL_IP,   LR_CPU,          0,      LV_SEEN, PQ_IP,    PQ_NONE,     0, 0 },
-    { LR_FCL,   CL_PTL,  LR_CPU | LR_GPU, 0,      LV_LOD,  PQ_FXF,   PQ_NONE,     0, PHB(GM_FXP_) },
+    { LR_FCL,   CL_PTL,  LR_CPU | LR_GPU, 0,      LV_LOD,  PQ_FXF,   PQ_PTL_GPU,  0, PHB(GM_FXP_) },
     { LR_FCL,   CL_TL,   LR_CPU,          0,      LV_LOD,  PQ_OBJ,   PQ_NONE,     0, 0 },                           /* tick detail: node matrices */
     { LR_FCL,   CL_AI,   LR_CPU,          0,      LV_LOD,  PQ_AI,    PQ_NONE,     0, 0 },                           /* AI perception detail */
     { LR_FPATH, 0,       LR_CPU,          LR_GPU | LR_MEM, LV_NONE, PQ_SEAM, PQ_SEAM_GPU, 0, 0 },                   /* GEAA S-CPU -> S-HYB */

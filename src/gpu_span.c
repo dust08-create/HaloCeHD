@@ -109,6 +109,9 @@ void gspan_frame(u32 gcal)
                 } else if (id == GSPAN_AA1(4)) {                    /* #1206 Slice 5: single-writer PQ_SEAM_GPU */
                     pf_us[PQ_SEAM_GPU] = gspan_us[id]; pf_r3_push(PQ_SEAM_GPU, gspan_us[id]);
                     pf_ps[PQ_SEAM_GPU] += gspan_us[id]; pf_pn[PQ_SEAM_GPU]++;
+                } else if (id == GSPAN_G12(2)) {                    /* #1286 S2: isolated GPU particle pass PQ_PTL_GPU */
+                    pf_us[PQ_PTL_GPU] = gspan_us[id]; pf_r3_push(PQ_PTL_GPU, gspan_us[id]);
+                    pf_ps[PQ_PTL_GPU] += gspan_us[id]; pf_pn[PQ_PTL_GPU]++;
                 }
             }
         }
@@ -117,4 +120,28 @@ void gspan_frame(u32 gcal)
     gs_set = s;
     gspan_frames++;
 }
+
+static __attribute__((used, noinline)) void gspan_ptl_b(void) { gspan_begin(GSPAN_G12(2)); }
+static __attribute__((used, noinline)) void gspan_ptl_e(void) { gspan_end(GSPAN_G12(2)); }
+
+/* #1286 S2: isolate particles_render (0x59D80) + q_particle_systems_render_pass (0x110C80)
+ * from weather (0x10C300) and contrails (0x17F350) inside render_window (0x5D7F2..0x5D7F7). */
+__asm__(".text\n"
+        ".globl gm_ptl_b\n"
+        "gm_ptl_b:\n"
+        "    pushal\n"
+        "    pushfl\n"
+        "    call gspan_ptl_b\n"
+        "    popfl\n"
+        "    popal\n"
+        "    jmp  0x59D80\n"
+        ".globl gm_ptl_e\n"
+        "gm_ptl_e:\n"
+        "    call 0x110C80\n"
+        "    pushal\n"
+        "    pushfl\n"
+        "    call gspan_ptl_e\n"
+        "    popfl\n"
+        "    popal\n"
+        "    ret\n");
 #pragma GCC pop_options
