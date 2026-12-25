@@ -150,7 +150,7 @@ screen_tex_hook:
     jae     .st                           ; (zoom: that row maps an RT, not a mask)
     push    eax
     mov     eax, [esp + 8]
-    mov     byte [g_zoom_mask + eax], 0
+    mov     byte [OCC_g_zoom_mask + eax], 0
     pop     eax
 .st:test    cx, cx
     jnz     .orig

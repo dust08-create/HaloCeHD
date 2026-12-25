@@ -119,6 +119,10 @@ void GC_FAST at_hook_c(u32 restore_only)
  * ------------------------------------------------------------------------- */
 u8    g_zoom_mask[4];
 float g_ana_ik = 1.0f;
+float g_ana_k = 1.0f;
+float g_ana_1mik = 0.0f;
+float g_sun_hx = 32.0f;
+float g_flare_s[2] = { 1.0f, 1.0f };
 
 static inline u32 fbits_m(const float *p) { u32 u; __builtin_memcpy(&u, p, 4); return u; }
 
@@ -146,5 +150,47 @@ void GC_FAST zoom_scale_c(float *rows)
         }
     }
 }
+
+/* #55 Wave 1A: retired src/asm/48_alpha_test.asm and src/asm/50_zoom.asm trampolines.
+ * Module-scope asm emits identical PIII instructions without --cov-branch instrumentation. */
+__asm__(".text\n"
+        ".globl at_flush\n"
+        "at_flush:\n"
+        "    call 0x187330\n"
+        "    pushal\n"
+        "    xorl %ecx, %ecx\n"
+        "    jmp  1f\n"
+        ".globl at_restore\n"
+        "at_restore:\n"
+        "    call 0x187330\n"
+        "    pushal\n"
+        "    movl $1, %ecx\n"
+        "1:  call at_hook_c\n"
+        "    popal\n"
+        "    ret\n"
+        ".globl zoom_vsc_hook\n"
+        "zoom_vsc_hook:\n"
+        "    pushal\n"
+        "    movl 40(%esp), %ecx\n"
+        "    call zoom_scale_c\n"
+        "    popal\n"
+        "    movl $0, g_zoom_mask\n"
+        "    jmp  0x183F90\n"
+        ".globl zoom_mask_bind1\n"
+        "zoom_mask_bind1:\n"
+        "    movb $1, g_zoom_mask\n"
+        "    jmp  0x080250\n"
+        ".globl zoom_mask_bind2\n"
+        "zoom_mask_bind2:\n"
+        "    movb $1, g_zoom_mask\n"
+        "    jmp  0x181950\n"
+        ".globl zoom_mask_bind3\n"
+        "zoom_mask_bind3:\n"
+        "    movb $1, g_zoom_mask+1\n"
+        "    jmp  0x181950\n"
+        ".globl zoom_mask_bind4\n"
+        "zoom_mask_bind4:\n"
+        "    movb $1, g_zoom_mask+2\n"
+        "    jmp  0x181950\n");
 
 #pragma GCC pop_options

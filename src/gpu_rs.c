@@ -149,3 +149,34 @@ TFL_GRO TFL_REG void tfl_settex(u32 tex, u32 stage)
     if (tfl_eligible(tex) != tfl_elig[s]) TFL_DIRTY |= 0x10u;
 }
 
+/* #55 Wave 1: retired src/asm/36_tex_filter.asm trampolines into owning gpu_rs.c. */
+__asm__(".text\n"
+        ".globl tex_filter_hook\n"
+        "tex_filter_hook:\n"
+        "    cmpb $0, g_tfl_eff\n"
+        "    je   0x1862B0\n"
+        "    pushal\n"
+        "    movzbl g_tfl_eff, %eax\n"
+        "    call tfl_flush\n"
+        "    popal\n"
+        "    pushl 4(%esp)\n"
+        "    call 0x1862B0\n"
+        "    pushal\n"
+        "    xorl %eax, %eax\n"
+        "    call tfl_flush\n"
+        "    popal\n"
+        "    ret  $4\n"
+        ".globl settex_hook\n"
+        "settex_hook:\n"
+        "    cmpb $0, g_tfl_eff\n"
+        "    je   1f\n"
+        "    pushal\n"
+        "    movl 40(%esp), %eax\n"
+        "    movl 36(%esp), %edx\n"
+        "    call tfl_settex\n"
+        "    popal\n"
+        "1:  pushl %ecx\n"
+        "    pushl %ebx\n"
+        "    movl 12(%esp), %ebx\n"
+        "    jmp  0x181956\n");
+
