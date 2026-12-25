@@ -1344,3 +1344,4 @@ void hyb_frame(void)
 u32 occ_prewb_off; /* PC poke: 0 pre-GM_WB active, 1 legacy post-GM_WB */
 #endif
 #pragma GCC pop_options
+#include "late_sky.c"                       /* #1192: late skybox rendering w/ NV2A Early-Z rejection (module: fx) */
