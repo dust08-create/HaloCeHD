@@ -113,6 +113,7 @@ uint32_t                mem_frame_leaks; /* #1206 Slice 5: frame-arena handles s
 static u8               mem_swept, mem_frame_chunk = 0xFFu, mem_low_wb_chunk = 0xFFu, mem_press_latch, mem_frame_live;
 #ifndef H7_MEMORY_HOSTTEST
 void mem_sound_tick(u32 avail_pg);
+void mem_tex_tick(u32 avail_pg);
 #endif
 
 #ifdef TELEM
@@ -865,6 +866,7 @@ void mem_frame_tick(void)
         if ((mem_frame_seq & 31u) == 0u && mem_krnl_query(&tot_pg, &avail_pg)) {
             if (avail_pg < MEM_TRIM_FLOOR_PG) mem_chunk_trim_idle(MEM_TRIM_FLOOR_PG - avail_pg);
             mem_sound_tick(mem_press_latch ? 0u : avail_pg);
+            mem_tex_tick(mem_press_latch ? 0u : avail_pg);
         }
     }
 #endif
@@ -1315,5 +1317,6 @@ static void mem_drill_run(void)
 
 #ifndef H7_MEMORY_HOSTTEST
 #include "mem_sound.c"
+#include "mem_tex.c"
 #pragma GCC pop_options
 #endif
