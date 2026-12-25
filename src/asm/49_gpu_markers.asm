@@ -236,11 +236,7 @@ gm_ctx:
     dd g_lgt_last_us                          ; 0x130
     dd g_lgt_last_m                           ; 0x134
     dd g_lgt_last_n                           ; 0x138
-    dd g_sky_skipped                          ; 0x13C
-    dd g_sky_scissored                        ; 0x140
-    dd g_sky_last_s                           ; 0x144
-    dd g_sky_last_c                           ; 0x148
-    dd OCC_pf_u_mk                            ; 0x14C
+    dd OCC_pf_u_mk                            ; 0x13C
     dd OCC_pf_u_upsc                          ; 0x150
     dd OCC_pf_s_ovlg                          ; 0x154
     dd OCC_pf_p_ovlg                          ; 0x158

@@ -10,15 +10,15 @@
 
 typedef unsigned int h7_ps_u32;
 
-/* Sub-split buckets for CPU REST (frame CPU minus top-level TICK/AI/OBJ/FXF/SEAM/CULL/IP/GOV/LCLIP). */
+/* Sub-split buckets for CPU REST (active render-submission CPU inside render_window). */
 enum h7_prof_rest_bucket {
-    H7_PR_AI_PATH = 0,
-    H7_PR_PHYS    = 1,
-    H7_PR_INPUT   = 2,
-    H7_PR_ANIM    = 3,
-    H7_PR_SCRIPT  = 4,
-    H7_PR_OTHER   = 5,
-    H7_PR_COUNT   = 6
+    H7_PR_OBJ   = 0,  /* GM_OBJ (3): render_objects 0x05B760 */
+    H7_PR_BSP1  = 1,  /* GM_BSP1 (4): render_bsp 0x054740 */
+    H7_PR_LIT   = 2,  /* GM_LIT (5..10): flares, lights, decals, env shadows, spec */
+    H7_PR_WLDN  = 3,  /* GM_WLDN (11..16): multi-pass BSP, mirrors, reflections, fog */
+    H7_PR_FX    = 4,  /* GM_FX..HUD (17..24): particles, water, transparents, post, HUD */
+    H7_PR_OTHER = 5,  /* unaccounted remainder of REST (pre-window / misc) */
+    H7_PR_COUNT = 6
 };
 
 /* Sub-split GPU pass buckets (matches profiling.md GPU line grouping). */
@@ -45,9 +45,47 @@ struct h7_prof_subsplit {
 static inline const char *h7_prof_rest_label(h7_ps_u32 idx)
 {
     static const char *const k_labels[H7_PR_COUNT] = {
-        "PATH", "PHYS", "INP", "ANIM", "SCR", "OTH"
+        "OBJ", "BSP1", "LIT", "WLDN", "FX", "OTH"
     };
     return (idx < H7_PR_COUNT) ? k_labels[idx] : "?";
+}
+
+/* Map a GM_* render-window phase index to its CPU REST sub-split bucket (H7_PR_COUNT = none). */
+static inline h7_ps_u32 h7_prof_sub_mark_bucket(h7_ps_u32 marker)
+{
+    if (marker == 3u)
+        return H7_PR_OBJ;
+    if (marker == 4u)
+        return H7_PR_BSP1;
+    if (marker >= 5u && marker <= 10u)
+        return H7_PR_LIT;
+    if (marker >= 11u && marker <= 16u)
+        return H7_PR_WLDN;
+    if (marker >= 17u && marker <= 24u)
+        return H7_PR_FX;
+    return H7_PR_COUNT;
+}
+
+/* Accumulate net render-submission cycles for prev_mk, excluding GPU waits (dw) and
+ * separately-bucketed mod CPU spans such as CULL/SEAM (de). */
+static inline void h7_prof_sub_record(struct h7_prof_subsplit *s,
+                                      h7_ps_u32 prev_mk,
+                                      h7_ps_u32 dt,
+                                      h7_ps_u32 dw,
+                                      h7_ps_u32 de)
+{
+    h7_ps_u32 b, sub, net;
+    if (!s)
+        return;
+    b = h7_prof_sub_mark_bucket(prev_mk);
+    if (b >= H7_PR_OTHER)
+        return;
+    sub = (0xFFFFFFFFu - dw < de) ? 0xFFFFFFFFu : (dw + de);
+    net = (dt > sub) ? (dt - sub) : 0u;
+    if (0xFFFFFFFFu - s->rest_cyc[b] < net)
+        s->rest_cyc[b] = 0xFFFFFFFFu;
+    else
+        s->rest_cyc[b] += net;
 }
 
 static inline const char *h7_prof_gpu_label(h7_ps_u32 idx)

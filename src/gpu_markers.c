@@ -60,7 +60,7 @@ static inline u32 gm_ovlap(u32 start, u32 end, u32 base, s32 p_lo, s32 p_hi)
 }
 
 /* Bridge table populated statically in src/asm/49_gpu_markers.asm.
- * Field order is ABI-locked with gm_ctx in 49_gpu_markers.asm (115 x u32 = 0x1CC B). */
+ * Field order is ABI-locked with gm_ctx in 49_gpu_markers.asm (111 x u32 = 0x1BC B). */
 struct gm_ctx {
     /* Constants / equates */
     u32 d3d_dev;                          /* 0x000: D3D_DEV */
@@ -148,10 +148,6 @@ struct gm_ctx {
     u32 *g_lgt_last_us;                   /* 0x130 */
     u32 *g_lgt_last_m;                    /* 0x134 */
     u32 *g_lgt_last_n;                    /* 0x138 */
-    u32 *g_sky_skipped;                   /* 0x13C */
-    u32 *g_sky_scissored;                 /* 0x140 */
-    u32 *g_sky_last_s;                    /* 0x144 */
-    u32 *g_sky_last_c;                    /* 0x148 */
 
     /* C globals exported with OCC_ prefix */
     u32 *pf_u_mk;                         /* 0x14C: OCC_pf_u_mk */
@@ -191,7 +187,7 @@ struct gm_ctx {
 };
 
 #if defined(__i386__)
-_Static_assert(sizeof(struct gm_ctx) == 0x1CC, "gm_ctx ABI size mismatch");
+_Static_assert(sizeof(struct gm_ctx) == 0x1BC, "gm_ctx ABI size mismatch");
 #endif
 
 static inline u32 gm_xchg_zero(u32 *p)
@@ -347,9 +343,34 @@ static void GM_ATTR gm_mark_one(const struct gm_ctx *c, u32 marker, u32 set)
     }
 }
 
+#ifdef TELEM
+/* #1058: sub-split render-submission CPU REST across GM_OBJ / GM_BSP1 / GM_LIT / GM_WLDN / GM_FX
+ * on every frame (even when set_pstats == 0), net of GPU waits and separately-bucketed CULL/SEAM. */
+static u32 gm_sub_mk = 0xFFu;
+static u32 gm_sub_tsc, gm_sub_wait, gm_sub_excl;
+
+static inline void GM_ATTR gm_sub_step(const struct gm_ctx *c, u32 marker)
+{
+    u32 now = pf_now();
+    u32 wait = *c->g_wait_run;
+    u32 excl = pf_cyc[PQ_CULL] + pf_cyc[PQ_SEAM];
+    if (gm_sub_mk != 0xFFu) {
+        u32 de = (excl >= gm_sub_excl) ? (excl - gm_sub_excl) : 0u;
+        h7_prof_sub_record(&pf_sub, gm_sub_mk, now - gm_sub_tsc, wait - gm_sub_wait, de);
+    }
+    gm_sub_tsc = now;
+    gm_sub_wait = wait;
+    gm_sub_excl = excl;
+    gm_sub_mk = (marker == c->gm_present) ? 0xFFu : marker;
+}
+#endif
+
 void GM_ATTR gpu_mark_c(const struct gm_ctx *c, u32 marker)
 {
     u32 t0, set;
+#ifdef TELEM
+    gm_sub_step(c, marker);
+#endif
     if (*c->g_gmark == 0u)
         return;
     t0 = pf_now();
@@ -410,10 +431,6 @@ void GM_ATTR gpu_frame_c(const struct gm_ctx *c)
     /* Marker CPU cost per frame (MK) */
     tpu = *c->g_tsc_per_us;
     *c->pf_u_mk = tpu ? (gm_xchg_zero(c->g_gm_cyc) / tpu) : gm_xchg_zero(c->g_gm_cyc);
-
-    /* Sky stats */
-    *c->g_sky_last_s = gm_xchg_zero(c->g_sky_skipped);
-    *c->g_sky_last_c = gm_xchg_zero(c->g_sky_scissored);
 
     if (*c->g_gmark == 0u)
         return;
