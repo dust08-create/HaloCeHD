@@ -47,9 +47,17 @@ u32 g_aa1x_va;                                /* S, the 1x composite surface's p
 u32 g_aa1x_surf[6];                           /* its D3DSurface header */
 u32 g_aa1x_halo_bb;                           /* Halo's screen target (0x2E35A4) while S is the target */
 u32 g_aa1x_count;                             /* composites begun (telemetry) */
+#ifdef TELEM
 u8  g_aa1x_en = 1;                            /* PC-pokeable A/B: 0 stretches into the AA back buffer */
+#else
+#define g_aa1x_en 1u                          /* #1280 (#136 S2): baked compile-time constant in release/playtest */
+#endif
 u8  g_aa1x_on, g_aa1x_pres, g_aa1x_pass;      /* S is the target / Present copies S / this frame's HUD goes into S (35_hybrid_480w.asm) */
+#ifdef TELEM
 u8  g_aa1p;                                   /* one pass (PC poke): stretch straight from the AA back buffer, no resolve pass */
+#else
+#define g_aa1p 0u                             /* #1280 (#136 S2): baked compile-time constant in release/playtest */
+#endif
 
 /* the pitch-aligned size of a 1x surface like the front buffer template (dev+0x2168), from its Size word; 0 = no template */
 static u32 rs_size(void)

@@ -89,7 +89,9 @@ g_aa1x_va             equ OCC_g_aa1x_va
 g_aa1x_surf           equ OCC_g_aa1x_surf
 g_aa1x_on             equ OCC_g_aa1x_on
 g_aa1x_pres           equ OCC_g_aa1x_pres
+%ifdef TELEM
 g_aa1x_en             equ OCC_g_aa1x_en
+%endif
 resolve_free          equ OCC_resolve_free
 aa1x_free             equ OCC_aa1x_free
 aa1x_setup_hook       equ OCC_aa1x_setup_hook
