@@ -116,6 +116,10 @@ u32                  pbj_rgn[GP_MAX_ACTIVE][3]; /* { phys|0x80000000 start, end,
 static u32           gp_rgn_lin[GP_MAX_ACTIVE];
 static u32           gp_wr, gp_fsnap_wr, gp_vs_ceil = 136u;
 static u32           gp_fsnap_fno[GP_FSNAP_MAX];
+u32                  gp_armed = 1u; /* 0 = no consumer needs slots this frame; skip gp_arm() */
+static u32           gp_last_va, gp_last_fno, gp_c_fno, gp_c_fidx;
+static u32           gp_c_rt, gp_c_z, gp_c_coff, gp_c_zoff;
+static u32           gp_c_vx, gp_c_vy, gp_c_vw, gp_c_vh, gp_c_z0, gp_c_z1;
 
 static const mem_contract_t gp_mem_contract = {
     .req = { 0xC110u, 64u, 5120u, 5120u, 5120u, 0u, (u8)MEM_LIFE_PERM, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_REFUSE, 0 },
@@ -205,6 +209,14 @@ void gp_reset_slots(void)
     for (k = 0u; k < GP_MAX_SLOTS; k++) gp_slots[k].va = 0u;
     for (k = 0u; k < GP_FSNAP_MAX; k++) gp_fsnap_fno[k] = 0u;
     gp_fsnap_wr = 0u;
+    gp_c_fno = 0u; gp_last_va = 0u; gp_last_fno = 0u;
+}
+
+static u32 gp_vsc_eq(const u32 *a, const u32 *b)
+{
+    u32 i;
+    for (i = 0u; i < 16u; i++) if (a[i] != b[i]) return 0u;
+    return 1u;
 }
 
 static u32 gp_fsnap_dedup(const struct gp_frame_snap *cand, u32 *out_fidx)
@@ -240,14 +252,16 @@ u32 gp_arm(u32 tag)
 {
     volatile u32 *dev = (volatile u32 *)PBJ_DEV;
     u32 rt = GC_D(0x40C), z = GC_D(0x410), obj = GC_D(0x470), k;
-    u32 csz, zsz, cfmt, zfmt, cpitch, zpitch, strm0_vb, fidx, va, sid;
+    u32 strm0_vb, fidx, va, sid;
     s32 cur_vs = GC_HALO_VS;
-    float zscale = 16777215.0f;
-    struct gp_frame_snap fs;
     struct gp_raw_slot raw;
     struct gp_slot tmp;
-    union { float f; u32 u; } fu, z0, z1;
+    union { float f; u32 u; } z0, z1;
 
+    if (!gp_armed) return GP_SID_NONE;
+    va = dev[0];
+    if (gp_last_fno == occ_frame_no && va >= gp_last_va && va - gp_last_va < 256u) return GP_SID_NONE;
+    if (va < dev[4] || va + 8u > dev[1] || va + 8u > dev[5]) { GP_SF(11); return GP_SID_NONE; }
     if (!rt || !z || !obj) { GP_SF(0); return GP_SID_NONE; }
     if (GC_D(0xC) & 0x100u) { GP_SF(1); return GP_SID_NONE; }
     if (!(*(volatile const u32 *)(obj + 4u) & 4u)) { GP_SF(2); return GP_SID_NONE; }
@@ -263,38 +277,58 @@ u32 gp_arm(u32 tag)
             raw.vs_start = slot;
         }
     }
-    csz = *(volatile const u32 *)(rt + 0x10u);
-    zsz = *(volatile const u32 *)(z  + 0x10u);
-    if (!csz || !zsz) { GP_SF(6); return GP_SID_NONE; }
-    cfmt = gp_nv_col_fmt(*(volatile const u32 *)(rt + 0x0Cu) >> 8);
-    zfmt = gp_nv_z_fmt(*(volatile const u32 *)(z + 0x0Cu) >> 8, &zscale);
-    if (!cfmt || !zfmt) { GP_SF(7); return GP_SID_NONE; }
-    cpitch = ((csz >> 24) + 1u) * 64u;
-    zpitch = ((zsz >> 24) + 1u) * 64u;
     strm0_vb = GC_STRM[2];
-    if (!strm0_vb || zpitch < 64u) { GP_SF(8); return GP_SID_NONE; }
+    if (!strm0_vb) { GP_SF(8); return GP_SID_NONE; }
     {
         u32 vx = GC_D(0xB00), vy = GC_D(0xB04), vw = GC_D(0xB08), vh = GC_D(0xB0C);
+        u32 coff = *(volatile const u32 *)(rt + 4u) & 0x0FFFFFFFu;
+        u32 zoff = *(volatile const u32 *)(z  + 4u) & 0x0FFFFFFFu;
         z0.u = GC_D(0xB10); z1.u = GC_D(0xB14);
         if (!vw || !vh) { GP_SF(9); return GP_SID_NONE; }
-        fs.clip_h     = (vw << 16) | (vx & 0xFFFFu);
-        fs.clip_v     = (vh << 16) | (vy & 0xFFFFu);
-        fs.surf_fmt   = 0x100u | zfmt | cfmt;
-        fs.surf_pitch = (zpitch << 16) | (cpitch & 0xFFFFu);
-        fs.col_off    = *(volatile const u32 *)(rt + 4u) & 0x0FFFFFFFu;
-        fs.z_off      = *(volatile const u32 *)(z  + 4u) & 0x0FFFFFFFu;
-        fu.f = (float)vx + (float)vw * 0.5f + 0.53125f; fs.vp_off[0] = fu.u;
-        fu.f = (float)vy + (float)vh * 0.5f + 0.53125f; fs.vp_off[1] = fu.u;
-        fu.f = z0.f * zscale;                           fs.vp_off[2] = fu.u;
-        fs.vp_off[3] = 0u;
-        fu.f = (float)vw * 0.5f;                        fs.vp_scale[0] = fu.u;
-        fu.f = -(float)vh * 0.5f;                       fs.vp_scale[1] = fu.u;
-        fu.f = (z1.f - z0.f) * zscale;                  fs.vp_scale[2] = fu.u;
-        fs.vp_scale[3] = 0u;
-        fu.f = z0.f * zscale; fs.clip_min = fu.u;
-        fu.f = z1.f * zscale; fs.clip_max = fu.u;
+        if (gp_c_fno == occ_frame_no && gp_fsnap_fno[gp_c_fidx] == occ_frame_no &&
+            rt == gp_c_rt && z == gp_c_z && coff == gp_c_coff && zoff == gp_c_zoff &&
+            vx == gp_c_vx && vy == gp_c_vy && vw == gp_c_vw && vh == gp_c_vh &&
+            z0.u == gp_c_z0 && z1.u == gp_c_z1 &&
+            gp_vsc_eq(gp_fsnap[gp_c_fidx].vsc, &g_vsm[0][0])) {
+            fidx = gp_c_fidx;
+        } else {
+            struct gp_frame_snap fs;
+            union { float f; u32 u; } fu;
+            float zscale = 16777215.0f;
+            u32 csz = *(volatile const u32 *)(rt + 0x10u);
+            u32 zsz = *(volatile const u32 *)(z  + 0x10u);
+            u32 cfmt, zfmt, cpitch, zpitch;
+            if (!csz || !zsz) { GP_SF(6); return GP_SID_NONE; }
+            cfmt = gp_nv_col_fmt(*(volatile const u32 *)(rt + 0x0Cu) >> 8);
+            zfmt = gp_nv_z_fmt(*(volatile const u32 *)(z + 0x0Cu) >> 8, &zscale);
+            if (!cfmt || !zfmt) { GP_SF(7); return GP_SID_NONE; }
+            cpitch = ((csz >> 24) + 1u) * 64u;
+            zpitch = ((zsz >> 24) + 1u) * 64u;
+            if (zpitch < 64u) { GP_SF(8); return GP_SID_NONE; }
+            fs.clip_h     = (vw << 16) | (vx & 0xFFFFu);
+            fs.clip_v     = (vh << 16) | (vy & 0xFFFFu);
+            fs.surf_fmt   = 0x100u | zfmt | cfmt;
+            fs.surf_pitch = (zpitch << 16) | (cpitch & 0xFFFFu);
+            fs.col_off    = coff;
+            fs.z_off      = zoff;
+            fu.f = (float)vx + (float)vw * 0.5f + 0.53125f; fs.vp_off[0] = fu.u;
+            fu.f = (float)vy + (float)vh * 0.5f + 0.53125f; fs.vp_off[1] = fu.u;
+            fu.f = z0.f * zscale;                           fs.vp_off[2] = fu.u;
+            fs.vp_off[3] = 0u;
+            fu.f = (float)vw * 0.5f;                        fs.vp_scale[0] = fu.u;
+            fu.f = -(float)vh * 0.5f;                       fs.vp_scale[1] = fu.u;
+            fu.f = (z1.f - z0.f) * zscale;                  fs.vp_scale[2] = fu.u;
+            fs.vp_scale[3] = 0u;
+            fu.f = z0.f * zscale; fs.clip_min = fu.u;
+            fu.f = z1.f * zscale; fs.clip_max = fu.u;
+            memcpy(fs.vsc, g_vsm, 64u);
+            if (!gp_fsnap_dedup(&fs, &fidx)) { GP_SF(11); return GP_SID_NONE; }
+            gp_c_fno = occ_frame_no; gp_c_fidx = fidx;
+            gp_c_rt = rt; gp_c_z = z; gp_c_coff = coff; gp_c_zoff = zoff;
+            gp_c_vx = vx; gp_c_vy = vy; gp_c_vw = vw; gp_c_vh = vh;
+            gp_c_z0 = z0.u; gp_c_z1 = z1.u;
+        }
     }
-    memcpy(fs.vsc, g_vsm, 64u);
 
     raw.rs_zen        = GC_RS[TF_RS_ZEN];
     raw.rs_zwrite     = GC_RS[TF_RS_ZWRITE];
@@ -318,14 +352,13 @@ u32 gp_arm(u32 tag)
     raw.used          = 0u;
     raw.tag           = tag & 0xFu;
 
-    va = dev[0];
-    if (va < dev[4] || va + 8u > dev[1] || va + 8u > dev[5]) { GP_SF(11); return GP_SID_NONE; }
-    if (!gp_fsnap_dedup(&fs, &fidx)) { GP_SF(11); return GP_SID_NONE; }
     raw.fidx = fidx;
     if (!gp_pack_slot(&tmp, &raw)) { GP_SF(11); return GP_SID_NONE; }
 
     *(volatile u32 *)va = GP_NOP(va);
     dev[0] = va + 4u;
+    gp_last_va = va;
+    gp_last_fno = occ_frame_no;
     pbj_track((const u32 *)dev);
     tmp.va  = va;
     tmp.lin = pbj_lin((const u32 *)dev, va);
@@ -344,13 +377,14 @@ u32 gp_claim_ps(u32 min_frame, u32 margin, s32 want_ps, u32 *out_sid)
 
     if (gp_rgn_find_free(glin) >= GP_MAX_ACTIVE) return 0u;
     for (i = 0u; i < GP_MAX_SLOTS; i++) {
-        u32 sid = (gp_wr + i) & (GP_MAX_SLOTS - 1u);
+        u32 sid = (gp_wr - 1u - i) & (GP_MAX_SLOTS - 1u);
         u32 f16 = gp_slots[sid].meta & 0xFFFFu;
         u32 fidx = (gp_slots[sid].meta >> 25) & 7u;
         u32 fno = gp_fsnap_fno[fidx];
         u32 dist;
+        if (!gp_slots[sid].va) break;
+        if ((s16)(f16 - (min_frame & 0xFFFFu)) < 0) break;
         if (!fno || (fno & 0xFFFFu) != f16) continue;
-        if ((s16)(f16 - (min_frame & 0xFFFFu)) < 0) continue;
         if (want_ps >= 0 && gp_slot_ps_has(sid) != (u32)want_ps) continue;
         if (!gp_can_fill_at(sid, margin, put_lin, glin, ring)) continue;
         dist = gp_slots[sid].lin - glin;

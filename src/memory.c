@@ -188,6 +188,8 @@ static int mem_chunk_add(u32 base, u32 size, u8 zone)
     mem_ch[c].zone = zone; mem_ch[c].in_use = 1u;
     sp->base = base; sp->size = size; sp->chunk = (u8)c; sp->used = 0;
     mem_st_own.capacity_bytes += size;
+    /* Keep mm[2] + mem_free_win_min invariant as kernel pages transfer into arena chunks. */
+    __atomic_fetch_add(&mem_free_win_min, size, __ATOMIC_RELAXED);
     if (zone == (u8)MEM_ZONE_GENERAL &&
         (mem_frame_chunk >= MEM_MAX_CHUNKS || size > mem_ch[mem_frame_chunk].size))
         mem_frame_chunk = (u8)c;
@@ -237,7 +239,11 @@ void mem_arena_sweep(void)
         low_wb_sz = MEM_MIN_CHUNK > (256u << 10) ? MEM_MIN_CHUNK : (256u << 10);
         if (budget >= low_wb_sz) {
             low_wb_va = MEM_KALLOC(low_wb_sz, MEM_GEN_LO, MEM_LOW_MAX, 0x1000u, MEM_PROT_CACHED);
-            if (low_wb_va) budget -= low_wb_sz;
+            if (low_wb_va) {
+                mem_low_wb_chunk = (u8)mem_chunk_add(low_wb_va, low_wb_sz, (u8)MEM_ZONE_GENERAL);
+                n_ch++;
+                budget -= low_wb_sz;
+            }
         }
     }
     low_cap = budget >> 2;
@@ -245,12 +251,11 @@ void mem_arena_sweep(void)
     if (low_cap > MEM_LOW_DMA_CAP) low_cap = MEM_LOW_DMA_CAP;
     for (sz = MEM_MAX_CHUNK; sz >= MEM_MIN_CHUNK && budget >= MEM_MIN_CHUNK; sz >>= 1) {
         while (budget >= sz) {
-            u32 max_ch = low_wb_va ? (MEM_MAX_CHUNKS - 1u) : MEM_MAX_CHUNKS;
-            /* Guarantee GENERAL gets chunk 0 (+ mem_frame_chunk), without starving LOW_DMA below low_cap. */
+            /* Guarantee GENERAL gets a large frame chunk, without starving LOW_DMA below low_cap. */
             u32 want_low = (gen_got > 0u && low_got + sz <= low_cap) ? 1u : 0u;
             u32 va;
             u8 zone = (u8)MEM_ZONE_LOW_DMA;
-            if (n_ch >= max_ch) break;
+            if (n_ch >= MEM_MAX_CHUNKS) break;
             if (!want_low && low_got < low_cap && budget - sz < low_cap - low_got) break;
             va = want_low ? MEM_KALLOC(sz, 0u, MEM_LOW_MAX, 0x1000u, MEM_PROT_WC) : 0u;
             if (!va) {
@@ -264,8 +269,8 @@ void mem_arena_sweep(void)
             budget -= sz;
         }
     }
-    if (low_wb_va)
-        mem_low_wb_chunk = (u8)mem_chunk_add(low_wb_va, low_wb_sz, (u8)MEM_ZONE_GENERAL);
+    /* Re-baseline win_min after initial harvest so dv_avail_sample never pairs post-sweep mm[2] with pre-sweep 0. */
+    __atomic_store_n(&mem_free_win_min, __atomic_load_n(&mem_free_now, __ATOMIC_RELAXED), __ATOMIC_RELAXED);
 }
 #endif
 
