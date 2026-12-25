@@ -437,6 +437,9 @@ u32 gov_res_F, gov_res_changes;           /* overlay / telemetry: F x 1000, chan
  *   1 model (gr_*: learned GPU model, per 0.5 s window, jumps down / probes up)
  *   2 frame-history (Unreal-style: 16-frame history, headroom, panic after 3 frames over, 1 step up per period) */
 u32 gov_policy = 1;
+extern u8 set_texfilt, g_tfl_eff;         /* ui_opts.c / gpu_rs.c: #1124 texture filter mode & effective mode */
+u8 gov_tfilt_lv;                          /* #1124 ADAPTIVE rung 0..3 */
+static const u8 gov_tfilt_tab[4] = { 4u, 3u, 1u, 0u }; /* TRI+4X, TRI+2X, ANISO 2X, DEFAULT */
 #define GU_HIST  16u
 #define GU_PER   8u                       /* frames between non-panic changes */
 u32 gov_hist_head = 12u;                  /* policy 2: % headroom under the target (PC-pokeable) */
@@ -1492,6 +1495,11 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
         if (gr_since < 0xFFFFu) gr_since++;
     }
     gov_last_cpu = cpu; gov_last_gpu = gpu; gov_last_lim = lim; gov_last_target = target_us; gov_last_bn = bn;
+    {   /* #1124 ADAPTIVE texture filtering: step rung 0..3 branchlessly on GPU over/under windows */
+        u32 up = (u32)(set_texfilt == 5u) & (u32)(bn == GR_GPU) & (u32)(over != 0u) & (u32)(gov_tfilt_lv < 3u);
+        u32 dn = (u32)(set_texfilt == 5u) & (u32)(under != 0u) & (u32)(gov_tfilt_lv > 0u);
+        gov_tfilt_lv = (u8)((u32)gov_tfilt_lv + up - dn);
+    }
     {
         u32 mp = mem_pressure_active();
         gov_plan_sync(target_us, bn, mp);
@@ -1718,6 +1726,7 @@ void gov_reset(void)
     }
     gf_pend = gf_n = gf_ne = gf_cool = gf_ok = gf_cont = 0; gf_phz(); gov_gf_plans = gov_gf_steps = gov_gf_kept = gov_gf_rev = gov_gf_n = 0;
     gov_cs_lv = 0; gcs_apply(); gcs_hold = 2000000u; gcs_rest = 0; gcs_room = 0; gov_cs_changes = 0;
+    gov_tfilt_lv = 0u;
     gcs_judge = 0; gcs_shold = 0; gcs_since = 0; gov_cs_kept = gov_cs_undone = 0;
     gov_zero((u32 *)&gov_plan, (u32)(sizeof(gov_plan) / 4u));
 }
@@ -1848,6 +1857,10 @@ static s32 gg_step(u32 frame_tsc)
     g_lgt_mr = gov_lv[1] < 1u ? 1u : 0u;
     g_lgt_live = gov_lv[1] < 2u ? 1u : 0u;
     g_gov_lv = gov_lv[2] > 4u ? 4u : gov_lv[2];
+    {
+        u8 m = set_texfilt < 6u ? set_texfilt : 0u;
+        g_tfl_eff = (m == 5u) ? gov_tfilt_tab[gov_tfilt_lv & 3u] : m;
+    }
     h = 0xFFFFFFFFu;
 #ifdef TELEM
     if (g_dyn_force) {

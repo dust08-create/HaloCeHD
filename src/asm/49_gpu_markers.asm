@@ -297,4 +297,3 @@ g_gt_cprev:  dd 0                             ; CPU TSC at the last Present read
 g_gcal:      dd 1024                          ; GPU timestamp scale (1024 = as reported)
 gcal_c:      dd 0                             ; CPU us / GPU us sums for the next scale
 gcal_g:      dd 0
-tf_aniso:    dd 2, 4

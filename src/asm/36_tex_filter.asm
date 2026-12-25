@@ -9,13 +9,10 @@
 ; ---------------------------------------------------------------------------
 ; Replaces the CALL 0x1862B0 (texture stage state flush) at 0x187366.
 tex_filter_hook:
-    cmp     byte [set_texfilt], 0
+    cmp     byte [OCC_g_tfl_eff], 0
     je      0x1862B0
     pushad
-    movzx   eax, byte [set_texfilt]     ; 1 = ANISO 2X, 2 = ANISO 4X
-    dec     eax
-    and     eax, 1
-    mov     eax, [tf_aniso + eax*4]     ; EAX = aniso (regparm)
+    movzx   eax, byte [OCC_g_tfl_eff]   ; 1=2X, 2=4X, 3=TRI+2X, 4=TRI+4X
     call    OCC_tfl_flush               ; force the filters in D3D's copy (Halo's values saved)
     popad
     push    dword [esp + 4]
@@ -29,7 +26,7 @@ tex_filter_hook:
 ; SetTexture entry (JMP @0x181950): with an override active, tfl_settex marks
 ; the filter flush dirty (0x10) only when this stage's eligibility changes.
 settex_hook:
-    cmp     byte [set_texfilt], 0
+    cmp     byte [OCC_g_tfl_eff], 0
     je      .o
     pushad
     mov     eax, [esp + 32 + 8]         ; EAX = texture (SetTexture arg 2)
