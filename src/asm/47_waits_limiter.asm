@@ -57,6 +57,23 @@ ld_bot:
     mov     esi, [esp + 0xC]
     jmp     0x1882D6
 
+; #1198: bounded idle-GPU recovery for CDevice_BlockOnFence spin loop (0x00188384..0x0018838D).
+; Entry regs: EDX = ref_ptr ([dev+0x3F0]), EDI = cur_time ([dev+0x1C]), EAX = cur_time - target.
+; Fast path checks once inline; slow path calls integer-only cdecl OCC_bot_spin_wait(EDX, EDI, EAX)
+; preserving EBX/EDI/ESI/EBP and x87/XMM before resuming 0x0018838E (pop ebx/edi/esi/ebp; ret 8).
+bot_spin_hook:
+    mov     ecx, [edx]
+    mov     esi, edi
+    sub     esi, ecx
+    cmp     eax, esi
+    jae     0x18838E
+    push    eax
+    push    edi
+    push    edx
+    call    OCC_bot_spin_wait
+    add     esp, 12
+    jmp     0x18838E
+
 ; (153 F2): the two CPU-waits-on-GPU inside D3D that no meter saw (booked as CPU busy = REST, so the governor
 ; overstated CPU exactly when GPU-bound). Both book as WL_GW plus their own cumulative TSC (g_gw_w3 / g_gw_w10,
 ; append-only, never reset: PC tools (xbx peek) and tests take deltas).
