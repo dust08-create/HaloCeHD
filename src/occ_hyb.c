@@ -86,6 +86,7 @@ u32 hyb_va, hyb_bva; /* depth 0+1 (144 KB cached) / slot body (64..128 KB WC < 6
 u32 hyb_force_late; /* #1206 Slice 5/7 test poke: 1 = force H_LATE zero-wait CPU fallback */
 u32 hyb_sky_off;    /* #1206 Slice A A/B escape poke: 0 = sky scissor enabled on hyb_used, 1 = disabled */
 u32 hyb_scn_off;    /* #1206 Slice B A/B escape poke: 0 = scenery in the GPU pass, 1 = CPU occ_scen_raster */
+u32 hy_hiz_fast = 1u; /* #1282 (#1261 S1): 1 = fused streaming MMX hy_z -> hiz (0 = legacy occ_zb + erode) */
 #define HY_SCN_OFF()      (hyb_scn_off)
 u32 hyb_st[H_N];
 u8  hyb_ring[64];
@@ -103,6 +104,7 @@ u32 hyb_ri;
 #define HY_RING_PUSH(v)   ((void)0)
 #define HY_FORCE_LATE()   (0u)
 #define HY_SCN_OFF()      (0u)
+#define hy_hiz_fast       1u /* #1282 (#1261 S1): always on in release/playtest */
 #define hy_us             pf_to_us   /* pf.h (all flavours) */
 #endif
 
@@ -1172,6 +1174,85 @@ __attribute__((optimize("O2"))) static void hy_collect_zb(u32 k, u16 *zb, u16 *h
 	}
 }
 
+/* #1282 (#1261 S1): single-pass fused PIII MMX/SSE1 (pxor/pmulhuw/pminsw/pmaxsw/pshufw/prefetchnta, NO SSE2).
+ * Streams 8 rows of cached WB LIN_D16 hy_z[k] (512 B/row) per tile band -> converts q = ((65535 - d) * hy_F) >> 16,
+ * writes exact occ_zb once, and computes REAL min_q (hz) and max_q (hx) per 8x8 tile in registers.
+ * Eliminates the 3-pass 3x3 erode (hr_h) and the second 72 KB occ_zb read in hy_rb_tiles while keeping 100% exact per-texel culling. */
+#define HY_FR(o) \
+		"movq    " #o "(%[s]), %%mm2\n\t" \
+		"movq    " #o "+8(%[s]), %%mm3\n\t" \
+		"pxor    %%mm4, %%mm2\n\t" \
+		"pxor    %%mm4, %%mm3\n\t" \
+		"pmulhuw %%mm5, %%mm2\n\t" \
+		"pmulhuw %%mm5, %%mm3\n\t" \
+		"movq    %%mm2, " #o "(%[d])\n\t" \
+		"movq    %%mm3, " #o "+8(%[d])\n\t" \
+		"pxor    %%mm7, %%mm2\n\t" \
+		"pxor    %%mm7, %%mm3\n\t" \
+		"pminsw  %%mm2, %%mm0\n\t" \
+		"pminsw  %%mm3, %%mm0\n\t" \
+		"pmaxsw  %%mm2, %%mm6\n\t" \
+		"pmaxsw  %%mm3, %%mm6\n\t"
+__attribute__((optimize("O2"))) static void hy_collect_zb_fused_strip(const u16 *s, u16 *d, u16 *hz, u16 *hx)
+{
+	u32 n = HY_TW, t;
+	__asm__ volatile(
+		"movq    %[k], %%mm7\n\t"
+		"movq    %[f], %%mm5\n\t"
+		"pcmpeqw %%mm4, %%mm4\n\t"
+		"1:\n\t"
+		"prefetchnta 2048(%[s])\n\t"
+		"movq    (%[s]), %%mm0\n\t"
+		"movq    8(%[s]), %%mm1\n\t"
+		"pxor    %%mm4, %%mm0\n\t"
+		"pxor    %%mm4, %%mm1\n\t"
+		"pmulhuw %%mm5, %%mm0\n\t"
+		"pmulhuw %%mm5, %%mm1\n\t"
+		"movq    %%mm0, (%[d])\n\t"
+		"movq    %%mm1, 8(%[d])\n\t"
+		"pxor    %%mm7, %%mm0\n\t"
+		"pxor    %%mm7, %%mm1\n\t"
+		"movq    %%mm0, %%mm6\n\t"
+		"pminsw  %%mm1, %%mm0\n\t"
+		"pmaxsw  %%mm1, %%mm6\n\t"
+		HY_FR(512) HY_FR(1024) HY_FR(1536) HY_FR(2048) HY_FR(2560) HY_FR(3072) HY_FR(3584)
+		"pshufw  $0x4E, %%mm0, %%mm1\n\t"
+		"pshufw  $0x4E, %%mm6, %%mm2\n\t"
+		"pminsw  %%mm1, %%mm0\n\t"
+		"pmaxsw  %%mm2, %%mm6\n\t"
+		"pshufw  $0xB1, %%mm0, %%mm1\n\t"
+		"pshufw  $0xB1, %%mm6, %%mm2\n\t"
+		"pminsw  %%mm1, %%mm0\n\t"
+		"pmaxsw  %%mm2, %%mm6\n\t"
+		"pxor    %%mm7, %%mm0\n\t"
+		"pxor    %%mm7, %%mm6\n\t"
+		"movd    %%mm0, %[t]\n\t"
+		"movw    %w[t], (%[hz])\n\t"
+		"movd    %%mm6, %[t]\n\t"
+		"movw    %w[t], (%[hx])\n\t"
+		"add     $16, %[s]\n\t"
+		"add     $16, %[d]\n\t"
+		"add     $2, %[hz]\n\t"
+		"add     $2, %[hx]\n\t"
+		"dec     %[n]\n\t"
+		"jnz     1b\n\t"
+		: [s] "+r"(s), [d] "+r"(d), [hz] "+r"(hz), [hx] "+r"(hx), [n] "+r"(n), [t] "=&r"(t)
+		: [k] "m"(hy_kx), [f] "m"(hy_fv)
+		: "memory", "cc", HY_MMX);
+}
+
+__attribute__((optimize("O2"))) static void hy_collect_zb_fused(u32 k, u16 *zb, u16 *hz, u16 *hx, u8 *x0, u8 *x1)
+{
+	const u16 *base = (const u16 *)(hyb_va + k * HY_BYTES);
+	u32 ty, y;
+	hy_fv_set();
+	for (ty = 0u; ty < OH / 8u; ty++) {
+		hy_collect_zb_fused_strip(base + ty * 8u * HY_W, zb + ty * 8u * OW, hz + ty * HY_TW, hx + ty * HY_TW);
+		HY_EMMS();
+	}
+	for (y = 0u; y < OH; y++) { x0[y] = 0u; x1[y] = (u8)(OW - 1u); }
+}
+
 #ifdef DETCTR
 static u16 hr_out[OW] __attribute__((aligned(16)));
 __attribute__((optimize("O2"))) static const u16 *hy_row(u32 k, u32 y) { hy_rowto(k, y, hr_out); return hr_out; }
@@ -1233,8 +1314,13 @@ u32 hyb_collect(void)
 #endif
 	t0 = PF_R0(CULL_HYB);
 	hy_F = (u32)(0.995f * 0.02f / hy_ecam.nearc * 65536.0f);
-	/* #1206 Slice D: depth -> occ_zb AND the tile hi-Z in one banded pass; every texel of occ_zb is rewritten, so the lazy clear is void */
-	hy_collect_zb(hp.k, occ_zb, hiz, hizx, zx0, zx1);
+	if (hy_hiz_fast) {
+		/* #1282 (#1261 S1): single-pass fused PIII MMX hy_z -> occ_zb + real hiz/hizx (drops 3-pass erode & second 72 KB read) */
+		hy_collect_zb_fused(hp.k, occ_zb, hiz, hizx, zx0, zx1);
+	} else {
+		/* #1206 Slice D: depth -> occ_zb AND the tile hi-Z in one banded pass; every texel of occ_zb is rewritten, so the lazy clear is void */
+		hy_collect_zb(hp.k, occ_zb, hiz, hizx, zx0, zx1);
+	}
 	zb_clr = occ_zb; occ_zb_dirty = 0; hiz_ok = 1;
 	hyb_used = 1; HY_ST_INC(H_USED); hy_code(HC_USED);
 	if (hp.scn_ok) { hyb_scn_used = 1; HY_ST_INC(H_SCN_USED); }   /* #1206 Slice B: occ_scen_raster only builds the hi-Z */
