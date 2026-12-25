@@ -296,6 +296,8 @@ d32	0x5D8D1:0x0:widget_scale_entry
 # Non-TELEM (!TELEM) governor hooks (paired with TELEM entries at the same VAs).
 patch@!TELEM	0x1842D0:55,8b,ec,83,ec,08:e9,00,00,00,00,90
 d32@!TELEM	0x1842D1:0x0:div_hook
+patch@!TELEM	0x184230:53,8b,1d,90,23,19,00:e9,00,00,00,00,90,90
+d32@!TELEM	0x184231:0x0:dv_hook
 rel32@!TELEM	0x08FC08:0x8DDF0:nmx_wrap
 rel32@!TELEM	0x08FC47:0x8D760:att_wrap
 # TELEM + DETCTR (ea_skin, --det-ctr only, #796).

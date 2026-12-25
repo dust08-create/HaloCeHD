@@ -75,7 +75,7 @@ static u32              mem_next_id = 1u, mem_frame_seq;
 static u32              mem_free_now, mem_free_win_min;
 static u32              mem_ga_ref_prev, mem_ga_deg_prev;
 uint32_t                mem_frame_leaks; /* #1206 Slice 5: frame-arena handles swept by safety net (0 = clean requester releases) */
-static u8               mem_swept, mem_frame_chunk = 0xFFu, mem_press_latch, mem_frame_live;
+static u8               mem_swept, mem_frame_chunk = 0xFFu, mem_low_wb_chunk = 0xFFu, mem_press_latch, mem_frame_live;
 
 #ifdef TELEM
 uint32_t mem_inj_mode;
@@ -201,7 +201,7 @@ static void mem_chunk_trim_idle(u32 need_pg)
     u32 c, s, freed_pg = 0;
     for (c = MEM_MAX_CHUNKS; c-- && freed_pg < need_pg; ) {
         u32 busy = 0;
-        if (!mem_ch[c].in_use || (c == mem_frame_chunk && mem_frame_live)) continue;
+        if (!mem_ch[c].in_use || c == mem_low_wb_chunk || (c == mem_frame_chunk && mem_frame_live)) continue;
         for (s = 0; s < MEM_MAX_SPANS; s++)
             if (mem_sp[s].size && mem_sp[s].chunk == (u8)c && mem_sp[s].used) { busy = 1u; break; }
         if (busy) continue;
@@ -219,7 +219,8 @@ static void mem_chunk_trim_idle(u32 need_pg)
 
 void mem_arena_sweep(void)
 {
-    u32 tot_pg, avail_pg, rsv_pg, budget, low_cap, low_got = 0, gen_got = 0, sz;
+    u32 tot_pg, avail_pg, rsv_pg, budget, low_cap, low_got = 0, gen_got = 0, sz, n_ch = 0;
+    u32 low_wb_va = 0u, low_wb_sz = 0u;
     mem_swept = 1u;
     if (!mem_krnl_query(&tot_pg, &avail_pg)) return;
     rsv_pg = tot_pg > 20480u ? MEM_KRNL_RSV_128_PG : MEM_KRNL_RSV_64_PG;
@@ -232,24 +233,39 @@ void mem_arena_sweep(void)
 #endif
     if (avail_pg <= rsv_pg) return;
     budget = (avail_pg - rsv_pg) << 12;
+    if (tot_pg > 20480u) {
+        low_wb_sz = MEM_MIN_CHUNK > (256u << 10) ? MEM_MIN_CHUNK : (256u << 10);
+        if (budget >= low_wb_sz) {
+            low_wb_va = MEM_KALLOC(low_wb_sz, MEM_GEN_LO, MEM_LOW_MAX, 0x1000u, MEM_PROT_CACHED);
+            if (low_wb_va) budget -= low_wb_sz;
+        }
+    }
     low_cap = budget >> 2;
+    if (low_cap < (1536u << 10) && budget >= (3u << 20)) low_cap = 1536u << 10;
     if (low_cap > MEM_LOW_DMA_CAP) low_cap = MEM_LOW_DMA_CAP;
     for (sz = MEM_MAX_CHUNK; sz >= MEM_MIN_CHUNK && budget >= MEM_MIN_CHUNK; sz >>= 1) {
         while (budget >= sz) {
-            /* Guarantee GENERAL gets the first chunk (+ mem_frame_chunk) before LOW_DMA. */
+            u32 max_ch = low_wb_va ? (MEM_MAX_CHUNKS - 1u) : MEM_MAX_CHUNKS;
+            /* Guarantee GENERAL gets chunk 0 (+ mem_frame_chunk), without starving LOW_DMA below low_cap. */
             u32 want_low = (gen_got > 0u && low_got + sz <= low_cap) ? 1u : 0u;
-            u32 va = want_low ? MEM_KALLOC(sz, 0u, MEM_LOW_MAX, 0x1000u, MEM_PROT_WC) : 0u;
+            u32 va;
             u8 zone = (u8)MEM_ZONE_LOW_DMA;
+            if (n_ch >= max_ch) break;
+            if (!want_low && low_got < low_cap && budget - sz < low_cap - low_got) break;
+            va = want_low ? MEM_KALLOC(sz, 0u, MEM_LOW_MAX, 0x1000u, MEM_PROT_WC) : 0u;
             if (!va) {
                 va = MEM_KALLOC(sz, MEM_GEN_LO, MEM_GEN_HI, 0x1000u, MEM_PROT_CACHED);
                 zone = (u8)MEM_ZONE_GENERAL;
             }
             if (!va) break;
-            if (mem_chunk_add(va, sz, zone) < 0) { MEM_KFREE(va); return; }
+            if (mem_chunk_add(va, sz, zone) < 0) { MEM_KFREE(va); break; }
+            n_ch++;
             if (zone == (u8)MEM_ZONE_LOW_DMA) low_got += sz; else gen_got += sz;
             budget -= sz;
         }
     }
+    if (low_wb_va)
+        mem_low_wb_chunk = (u8)mem_chunk_add(low_wb_va, low_wb_sz, (u8)MEM_ZONE_GENERAL);
 }
 #endif
 
@@ -288,19 +304,26 @@ uint32_t mem_report_used_count(void)
     return n;
 }
 
-static u32 mem_span_alloc(u8 zone, u32 bytes, u32 align, u8 *out_chunk)
+static u32 mem_span_alloc(u8 zone, u32 bytes, u32 align, u32 low64, u8 *out_chunk)
 {
-    u32 i, best_sz = 0xFFFFFFFFu;
+    u32 i, pass, best_sz = 0xFFFFFFFFu;
     int best = -1;
     if (align < MEM_DEF_ALIGN) align = MEM_DEF_ALIGN;
-    for (i = 0; i < MEM_MAX_SPANS; i++) {
-        u32 b, e, lim, ab;
-        if (!mem_sp[i].size || mem_sp[i].used || mem_ch[mem_sp[i].chunk].zone != zone) continue;
-        b = mem_sp[i].base; e = b + mem_sp[i].size; lim = mem_chunk_limit(mem_sp[i].chunk);
-        if (e > lim) e = lim;
-        ab = mem_up(b, align);
-        if (ab >= e || e - ab < bytes) continue;
-        if (mem_sp[i].size < best_sz) { best_sz = mem_sp[i].size; best = (int)i; }
+    for (pass = 0u; pass < 2u && best < 0; pass++) {
+        for (i = 0; i < MEM_MAX_SPANS; i++) {
+            u32 b, e, lim, ab;
+            u8 ch;
+            if (!mem_sp[i].size || mem_sp[i].used) continue;
+            ch = mem_sp[i].chunk;
+            if (mem_ch[ch].zone != zone) continue;
+            if (low64 && ((mem_ch[ch].base & 0x7FFFFFFFu) + mem_ch[ch].size - 1u) > MEM_LOW_MAX) continue;
+            if (!low64 && pass == 0u && ch == mem_low_wb_chunk) continue; /* keep <64 MiB WB chunk free for MEM_FLAG_LOW_64M */
+            b = mem_sp[i].base; e = b + mem_sp[i].size; lim = mem_chunk_limit(ch);
+            if (e > lim) e = lim;
+            ab = mem_up(b, align);
+            if (ab >= e || e - ab < bytes) continue;
+            if (mem_sp[i].size < best_sz) { best_sz = mem_sp[i].size; best = (int)i; }
+        }
     }
     if (best < 0) return 0;
     {
@@ -391,6 +414,8 @@ static int mem_contract_ok(const mem_contract_t *c)
     if (c->profile == (u8)MEM_PROFILE_ARENA && (r->lifetime != (u8)MEM_LIFE_FRAME || c->zone != (u8)MEM_ZONE_GENERAL)) return 0;
     if ((r->flags & MEM_FLAG_BACK_Z_LRU) &&
         (c->profile == (u8)MEM_PROFILE_FIXED || c->profile == (u8)MEM_PROFILE_ARENA)) return 0;
+    if ((r->flags & MEM_FLAG_LOW_64M) &&
+        (c->zone != (u8)MEM_ZONE_GENERAL || c->profile != (u8)MEM_PROFILE_FIXED)) return 0;
     return 1;
 }
 
@@ -415,9 +440,10 @@ uint32_t mem_acquire(const mem_contract_t *c, mem_handle_t *out)
         if (va) { got = want; mem_frame_live++; }
     } else {
         u32 try_b = want, min_b = mem_clamp_step(c->req.min_bytes, c->req.min_bytes, c->req.max_bytes, c->step_bytes, c->profile, al);
+        u32 low64 = (c->req.flags & MEM_FLAG_LOW_64M) ? 1u : 0u;
         for (;;) {
             u32 next;
-            va = mem_span_alloc(c->zone, try_b, al, &chunk);
+            va = mem_span_alloc(c->zone, try_b, al, low64, &chunk);
             if (va) { got = try_b; break; }
             if (c->profile == (u8)MEM_PROFILE_FIXED || c->req.oom_policy == (u8)MEM_OOM_REFUSE || try_b <= min_b)
                 break;
@@ -622,7 +648,7 @@ uint32_t mem_resize(mem_handle_t *h, uint32_t new_target_bytes)
             mem_charge(add, 1u);
         } else if (mem_ch[sl->chunk].zone == (u8)MEM_ZONE_GENERAL) {
             u8 nc = 0xFFu;
-            u32 nva = mem_span_alloc((u8)MEM_ZONE_GENERAL, want, MEM_DEF_ALIGN, &nc);
+            u32 nva = mem_span_alloc((u8)MEM_ZONE_GENERAL, want, MEM_DEF_ALIGN, 0u, &nc);
             if (nva) {
                 mem_copy_reloc(nva, sl->base, sl->size);
                 sp->used = 0;

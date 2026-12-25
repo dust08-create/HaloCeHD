@@ -207,6 +207,20 @@ cv0_p0:                                       ; called right before D3D_PRESENT 
 %%n:
     popfd
 %endmacro
+%macro HYB_SLOT_ARM 1                         ; #1171 Slice 2: arm zero-cost 1-dword NOP-JUMP slot sid (%1)
+    pushfd
+    cmp     dword [OCC_hyb_on], 0
+    je      %%n
+    pushad
+    call    occ_xsave
+    push    dword %1
+    call    OCC_hyb_slot_arm_id
+    add     esp, 4
+    call    occ_xrest
+    popad
+%%n:
+    popfd
+%endmacro
 %macro HYB_E 0                                ; hyb_e(count, gcal) at CALL render_windows (count = its 2nd stdcall argument)
     pushfd
     cmp     dword [OCC_hyb_on], 0
@@ -292,6 +306,13 @@ gm_wb:
     jz      .wb_cdone
     cmp     word [esi + 2], -1                ; non-3D window: let 0x0800E0 handle reset
     je      .wb_cdone
+%ifdef OCC_HYB
+    call    occ_xsave
+    call    OCC_hyb_defer_prewb               ; if GPU cull pass still in flight, defer occ_fhook to gm_sky
+    call    occ_xrest
+    test    eax, eax
+    jnz     .wb_cdone
+%endif
     mov     edi, 0x2FC6C0                     ; mirror 0x0800E0's copy so fc_window / occ_frame see this window
     mov     ecx, 0x96
     rep     movsd
@@ -343,10 +364,16 @@ gm_sky:
 %ifdef TELEM
     T0D_PT  OCC_t0d_pt_fh                     ; the culler's CPU raster ends here
 %endif
+%ifdef OCC_HYB
+    mov     byte [OCC_gp_gate], 1             ; enable automatic draw-paced preemption for this 3D window (incl. mirror/split-screen)
+%endif
     push    dword 0x17FCC0
     push    dword GM_SKY
     jmp     gm_common
-GM_THUNK gm_prep,  GM_PREP,  0x0D80C0
+gm_prep:
+    push    dword 0x0D80C0
+    push    dword GM_PREP
+    jmp     gm_common
 gm_obj:
 %ifdef TELEM
     T0D_PT  OCC_t0d_pt_obj                    ; collection point (render_objects entry)
@@ -412,10 +439,16 @@ flr_test_hook:
     ret     4                                 ; pop caller's 4-byte float radius
 GM_THUNK gm_lgt,   GM_LGT,   0x093C00
 GM_THUNK gm_dc1,   GM_DC1,   0x07C200
-GM_THUNK gm_shd,   GM_SHD,   0x0758E0
+gm_shd:
+    push    dword 0x0758E0
+    push    dword GM_SHD
+    jmp     gm_common
 GM_THUNK gm_dc2,   GM_DC2,   0x07C200
 GM_THUNK gm_spl,   GM_SPL,   0x093DD0
-GM_THUNK gm_lmap,  GM_P1,    0x0769D0
+gm_lmap:
+    push    dword 0x0769D0
+    push    dword GM_P1
+    jmp     gm_common
 GM_THUNK gm_p2,    GM_P2,    0x075780
 GM_THUNK gm_p3,    GM_P3,    0x054010
 GM_THUNK gm_p4,    GM_P4,    0x054010
@@ -427,6 +460,9 @@ GM_THUNK gm_wat,   GM_WAT,   0x054C10
 GM_THUNK gm_tr2,   GM_TR2,   0x05E270
 GM_THUNK gm_fog,   GM_FOG,   0x073FD0
 gm_post:
+%ifdef OCC_HYB
+    mov     byte [OCC_gp_gate], 0             ; pause draw-paced preemption before post-AA / HUD
+%endif
 %ifdef TELEM
     DETONLY cmp dword [OCC_gpass_on], 0       ; (6): empty pass (PC poke, default off; a --det-ctr build's, #796)
     DETONLY je .ne

@@ -52,7 +52,7 @@ u32 pbj_k = 8u, pbj_nc, pbj_cur, pbj_busy, pbj_gin, pbj_gout, pbj_wraps;
 #ifdef TELEM
 u32 pbj_t5[8], pbj_t5n;                    /* the staged empty-copy test (pbc_on 5, dev builds only) */
 #endif
-u32 pbj_wlast, pbj_lap, pbj_lapprev, pbj_plast;   /* linear push-buffer positions: lap start (current / previous) */
+u32 pbj_wlast, pbj_lap, pbj_lapprev, pbj_plast, pbj_wrap_gap;   /* linear push-buffer positions: lap start (current / previous) & early-wrap gap */
 #define PBJ_DEV   (*(u32 *volatile *)0x192390u)
 /* linear position of a ring VA the CPU has written (this lap or the last one): shared by cv0.c and occ_hyb.c's slots */
 static inline u32 pbj_lin(const u32 *dev, u32 va) { return va <= dev[0] ? pbj_lap + (va - dev[4]) : pbj_lapprev + (va - dev[4]); }
@@ -60,7 +60,12 @@ static inline u32 pbj_lin(const u32 *dev, u32 va) { return va <= dev[0] ? pbj_la
 PBJ_GR static void pbj_track(const u32 *dev)
 {
     u32 w = dev[0];
-    if (w < pbj_wlast) { pbj_wraps++; pbj_lapprev = pbj_lap; pbj_lap += dev[0x3E8u / 4u] ? dev[0x3E8u / 4u] : pbj_wlast - dev[4]; }
+    if (w < pbj_wlast) {
+        u32 r = dev[0x3E8u / 4u], used = pbj_wlast - dev[4];
+        pbj_wraps++; pbj_lapprev = pbj_lap;
+        pbj_lap += r ? r : used;
+        pbj_wrap_gap = (r && used < r) ? (r - used) : 0u;
+    }
     pbj_wlast = w;
 }
 /* linear position of a ring VA the GPU has reached (it is at most one lap behind the CPU's write pointer); monotonic */
@@ -78,7 +83,7 @@ PBJ_GR u32 pbj_gpos_at(u32 g)
 {
     const u32 *dev = PBJ_DEV;
     u32 lo, hi, r;
-    if (pbc_on >= 4u && pbj_c) pbj_track(dev);          /* #1205: sync wrap state before mapping GET (MRS wraps dev[0] before pbj_getfix) */
+    pbj_track(dev);                                      /* #1205/#1171: always sync wrap state before mapping GET */
     if (g >= dev[4] && g < dev[5]) r = g;
 #ifdef OCC_HYB
     else if ((r = hs_gmap(g)) != 0) { }
@@ -92,7 +97,16 @@ PBJ_GR u32 pbj_gpos_at(u32 g)
 stock:  pbj_gout++;
         return (*(volatile u32 *)(dev[0x404u / 4u] + 0x324Cu) & ~1u) | 0x80000000u;
     }
-    if (pbc_on >= 4u && pbj_c) pbj_seen(dev, r);        /* free progress information for the copy reuse test */
+    pbj_seen(dev, r);                                    /* monotonic linear progress for copy & preemption reuse */
+    return r;
+}
+/* #1171: preemption-safe GET reader — rejects inactive (bit 0 == 0) stale 0x324C DMA_SUBROUTINE */
+PBJ_GR static u32 pbj_gpos_checked(void)
+{
+    const u32 *dev = PBJ_DEV;
+    u32 raw = *(volatile u32 *)(dev[0x2304u / 4u] + 0x44u) | 0x80000000u;
+    u32 gout0 = pbj_gout, r = pbj_gpos_at(raw);
+    if (pbj_gout != gout0 && !(*(volatile u32 *)(dev[0x404u / 4u] + 0x324Cu) & 1u)) return 0u;
     return r;
 }
 PBJ_GR u32 pbj_gpos(void) { return pbj_gpos_at(*(volatile u32 *)(PBJ_DEV[0x2304u / 4u] + 0x44u) | 0x80000000u); }

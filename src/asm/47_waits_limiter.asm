@@ -134,6 +134,23 @@ lim_wrap:
 %ifdef TELEM
     call    telem_burn                          ; CPU slow-down emulation (62_telem.asm)
 %endif
+    pushfd                                      ; #1171 Slice 1: free-running 60 FPS triple buffer skips target-1 spin
+    cld                                         ; while inflight < 2 (W3 @0x185694 + NV097 FLIP_STALL cap inflight at 2)
+    push    eax
+    push    ecx
+    push    edx
+    push    dword [g_cur_physH]
+    call    OCC_tb_skip_lim_c
+    add     esp, 4
+    test    eax, eax
+    pop     edx
+    pop     ecx
+    pop     eax
+    jz      .do_lim
+    popfd
+    ret
+.do_lim:
+    popfd
     push    eax
     push    edx
     WL_BEGIN WL_LIM
