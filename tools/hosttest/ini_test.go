@@ -166,7 +166,7 @@ func TestIniKeyCaps(t *testing.T) {
 	// the value count of each key's list (release: no DEV stats level); the AA rows one more (ini 10 loads as GEAA); 0 = not a registry key
 	cases := map[string]string{
 		"res_menu": "5", "res_mp": "5", "msaa_menu": "11", "msaa_sp": "11", "wide_filter": "2", "debug_stats": "3", "screenshot_keys": "4",
-		"vsyn3_menu": "3", "fps_mp": "2", "dynres_sp": "2", "dynres_max": "5", "dynres_min": "9", "texture_filter_sp": "3",
+		"vsyn3_menu": "3", "fps_mp": "2", "dynres_sp": "2", "dynres_max": "5", "dynres_min": "9", "texture_filter_sp": "6",
 		"adaptive_quality": "2", "occlusion_culling": "2", "dynres_menu": "2", "disk_speed": "7", "disk_try": "2",
 		"fan_floor": "9", "temp_cpu": "5", "temp_board": "5", "temp_hdd": "5",
 		"vsync_menu": "0", "res_men": "0", "res_menu_": "0", "RES_MENU": "0", "disk_slow": "0", "sum": "0", "": "0",

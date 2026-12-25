@@ -93,6 +93,9 @@ var uiHelpText = []struct{ name, text string }{
 	{"H_TC0", "Target CPU temperature. Fan ramps smoothly to\r\n100% above target (default 60C)."},
 	{"H_TB0", "Target motherboard/ambient temperature. Fan\r\nramps to 100% above target (default 55C)."},
 	{"H_TH0", "Target hard drive temperature via ATA SMART.\r\nFan ramps to 100% above target (default 50C)."},
+	{"H_TF4", "Trilinear + Aniso 2x: smooths mip transitions\r\nand oblique angles. Moderate GPU cost."},
+	{"H_TF5", "Trilinear + Aniso 4x: sharpest oblique textures\r\nand smooth mipmaps. Higher GPU cost."},
+	{"H_TF6", "Adaptive filtering: governor scales TRI+4X down\r\nthrough TRI+2X and 2X to hold frame rate."},
 }
 
 func TestUIHelpBlob(t *testing.T) {
