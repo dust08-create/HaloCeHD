@@ -34,7 +34,6 @@ ORG 0x3B5000
 %include "asm/33_dyn_res.asm"            ; dynamic resolution, TSC calibration, dyn_tick
 %include "asm/34_msaa_resolve.asm"       ; MSAA resolve for screen effects
 %include "asm/35_hybrid_480w.asm"        ; 480P WIDE hybrid, 480P ANA UI, anamorphic circles
-%include "asm/36_tex_filter.asm"         ; texture filter (aniso / trilinear)
 %include "asm/40_gpu_timing.asm"         ; GPU timing via visibility-test reports
 %include "asm/41_clear.asm"              ; colour clear over open bands only (clr_hook / clr_fix)
 %include "asm/42_gov_glue_ab.asm"        ; governor glue (gov_tick, popts), live A/B slots
@@ -43,9 +42,7 @@ ORG 0x3B5000
 %include "stock/thunks_shadows.asm"      ; L0 thunks of features/shadows (src/features/shadows.c)
 %include "asm/46_sky.asm"                ; sky bands from the culler buffer
 %include "asm/47_waits_limiter.asm"      ; CPU wait probes (ld_*), frame limiter wrap (lim_wrap)
-%include "asm/48_alpha_test.asm"         ; alpha test on blended draws
 %include "asm/49_gpu_markers.asm"        ; GPU phase markers (gpu_mark / gpu_frame), calibration feed
-%include "asm/50_zoom.asm"               ; scope zoom / blur hooks
 %include "asm/51_fb_pool.asm"
 %include "asm/52_cbsp.asm"
 %include "asm/53_cpu_levers.asm"        ; governor CPU stage: particle thinning              ; governor SSE node test for the collision BSP vector recursion            ; frame-buffer pool, screen alias sync, loading screen override

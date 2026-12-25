@@ -123,22 +123,22 @@ flare_ana_hook:
     je      .o
     test    eax, eax
     jnz     .p
-    mov     dword [g_flare_s + 4], 0x3F800000
-    fld     dword [g_ana_k]
+    mov     dword [OCC_g_flare_s + 4], 0x3F800000
+    fld     dword [OCC_g_ana_k]
     jmp     .s
 .p: push    dword [eax + 4]
-    pop     dword [g_flare_s + 4]
+    pop     dword [OCC_g_flare_s + 4]
     fld     dword [eax]
-    fmul    dword [g_ana_k]
-.s: fstp    dword [g_flare_s]
-    mov     eax, g_flare_s
+    fmul    dword [OCC_g_ana_k]
+.s: fstp    dword [OCC_g_flare_s]
+    mov     eax, OCC_g_flare_s
 .o: fld     dword [esp + 8]               ; displaced
     sub     esp, 0x18
     jmp     0x063E87
 
 sun_ray_stub:
     fst     dword [esp + 0x1C]            ; original slot B+0x14 (y uses it)
-    fmul    dword [g_ana_k]
+    fmul    dword [OCC_g_ana_k]
     fstp    dword [esp + 0x24]            ; B+0x1C, unused in the loop -> x
                                           ; (dbg15 used B+0x10 = a temp -> streak)
     jmp     0x1846C0                      ; D3DDevice_Begin, returns to 0x72451

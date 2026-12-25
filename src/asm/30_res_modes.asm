@@ -273,10 +273,10 @@ rm_ctx:
     dd g_uv_inset_u
     dd g_uv_inset_v
     dd g_uv_inset_on
-    dd g_ana_k
-    dd g_ana_ik
-    dd g_ana_1mik
-    dd g_sun_hx
+    dd OCC_g_ana_k
+    dd OCC_g_ana_ik
+    dd OCC_g_ana_1mik
+    dd OCC_g_sun_hx
     dd viewport_scaled
     dd viewport_loading
     dd viewport_full

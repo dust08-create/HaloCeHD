@@ -80,10 +80,10 @@ patch	0xC8ED6:02:01
 # rel32: one build-time cave-relative rel32 patch per row, value = va:orig_target:cave_symbol (operand VA, stock target VA, NASM map symbol).
 # The build verifies the 4 stock rel32 bytes at va (orig_target - (va + 4)), resolves cave_symbol from the assembled map, and writes sym - (va + 4).
 rel32	0x05D3D0:0x11A3A0:cine_overlay_hook
-rel32	0x06C6C7:0x080250:zoom_mask_bind1
-rel32	0x06C6F3:0x181950:zoom_mask_bind2
-rel32	0x06C5A7:0x181950:zoom_mask_bind3
-rel32	0x06C61B:0x181950:zoom_mask_bind4
+rel32	0x06C6C7:0x080250:OCC_zoom_mask_bind1
+rel32	0x06C6F3:0x181950:OCC_zoom_mask_bind2
+rel32	0x06C5A7:0x181950:OCC_zoom_mask_bind3
+rel32	0x06C61B:0x181950:OCC_zoom_mask_bind4
 rel32	0x05D4DE:0x17FCC0:gm_sky
 rel32	0x05D4E3:0x0D80C0:gm_prep
 rel32	0x05D4ED:0x05B760:gm_obj
@@ -156,7 +156,7 @@ rel32	0x077A5D:0x07A3D0:rd_any
 rel32	0x0737F3:0x07A3D0:rd_any
 rel32	0x073A79:0x07A3D0:rd_any
 rel32	0x07244D:0x1846C0:sun_ray_stub
-rel32	0x06BC92:0x183F90:zoom_vsc_hook
+rel32	0x06BC92:0x183F90:OCC_zoom_vsc_hook
 rel32	0x07E40C:0x183F90:vsm_hook
 rel32	0x07E5CA:0x183F90:nup_hook
 rel32	0x0BD747:0x0E3750:input_update_hook
@@ -236,11 +236,11 @@ d32	0xBB4E1:0x1F8C80:vbl_hook
 d32	0x7E9AC:0xF3:clr_hook
 d32	0x6C461:0x83042444:scope_wrap
 patch	0x181950:51:e9
-d32	0x181951:0x245C8B53:settex_hook
+d32	0x181951:0x245C8B53:OCC_settex_hook
 patch	0x181955:0c:90
 d32	0x63E81:0x83082444:flare_ana_hook
-abs32	0x71F62:0x1F0CB8:g_sun_hx
-abs32	0x71F95:0x1F0CB8:g_sun_hx
+abs32	0x71F62:0x1F0CB8:OCC_g_sun_hx
+abs32	0x71F95:0x1F0CB8:OCC_g_sun_hx
 patch	0x188B45:ff:e8
 d32	0x188B46:0x1D672815:fb_pool_alloc
 patch	0x188B4A:00:90
@@ -254,10 +254,10 @@ patch	0x188970:8b:bb
 abs32	0x188971:0x1D66DC1D:fb_pool_free
 patch	0x188975:00:90
 d32	0x7E791:0xC9BF0F56:screen_tex_hook
-rel32	0x187367:0x1862B0:tex_filter_hook
-rel32	0x1873A9:0x187330:at_flush
-rel32	0x1846D3:0x187330:at_flush
-rel32	0x184E3C:0x187330:at_restore
+rel32	0x187367:0x1862B0:OCC_tex_filter_hook
+rel32	0x1873A9:0x187330:OCC_at_flush
+rel32	0x1846D3:0x187330:OCC_at_flush
+rel32	0x184E3C:0x187330:OCC_at_restore
 rel32	0x18544D:0x184D80:aa1x_setup_hook
 # task-186: the remaining unconditional symbolic rel32 rows of src/asm/11_patch_table.asm (operand VA = call + 1,
 # stock target and cave symbol as there). The EVT_TABLE/GDI_TABLE abs32 slots stay runtime rows: their VAs
