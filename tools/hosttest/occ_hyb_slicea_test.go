@@ -346,6 +346,41 @@ static void run_collect(const char *name, u32 pat, u32 F)
         }
 }
 
+/* #1282 (#1261 S1): single-pass fused PIII MMX hy_collect_zb_fused must match exact occ_zb + real tile min_q/max_q bit-for-bit */
+static void run_hiz_only(const char *name, u32 pat, u32 F)
+{
+    u32 k, ty, tx, y, x;
+    hy_F = F;
+    hyb_fl = 0;
+    for (k = 0; k < 2; k++) {
+        memset(czb, 0xA5, sizeof czb); memset(chz, 0xA5, sizeof chz); memset(chx, 0xA5, sizeof chx);
+        hy_collect_zb_fused(k, czb, chz, chx, cx0, cx1);
+        for (y = 0; y < OH; y++) {
+            const u16 *want = ref_row(k, y);
+            rows++;
+            if (memcmp(czb + y * OW, want, sizeof(u16) * OW)) {
+                if (fails++ < 20) printf("FAIL fused %s%u F=%u k=%u y=%u zb\n", name, pat, F, k, y);
+            }
+            if (cx0[y] != 0 || cx1[y] != OW - 1) {
+                if (fails++ < 20) printf("FAIL fused %s%u F=%u k=%u y=%u span\n", name, pat, F, k, y);
+            }
+        }
+        for (ty = 0; ty < OH / 8; ty++)
+            for (tx = 0; tx < OW / 8; tx++) {
+                u32 mn = 0xFFFFu, mx = 0u;
+                for (y = 0; y < 8; y++) for (x = 0; x < 8; x++) {
+                    u32 v = czb[(ty * 8 + y) * OW + tx * 8 + x];
+                    if (v < mn) mn = v;
+                    if (v > mx) mx = v;
+                }
+                if (chz[ty * (OW / 8) + tx] != mn || chx[ty * (OW / 8) + tx] != mx) {
+                    if (fails++ < 20) printf("FAIL fused %s%u F=%u k=%u tile %u,%u got %u/%u want %u/%u\n",
+                        name, pat, F, k, tx, ty, chz[ty * (OW / 8) + tx], chx[ty * (OW / 8) + tx], mn, mx);
+                }
+            }
+    }
+}
+
 static void fill(u32 pat)
 {
     u32 i, k, x, y;
@@ -409,6 +444,8 @@ int main(void)
         for (i = 0; i < 6; i++) run("randF", pat, rnd() & 0xFFFF);
         for (i = 0; i < sizeof Fs / sizeof Fs[0]; i += 3) run_collect("pattern", pat, Fs[i]);
         run_collect("randF", pat, rnd() & 0xFFFF);
+        for (i = 0; i < sizeof Fs / sizeof Fs[0]; i += 2) run_hiz_only("pattern", pat, Fs[i]);
+        run_hiz_only("randF", pat, rnd() & 0xFFFF);
     }
     printf("rows %ld fails %ld\n", rows, fails);
     puts(fails ? "FAILURES" : "ok");
