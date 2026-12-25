@@ -152,7 +152,6 @@
     "src/halo720.asm",
     "src/asm/00_header.asm",
     "src/asm/10_core_hooks.asm",
-    "src/asm/11_patch_table.asm",
     "src/asm/20_menu.asm",
     "src/asm/80_data.asm",
     "src/helpers.h",

@@ -40,9 +40,6 @@ kernel_init:
     call    pt_boot                       ; the bug-snapshot buffers
 %endif
 
-    ; Apply former static XBE edits (resolution + 128MB D3D masks)
-    call    apply_static_patches
-
     ; resolution site table for the boot mode (720P),
     call    res_boot_init
 
