@@ -111,6 +111,9 @@ static u32              mem_free_now, mem_free_win_min;
 static u32              mem_ga_ref_prev, mem_ga_deg_prev;
 uint32_t                mem_frame_leaks; /* #1206 Slice 5: frame-arena handles swept by safety net (0 = clean requester releases) */
 static u8               mem_swept, mem_frame_chunk = 0xFFu, mem_low_wb_chunk = 0xFFu, mem_press_latch, mem_frame_live;
+#ifndef H7_MEMORY_HOSTTEST
+void mem_sound_tick(u32 avail_pg);
+#endif
 
 #ifdef TELEM
 uint32_t mem_inj_mode;
@@ -859,8 +862,10 @@ void mem_frame_tick(void)
 #ifndef H7_MEMORY_HOSTTEST
     {
         u32 tot_pg, avail_pg;
-        if ((mem_frame_seq & 31u) == 0u && mem_krnl_query(&tot_pg, &avail_pg) && avail_pg < MEM_TRIM_FLOOR_PG)
-            mem_chunk_trim_idle(MEM_TRIM_FLOOR_PG - avail_pg);
+        if ((mem_frame_seq & 31u) == 0u && mem_krnl_query(&tot_pg, &avail_pg)) {
+            if (avail_pg < MEM_TRIM_FLOOR_PG) mem_chunk_trim_idle(MEM_TRIM_FLOOR_PG - avail_pg);
+            mem_sound_tick(mem_press_latch ? 0u : avail_pg);
+        }
     }
 #endif
 #ifdef TELEM
@@ -1309,5 +1314,6 @@ static void mem_drill_run(void)
 #endif
 
 #ifndef H7_MEMORY_HOSTTEST
+#include "mem_sound.c"
 #pragma GCC pop_options
 #endif
