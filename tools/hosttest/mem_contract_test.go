@@ -212,6 +212,7 @@ func TestMemContract(t *testing.T) {
 // mem_safe_tick() retirement, and the centralized 0x480..0x4FF NV2A report-slot pool.
 const memRuntimeDriver = `
 #define H7_MEMORY_HOSTTEST 1
+#define H7_MEMORY_HOSTTEST_CUSTOM 1
 #include <stdio.h>
 #include <stdint.h>
 #include <stddef.h>
@@ -471,4 +472,143 @@ func TestMemRuntimePriorityAndSlots(t *testing.T) {
 	if got := strings.TrimSpace(strings.ReplaceAll(out.String(), "\r\n", "\n")); got != "ok" {
 		t.Errorf("output = %q, want %q", got, "ok")
 	}
+}
+
+func runHostC(t *testing.T, driver string, extraFlags []string, extraSrc ...string) {
+	t.Helper()
+	cc := os.Getenv("CC")
+	if cc == "" {
+		cc = "gcc"
+	}
+	if _, err := exec.LookPath(cc); err != nil {
+		t.Skipf("no host C compiler (%s): %v", cc, err)
+	}
+	repo := filepath.Join("..", "..")
+	incDir := filepath.Join(repo, "src")
+	dir := t.TempDir()
+	src := filepath.Join(dir, "driver.c")
+	bin := filepath.Join(dir, "driver")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
+	if err := os.WriteFile(src, []byte(driver), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"-O2", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wconversion", "-DH7_MEMORY_HOSTTEST"}
+	args = append(args, extraFlags...)
+	args = append(args, "-I", incDir, src)
+	for _, s := range extraSrc {
+		args = append(args, filepath.Join(repo, s))
+	}
+	args = append(args, "-o", bin)
+	if out, err := exec.Command(cc, args...).CombinedOutput(); err != nil {
+		t.Fatalf("compile failed: %v\n%s", err, out)
+	}
+	var out, errb bytes.Buffer
+	cmd := exec.Command(bin)
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("driver failed: %v\nstdout:\n%s\nstderr:\n%s", err, out.String(), errb.String())
+	}
+	if got := strings.TrimSpace(strings.ReplaceAll(out.String(), "\r\n", "\n")); got != "ok" {
+		t.Errorf("output = %q, want %q", got, "ok")
+	}
+}
+
+const memElasticLifecycleDriver = `
+#include <stdio.h>
+#include <stdint.h>
+#include <string.h>
+#include "memory.h"
+MEM_CONTRACT_STATIC_CHECK(MEM_PROFILE_FIXED, MEM_LIFE_MAP, 4096u, 4096u, 4096u, 0u, 0u);
+MEM_CONTRACT_STATIC_CHECK(MEM_PROFILE_STEPPED, MEM_LIFE_MAP, 16384u, 16384u, 65536u, 16384u, MEM_FLAG_BACK_Z_LRU);
+MEM_CONTRACT_STATIC_CHECK(MEM_PROFILE_ARENA, MEM_LIFE_FRAME, 16384u, 32768u, 65536u, 0u, 0u);
+static int fails;
+static void eq(const char *n, uint32_t g, uint32_t w) { if (g != w) { printf("FAIL %s %u!=%u\n", n, g, w); fails++; } }
+static mem_contract_t mk_step(uint32_t own, uint8_t life, uint32_t flg) {
+	mem_contract_t c; memset(&c, 0, sizeof c);
+	c.req.owner_id = own; c.req.align = 4096u; c.req.min_bytes = 16384u; c.req.target_bytes = 16384u; c.req.max_bytes = 65536u;
+	c.req.flags = flg; c.req.lifetime = life; c.req.mem_class = (uint8_t)MEM_CLASS_CPU; c.req.oom_policy = (uint8_t)MEM_OOM_SHED_ELASTIC;
+	c.step_bytes = 16384u; c.profile = (uint8_t)MEM_PROFILE_STEPPED; c.zone = (uint8_t)MEM_ZONE_GENERAL; return c;
+}
+int main(void) {
+	mem_contract_t cs = mk_step(0x31u, (uint8_t)MEM_LIFE_MAP, MEM_FLAG_BACK_Z_LRU), cf = cs;
+	mem_contract_t cp = mk_step(0x32u, (uint8_t)MEM_LIFE_PERM, 0u), ca = mk_step(0x33u, (uint8_t)MEM_LIFE_FRAME, 0u);
+	mem_handle_t hs = {0}, hf = {0}, hp = {0}, ha = {0}; mem_elastic_stat_t snap[4]; const mem_oom_fault_t *oom; uint32_t i, l0;
+	cf.profile = (uint8_t)MEM_PROFILE_FIXED; cf.step_bytes = 0u; cf.req.max_bytes = cf.req.min_bytes; cf.req.flags = 0u;
+	eq("acq_fix", mem_acquire(&cf, &hf), (uint32_t)MEM_ST_GRANTED);
+	eq("bind_fix", mem_elastic_bind(&hf, 1u, 1u, 120u), 0u);
+	eq("acq_step", mem_acquire(&cs, &hs), (uint32_t)MEM_ST_GRANTED);
+	eq("bind_ok", mem_elastic_bind(&hs, 0x31u, 3u, 255u), 1u);
+	eq("snap_n", mem_elastic_snapshot(snap, 4u), 1u);
+	eq("prio_clamp", snap[0].base_prio, MEM_PRIO_ELASTIC_MAX);
+	eq("ensure_grow", mem_ensure(&hs, 24000u), (uint32_t)MEM_ST_GRANTED);
+	eq("grow_sz", hs.granted_bytes, 32768u);
+	eq("ensure_oom", mem_ensure(&hs, 99999u), (uint32_t)MEM_ST_REFUSED);
+	oom = mem_last_oom_fault(); eq("oom_need", oom->need_bytes, 99999u); eq("oom_cid", oom->client_id, 0x31u);
+	for (i = 0u; i < MEM_STEAL_DWELL_FRAMES + 2u; i++) mem_frame_tick();
+	for (i = 0u; i < 4u; i++) eq("hwm_pre", mem_hwm_tick(&hs, 4096u, 5u), 0u);
+	eq("hwm_shrink", mem_hwm_tick(&hs, 4096u, 5u), 1u); eq("shrink_sz", hs.granted_bytes, 16384u);
+	eq("unbind_ok", mem_elastic_unbind(&hs), 1u);
+	eq("snap_0", mem_elastic_snapshot(snap, 4u), 0u);
+	eq("acq_perm", mem_acquire(&cp, &hp), (uint32_t)MEM_ST_GRANTED);
+	eq("map_end", mem_map_end(), 2u);
+	mem_release(&hp);
+	ca.profile = (uint8_t)MEM_PROFILE_ARENA; ca.req.mem_class = (uint8_t)MEM_CLASS_ARENA; ca.step_bytes = 0u;
+	l0 = mem_frame_leak_count(); eq("acq_fr", mem_acquire(&ca, &ha), (uint32_t)MEM_ST_GRANTED);
+	mem_frame_tick(); eq("leak_inc", mem_frame_leak_count() > l0 ? 1u : 0u, 1u);
+	if (fails) return 1;
+	puts("ok");
+	return 0;
+}
+`
+
+const govMemArbiterDriver = `
+#include <stdio.h>
+#include <stdint.h>
+#include <string.h>
+#include "gov.h"
+#include "memory.h"
+uint32_t pf_mean[64];
+uint32_t pf_med3[64];
+static int fails;
+static void eq(const char *n, uint32_t g, uint32_t w) { if (g != w) { printf("FAIL %s %u!=%u\n", n, g, w); fails++; } }
+int main(void) {
+	mem_contract_t c; memset(&c, 0, sizeof c); mem_handle_t h = {0}, hz = {0};
+	uint32_t p1, pz;
+	c.req.owner_id = 0x41u; c.req.align = 4096u; c.req.min_bytes = 16384u; c.req.target_bytes = 16384u; c.req.max_bytes = 65536u;
+	c.req.lifetime = (uint8_t)MEM_LIFE_MAP; c.req.mem_class = (uint8_t)MEM_CLASS_CPU; c.req.oom_policy = (uint8_t)MEM_OOM_SHED_ELASTIC;
+	c.step_bytes = 16384u; c.profile = (uint8_t)MEM_PROFILE_STEPPED; c.zone = (uint8_t)MEM_ZONE_GENERAL;
+	eq("acq", mem_acquire(&c, &h), (uint32_t)MEM_ST_GRANTED);
+	eq("bind", mem_elastic_bind(&h, 0x41u, 3u, 140u), 1u);
+	eq("arb_upd", gov_mem_arbiter_tick(1u, 1u), 1u);
+	p1 = mem_get_priority(&h);
+	eq("arb_prio_drop", p1, 116u);
+	/* Deadband: immediate second tick with same state makes 0 updates. */
+	eq("arb_deadband", gov_mem_arbiter_tick(1u, 1u), 0u);
+	/* High stage cost boosts priority above base. */
+	pf_mean[3] = 200u; pf_med3[3] = 240u;
+	eq("arb_boost_upd", gov_mem_arbiter_tick(1u, 0u), 1u);
+	eq("arb_boost_gt", mem_get_priority(&h) > 140u ? 1u : 0u, 1u);
+	/* Z_LRU client gets spill discount vs unbacked client under memory pressure. */
+	c.req.owner_id = 0x42u; c.req.flags = MEM_FLAG_BACK_Z_LRU;
+	eq("acq_z", mem_acquire(&c, &hz), (uint32_t)MEM_ST_GRANTED);
+	eq("bind_z", mem_elastic_bind(&hz, 0x42u, 4u, 140u), 1u);
+	pf_mean[3] = 0u; pf_med3[3] = 0u;
+	eq("arb_z_upd", gov_mem_arbiter_tick(1u, 1u), 2u);
+	p1 = mem_get_priority(&h); pz = mem_get_priority(&hz);
+	eq("arb_z_lower", pz < p1 ? 1u : 0u, 1u);
+	mem_release(&h); mem_release(&hz);
+	if (fails) return 1;
+	puts("ok");
+	return 0;
+}
+`
+
+func TestMemElasticLifecycle(t *testing.T) {
+	runHostC(t, memElasticLifecycleDriver, nil, "src/memory.c")
+}
+
+func TestGovMemArbiter(t *testing.T) {
+	runHostC(t, govMemArbiterDriver, []string{"-DH7_GOV_ARBITER_HOSTTEST"}, "src/memory.c", "src/gov.c")
 }

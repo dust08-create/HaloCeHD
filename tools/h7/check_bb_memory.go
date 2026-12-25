@@ -32,8 +32,14 @@ var (
 		"src/dev/dv_mem.c", "src/dev/dv_mem.h",
 	)
 	bbMemAllocRe  = sxRe(`(?i)\b(?:MmAllocateContiguousMemory(?:Ex)?|ExAllocatePool(?:WithTag)?|malloc|calloc|realloc|alloca|EXALLOC_OCC|MEM_KALLOC|WL_KALLOC|GS_KALLOC|se_kalloc|KIMP_EXALLOCATEPOOL|ptr_MmAllocateContiguous|0x(?:1d6728|1d66d4|1d66a0|1d67dc|1d6704|1d6688|1923a0)[uUlL]*)\b`)
-	bbMemClasses  = setOf("alloc", "bss", "pair")
-	bbMemProfiles = setOf("FIXED", "STEPPED", "CONTINUOUS", "ARENA")
+	bbMemClasses       = setOf("alloc", "bss", "pair")
+	bbMemProfiles      = setOf("FIXED", "STEPPED", "CONTINUOUS", "ARENA")
+	bbMemLives         = setOf("PERM", "MAP", "FRAME")
+	bbMemNoDisk        = setOf("FIXED_RT", "FRAME_SCRATCH", "LOW_DMA", "HOT_NO_SPILL")
+	bbMemBindRe        = sxRe(`\bmem_elastic_bind\s*\(`)
+	bbMemUnbindRe      = sxRe(`\bmem_elastic_unbind\s*\(`)
+	bbMemElastRe       = sxRe(`\bmem_(?:ensure|resize)\s*\(`)
+	bbMemLegacyElastRe = sxRe(`\b(?:mem_(?:ensure|resize|ack_shrink|pending_shrink)|gov_cache_register)\s*\(`)
 	bbMemByteTypes = setOf("char", "u8", "uint8_t", "int8_t")
 	bbMemByteRe    = sxRe(`\b(?:char|u8|uint8_t|int8_t)\b`)
 	bbMemConstRe   = sxRe(`\bconst\b`)
@@ -168,8 +174,8 @@ func bbMemDiffFindings(diff string, files sxStrMap) (out sxFindings) {
 }
 
 type bbMemContract struct {
-	client, file, profile, backing, evidence, approval string
-	minKB, targetKB, maxKB, diskMaxKB                  int
+	client, file, profile, lifetime, backing, noneReason, pfStage, evidence, approval string
+	minKB, targetKB, maxKB, stepKB, diskMaxKB, basePrio                               int
 }
 
 func parseBBMemContracts(text string) (map[string]bbMemContract, sxFindings) {
@@ -182,11 +188,10 @@ func parseBBMemContracts(text string) (map[string]bbMemContract, sxFindings) {
 	var bad sxFindings
 	for _, ln := range dataLines(text, xtr, false) {
 		f, msg, fix := strings.Split(ln.text, "\t"), "", ""
-		if len(f) != 10 {
-			msg, fix = "not 10-col TSV: "+ln.text, "need client,file,profile,min_kb,target_kb,max_kb,backing,disk_max_kb,hw_evidence,owner_approval"
-		} else {
+		switch len(f) {
+		case 10:
 			mn, tg, mx, dk := atoi(f[3]), atoi(f[4]), atoi(f[5]), atoi(f[7])
-			c := bbMemContract{xtr(f[0]), xtr(f[1]), xtr(f[2]), xtr(f[6]), xtr(f[8]), xtr(f[9]), mn, tg, mx, dk}
+			c := bbMemContract{client: xtr(f[0]), file: xtr(f[1]), profile: xtr(f[2]), backing: xtr(f[6]), evidence: xtr(f[8]), approval: xtr(f[9]), minKB: mn, targetKB: tg, maxKB: mx, diskMaxKB: dk}
 			switch {
 			case c.client == "" || c.file == "" || !bbMemProfiles[c.profile] || mn < 0 || mn > tg || tg > mx || mx <= 0 || dk < 0 || c.backing != "NONE" && c.backing != "Z_LRU":
 				msg, fix = "invalid contract bounds/profile/backing: "+ln.text, "set valid profile, backing (NONE|Z_LRU), 0<=min<=target<=max (max>0), disk_max_kb>=0"
@@ -200,10 +205,76 @@ func parseBBMemContracts(text string) (map[string]bbMemContract, sxFindings) {
 				out[c.client] = c
 				continue
 			}
+		case 15:
+			mn, tg, mx, st, dk, pr := atoi(f[4]), atoi(f[5]), atoi(f[6]), atoi(f[7]), atoi(f[9]), atoi(f[12])
+			c := bbMemContract{xtr(f[0]), xtr(f[1]), xtr(f[2]), xtr(f[3]), xtr(f[8]), xtr(f[10]), xtr(f[11]), xtr(f[13]), xtr(f[14]), mn, tg, mx, st, dk, pr}
+			el := c.profile == "STEPPED" || c.profile == "CONTINUOUS"
+			switch {
+			case c.client == "" || c.file == "" || !bbMemProfiles[c.profile] || !bbMemLives[c.lifetime] || mn < 0 || mn > tg || tg > mx || mx <= 0 || st < 0 || dk < 0 || c.backing != "NONE" && c.backing != "Z_LRU":
+				msg, fix = "R1 invalid bounds/profile/lifetime/backing: "+ln.text, "set valid profile, lifetime (PERM|MAP|FRAME), backing (NONE|Z_LRU), 0<=min<=target<=max"
+			case c.profile == "FIXED" && (mn != tg || tg != mx || st != 0 || pr != 255):
+				msg, fix = "R1 invalid FIXED invariant: "+c.client, "FIXED needs min==target==max, step_kb=0, base_prio=255"
+			case c.profile == "STEPPED" && (mn >= mx || st <= 0 || (mx-mn)%st != 0):
+				msg, fix = "R1 invalid STEPPED invariant: "+c.client, "STEPPED needs min<max, step_kb>0, (max-min)%step==0"
+			case (c.profile == "CONTINUOUS" || c.profile == "ARENA") && (mn >= mx || st != 0):
+				msg, fix = "R1 invalid range/step: "+c.client, "CONTINUOUS/ARENA need min<max and step_kb=0"
+			case c.profile == "ARENA" && (c.lifetime != "FRAME" || pr != 200):
+				msg, fix = "R1 invalid ARENA invariant: "+c.client, "ARENA needs lifetime=FRAME and base_prio=200"
+			case el && (c.pfStage == "" || c.pfStage == "NONE" || pr < 1 || pr > 254):
+				msg, fix = "R1 invalid elastic pf_stage/base_prio: "+c.client, "STEPPED/CONTINUOUS need pf_stage!=NONE and base_prio in 1..254"
+			case c.backing == "Z_LRU" && (dk == 0 || !el || c.noneReason != "-") || c.backing == "NONE" && (dk != 0 || !bbMemNoDisk[c.noneReason]):
+				msg, fix = "R1/R5 invalid backing/none_reason: "+c.client, "Z_LRU needs STEPPED/CONTINUOUS, disk_max_kb>0, none_reason=-; NONE needs disk_max_kb=0 and valid none_reason"
+			case bbMemBadEvRe.MatchString(c.evidence) || !bbMemDigitRe.MatchString(c.evidence) || bbMemBadEvRe.MatchString(c.approval):
+				msg, fix = "missing HW evidence/approval: "+c.client, "record measured HW numbers and owner approval"
+			default:
+				out[c.client] = c
+				continue
+			}
+		default:
+			msg, fix = "not 15-col TSV: "+ln.text, "need client,file,profile,lifetime,min_kb,target_kb,max_kb,step_kb,backing,disk_max_kb,none_reason,pf_stage,base_prio,hw_evidence,owner_approval"
 		}
 		bad = append(bad, Finding{File: memContracts, Line: ln.no, Rule: "bb-memory", Msg: msg, Fix: fix})
 	}
 	return out, bad
+}
+
+func judgeBBMemRules(files sxStrMap, head map[string]bbMemContract, approvals string) (out sxFindings) {
+	nodisk := sxSet{}
+	for l := range strings.SplitSeq(normNL(approvals), "\n") {
+		if f := strings.Fields(strings.ToLower(l)); len(f) == 2 && f[0] == "mem-nodisk-ok" {
+			nodisk[f[1]] = true
+		}
+	}
+	for _, k := range slices.Sorted(maps.Keys(head)) {
+		c := head[k]
+		src, ok := files[c.file]
+		if !ok {
+			continue
+		}
+		m := bbMemMaskC(src)
+		is15 := c.lifetime != ""
+		el := c.profile == "STEPPED" || c.profile == "CONTINUOUS"
+		if bbMemAcqRe.MatchString(m) {
+			if !sxContains(m, "MEM_PROFILE_"+c.profile) && !sxContains(m, "MEM_PROF_"+c.profile) {
+				out = append(out, *hwFail(c.file, "bb-memory", "R2 profile mismatch for "+c.client+" (TSV "+c.profile+")", "match MEM_PROFILE_"+c.profile+" in "+c.file))
+			}
+			if is15 && c.lifetime != "PERM" && !bbMemRelRe.MatchString(m) {
+				out = append(out, *hwFail(c.file, "bb-memory", "R3 missing mem_release() for non-PERM "+c.client, "pair mem_release() in "+c.file))
+			}
+			if bbMemBindRe.MatchString(m) && !bbMemUnbindRe.MatchString(m) && !bbMemRelRe.MatchString(m) {
+				out = append(out, *hwFail(c.file, "bb-memory", "R3 mem_elastic_bind() missing closeout for "+c.client, "add mem_elastic_unbind() or mem_release()"))
+			}
+			if el && is15 && !bbMemElastRe.MatchString(m) {
+				out = append(out, *hwFail(c.file, "bb-memory", "R4 elastic "+c.client+" never calls mem_ensure/mem_resize", "wire mem_ensure() or mem_resize() in "+c.file))
+			} else if el && !is15 && !bbMemLegacyElastRe.MatchString(m) {
+				out = append(out, *hwFail(c.file, "bb-memory", "R4 elastic "+c.client+" never wires resize/shrink/cache hooks", "wire mem_ensure(), mem_resize(), or shrink/governor hooks in "+c.file))
+			}
+		}
+		if is15 && el && c.backing == "NONE" && c.noneReason != "LOW_DMA" && c.noneReason != "HOT_NO_SPILL" && !nodisk[strings.ToLower(c.client)] {
+			out = append(out, *hwFail(memContracts, "bb-memory", "R5 elastic cache "+c.client+" lacks Z_LRU or mem-nodisk-ok", "enable Z_LRU or get owner 'mem-nodisk-ok "+c.client+"'"))
+		}
+	}
+	return out
 }
 
 func judgeBBMemContracts(contractFiles sxSet, base, head map[string]bbMemContract, approvals string) (out sxFindings) {
@@ -710,5 +781,6 @@ func checkBBMemory(ctx xctx, e *Env) (sxFindings, error) {
 	}
 	bad = append(bad, ctBad...)
 	bad = append(bad, declFindings...)
+	bad = append(bad, judgeBBMemRules(files, headCt, approvals)...)
 	return judgeBBMemory(sites, list, append(bad, judgeBBMemContracts(ctFiles, baseCt, headCt, approvals)...)), nil
 }
