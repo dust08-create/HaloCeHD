@@ -251,7 +251,7 @@ static u16 *ov_n_l1(u16 *d, u32 lv)                     /* line 1: FPS only at t
     if (lv < 2u) { *d++ = 0; return d; }
     d = pf_put(d, "  ");
     d = ov_line2(d);
-    if (vs > 2u || ph[1] >= 1080u) vs = 0u;                 /* as vsync_apply: any other value and 1080I are always ON */
+    if (vs > 2u || (ph[1] >= 1080u && vs == 2u)) vs = 0u;   /* as vsync_apply: 1080i locks out ADAPTIVE, keeps ON/SOFT */
     d = pf_put(d, vs == 1u ? "  VSYNC SOFT" : vs == 2u ? "  VSYNC ADAPTIVE" : "  VSYNC ON");
     d = pf_put(d, "  OUT "); d = ov_dec(d, ph[0]); *d++ = 'x'; d = ov_dec(d, ph[1]);
     { u32 tp = OV_A32(OVS_MMSTATS)[1], af = mem_arena_free_bytes() >> 12, u = OV_USED_ALL > af + OV_DEV_PG ? OV_USED_ALL - af - OV_DEV_PG : 0u; d = pf_put(d, "  FREE "); d = ov_mb(d, tp > u ? tp - u : 0u); d = ov_sl(d, "/", tp >> 8); d = pf_put(d, "MB"); }   /* top FREE = total - (ALL - ARENA_FREE - DEV) */

@@ -159,11 +159,11 @@ void pp_late_up_restore_c(u32 *ir)
  * (30, or 60 with set_fps; never -1, never predicted). */
 void pp_vsync_apply_c(u32 phys_h, u32 boot_interval, u8 *tl_late)
 {
-    u32 mode = set_vsync, force_on = 0, late = 0, tear = 0, interval;
+    u32 mode = set_vsync, late = 0, tear = 0, interval, soft_lim;
     if (mode > 2) mode = 0;               /* 0 on, 1 soft, 2 adaptive */
-    if (phys_h >= 1080) {                 /* 1080I immediate flips showed the half-rendered buffer every other frame */
-        mode = 0;
-        force_on = 1;
+    if (phys_h >= 1080) {                 /* #1189: lock out ADAPTIVE at 1080i; keep ON/VBlank SOFT & drive miniport[1] */
+        if (mode == 2) mode = 0;
+        *(volatile u32 *)(0x18F800u + 0x230Cu) = 2u - (u32)(set_fps == 1u);
     }
     if (g_loading_seen || (*(volatile const u8 *)0x2E3190 && *(volatile const u32 *)0x2E3198))
         mode = 0;                         /* loading / Bink: not a game frame */
@@ -172,9 +172,13 @@ void pp_vsync_apply_c(u32 phys_h, u32 boot_interval, u8 *tl_late)
     *(volatile u16 *)0x1F8C98 = set_fps ? 60 : 0;   /* Halo's next-frame throttle target (0 = stock 30 FPS) */
     g_pw_wait = 0;                        /* limiter/vblank measurement boundary */
     if (tl_late) *tl_late = (u8)late;
-    if (!force_on && late) {
-        if (mode == 2) tear = 1;          /* ADAPTIVE */
-        else if (mode == 1 && g_vbl_lim && pf_now() - g_vbl_tsc < g_vbl_lim) tear = 1;   /* SOFT beam window */
+    if (late) {
+        if (mode == 2) tear = 1;          /* ADAPTIVE (progressive only) */
+        else if (mode == 1) {
+            /* #1189: 1080i SOFT restricted to SMPTE 274M VBlank (~22.5/562.5 lines = 1/25 field) */
+            soft_lim = (phys_h >= 1080) ? (g_vbl_per / 25u) : g_vbl_lim;
+            if (soft_lim && pf_now() - g_vbl_tsc < soft_lim) tear = 1;
+        }
     }
     if (tear) {
         PF_COUNT(TEAR);

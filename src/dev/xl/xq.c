@@ -178,11 +178,12 @@ XLF static u32 xq_grab(u32 mode, u32 tag, u32 id)
     sh = (const u32 *)sf; sz = sh[4];
     w = (sz & 0xFFFu) + 1u; h = ((sz >> 12) & 0xFFFu) + 1u;
     if (!sz || w < 64u || h < 64u || (w & 3u) || (h & 3u)) { GC_RELEASE(sf); return XQ_R_BB; }
-    if (w > 1280u || h > 720u) { GC_RELEASE(sf); return XQ_R_BIG; }                  /* 1080i (1920 x 1088) is refused: the buffer below is sized once for 1280 x 720 (#631 review L6, L9) */
+    if (w > 1920u || h > 1088u) { GC_RELEASE(sf); return XQ_R_BIG; }                 /* #1189: allow 1080i (1920x1088) when output fits xq_gbuf */
     div = mode == 2u ? 1u : 2u;
     ow = w / div; oh = h / div;
     fw = mode == 1u ? ow / 2u : ow; fh = mode == 1u ? oh / 2u : oh;                  /* the final picture */
     bytes = fw * fh * 3u;
+    if (bytes > 1280u * 720u * 3u) { GC_RELEASE(sf); return XQ_R_BIG; }              /* half (960x544) & tiny (480x272) fit 0 B extra RAM; full 1080i rejected */
     if (!xq_gbuf) {                                                                  /* the CPU buffer: full size, once; it is never reallocated */
         xq_gbuf = EXALLOC(1280u * 720u * 3u);
         if (!xq_gbuf) { GC_RELEASE(sf); return XQ_R_MEM; }

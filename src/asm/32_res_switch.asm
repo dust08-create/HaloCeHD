@@ -49,7 +49,37 @@ res_sw_surfhelp:
     call    D3D_SURFHELP
     ret
 
+; #16/#1189: DIRQL-safe 1080i field-parity hook at q_d3d_set_crtc_start (0x185B00).
+; Touches only DX/AL/EFLAGS (zero SSE/MMX/x87/stack); OCC_g_1080_field_inv: 0=stock, 1=invert bit5, 2=clear bit5.
+crtc_field_hook:
+    mov     dx, 0x80C0
+    in      al, dx
+    cmp     byte [OCC_g_1080_field_inv], 1
+    je      .inv
+    ja      .zero
+    jmp     0x00185B05
+.inv:
+    xor     al, 0x20
+    jmp     0x00185B05
+.zero:
+    and     al, 0xDF
+    jmp     0x00185B05
+
 res_sw_set_video_mode:
+    cmp     byte [0x00185B00], 0xE9       ; idempotent install under CLI + CR0.WP=0 (0 waivers)
+    je      .hook_ok
+    pushfd
+    cli
+    mov     eax, cr0
+    push    eax
+    and     eax, 0xFFFEFFFF
+    mov     cr0, eax
+    mov     byte [0x00185B00], 0xE9
+    mov     dword [0x00185B01], crtc_field_hook - 0x00185B05
+    pop     eax
+    mov     cr0, eax
+    popfd
+.hook_ok:
     push    ebx
     mov     ebx, [esp + 8]                ; pp
     push    dword [esp + 12]              ; surfhelp return
@@ -128,7 +158,7 @@ res_sw_apply_sites_wp:
     and     eax, 0xFFFEFFFF
     mov     cr0, eax
     xor     eax, eax
-    call    res_apply_sites
+    call    res_apply_sites               ; cli-bounded: fixed-size site table
     pop     eax
     mov     cr0, eax
     popfd

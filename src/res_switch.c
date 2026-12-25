@@ -144,13 +144,23 @@ static u8 res_idle_retries;
 #define TB_BLOCK_IDLE    ((void (PP_STD *)(void))0x1885B0u)    /* D3D_KickOffAndWaitForIdle */
 #define TB_BLOCK_VBL     ((void (PP_STD *)(void))0x181170u)    /* D3DDevice_BlockUntilVerticalBlank */
 
-u32 tb_on = 1u;                 /* #1171: 1 = free-running triple buffer (non-AA, 3-buf, <1080p); 0 = stock A/B */
+#define TB_AV_ENC_OPT    (*(void (PP_STD **)(u32, u32, u32, u32 *))0x1D67C0u) /* AvSendTVEncoderOption */
+
+u32 tb_on = 1u;                 /* #1171/#1189: 1 = free-running triple buffer (non-AA, 3-buf, incl. 1080i); 0 = stock A/B */
+u8  g_1080_field_inv = 0u;      /* #16/#1189: 0=stock 0x80C0 bit5 (Conexant), 1=invert bit5 (Focus/Xcalibur), 2=force 0 */
+static u8 g_1080_enc_probed;    /* #16: 1 once AvSendTVEncoderOption(0x10) has initialized g_1080_field_inv */
 static u32 tb_applied = 0xFFFFFFFFu;
 u32 tb_reprogs;
 u32 tb_pgraph_surf_last;
 u32 tb_inflight_max;
 
 /* TB_RING_BEGIN (tools/hosttest/tb_flip_test.go compiles this block as is) */
+static u8 RES_SW_ATTR res_field_inv_for_enc(u32 enc)
+{
+    /* #16: 2001 XDK 0x185B00 expects Conexant (0) polarity; Focus (1) & Xcalibur (2) invert 0x80C0 bit 5 (5838/OXOS video.cpp) */
+    return (u8)(enc != 0u);
+}
+
 static void RES_SW_ATTR tb_ring_params(u32 on, u32 num_bufs, u32 is_aa, u32 phys_h, u32 *out_w, u32 *out_m)
 {
     if (is_aa || num_bufs < 3u) {
@@ -159,12 +169,14 @@ static void RES_SW_ATTR tb_ring_params(u32 on, u32 num_bufs, u32 is_aa, u32 phys
         return;
     }
     *out_m = 3u;
-    *out_w = (on && phys_h < 1080u) ? 1u : 2u;
+    (void)phys_h;
+    *out_w = on ? 1u : 2u;
 }
 
 static u32 RES_SW_ATTR tb_should_skip_lim(u32 on, u32 fps60, u32 num_bufs, u32 is_aa, u32 phys_h, u32 inflight, u32 loading)
 {
-    return (on && fps60 && num_bufs >= 3u && !is_aa && phys_h < 1080u && inflight < 2u && !loading) ? 1u : 0u;
+    (void)phys_h;
+    return (on && fps60 && num_bufs >= 3u && !is_aa && inflight < 2u && !loading) ? 1u : 0u;
 }
 /* TB_RING_END */
 
@@ -401,6 +413,12 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
         }
 
         /* --- video mode */
+        if (!g_1080_enc_probed) {
+            u32 enc = 0u;
+            g_1080_enc_probed = 1u;
+            TB_AV_ENC_OPT(RES_SW_U32P(c->d3d_dev + 0x2308u)[0], 0x10u, 0u, &enc);
+            g_1080_field_inv = res_field_inv_for_enc(enc);
+        }
         c->set_video_mode(pp, c->surfhelp());
 
         /* --- render target = new back buffer + depth */
