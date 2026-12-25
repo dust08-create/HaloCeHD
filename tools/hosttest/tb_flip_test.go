@@ -30,6 +30,7 @@ func TestTBRingParamsAndSkipLim(t *testing.T) {
 #include <stdio.h>
 #include <stdlib.h>
 typedef uint32_t u32;
+typedef uint8_t u8;
 #define RES_SW_ATTR
 ` + block + `
 static void chk_ring(u32 on, u32 nb, u32 aa, u32 h, u32 ww, u32 wm) {
@@ -48,11 +49,11 @@ static void chk_skip(u32 on, u32 f60, u32 nb, u32 aa, u32 h, u32 inf, u32 ld, u3
     }
 }
 int main(void) {
-    /* Non-AA 3-buf <1080p: tb_on=1 -> (W=1,M=3), tb_on=0 -> (W=2,M=3) */
+    /* Non-AA 3-buf (720p & 1080i): tb_on=1 -> (W=1,M=3), tb_on=0 -> (W=2,M=3) */
     chk_ring(1, 3, 0, 720, 1, 3);
     chk_ring(0, 3, 0, 720, 2, 3);
-    /* 1080i keeps (W=2,M=3) even when tb_on=1 */
-    chk_ring(1, 3, 0, 1080, 2, 3);
+    chk_ring(1, 3, 0, 1080, 1, 3);
+    chk_ring(0, 3, 0, 1080, 2, 3);
     /* AA and 2-buf always use (W=1,M=2) */
     chk_ring(1, 3, 1, 720, 1, 2);
     chk_ring(1, 2, 0, 720, 1, 2);
@@ -65,8 +66,15 @@ int main(void) {
     chk_skip(1, 0, 3, 0, 720, 0, 0, 0);
     chk_skip(1, 1, 2, 0, 720, 0, 0, 0);
     chk_skip(1, 1, 3, 1, 720, 0, 0, 0);
-    chk_skip(1, 1, 3, 0, 1080, 0, 0, 0);
+    chk_skip(1, 1, 3, 0, 1080, 0, 0, 1);
+    chk_skip(1, 1, 3, 0, 1080, 1, 0, 1);
+    chk_skip(1, 1, 3, 0, 1080, 2, 0, 0);
     chk_skip(1, 1, 3, 0, 720, 0, 1, 0);
+    /* #16 encoder polarity auto-detect: Conexant (0) -> 0, Focus (1) / Xcalibur (2) -> 1 */
+    if (res_field_inv_for_enc(0) != 0 || res_field_inv_for_enc(1) != 1 || res_field_inv_for_enc(2) != 1) {
+        fprintf(stderr, "res_field_inv_for_enc mismatch\n");
+        return 3;
+    }
     return 0;
 }
 `
