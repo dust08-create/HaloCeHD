@@ -222,6 +222,59 @@ static int tri_exact(const float *a, const float *b, const float *c, float qm, i
     return 1;
 }
 
+/* HIZ_MMX_BEGIN (tools/hosttest/occ_cull_hiz_mmx_test.go compiles this block as is) */
+static const u64 hiz_kx __attribute__((aligned(8))) = 0x8000800080008000ULL;
+
+/* #1289 (#1261 S2): PIII MMX/SSE1 4-tile unsigned hiz[] check (> need across [ty0..ty1]x[tx0..tx1]).
+ * noinline guarantees clean x87 stack across call boundary; emms runs once only when MMX was used. */
+__attribute__((noinline, optimize("O2"))) static int hiz_rect_all_gt(const u16 *hz, u32 ty0, u32 ty1, u32 tx0, u32 tx1, u32 need)
+{
+    u32 w = tx1 - tx0 + 1u, ty;
+    int ok = 1;
+    if (w >= 4u) {
+        for (ty = ty0; ty <= ty1 && ok; ty++) {
+            const u16 *p = hz + ty * TW + tx0;
+            u32 n = w, t;
+            __asm__ volatile(
+                "movq   %[k], %%mm7\n\t"
+                "movq   (%[p]), %%mm0\n\t"
+                "pxor   %%mm7, %%mm0\n\t"
+                "add    $8, %[p]\n\t"
+                "sub    $4, %[n]\n\t"
+                "1:\n\t"
+                "cmp    $4, %[n]\n\t"
+                "jb     2f\n\t"
+                "movq   (%[p]), %%mm1\n\t"
+                "pxor   %%mm7, %%mm1\n\t"
+                "pminsw %%mm1, %%mm0\n\t"
+                "add    $8, %[p]\n\t"
+                "sub    $4, %[n]\n\t"
+                "jmp    1b\n\t"
+                "2:\n\t"
+                "pshufw $0x4E, %%mm0, %%mm1\n\t"
+                "pminsw %%mm1, %%mm0\n\t"
+                "pshufw $0xB1, %%mm0, %%mm1\n\t"
+                "pminsw %%mm1, %%mm0\n\t"
+                "pxor   %%mm7, %%mm0\n\t"
+                "movd   %%mm0, %[t]\n\t"
+                : [p] "+r"(p), [n] "+r"(n), [t] "=&r"(t)
+                : [k] "m"(hiz_kx)
+                : "cc", "mm0", "mm1", "mm7");
+            if ((t & 0xFFFFu) <= need) { ok = 0; break; }
+            while (n--) { if (*p++ <= need) { ok = 0; break; } }
+        }
+        __asm__ volatile("emms" ::: "memory");
+        return ok;
+    }
+    for (ty = ty0; ty <= ty1 && ok; ty++) {
+        const u16 *p = hz + ty * TW + tx0;
+        u32 n = w;
+        while (n--) { if (*p++ <= need) { ok = 0; break; } }
+    }
+    return ok;
+}
+/* HIZ_MMX_END */
+
 static int tri_hidden0(const u16 *t, const u8 *vb, u32 stride);
 static int tri_hidden(const u16 *t, const u8 *vb, u32 stride)
 {
@@ -258,12 +311,7 @@ static int tri_hidden0(const u16 *t, const u8 *vb, u32 stride)
             float qm = qn * 1.02f + 2.0f;
             h = 0;
             if (hiz_ok && qm < 65535.0f) {               /* tiles only: every tile of the box all nearer -> hidden */
-                u32 need = (u32)(int)qm;
-                int tx, ty;
-                h = 1;
-                for (ty = by0 >> 3; ty <= by1 >> 3 && h; ty++)
-                    for (tx = bx0 >> 3; tx <= bx1 >> 3; tx++)
-                        if (hiz[ty * TW + tx] <= need) { h = 0; break; }
+                h = hiz_rect_all_gt(hiz, (u32)(by0 >> 3), (u32)(by1 >> 3), (u32)(bx0 >> 3), (u32)(bx1 >> 3), (u32)(int)qm);
             }
             if (h) OCS(6, 1);
             else {

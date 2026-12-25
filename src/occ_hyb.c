@@ -1185,8 +1185,8 @@ __attribute__((optimize("O2"))) static void hy_collect_zb(u32 k, u16 *zb, u16 *h
 		"pxor    %%mm4, %%mm3\n\t" \
 		"pmulhuw %%mm5, %%mm2\n\t" \
 		"pmulhuw %%mm5, %%mm3\n\t" \
-		"movq    %%mm2, " #o "(%[d])\n\t" \
-		"movq    %%mm3, " #o "+8(%[d])\n\t" \
+		"movntq  %%mm2, " #o "(%[d])\n\t" \
+		"movntq  %%mm3, " #o "+8(%[d])\n\t" \
 		"pxor    %%mm7, %%mm2\n\t" \
 		"pxor    %%mm7, %%mm3\n\t" \
 		"pminsw  %%mm2, %%mm0\n\t" \
@@ -1208,8 +1208,8 @@ __attribute__((optimize("O2"))) static void hy_collect_zb_fused_strip(const u16 
 		"pxor    %%mm4, %%mm1\n\t"
 		"pmulhuw %%mm5, %%mm0\n\t"
 		"pmulhuw %%mm5, %%mm1\n\t"
-		"movq    %%mm0, (%[d])\n\t"
-		"movq    %%mm1, 8(%[d])\n\t"
+		"movntq  %%mm0, (%[d])\n\t"
+		"movntq  %%mm1, 8(%[d])\n\t"
 		"pxor    %%mm7, %%mm0\n\t"
 		"pxor    %%mm7, %%mm1\n\t"
 		"movq    %%mm0, %%mm6\n\t"
@@ -1250,6 +1250,7 @@ __attribute__((optimize("O2"))) static void hy_collect_zb_fused(u32 k, u16 *zb, 
 		hy_collect_zb_fused_strip(base + ty * 8u * HY_W, zb + ty * 8u * OW, hz + ty * HY_TW, hx + ty * HY_TW);
 		HY_EMMS();
 	}
+	__asm__ volatile("sfence" ::: "memory");
 	for (y = 0u; y < OH; y++) { x0[y] = 0u; x1[y] = (u8)(OW - 1u); }
 }
 
