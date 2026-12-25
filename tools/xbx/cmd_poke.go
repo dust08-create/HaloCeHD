@@ -66,10 +66,7 @@ Exit codes: 0 accepted; 1 refused by console; 2 refused locally; 3 console down.
 					var out []M
 					if *code {
 						for i, r := range reqs {
-							st, rb, err := s.X.Cpoke(r.Addr, r.Data, s.Deadline)
-							if err != nil {
-								return c.Fatal(s, err)
-							}
+							st, rb := mustS2(s.X.Cpoke(r.Addr, r.Data, s.Deadline))
 							out = append(out, M{"target": pos[i], "addr": xsp("%#08x", r.Addr), "status": st, "text": cpokeStatusText(st), "readback": xsp("%x", rb)})
 							if st != 0 {
 								exit = ExitFailed

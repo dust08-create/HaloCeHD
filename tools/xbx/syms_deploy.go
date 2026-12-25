@@ -29,7 +29,7 @@ func keepDeploySyms(localDir, fileTag string, extra ...string) bool {
 	if !validTag.MatchString(fileTag) {
 		return false
 	}
-	var dirs []string
+	var dirs xss
 	if localDir != "" {
 		dirs = append(dirs, localDir)
 	}
@@ -40,7 +40,7 @@ func keepDeploySyms(localDir, fileTag string, extra ...string) bool {
 		if !exists(xfj(d, fileTag+".nm")) && !exists(xfj(d, fileTag+".map")) {
 			continue
 		}
-		var tags []string
+		var tags xss
 		for _, t := range extra {
 			if t != fileTag && validTag.MatchString(t) {
 				tags = append(tags, t)
@@ -61,7 +61,7 @@ func buildHasLink(fileTag string) (has, known bool) {
 	if err != nil {
 		bd = xfj(os.TempDir(), "xbx-no-builds")
 	}
-	for _, ext := range []string{".nm", ".map"} {
+	for _, ext := range (xss{".nm", ".map"}) {
 		p := symFile(bd, fileTag, ext)
 		var syms []Sym
 		err := scanFile(p, func(sc *bufio.Scanner) error {

@@ -27,6 +27,7 @@ import (
 type HWBankStamp struct {
 	Result ratchet.HWBankResult    `json:"result"`
 	Scenes []ratchet.HWSceneSample `json:"scenes,omitempty"`
+	Source string                  `json:"source,omitempty"`
 }
 
 // toolExes are the PC tool executables with a bank. ratchet is compiled into h7, so its code is h7's (workloadTool).
@@ -83,6 +84,31 @@ func hwBankReceipts(ctx context.Context, e *Env, head, msg string) []hwReceipt {
 	for _, p := range paths {
 		var r hwReceipt
 		if b, err := e.Read(ctx, p); err == nil && json.Unmarshal(b, &r) == nil && r.OK &&
+			(hwMatchesHead(&r, head) || hwReceiptOnlyAfter(ctx, e, r.HeadSHA, head, paths)) {
+			rs = append(rs, r)
+		}
+	}
+	return slices.DeleteFunc(rs, func(r hwReceipt) bool {
+		return r.MemPressure || !(r.Mode == "" || S.EqualFold(r.Mode, "ab")) || r.Base == nil || r.Head == nil
+	})
+}
+
+// hwMemPressReceipts returns valid forced-max-pressure A/B receipts (#1250) matching head (state receipt
+// `<sha8>_mempress.json` plus any `HW-Receipt:` trailer flagged `mem_pressure: true`).
+func hwMemPressReceipts(ctx context.Context, e *Env, head, msg string) []hwReceipt {
+	var rs []hwReceipt
+	if r, _, err := readHWMemPressReceipt(head); err == nil && r.OK && r.RAMOK && r.MemPressure && hwMatchesHead(&r, head) {
+		rs = append(rs, r)
+	}
+	var paths []string
+	for _, m := range hwReceiptRe.FindAllStringSubmatch(msg, -1) {
+		if p := path.Clean(S.TrimPrefix(m[1], "./")); p != "." && !S.HasPrefix(p, "/") && !S.HasPrefix(p, "..") && !slices.Contains(paths, p) {
+			paths = append(paths, p)
+		}
+	}
+	for _, p := range paths {
+		var r hwReceipt
+		if b, err := e.Read(ctx, p); err == nil && json.Unmarshal(b, &r) == nil && r.OK && r.RAMOK && r.MemPressure &&
 			(hwMatchesHead(&r, head) || hwReceiptOnlyAfter(ctx, e, r.HeadSHA, head, paths)) {
 			rs = append(rs, r)
 		}
@@ -160,6 +186,24 @@ func judgeHWBank(rs []hwReceipt, bank int64, bug, waived bool) *HWBankStamp {
 	return &HWBankStamp{Scenes: sc, Result: ratchet.JudgeHWBank(ratchet.HWBankInput{Scenes: sc, BankPts: bank, BugIssue: bug, Waived: waived})}
 }
 
+// judgeHWBankWithPressure (#1250) always judges normal receipts first (normal must have scenes, stay
+// under 118 MB, and not stall unless waived). When valid mem_pressure receipts exist and are themselves
+// non-stalled/under-cap, the higher NetPts receipt wins independently (zero double-counting).
+func judgeHWBankWithPressure(normRs, pressRs []hwReceipt, bank int64, bug, waived bool) *HWBankStamp {
+	norm := judgeHWBank(normRs, bank, bug, waived)
+	normBlocked := len(norm.Scenes) == 0 || norm.Result.RAMCapExceeded || (len(norm.Result.StallScenes) > 0 && !waived)
+	if normBlocked || len(pressRs) == 0 {
+		return norm
+	}
+	press := judgeHWBank(pressRs, bank, bug, waived)
+	pressBlocked := len(press.Scenes) == 0 || press.Result.RAMCapExceeded || (len(press.Result.StallScenes) > 0 && !waived)
+	if !pressBlocked && press.Result.NetPts > norm.Result.NetPts {
+		press.Source = "mem_pressure"
+		return press
+	}
+	return norm
+}
+
 // toolExeOf is the executable whose bank a tools/<pkg> change belongs to, "" when it has none.
 func toolExeOf(pkg string) string {
 	if wt := workloadTool(pkg); wt != "" {
@@ -209,7 +253,11 @@ func judgeToolBanks(touchedPkgs []string, head, base map[string]int64, approvals
 func bankLines(rep *Report) []string {
 	var l []string
 	if rep.HWBank != nil {
-		l = append(l, ratchet.HWBankKey+" "+rep.HWBank.Result.Line())
+		line := ratchet.HWBankKey + " " + rep.HWBank.Result.Line()
+		if rep.HWBank.Source == "mem_pressure" {
+			line += " [source=mem_pressure]"
+		}
+		l = append(l, line)
 	}
 	for _, t := range rep.ToolBanks {
 		l = append(l, t.Line())

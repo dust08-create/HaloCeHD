@@ -42,7 +42,7 @@ func sceneEntry(mode byte, name, mapPath string, diff uint32) (qEntry, error) {
 	if !sceneNameRe.MatchString(name) {
 		return qEntry{}, xef("scene name %q: want 1 to 32 characters of A-Z a-z 0-9 _ -", name)
 	}
-	d := make([]byte, 97)
+	d := make(xbs, 97)
 	copy(d, name)
 	copy(d[33:], mapPath)
 	return qEntry{Frame: 1, ID: nextQID(), Kind: qkScene, Fl: qfRel, A: uint16(mode), B: diff, D: d}, nil
@@ -136,7 +136,7 @@ func (s *Session) DirectMap(level string, diff uint32) (*LoadRes, error) {
 	if err := s.requireMenuUp(); err != nil {
 		return nil, err
 	}
-	d := make([]byte, 64)
+	d := make(xbs, 64)
 	copy(d, mapPathOf(level))
 	return s.runJob(qEntry{Frame: 1, ID: nextQID(), Kind: qkMap, Fl: qfRel, B: diff, D: d})
 }

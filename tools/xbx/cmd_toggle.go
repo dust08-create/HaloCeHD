@@ -20,10 +20,7 @@ Exit codes: 0 verified; 1 failed; 2 refused; 3 console down.`,
 		Setup: func(fs xfs) xrun {
 			list := fs.Bool("list", false, "list the toggles")
 			return func(c *Ctx, pos xss) int {
-				ts, err := loadToggles()
-				if err != nil {
-					return c.FailErr(err)
-				}
+				ts := must(loadToggles())
 				if *list {
 					var b xsb
 					var rows []M
@@ -35,7 +32,7 @@ Exit codes: 0 verified; 1 failed; 2 refused; 3 console down.`,
 					return ExitOK
 				}
 				if len(pos) != 2 {
-					return c.Refuse("usage", "want: toggle NAME on|off|show (see: xbx toggle --help)")
+					return c.use("want: toggle NAME on|off|show (see: xbx toggle --help)")
 				}
 				t, err := findToggle(ts, pos[0])
 				if err != nil {
@@ -62,10 +59,7 @@ Exit codes: 0 verified; 1 failed; 2 refused; 3 console down.`,
 						}
 						return t.stateOf(d), d, nil
 					}
-					before, raw, err := read()
-					if err != nil {
-						return c.Fatal(s, err)
-					}
+					before, raw := mustS2(read())
 					res := M{"ok": true, "toggle": t.Name, "before": before, "build_tag": s.Hello.Tag}
 					if act == "show" {
 						c.Detail = xsp("%s %s", t.Name, before)
@@ -87,17 +81,11 @@ Exit codes: 0 verified; 1 failed; 2 refused; 3 console down.`,
 					if act == "off" {
 						val = t.Off
 					}
-					sts, err := s.X.Poke([]PokeReq{{setAddr, val}}, s.Deadline)
-					if err != nil {
-						return c.Fatal(s, err)
-					}
+					sts := mustS(s.X.Poke([]PokeReq{{setAddr, val}}, s.Deadline))
 					if sts[0] != 0 {
 						return c.Fail(xsp("toggle %s: writing %s (%#x): %s", t.Name, t.Symbol, setAddr, pokeStatusText(sts[0])))
 					}
-					in, err := s.Timings.Ints("toggle_verify_ms", "toggle_poll_ms")
-					if err != nil {
-						return c.FailErr(err)
-					}
+					in := must(s.Timings.Ints("toggle_verify_ms", "toggle_poll_ms"))
 					verify, poll := xdur(in[0])*xms, xdur(in[1])*xms
 					want := act
 					if pulse {
@@ -110,9 +98,7 @@ Exit codes: 0 verified; 1 failed; 2 refused; 3 console down.`,
 							xslp(poll)
 						}
 						last, raw, err = read()
-						if err != nil {
-							return c.Fatal(s, err)
-						}
+						mustSOK(err)
 						if last == want || xsince(wrote) >= verify {
 							break
 						}

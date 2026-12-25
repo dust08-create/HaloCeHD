@@ -13,7 +13,7 @@ import (
 
 func main() { os.Exit(realMain(os.Args[1:], os.Stdout, os.Stderr)) }
 
-func realMain(args []string, out, errw io.Writer) int {
+func realMain(args xss, out, errw io.Writer) int {
 	c := &Ctx{Out: out, Err: errw, Ticket: os.Getenv("XBX_TICKET")}
 	rest, err := stripGlobals(c, args)
 	if err != nil {
@@ -66,8 +66,8 @@ func realMain(args []string, out, errw io.Writer) int {
 }
 
 // stripGlobals takes --ticket, --json, --timeout, --bind out of args (they may sit anywhere).
-func stripGlobals(c *Ctx, args []string) ([]string, error) {
-	var rest []string
+func stripGlobals(c *Ctx, args xss) (xss, error) {
+	var rest xss
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		name, val, hasVal := xcut(strings.TrimLeft(a, "-"), "=")
@@ -108,7 +108,7 @@ func stripGlobals(c *Ctx, args []string) ([]string, error) {
 }
 
 // resolve finds the command: a two-word name first ("seat take"), then one word.
-func resolve(rest []string) (*Cmd, []string) {
+func resolve(rest xss) (*Cmd, xss) {
 	if len(rest) >= 2 {
 		if c, ok := registry[rest[0]+" "+rest[1]]; ok {
 			return c, rest[2:]
@@ -124,8 +124,8 @@ func allDigits(s string) bool {
 	return s != "" && !strings.ContainsFunc(s, func(r rune) bool { return r < '0' || r > '9' })
 }
 
-func unknown(out, errw io.Writer, rest []string) int {
-	var sub []string
+func unknown(out, errw io.Writer, rest xss) int {
+	var sub xss
 	for _, n := range sortedNames() {
 		if xpre(n, rest[0]+" ") {
 			sub = append(sub, n)
@@ -149,10 +149,10 @@ func unknown(out, errw io.Writer, rest []string) int {
 	return ExitRefused
 }
 
-func printHelpFor(out, errw io.Writer, rest []string) int {
+func printHelpFor(out, errw io.Writer, rest xss) int {
 	cmd, _ := resolve(rest)
 	if cmd == nil {
-		return unknown(out, errw, append(append([]string{}, rest...), "--help"))
+		return unknown(out, errw, append(append(xss{}, rest...), "--help"))
 	}
 	fs := flag.NewFlagSet(cmd.Name, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)

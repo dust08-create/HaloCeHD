@@ -13,7 +13,7 @@ Exit codes: 0 ok/equal; 1 missing/differs/failed; 2 refused; 3 console down.`,
 			against := fs.String("against", "", "local file to compare with")
 			return func(c *Ctx, pos xss) int {
 				if len(pos) == 0 || (*against != "" && len(pos) != 1) {
-					return c.Refuse("usage", "give PATH... (exactly one with --against); see: xbx hash --help")
+					return c.use("give PATH... (exactly one with --against); see: xbx hash --help")
 				}
 				var names xss
 				for _, p := range pos {
@@ -37,9 +37,7 @@ Exit codes: 0 ok/equal; 1 missing/differs/failed; 2 refused; 3 console down.`,
 					var rows []M
 					for _, n := range names {
 						crc, size, ok, err := s.HashIf(n, s.Soon())
-						if err != nil {
-							return c.Fatal(s, err)
-						}
+						mustSOK(err)
 						row := M{"path": n, "present": ok}
 						if !ok {
 							code = ExitFailed

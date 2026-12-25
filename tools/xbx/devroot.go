@@ -115,9 +115,9 @@ func classifyRoot(name string, dir bool, mirror xmb) (class, moveTo string) {
 	switch {
 	case mirror[l]:
 		return clsStock, ""
-	case slices.Contains(rootBootNames, l), slices.Contains(rootFixedNames, l), slices.Contains(rootOwnerKept, l):
+	case xhas(rootBootNames, l), xhas(rootFixedNames, l), xhas(rootOwnerKept, l):
 		return clsBoot, ""
-	case dir && slices.Contains(rootOwned, l):
+	case dir && xhas(rootOwned, l):
 		return clsOwned, ""
 	case !dir && reLegacyScene.MatchString(name):
 		return clsLegacy, devRoot + "/scenes/" + reLegacyScene.FindStringSubmatch(name)[1] + ".bin"
@@ -139,8 +139,8 @@ func classifyRoot(name string, dir bool, mirror xmb) (class, moveTo string) {
 func checkPutName(remote string) error {
 	n := normRemote(remote)
 	l := xlow(n)
-	if !strings.Contains(l, "/") {
-		if slices.Contains(rootBootNames, l) || l == "replay.dwb" {
+	if !xcon(l, "/") {
+		if xhas(rootBootNames, l) || l == "replay.dwb" {
 			return nil
 		}
 		return xef("%q would be a new file in the game root. The root keeps the stock install and the boot chain (%s); put your file under %s/xbx/ (agent scratch, wiped at seat release) or another owning folder", n, xjoin(rootBootNames, ", "), devRoot)

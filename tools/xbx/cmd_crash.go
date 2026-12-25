@@ -50,20 +50,14 @@ func crashStatus(c *Ctx, pos xss, live bool) int {
 				va += 4
 			}
 		}
-		w, bad, err := s.X.peekU32s(addrs, s.Deadline)
-		if err != nil {
-			return c.Fatal(s, err)
-		}
+		w, bad := mustS2(s.X.peekU32s(addrs, s.Deadline))
 		if w == nil {
 			return c.Fail(xsp("crash status: %s unreadable on the console", crashSyms[max(0, bad-rbWords+1)]))
 		}
 		var liveRB *[rbWords]uint32
 		code, liveErr := ExitOK, ""
 		if w[4] == 4 && w[5] != 0 { // carrier ok: read the live block too
-			d, ok, err := s.X.peek1(w[5], 4*rbWords, s.Deadline)
-			if err != nil {
-				return c.Fatal(s, err)
-			}
+			d, ok := mustS2(s.X.peek1(w[5], 4*rbWords, s.Deadline))
 			if !ok {
 				code = ExitFailed
 				liveErr = xsp("live recovery block at 0x%08x unreadable on the console", w[5])
@@ -113,10 +107,7 @@ func crashLive(c *Ctx) int {
 			reqs = append(reqs, PeekReq{Addr: rg.a, Len: 4})
 			names = append(names, rg.n)
 		}
-		res, err := s.X.Peek(reqs, s.Deadline)
-		if err != nil {
-			return c.Fatal(s, err)
-		}
+		res := mustS(s.X.Peek(reqs, s.Deadline))
 		code, txt := ExitOK, ""
 		var rows []M
 		for i, r := range res {

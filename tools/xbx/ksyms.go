@@ -24,7 +24,7 @@ var (
 
 // parseKernelMap reads the symbols of an lld-link map (Publics by Value): the address is the Rva+Base column, the kind is code or data by the class of the section.
 func parseKernelMap(sc *bufio.Scanner) []Sym {
-	class := map[string]string{}
+	class := xmss{}
 	var out []Sym
 	for sc.Scan() {
 		line := sc.Text()
@@ -91,7 +91,7 @@ func kernelMapFor(dir, pin string, idw uint32, hasIdw bool) (path, sha, why stri
 	if hasIdw {
 		pre := xsp("%08x", idw)
 		ents, _ := os.ReadDir(dir)
-		var names []string
+		var names xss
 		for _, e := range ents {
 			n := e.Name()
 			if xsuf(n, ".map") && len(n) == 64+4 && xpre(n, pre) {
@@ -136,7 +136,7 @@ func loadKernelSyms(idw uint32, hasIdw bool) (*SymTab, string, error) {
 	if len(t.Syms) == 0 {
 		return nil, "", xef("%s has no symbols (Publics by Value)", p)
 	}
-	t.Sources = []string{"kernel " + sha[:8] + ".map"}
+	t.Sources = xss{"kernel " + sha[:8] + ".map"}
 	t.finish()
 	return t, xsp("kernel sha256 %s, %s", sha[:8], why), nil
 }

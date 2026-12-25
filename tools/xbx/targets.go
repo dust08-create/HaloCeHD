@@ -184,7 +184,7 @@ func parseValue(s string) (xbs, error) {
 		}
 		return b, nil
 	case "u8", "u16", "u32":
-		bits, _ := strconv.Atoi(kind[1:])
+		bits, _ := xatoi(kind[1:])
 		n, err := xpu(v, 0, bits)
 		if err != nil {
 			return nil, xef("%s value %q: %v", kind, v, err)

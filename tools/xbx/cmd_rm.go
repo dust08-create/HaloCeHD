@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"sort"
 )
 
@@ -27,7 +26,7 @@ Exit codes: 0 deleted; 1 failed; 2 refused; 3 console down.`,
 			saves := fs.Bool("delete-saves", false, "allow a delete in the saves folder (the player's saves)")
 			return func(c *Ctx, pos xss) int {
 				if len(pos) == 0 {
-					return c.Refuse("usage", "give at least one PATH (see: xbx rm --help)")
+					return c.use("give at least one PATH (see: xbx rm --help)")
 				}
 				var names xss
 				for _, p := range pos {
@@ -92,14 +91,10 @@ Exit codes: 0 deleted; 1 failed; 2 refused; 3 console down.`,
 							}
 							sort.Slice(es, func(i, j int) bool { return len(es[i].Path) > len(es[j].Path) }) // deepest first
 							for _, e := range es {
-								if err := del(e.Path, e.Dir); err != nil {
-									return c.Fatal(s, err)
-								}
+								mustSOK(del(e.Path, e.Dir))
 							}
 						}
-						if err := del(n, *dir || *rec); err != nil {
-							return c.Fatal(s, err)
-						}
+						mustSOK(del(n, *dir || *rec))
 					}
 					c.Detail = xsp("%d paths", len(names))
 					c.Emit(M{"ok": code == ExitOK, "results": rows}, b.String())
@@ -116,7 +111,7 @@ const stFileIsADirectory = 0xC00000BA
 // rmDirHint is the hint for a delete of a folder without -d / -r ("" for any other failure).
 func rmDirHint(err error, isDir bool) string {
 	var je *JobError
-	if !isDir && errors.As(err, &je) && je.Status == stFileIsADirectory {
+	if !isDir && xas(err, &je) && je.Status == stFileIsADirectory {
 		return "use -r for a folder (or -d for an empty one)"
 	}
 	return ""

@@ -381,6 +381,53 @@ func TestBenchAutoHeadSHAAndSaveReceipt(t *testing.T) {
 	}
 }
 
+func TestBenchMemPressureFlag(t *testing.T) {
+	oldSettle := benchMemPressSettle
+	benchMemPressSettle = 0
+	t.Cleanup(func() { benchMemPressSettle = oldSettle })
+
+	// 1. Missing mem_press_force symbol fails fast.
+	bf := newBenchFake(t)
+	code, out, errs := bf.env.run("bench", "--scenes", "a30_sun", "--samples", "1", "--frames", "8", "--mem-pressure", "--json")
+	if code == ExitOK || !strings.Contains(out+errs, "mem_press_force") {
+		t.Fatalf("missing mem_press_force must fail: exit %d %s %s", code, out, errs)
+	}
+
+	// 2. With mem_press_force symbol: pokes 1 before scene, restores 0 on exit, tags JSON & saves <sha8>_mempress.json.
+	state := t.TempDir()
+	t.Setenv("H7_STATE", state)
+	const aPress = fakeBase + 0x220
+	syms := rlSyms(map[string]uint32{
+		"telem_on": fakeBase + 0x200, "dv_avail_tot": fakeBase + 0x204, "dv_avail_min": fakeBase + 0x208,
+		"dv_avail_now": fakeBase + 0x20C, "dv_mem": fakeBase + 0x210, "dv_img": fakeBase + 0x214,
+		"xl_tick": fakeBase + 0x300, "mem_press_force": aPress,
+	})
+	bf.env.nm("tfake", syms)
+	var pokes []uint32
+	origPoke := bf.env.f.onPoke
+	bf.env.f.onPoke = func(addr uint32, d []byte) {
+		if addr == aPress && len(d) >= 4 {
+			pokes = append(pokes, binary.LittleEndian.Uint32(d))
+		}
+		origPoke(addr, d)
+	}
+	code, out, errs = bf.env.run("bench", "--scenes", "a30_sun", "--samples", "1", "--frames", "8", "--mem-pressure", "--head-sha", "abc1234567", "--save-receipt", "--json")
+	want := filepath.Join(state, "receipts", "abc12345_mempress.json")
+	var got struct {
+		MemPressure bool   `json:"mem_pressure"`
+		ReceiptPath string `json:"receipt_path"`
+	}
+	if code != ExitOK || json.Unmarshal([]byte(out), &got) != nil || !got.MemPressure || got.ReceiptPath != want {
+		t.Fatalf("mem-pressure run: exit %d %+v\n%s\n%s", code, got, out, errs)
+	}
+	if !reflect.DeepEqual(pokes, []uint32{1, 0}) {
+		t.Fatalf("mem_press_force pokes = %v, want [1 0]", pokes)
+	}
+	if _, err := os.Stat(want); err != nil {
+		t.Fatalf("expected %s: %v", want, err)
+	}
+}
+
 func TestSaveBenchReceiptDirs(t *testing.T) {
 	la := t.TempDir()
 	t.Setenv("H7_STATE", "")

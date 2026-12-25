@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"strconv"
 )
 
 // Fault injection for the hardware proofs of put and deploy (--fault on both): the two things
@@ -25,7 +24,7 @@ func parseFault(s string) error {
 		return nil
 	}
 	if xpre(s, "abort=") {
-		n, err := strconv.Atoi(s[len("abort="):])
+		n, err := xatoi(s[len("abort="):])
 		if err != nil || n < 1 {
 			return xef("--fault %q: want abort=N with N blocks, 1 or more", s)
 		}

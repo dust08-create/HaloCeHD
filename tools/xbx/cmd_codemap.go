@@ -43,7 +43,7 @@ Exit codes: 0 ok; 1 h7 map failed; 2 refused; 3 console down.`,
 			root := fs.String("root", "", "the checkout h7 map runs in")
 			return func(c *Ctx, pos xss) int {
 				if len(pos) > 1 {
-					return c.Refuse("usage", "want: codemap [MODULE]")
+					return c.use("want: codemap [MODULE]")
 				}
 				page := "index.md"
 				if len(pos) == 1 {
@@ -96,10 +96,7 @@ Exit codes: 0 ok; 1 h7 map failed; 2 refused; 3 console down.`,
 					text += "entry page: " + entry + "\n"
 				}
 				if *show {
-					b, err := xrf(p)
-					if err != nil {
-						return c.FailErr(err)
-					}
+					b := must(xrf(p))
 					text += "\n" + string(b)
 				}
 				c.Detail = "tag=" + tag
@@ -208,7 +205,7 @@ func checkoutRoot() string {
 // findH7 is toolchain/bin/h7.exe of the project, else h7 on the PATH.
 func findH7() (string, error) {
 	if r, err := projectRoot(); err == nil {
-		for _, n := range []string{"h7.exe", "h7"} {
+		for _, n := range (xss{"h7.exe", "h7"}) {
 			if p := pjoin(r, "toolchain", "bin", n); exists(p) {
 				return p, nil
 			}

@@ -18,10 +18,7 @@ Exit codes: 0 ok; 1 failed.`,
 			tail := fs.Int("tail", 20, "last N lines (0 = all)")
 			sum := fs.Bool("sum", false, "per-ticket totals")
 			return func(c *Ctx, _ xss) int {
-				entries, err := readLog()
-				if err != nil {
-					return c.FailErr(err)
-				}
+				entries := must(readLog())
 				if c.Ticket != "" {
 					entries = slices.DeleteFunc(entries, func(e logEntry) bool { return e.Ticket != c.Ticket })
 				}

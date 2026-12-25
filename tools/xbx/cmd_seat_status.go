@@ -18,18 +18,9 @@ Exit codes: 0 ok; 1 failed.`,
 		Setup: func(fs xfs) xrun {
 			all := fs.Bool("all", false, "every ticket")
 			return func(c *Ctx, _ xss) int {
-				env, err := realSeatEnv()
-				if err != nil {
-					return c.FailErr(err)
-				}
-				entries, err := readLog()
-				if err != nil {
-					return c.FailErr(err)
-				}
-				cur, err := env.Read()
-				if err != nil {
-					return c.FailErr(err)
-				}
+				env := must(realSeatEnv())
+				entries := must(readLog())
+				cur := must(env.Read())
 				used := consoleSeconds(entries)
 				state := "free"
 				var b xsb

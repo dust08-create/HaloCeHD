@@ -7,7 +7,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 )
 
@@ -75,7 +74,7 @@ Exit codes: 0 kept; 1 failed; 2 refused.`,
 			note := fs.String("note", "", "why it is kept")
 			return func(c *Ctx, pos xss) int {
 				if len(pos) != 1 {
-					return c.Refuse("usage", "want PATH (see: xbx keep --help)")
+					return c.use("want PATH (see: xbx keep --help)")
 				}
 				if xtrim(*note) == "" {
 					return c.Refuse("no-note", `a kept file needs a reason: --note "why"`)
@@ -88,16 +87,13 @@ Exit codes: 0 kept; 1 failed; 2 refused.`,
 
 // gcPC is the PC half of xbx gc.
 func (c *Ctx) gcPC(dry bool, kind string) int {
-	rules, err := loadGCRules()
-	if err != nil {
-		return c.FailErr(err)
-	}
+	rules := must(loadGCRules())
 	if kind != "" {
 		var names xss
 		for _, r := range rules {
 			names = append(names, r.Kind)
 		}
-		if !slices.Contains(names, kind) {
+		if !xhas(names, kind) {
 			return c.Refuse("bad-kind", xsp("no output kind %q (have: %s)", kind, xjoin(names, ", ")))
 		}
 	}
@@ -158,18 +154,12 @@ func (c *Ctx) keepPath(arg, note string) int {
 	if err != nil {
 		return c.Refuse("no-such-path", src+" does not exist")
 	}
-	a, err := agentDir()
-	if err != nil {
-		return c.FailErr(err)
-	}
+	a := must(agentDir())
 	kd := pjoin(a, "keep")
 	if isUnder(kd, src) {
 		return c.Refuse("already-kept", src+" is already under agent/keep")
 	}
-	rules, err := loadGCRules()
-	if err != nil {
-		return c.FailErr(err)
-	}
+	rules := must(loadGCRules())
 	roots := gcRoots()
 	// only the evidence folders: never the log's agent/ folder, a rotate rule, or syms
 	allowed := slices.ContainsFunc(rules, func(r gcRule) bool {
@@ -183,9 +173,7 @@ func (c *Ctx) keepPath(arg, note string) int {
 	} else if tracked {
 		return c.Refuse("tracked", src+" is tracked by git: not an output")
 	}
-	if err := xmk(kd, 0o755); err != nil {
-		return c.FailErr(err)
-	}
+	mustOK(xmk(kd, 0o755))
 	f, err := os.OpenFile(pjoin(kd, "keep.tsv"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
 		return c.Fail("keep.tsv cannot be written, nothing was moved: " + err.Error())
@@ -225,7 +213,7 @@ func gitTracked(path string, isDir bool) (bool, error) {
 	cmd := exec.Command("git", "-C", dir, "rev-parse", "--is-inside-work-tree")
 	cmd.Stderr = &errb
 	if err := cmd.Run(); err != nil {
-		if strings.Contains(errb.String(), "not a git repository") {
+		if xcon(errb.String(), "not a git repository") {
 			return false, nil
 		}
 		return false, xef("git: %v %s", err, xtrim(errb.String()))

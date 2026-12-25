@@ -58,16 +58,14 @@ func loadPadDrive() (pm PadMap, t Timings, cfg driveCfg, err error) {
 
 func runStep(c *Ctx, f *padFlags, pos xss, needPad, needShot bool, defaultShot bool) int {
 	pm, _, cfg, err := loadPadDrive()
-	if err != nil {
-		return c.FailErr(err)
-	}
+	mustOK(err)
 	st, err := f.state(pos)
 	if err != nil {
 		return c.RefuseErr("bad-input", err)
 	}
 	hasInput := len(st.Buttons) > 0 || *f.ls != "" || *f.rs != ""
 	if needPad && !hasInput {
-		return c.Refuse("usage", "nothing to press: give buttons and/or --ls / --rs (names: see data/pads.tsv)")
+		return c.use("nothing to press: give buttons and/or --ls / --rs (names: see data/pads.tsv)")
 	}
 	if _, err := pm.encode(st); err != nil {
 		return c.RefuseErr("bad-button", err)
@@ -95,7 +93,7 @@ func runStep(c *Ctx, f *padFlags, pos xss, needPad, needShot bool, defaultShot b
 		}
 		if f.out != nil && *f.out != "" {
 			if o.Name != "" {
-				return c.Refuse("usage", "--out and --name cannot be used together")
+				return c.use("--out and --name cannot be used together")
 			}
 			if fi, err := xst(*f.out); err == nil && fi.IsDir() {
 				return c.Refuse("bad-out", *f.out+" is a directory: want a file path")
@@ -104,10 +102,7 @@ func runStep(c *Ctx, f *padFlags, pos xss, needPad, needShot bool, defaultShot b
 		}
 	}
 	return c.withSession(func(s *Session) int {
-		r, err := s.Step(pm, c.Ticket, o)
-		if err != nil {
-			return c.Fatal(s, err)
-		}
+		r := mustS(s.Step(pm, c.Ticket, o))
 		prefix := ""
 		if o.Pad != nil {
 			prefix = xsp("pad port %d: %s held %d frames from frame %d\n", o.Port, padText(st), o.Hold, r.PadFrame)
@@ -158,12 +153,10 @@ Exit codes: 0 done; 1 failed; 2 refused; 3 console down; 4 CRASHED.`,
 			wait := fs.Int("wait", -1, "Presents between the last release and the picture")
 			return func(c *Ctx, pos xss) int {
 				if len(pos) == 0 {
-					return c.Refuse("usage", "press needs buttons: xbx press A or xbx press DOWN DOWN A")
+					return c.use("press needs buttons: xbx press A or xbx press DOWN DOWN A")
 				}
 				pm, t, cfg, err := loadPadDrive()
-				if err != nil {
-					return c.FailErr(err)
-				}
+				mustOK(err)
 				hold, g := *f.hold, *gap
 				if hold == 0 {
 					hold = cfg.PressHold
@@ -182,7 +175,7 @@ Exit codes: 0 done; 1 failed; 2 refused; 3 console down; 4 CRASHED.`,
 					seq = append(seq, st)
 				}
 				if len(seq) > 14 {
-					return c.Refuse("usage", "at most 14 presses per call (one queue datagram); use a script for more")
+					return c.use("at most 14 presses per call (one queue datagram); use a script for more")
 				}
 				size := *shot
 				if size != "" {
@@ -195,10 +188,7 @@ Exit codes: 0 done; 1 failed; 2 refused; 3 console down; 4 CRASHED.`,
 					w = *wait
 				}
 				return c.withSession(func(s *Session) int {
-					r, err := s.PressSeq(pm, c.Ticket, *f.port, seq, hold, g, size, w)
-					if err != nil {
-						return c.Fatal(s, err)
-					}
+					r := mustS(s.PressSeq(pm, c.Ticket, *f.port, seq, hold, g, size, w))
 					return c.emitStep(r, xsp("pressed %s on port %d (%d frames each, %d apart)\n", xjoin(pos, " "), *f.port, hold, g))
 				})
 			}
@@ -251,7 +241,7 @@ Exit codes: 0 saved; 1 failed; 2 refused; 3 console down; 4 CRASHED.`,
 			fs.StringVar(f.label, "label", "", "text added to the PNG file name")
 			return func(c *Ctx, pos xss) int {
 				if len(pos) > 0 {
-					return c.Refuse("usage", "shot takes no arguments (see: xbx shot --help)")
+					return c.use("shot takes no arguments (see: xbx shot --help)")
 				}
 				*f.wait = 0
 				return runStep(c, f, nil, false, true, true)

@@ -31,11 +31,11 @@ Exit codes: 0 done; 1 failed; 2 refused; 3 console down.`,
 				switch {
 				case *show || *restore:
 					if len(pos) != 0 || (*show && *restore) || ((*stock || *prev) && !*restore) || (*stock && *prev) {
-						return c.Refuse("usage", "want install --show, or install --restore --stock (see: xbx install --help)")
+						return c.use("want install --show, or install --restore --stock (see: xbx install --help)")
 					}
 				default:
 					if len(pos) != 1 || *stock || *prev {
-						return c.Refuse("usage", "want TAG (builds/TAG.xbe) or a path ending in .xbe (see: xbx install --help)")
+						return c.use("want TAG (builds/TAG.xbe) or a path ending in .xbe (see: xbx install --help)")
 					}
 				}
 				var img *instImage
@@ -111,10 +111,7 @@ func (c *Ctx) runInstallShow(s *Session) int {
 	var b xsb
 	m := M{"ok": true}
 	for _, r := range rows {
-		fi, err := s.info(r.path)
-		if err != nil {
-			return c.Fatal(s, err)
-		}
+		fi := mustS(s.info(r.path))
 		what := s.knownBuilds(fi)
 		if fi.OK {
 			xfp(&b, "%-16s %s: crc32 %08x, %d bytes: %s\n", r.name, r.path, fi.CRC, fi.Size, what)

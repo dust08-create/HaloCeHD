@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"hash/crc32"
 	"io/fs"
 
@@ -91,7 +90,7 @@ func (s *Session) Walk(path string, deadline xtm) ([]LsEntry, error) {
 func (s *Session) IsDir(path string, deadline xtm) (bool, error) {
 	_, err := s.Ls(path, deadline)
 	var je *JobError
-	if errors.As(err, &je) {
+	if xas(err, &je) {
 		return false, nil
 	}
 	return err == nil, err
@@ -110,7 +109,7 @@ func (s *Session) Hash(path string, deadline xtm) (crc, size uint32, err error) 
 func (s *Session) HashIf(path string, deadline xtm) (crc, size uint32, ok bool, err error) {
 	crc, size, err = s.Hash(path, deadline)
 	var je *JobError
-	if errors.As(err, &je) && je.notFound() {
+	if xas(err, &je) && je.notFound() {
 		return 0, 0, false, nil
 	}
 	return crc, size, err == nil, err
@@ -315,7 +314,7 @@ func (s *Session) runPut(src *bundleSrc, sent []PutFile, id uint32, res *PutResu
 	if err != nil {
 		var je *JobError
 		switch {
-		case errors.As(err, &je):
+		case xas(err, &je):
 			savePutState(nil)
 		case xis(err, errTimeout), xis(err, errFault):
 			// the console may come back: keep the state, a rerun picks the job up
@@ -329,7 +328,7 @@ func (s *Session) runPut(src *bundleSrc, sent []PutFile, id uint32, res *PutResu
 	res.Stats.Dur = xsince(t0)
 	if err != nil {
 		var je *JobError
-		if errors.As(err, &je) {
+		if xas(err, &je) {
 			savePutState(nil)
 		}
 		return err
@@ -360,7 +359,7 @@ func (s *Session) putAlive(id uint32) bool {
 // GetFiles fetches remote files (names relative to D:\) into local paths given by dest. It
 // batches the names into jobs that fit one request. With resume, a file whose local copy already
 // has the console's size and crc is skipped.
-func (s *Session) GetFiles(remotes xss, dest map[string]string, resume bool) (*GetResult, error) {
+func (s *Session) GetFiles(remotes xss, dest xmss, resume bool) (*GetResult, error) {
 	res := &GetResult{}
 	todo := remotes
 	if resume {
@@ -404,7 +403,7 @@ type GetResult struct {
 	Stats   xferStats
 }
 
-func (s *Session) getBatch(names xss, dest map[string]string, res *GetResult) error {
+func (s *Session) getBatch(names xss, dest xmss, res *GetResult) error {
 	t0 := xnow()
 	id := jobID()
 	if err := s.X.Submit(id, jobGet, uint32(len(names)), 0, names, s.Bulk, s.Soon()); err != nil {
@@ -413,7 +412,7 @@ func (s *Session) getBatch(names xss, dest map[string]string, res *GetResult) er
 	r, err := s.X.WaitJob(id, true, s.Bulk, s.Soon())
 	if err != nil {
 		var je *JobError
-		if errors.As(err, &je) && int(je.V0) < len(names) {
+		if xas(err, &je) && int(je.V0) < len(names) {
 			return xef("%s: %w", names[je.V0], err)
 		}
 		return err
@@ -422,7 +421,7 @@ func (s *Session) getBatch(names xss, dest map[string]string, res *GetResult) er
 	if nf != len(names) {
 		return xef("the console prepared %d files for %d names", nf, len(names))
 	}
-	want := map[string]string{}
+	want := xmss{}
 	for _, n := range names {
 		want[n] = dest[n]
 	}

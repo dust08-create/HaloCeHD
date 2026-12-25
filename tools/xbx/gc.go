@@ -134,7 +134,7 @@ func loadGCRules() ([]gcRule, error) {
 	return out, nil
 }
 
-func parseGCRow(r map[string]string) (gcRule, error) {
+func parseGCRow(r xmss) (gcRule, error) {
 	g := gcRule{Kind: r["kind"], Folder: r["folder"], Mode: r["mode"], Pattern: r["pattern"]}
 	var nums [3]int64
 	for i, col := range [3]string{"max_mb", "max_age_days", "keep_newest"} {
@@ -152,7 +152,7 @@ func parseGCRow(r map[string]string) (gcRule, error) {
 			g.After = append(g.After, a)
 		}
 	}
-	if !slices.Contains(xss{"files", "dirs", "rotate", "tags", "tagdirs"}, g.Mode) {
+	if !xhas(xss{"files", "dirs", "rotate", "tags", "tagdirs"}, g.Mode) {
 		return g, xef("data/gc.tsv %s: mode %q: want files, dirs, rotate, tags or tagdirs", g.Kind, g.Mode)
 	}
 	if g.Kind == "" || g.Folder == "" || g.Pattern == "" {
@@ -539,7 +539,7 @@ func staleSyms(buildsDir, symsRoot string) (stale xss) {
 			}
 		}
 	}
-	slices.Sort(stale)
+	xsort(stale)
 	return stale
 }
 
@@ -571,7 +571,7 @@ func gcMark(kinds xss, now xtm) {
 
 func gcAfterWrite(kind string) { gcAuto(os.Stderr, func(r gcRule) bool { return r.Kind == kind }) }
 func gcAfterCommand(w io.Writer, cmd string) {
-	gcAuto(w, func(r gcRule) bool { return slices.Contains(r.After, cmd) })
+	gcAuto(w, func(r gcRule) bool { return xhas(r.After, cmd) })
 }
 
 func gcAuto(w io.Writer, pick func(gcRule) bool) {

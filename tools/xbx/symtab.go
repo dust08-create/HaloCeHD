@@ -61,7 +61,7 @@ func parseMap(sc *bufio.Scanner) []Sym {
 		if m := mapLine.FindStringSubmatch(line); m != nil && m[2] != "Name" {
 			a, _ := xpu(m[1], 16, 32)
 			out = append(out, Sym{Addr: uint32(a), Name: m[2], Src: "map"})
-		} else if m := mapSection.FindStringSubmatch(line); m != nil && !strings.Contains(m[2], ".") {
+		} else if m := mapSection.FindStringSubmatch(line); m != nil && !xcon(m[2], ".") {
 			// the asm labels (kernel_init, cold_boot_handler, ...) live in the section rows; a local label (name.sub) is skipped
 			if a, err := xpu(m[1], 16, 32); err == nil {
 				out = append(out, Sym{Addr: uint32(a), Name: m[2], Src: "map", Kind: "label"})
@@ -124,7 +124,7 @@ func (t *SymTab) Lookup(q string, exact bool) []Sym {
 	}
 	lq := xlow(q)
 	for _, s := range t.Syms {
-		if strings.Contains(xlow(s.Name), lq) {
+		if xcon(xlow(s.Name), lq) {
 			out = append(out, s)
 		}
 	}

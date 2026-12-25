@@ -19,9 +19,9 @@ type padDef struct {
 // PadMap is the loaded names.
 type PadMap map[string]padDef
 
-func parsePads(rows []map[string]string) (PadMap, error) {
+func parsePads(rows []xmss) (PadMap, error) {
 	m := PadMap{}
-	alias := map[string]string{}
+	alias := xmss{}
 	for i, r := range rows {
 		n := strings.ToUpper(r["name"])
 		where := xsp("data/pads.tsv row %d (%q)", i+1, n)
@@ -93,18 +93,18 @@ func (s Stick) raw() (int16, int16) {
 
 // PadState is what a press or a hold sets: buttons and both sticks.
 type PadState struct {
-	Buttons []string
+	Buttons xss
 	LS, RS  Stick
 }
 
 // splitButtons splits "A+B" / "a,b" / "A B" into names.
-func splitButtons(s string) []string {
+func splitButtons(s string) xss {
 	return strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == '+' || r == ' ' })
 }
 
 // encode builds the 18-byte XINPUT_GAMEPAD: buttons u16, 8 analog bytes, 4 thumbs s16.
-func (m PadMap) encode(p PadState) ([]byte, error) {
-	b := make([]byte, 18)
+func (m PadMap) encode(p PadState) (xbs, error) {
+	b := make(xbs, 18)
 	var dig uint16
 	for _, n := range p.Buttons {
 		d, ok := m[strings.ToUpper(n)]

@@ -110,6 +110,7 @@ static u8               mem_swept, mem_frame_chunk = 0xFFu, mem_low_wb_chunk = 0
 
 #ifdef TELEM
 uint32_t mem_inj_mode;
+uint32_t mem_press_force; /* #1250: 1 = hold max pressure across bench scenes (xbx --mem-pressure) */
 uint32_t mem_drill_req;
 uint32_t mem_drill_res[8] __attribute__((aligned(4)));
 static u8 mem_in_drill;
@@ -844,6 +845,9 @@ void mem_frame_tick(void)
 #endif
 #endif
     }
+#ifdef TELEM
+    if (mem_press_force) mem_press_latch = 4u;
+#endif
     if (mem_press_latch) mem_press_latch--;
 #ifndef H7_MEMORY_HOSTTEST
     {

@@ -30,7 +30,7 @@ Exit codes: 0 captured; 1 holes/failed; 2 refused; 3 console down.`,
 			out := fs.String("out", "", "output file")
 			return func(c *Ctx, pos xss) int {
 				if len(pos) != 2 {
-					return c.Refuse("usage", "want ADDR LEN (see: xbx ram --help)")
+					return c.use("want ADDR LEN (see: xbx ram --help)")
 				}
 				addr, err := xpu(pos[0], 0, 32)
 				if err != nil {
@@ -50,10 +50,7 @@ Exit codes: 0 captured; 1 holes/failed; 2 refused; 3 console down.`,
 						return c.RefuseErr("bad-file", err)
 					}
 					defer f.Close()
-					rep, err := s.X.capture(uint32(addr), int(n), s.Bulk, f, s.Timeout)
-					if err != nil {
-						return c.Fatal(s, err)
-					}
+					rep := mustS(s.X.capture(uint32(addr), int(n), s.Bulk, f, s.Timeout))
 					code := ExitOK
 					if len(rep.Holes) > 0 {
 						code = ExitFailed

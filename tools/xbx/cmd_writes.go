@@ -128,20 +128,20 @@ Exit codes: 0 ok; 1 failed; 2 refused; 3 console down.`,
 				case len(pos) == 1 && (pos[0] == "1" || pos[0] == "2"):
 					want = pos[0][0] - '0'
 				default:
-					return c.Refuse("usage", "want: writes [1|2] [--for \"COMMAND\"] (see: xbx writes --help)")
+					return c.use("want: writes [1|2] [--for \"COMMAND\"] (see: xbx writes --help)")
 				}
 				if *forCmd != "" && want == 0 {
-					return c.Refuse("usage", "--for needs the level to run at: writes 2 --for \"put ...\"")
+					return c.use("--for needs the level to run at: writes 2 --for \"put ...\"")
 				}
 				var inner xss
 				if *forCmd != "" {
 					var qerr error
 					inner, qerr = splitQuoted(*forCmd)
 					if qerr != nil {
-						return c.Refuse("usage", "--for: "+qerr.Error())
+						return c.use("--for: " + qerr.Error())
 					}
 					if len(inner) == 0 || inner[0] == "writes" {
-						return c.Refuse("usage", "--for wants another xbx command, for example \"put a b\"")
+						return c.use("--for wants another xbx command, for example \"put a b\"")
 					}
 				}
 				s, rc := c.Open()
@@ -151,9 +151,7 @@ Exit codes: 0 ok; 1 failed; 2 refused; 3 console down.`,
 				if want == 0 {
 					defer s.Close()
 					addr, lvl, why, err := resolveWritesOn(s)
-					if err != nil {
-						return c.Fatal(s, err)
-					}
+					mustSOK(err)
 					if why != "" {
 						return c.Refuse("no-write-level", why)
 					}
@@ -182,7 +180,7 @@ Exit codes: 0 ok; 1 failed; 2 refused; 3 console down.`,
 					return ExitOK
 				}
 				// run the command, then put the level back whatever it did
-				args := []string{"--ticket", c.Ticket}
+				args := xss{"--ticket", c.Ticket}
 				if c.JSON {
 					args = append(args, "--json")
 				}

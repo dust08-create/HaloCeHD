@@ -35,10 +35,7 @@ Exit codes: 0 ok; 1 soak loss/failed; 2 refused; 3 console down.`,
 			return func(c *Ctx, _ xss) int {
 				return c.withSession(func(s *Session) int {
 					if *soak <= 0 {
-						st, res, err := s.X.Status(s.Deadline)
-						if err != nil {
-							return c.Fatal(s, err)
-						}
+						st, res := mustS2(s.X.Status(s.Deadline))
 						rememberLevel(st.Map)
 						c.Detail = xsp("frame=%d map=%s rtt=%.1fms", st.Frame, st.Map, ms(res.RTT))
 						txt := statusText(s.Hello.Tag, st, res.RTT)
@@ -51,10 +48,7 @@ Exit codes: 0 ok; 1 soak loss/failed; 2 refused; 3 console down.`,
 							txt += "code map: none yet (xbx codemap makes it)\n"
 						}
 						if *withScreen {
-							sc, err := s.Screen()
-							if err != nil {
-								return c.Fatal(s, err)
-							}
+							sc := mustS(s.Screen())
 							out["screen"] = sc
 							txt += "screen: " + sc.String() + "\n"
 						}
@@ -67,10 +61,7 @@ Exit codes: 0 ok; 1 soak loss/failed; 2 refused; 3 console down.`,
 						return ExitOK
 					}
 					if *hz <= 0 || *slow <= 0 {
-						in, err := s.Timings.Ints("soak_hz", "soak_slow_ms")
-						if err != nil {
-							return c.FailErr(err)
-						}
+						in := must(s.Timings.Ints("soak_hz", "soak_slow_ms"))
 						if *hz <= 0 {
 							*hz = in[0]
 						}
@@ -107,18 +98,18 @@ func statusText(tag string, st StatusInfo, rtt xdur) string {
 const thermalMagic, thermalSize = 0x31543748, 0x30
 
 var (
-	thModes  = []string{"auto", "curve", "failsafe"}
-	thSmarts = []string{"pending", "ok", "unsupported", "disabled_err", "busy_skip"}
+	thModes  = xss{"auto", "curve", "failsafe"}
+	thSmarts = xss{"pending", "ok", "unsupported", "disabled_err", "busy_skip"}
 )
 
-func thName(t []string, i byte) string {
+func thName(t xss, i byte) string {
 	if int(i) < len(t) {
 		return t[i]
 	}
 	return "unknown"
 }
 
-func parseThermalBlock(b []byte) (M, bool) {
+func parseThermalBlock(b xbs) (M, bool) {
 	if len(b) < 0x30 || le32(b, 0) != 0x31543748 || le32(b, 4) < 0x30 {
 		return M{"available": false}, false
 	}
@@ -136,7 +127,7 @@ func parseThermalBlock(b []byte) (M, bool) {
 	} {
 		m[k.n] = int(b[k.o]) * k.s
 	}
-	for i, k := range []string{"samples", "smart_samples", "smart_fails", "smb_errors", "busy_skips"} {
+	for i, k := range (xss{"samples", "smart_samples", "smart_fails", "smb_errors", "busy_skips"}) {
 		m[k] = le32(b, 24+i*4)
 	}
 	return m, true
@@ -200,7 +191,7 @@ func runSoak(x *XL, hz int, dur, cmdDeadline, slow xdur, progress func(string)) 
 	rep := SoakReport{Hz: hz, SlowMS: ms(slow)}
 	period := xsec / xdur(hz)
 	var mu sync.Mutex
-	var lat, first []float64
+	var lat, first xfl
 	var replies []xtm
 	var wg sync.WaitGroup
 	var lastSt *StatusInfo

@@ -395,8 +395,9 @@ unsigned long long pf_tl_pmc(void);                /* EDX:EAX = the PMC0 : PMC1 
 #ifdef TELEM
 #include "dev/prof_subsplit.h"
 extern struct h7_prof_subsplit pf_sub;
-extern u32 pf_sub_rest_us[H7_PR_COUNT];   /* last-frame us per CPU REST sub-split bucket (PATH..OTH) */
+extern u32 pf_sub_rest_us[H7_PR_COUNT];   /* last-frame us per CPU REST sub-split bucket (OBJ..OTH) */
 extern u32 pf_sub_rest_unacc_us;          /* unaccounted remainder of REST (us; == pf_sub_rest_us[H7_PR_OTHER]) */
+u32 __attribute__((target("no-sse,no-mmx"))) pf_sub_excl_cyc(void); /* CULL + SEAM cycles (profiling API for gpu_markers.c) */
 #endif
 
 #endif

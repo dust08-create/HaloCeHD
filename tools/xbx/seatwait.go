@@ -51,7 +51,7 @@ func (e seatEnv) waiters() []waiter {
 		if err != nil {
 			continue
 		}
-		pid, _ := strconv.Atoi(parts[2])
+		pid, _ := xatoi(parts[2])
 		st, err := xst(p)
 		if err != nil {
 			continue

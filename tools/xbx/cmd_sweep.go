@@ -22,8 +22,8 @@ func (c *Ctx) seatHeld() (*Lock, bool) {
 
 // protectedScenes are the scenes (names without .bin) that rotation must keep: every row of
 // data/scenes.tsv and agent/scenes.local.tsv.
-func protectedScenes(extra ...string) map[string]bool {
-	m := map[string]bool{}
+func protectedScenes(extra ...string) xmb {
+	m := xmb{}
 	if rows, err := loadScenes(); err == nil {
 		for _, r := range rows {
 			m[r.Name] = true
@@ -39,10 +39,7 @@ func protectedScenes(extra ...string) map[string]bool {
 // game root or the sweep failed, 3 when the console stopped answering.
 func (c *Ctx) consoleSweep(s *Session, o SweepOpts) int {
 	o.Protect = protectedScenes()
-	r, err := s.Sweep(o)
-	if err != nil {
-		return c.Fatal(s, err)
-	}
+	r := mustS(s.Sweep(o))
 	c.Detail = "console sweep"
 	code := ExitOK
 	if len(r.Strays) > 0 {
@@ -54,7 +51,7 @@ func (c *Ctx) consoleSweep(s *Session, o SweepOpts) int {
 
 // makeRoomFor rotates the owning folders a put is about to fill (the oldest entries go first) so the
 // files fit under the folder's caps. A put that cannot fit even in an empty folder is refused.
-func (c *Ctx) makeRoomFor(s *Session, files []PutFile, removed *[]string) int {
+func (c *Ctx) makeRoomFor(s *Session, files []PutFile, removed *xss) int {
 	type need struct {
 		n     int
 		bytes int64

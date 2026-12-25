@@ -7,7 +7,6 @@ import (
 	"math"
 
 	"path/filepath"
-	"strings"
 )
 
 // `xbx verify-crash`: offline verifier for 1,536-byte H7PK crash packets
@@ -153,7 +152,7 @@ func verifyCrashPacket(raw xbs, opts verifyCrashOpts) (rep CrashVerifyReport, re
 	if opts.expectCR2 && rec.CR[1] == 0 {
 		fail("expected non-zero CR2")
 	}
-	if opts.expectMap != "" && !strings.Contains(xlow(ext.MapName), xlow(opts.expectMap)) {
+	if opts.expectMap != "" && !xcon(xlow(ext.MapName), xlow(opts.expectMap)) {
 		fail("map_name %q missing %q", ext.MapName, opts.expectMap)
 	}
 	return

@@ -47,6 +47,9 @@ var (
 	xrall  = strings.ReplaceAll
 	xpu    = strconv.ParseUint
 	xtrr   = strings.TrimRight
+	xcon   = strings.Contains
+	xas    = errors.As
+	xatoi  = strconv.Atoi
 )
 
 type (
@@ -59,6 +62,8 @@ type (
 	xpw  = []PokeReq
 	xps  = []PeekRes
 	xmb  = map[string]bool
+	xmss = map[string]string
+	xfl  = []float64
 )
 
 // PC client of the console's xl link (src/dev/xl/xl.c, UDP 7721). Datagram: 16-byte header

@@ -96,7 +96,7 @@ func (s StreamInfo) Field(name string) (StreamField, bool) {
 	return StreamField{}, false
 }
 
-func (s StreamInfo) fieldBytes(f StreamField, rec []byte) []byte {
+func (s StreamInfo) fieldBytes(f StreamField, rec xbs) xbs {
 	if f.Off < 0 || f.Off+f.Size > len(rec) {
 		return nil
 	}
@@ -104,7 +104,7 @@ func (s StreamInfo) fieldBytes(f StreamField, rec []byte) []byte {
 }
 
 // Num reads a scalar numeric field as a float64 (false: absent, an array or text).
-func (s StreamInfo) Num(name string, rec []byte) (float64, bool) {
+func (s StreamInfo) Num(name string, rec xbs) (float64, bool) {
 	f, ok := s.Field(name)
 	if !ok || f.Count() != 1 || f.Type == xtStr {
 		return 0, false
@@ -121,7 +121,7 @@ func (s StreamInfo) Num(name string, rec []byte) (float64, bool) {
 	return 0, false
 }
 
-func decodeElem(typ int, b []byte) any {
+func decodeElem(typ int, b xbs) any {
 	switch {
 	case typ == xtU8 && len(b) >= 1:
 		return uint64(b[0])
@@ -138,7 +138,7 @@ func decodeElem(typ int, b []byte) any {
 }
 
 // Decode gives a field's value: a number, a string (text) or a slice of numbers.
-func (s StreamInfo) Decode(f StreamField, rec []byte) any {
+func (s StreamInfo) Decode(f StreamField, rec xbs) any {
 	b := s.fieldBytes(f, rec)
 	if b == nil {
 		return nil
@@ -171,7 +171,7 @@ func FormatValue(v any) string {
 	case string:
 		return n
 	case []any:
-		parts := make([]string, len(n))
+		parts := make(xss, len(n))
 		for i, e := range n {
 			parts[i] = FormatValue(e)
 		}
@@ -181,10 +181,10 @@ func FormatValue(v any) string {
 }
 
 // Row decodes every field of a record into cells, in schema order.
-func (s StreamInfo) Row(rec []byte) []string { return rowOf(s, s.Fields, rec) }
+func (s StreamInfo) Row(rec xbs) xss { return rowOf(s, s.Fields, rec) }
 
 // Header is the field names, in schema order.
-func (s StreamInfo) Header() []string { return colNames(s.Fields) }
+func (s StreamInfo) Header() xss { return colNames(s.Fields) }
 
 // ---- the two ops
 
@@ -264,7 +264,7 @@ type PullRes struct {
 	RecSize  int
 	Kind     int
 	Presents uint32
-	Recs     []byte
+	Recs     xbs
 }
 
 // Pull reads up to maxb batches of stream si from cursor (a snapshot ignores both).
@@ -297,7 +297,7 @@ func (x *XL) Pull(si StreamInfo, maxb int, cursor uint32, deadline xtm) (PullRes
 
 // RingPull is what PullRing collected.
 type RingPull struct {
-	Recs     [][]byte
+	Recs     []xbs
 	Next     uint32 // the cursor to continue from
 	Head     uint32
 	Lost     uint32 // batches lost to ring wrap
@@ -333,8 +333,8 @@ func (x *XL) PullRing(si StreamInfo, cursor uint32, maxb int, deadline xtm) (Rin
 // ---- summaries
 
 // column collects one scalar field of every record.
-func column(s StreamInfo, recs [][]byte, name string) []float64 {
-	var v []float64
+func column(s StreamInfo, recs []xbs, name string) xfl {
+	var v xfl
 	for _, r := range recs {
 		if x, ok := s.Num(name, r); ok {
 			v = append(v, x)
@@ -344,12 +344,12 @@ func column(s StreamInfo, recs [][]byte, name string) []float64 {
 }
 
 // statOf: count, min, mean, median, 99th percentile and max of v.
-func statOf(v []float64) (n int, lo, mean, p50, p99, hi float64) {
+func statOf(v xfl) (n int, lo, mean, p50, p99, hi float64) {
 	if len(v) == 0 {
 		return
 	}
-	c := append([]float64(nil), v...)
-	slices.Sort(c)
+	c := append(xfl(nil), v...)
+	xsort(c)
 	var sum float64
 	for _, x := range c {
 		sum += x
