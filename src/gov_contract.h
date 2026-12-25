@@ -251,6 +251,44 @@ static inline uint32_t gov_rad_scale_pm(uint32_t step)
 	return 1000u - 125u * step;
 }
 
+/* Proportional velocity step sizing (#1252):
+ * Probes +1 step when step_save_us is unmeasured; once a step's real saving
+ * is observed, accelerates or decelerates to close deficit_us within
+ * rem_steps (reacts in ~N frames for an N-step knob instead of crawling). */
+static inline uint32_t gov_vel_steps(uint32_t deficit_us, uint32_t step_save_us,
+				     uint32_t rem_steps)
+{
+	uint32_t want;
+
+	if (rem_steps == 0u || deficit_us == 0u)
+		return 0u;
+	if (step_save_us == 0u)
+		return 1u;
+	want = (deficit_us + (step_save_us >> 1)) / step_save_us;
+	if (want < 1u)
+		want = 1u;
+	if (want > rem_steps)
+		want = rem_steps;
+	return want;
+}
+
+/* Bounded own-measure noise band (#1252):
+ * Floor max(150 us, 2% of own_us); jitter term capped at own_us / 12 (~8.3%)
+ * so transient camera jitter never rejects a real >= 10% phase saving. */
+static inline uint32_t gov_judge_band(uint32_t own_us, uint32_t jit_us)
+{
+	uint32_t b = own_us * 2u / 100u;
+	uint32_t cap = own_us / 12u;
+
+	if (b < 150u)
+		b = 150u;
+	if (cap < b)
+		cap = b;
+	if (jit_us > b)
+		b = jit_us < cap ? jit_us : cap;
+	return b;
+}
+
 /* Frame limit, bottleneck, and over/under evaluation (#1252).
  * active_fr = cpu_us + gw_us accounts for serialized CPU+GPU sync stalls while
  * excluding vsync/limiter idle sleep (frame_us - active_fr).

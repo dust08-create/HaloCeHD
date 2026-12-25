@@ -489,6 +489,19 @@ int main(void) {
 		eq("cpub_not_under", under, 0u);
 	}
 
+	/* (g) Proportional velocity step sizing & bounded judge noise band (#1252) */
+	{
+		eq("vel_zero_rem", gov_vel_steps(10000u, 2000u, 0u), 0u);
+		eq("vel_zero_def", gov_vel_steps(0u, 2000u, 4u), 0u);
+		eq("vel_probe_1", gov_vel_steps(15000u, 0u, 4u), 1u);
+		eq("vel_accel_3", gov_vel_steps(6000u, 2000u, 3u), 3u);
+		eq("vel_clamp_rem", gov_vel_steps(20000u, 2000u, 2u), 2u);
+		eq("vel_decel_1", gov_vel_steps(1200u, 2500u, 4u), 1u);
+		/* 11.5ms LGT under heavy 4ms camera jitter: band capped at ~960us so a +1227us drop is KEPT */
+		check("band_keeps_real_10pct_drop", gov_judge_band(11521u, 4000u) < 1227u);
+		eq("band_abs_floor", gov_judge_band(2000u, 50u), 150u);
+	}
+
 	if (fails) return 1;
 	puts("ok");
 	return 0;
