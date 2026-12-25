@@ -151,8 +151,8 @@ func TestMeasureToolABPerExecutableIsolation(t *testing.T) {
 	// A receipt with zero RSS must populate neither tools/cpu/<tool> nor tools/mem/<tool>.
 	zeroRSS := rec
 	zeroRSS.Tool = "oxosbuild"
-	zeroRSS.Workload = "oxosbuild_help"
-	zeroRSS.ArgvHash = toolArgvHash("oxosbuild_help", "--help")
+	zeroRSS.Workload = "oxosbuild_clib"
+	zeroRSS.ArgvHash = toolArgvHash("oxosbuild_clib", "clib", "-src", ".")
 	zeroRSS.BaseRSSKB, zeroRSS.HeadRSSKB, zeroRSS.DeltaRSSKB = 0, 0, 0
 	b4, _ := json.Marshal(zeroRSS)
 	if err := os.WriteFile(filepath.Join(dir, "tool_ab_oxosbuild_bbbb2222.json"), b4, 0o644); err != nil {

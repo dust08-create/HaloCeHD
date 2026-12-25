@@ -174,6 +174,31 @@ func TestHWStallGuardrail(t *testing.T) {
 	}
 }
 
+func TestJudgeHWBankNoiseBandStallGuard(t *testing.T) {
+	mk := func(scene string, headFrameUs, noiseUs int64) HWBankResult {
+		return JudgeHWBank(HWBankInput{
+			BugIssue: true,
+			Scenes: []HWSceneSample{{
+				Scene: scene, BaseCPUUs: 10000, HeadCPUUs: 10000,
+				BaseGPUUs: 6000, HeadGPUUs: 6000, BaseRAMKB: 102400, HeadRAMKB: 102400,
+				BaseFrameUs: 16000, HeadFrameUs: headFrameUs, NoiseUs: noiseUs,
+			}},
+		})
+	}
+	if r := mk("dropship_shadow", 16600, 1110); r.Verdict != "PASS" || len(r.StallScenes) != 0 {
+		t.Fatalf("inside noise band must not stall: %+v", r)
+	}
+	if r := mk("dropship_shadow", 17700, 1110); r.Verdict != "FAIL" || len(r.StallScenes) != 1 || r.StallScenes[0] != "dropship_shadow" {
+		t.Fatalf("outside noise+guard must stall: %+v", r)
+	}
+	if r := mk("a30_sun", 16500, 0); r.Verdict != "PASS" || len(r.StallScenes) != 0 {
+		t.Fatalf("+0.50 ms at NoiseUs=0 must not stall: %+v", r)
+	}
+	if r := mk("a30_sun", 16510, 0); r.Verdict != "FAIL" || len(r.StallScenes) != 1 {
+		t.Fatalf("+0.51 ms at NoiseUs=0 must stall: %+v", r)
+	}
+}
+
 func TestHWBandOverrides(t *testing.T) {
 	// default band would clamp 150us CPU; override band 50 counts it: 150*3/10 = 45
 	r := JudgeHWBank(HWBankInput{Scenes: []HWSceneSample{scene("a", 150, 0, 0, 0)}, CPUBandUs: 50, BugIssue: true})

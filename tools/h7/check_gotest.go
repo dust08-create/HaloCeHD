@@ -6,6 +6,7 @@ import (
 	"context"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -27,8 +28,23 @@ func init() {
 	})
 }
 
+const gotestMaxSec = 120.0
+
 // hostSrc is the console C that tools/hosttest compiles or reads: a change to one runs that package, though no .go file changed.
-var hostSrc = []string{"src/diskmode.h", "src/pf_cal.h", "src/sv_path.h", "src/sv_scan.h", "src/sv_scan.c", "src/sv_imp.h", "src/sv_ui.h", "src/fsx.c"}
+var hostSrc = []string{
+	"src/diskmode.h", "src/pf_cal.h", "src/sv_path.h", "src/sv_scan.h", "src/sv_scan.c",
+	"src/sv_imp.h", "src/sv_ui.h", "src/fsx.c",
+	"src/mem_contract.h", "src/memory.h", "src/memory.c", "src/gov.h", "src/gov.c", "src/occ_*.c",
+}
+
+func hostSrcMatch(p string) bool {
+	for _, pat := range hostSrc {
+		if ok, _ := path.Match(pat, p); ok {
+			return true
+		}
+	}
+	return false
+}
 
 // goTestTargets turns the changes into `go test` package arguments: "./dir" per changed directory, or "./tools/..."
 // for everything. A deleted file still names its directory (the package may fail without it); testdata is no package.
@@ -44,7 +60,7 @@ func goTestTargets(changes []Change, whole bool) []string {
 				touched, whole = true, true
 				continue
 			}
-			if slices.Contains(hostSrc, p) {
+			if hostSrcMatch(p) {
 				touched = true
 				dirs["tools/hosttest"] = true
 			}
@@ -92,7 +108,8 @@ func checkGoTest(ctx context.Context, e *Env) ([]Finding, error) {
 	}
 	if err == nil {
 		e.Note("gotest", "go test %s: ok", strings.Join(args, " "))
-		return coverFindings(ctx, e, parseCover(out))
+		fs, cerr := coverFindings(ctx, e, parseCover(out))
+		return append(fs, goTestDurationFindings(e, out)...), cerr
 	}
 	var fs []Finding
 	sc := bufio.NewScanner(bytes.NewReader(out))
@@ -143,4 +160,24 @@ func goTestRun(ctx context.Context, e *Env, run func(...string) ([]byte, error),
 		}
 	}
 	return out, err
+}
+
+func goTestDurationFindings(e *Env, out []byte) (fs []Finding) {
+	for l := range strings.SplitSeq(string(out), "\n") {
+		f := strings.Split(strings.TrimRight(l, "\r"), "\t")
+		if len(f) < 3 || f[0] != "ok" || !strings.HasPrefix(f[1], "halo720/") {
+			continue
+		}
+		secStr, ok := strings.CutSuffix(strings.TrimSpace(f[2]), "s")
+		if !ok {
+			continue
+		}
+		if sec, err := strconv.ParseFloat(secStr, 64); err == nil {
+			e.Note("gotest", "%s: %.2fs", f[1], sec)
+			if sec > gotestMaxSec {
+				fs = append(fs, Finding{Rule: "gotest", Msg: xsp("%s took %.1fs (> %.0fs ceiling)", f[1], sec, gotestMaxSec), Fix: "parallelize or trim slow fixtures in " + f[1]})
+			}
+		}
+	}
+	return fs
 }

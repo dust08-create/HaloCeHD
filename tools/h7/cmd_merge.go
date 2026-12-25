@@ -132,6 +132,11 @@ type hwBuild struct {
 	Scenes    []hwScene
 }
 
+type hwSceneDelta struct {
+	Scene   string  `json:"scene"`
+	NoiseMS float64 `json:"noise_ms"`
+}
+
 type hwReceipt struct {
 	OK          bool
 	Mode        string
@@ -142,7 +147,8 @@ type hwReceipt struct {
 	DeltaRAMMB  float64 `json:"delta_ram_mb"`
 	Base, Head  *hwBuild
 	Scenes      []hwScene
-	HitFuncs    []string `json:"hit_funcs"`
+	SceneDeltas []hwSceneDelta `json:"scene_deltas"`
+	HitFuncs    []string       `json:"hit_funcs"`
 	MissedFuncs []string `json:"missed_funcs"`
 	// #1099 slice 2a branch coverage (xbx bench --cov-branch-*): changed
 	// lines the dev build executed / did not, and dropped coverage sites.
@@ -325,9 +331,11 @@ func hwParetoWin(r *hwReceipt, g string, vals map[string]int64) string {
 // toolWorkloads pins the canonical A/B workload and argv per PC-side tool executable (#1103).
 var toolWorkloads = map[string]sxStrs{
 	"h7":        {"h7_gate", "gate", "--merge"},
-	"xbx":       {"xbx_help", "help"},
-	"oxosbuild": {"oxosbuild_help", "--help"},
+	"xbx":       {"xbx_help_play", "help", "play"},
+	"oxosbuild": {"oxosbuild_clib", "clib", "-src", "."},
 	"xbepack":   {"xbepack_help", "--help"},
+	"re":        {"re_find", "find", "D3DDevice"},
+	"scratch":   {"scratch_help", "--help"},
 }
 
 // toolReceipt is a like-for-like interleaved A/B receipt isolated to one PC tool executable (#1103).
