@@ -268,11 +268,30 @@ static inline u32 hy_use(u32 r) { return !occ_rng_alpha[r] && rng[r].vb && (rng[
 static inline const u16 *hy_ix(u32 r) { return rng[r].cidx ? rng[r].cidx : rng[r].idx; }
 static inline u32 hy_nt(u32 r) { return rng[r].cidx ? rng[r].cn : rng[r].ntri > 20000u ? 20000u : rng[r].ntri; }
 
+static u32 hy_scn_ready_tris(void)
+{
+	u32 i, nt = 0;
+	if (HY_SCN_OFF() || !occ_sctri) return 0;
+	for (i = 0; i < SC_N; i++) {
+		const struct scen *e = &sc[i];
+		if (e->datum && e->ntri && !e->need && e->drawn == occ_frame_no) nt += e->ntri;
+	}
+	return nt;
+}
+
 void hyb_snap(void)
 {
 	CV_SCOPE(CV_HYB);
 	u32 r, nt = 0;
-	if (!hyb_on || !nrng) return;
+	if (!hyb_on) return;
+	if (!nrng) {
+		/* #1247: BSP-less scenery-only maps (ui.map Halo ring): snapshot when cached scenery drew this frame */
+		if (!hy_primary || !(nt = hy_scn_ready_tris())) return;
+		hy_n = 0; hy_ntri = nt; hy_snap_fno = occ_frame_no; hy_snap_ib = DYN_IB; hy_snap_map = pbc_mapgen;
+		hy_snap_win = occ_st.windows;
+		hy_snap_ok = 1;
+		return;
+	}
 	hy_snap_ok = 0;
 	if (!hy_primary || !log_ib || DYN_IB != log_ib) return;
 	for (r = 0; r < nrng; r++) if (hy_use(r)) nt += hy_nt(r);
@@ -288,7 +307,7 @@ void hyb_snap(void)
 __attribute__((target("no-sse,no-mmx"))) void hyb_snap_flush(void)
 {
 	u32 r, nt = 0;
-	if (!hy_snap_ok) return;
+	if (!hy_snap_ok || !hy_n) return;    /* #1247: scenery-only snapshot has no rng[].cidx in occ_cbuf */
 	for (r = 0; r < hy_n; r++) { rng[r].cidx = 0; rng[r].cn = 0; }
 	for (r = 0; r < hy_n; r++) if (hy_use(r)) nt += hy_nt(r);
 	hy_ntri = nt;
@@ -498,14 +517,15 @@ static u32 hy_submit_head(u32 k)
 	e = 0;
 	hy_scn_cur = 0;                      /* only the WC-body JUMP carries the scenery */
 	for (r0 = 0; r0 < hy_n && !hy_use(r0); r0++) { }
-	if (r0 < hy_n && hy_body_alloc() && hy_body_idle_k(k)) {
+	if ((r0 < hy_n || !hy_n) && hy_body_alloc() && hy_body_idle_k(k)) {
 		/* state without the clear (hy_body clears Z), then a dummy draw flushes D3D's deferred state before the raw JUMP */
 		if (!hy_state(k, hy_front_e, 0u)) goto out;
-		hy_vbh[0].data = (u32)rng[r0].vb & 0x0FFFFFFFu;
-		GC_SETSTREAM(0, (u32)&hy_vbh[0], rng[r0].stride);
+		hy_vbh[0].data = (r0 < hy_n ? (u32)rng[r0].vb : hyb_va) & 0x0FFFFFFFu;
+		GC_SETSTREAM(0, (u32)&hy_vbh[0], r0 < hy_n ? rng[r0].stride : 12u);
 		HY_DRAWIDX(5u, 3u, hy_dummy);
 		if ((e = hy_head_jump(k))) goto out;
 	}
+	if (!hy_n) goto out;                 /* #1247: scenery-only frame has no BSP for the D3D fallback; CPU occ_scen_raster runs */
 	/* D3D path: the one and only Z clear is in hy_state (the JUMP path never reaches here with a body pushed) */
 	if (!hy_state(k, hy_front_e, 1u)) goto out;
 	GC_SETVSCONST(-96, hy_rows, 4);
@@ -878,7 +898,7 @@ void gp_draw_tick(void)
 {
 	u32 lin;
 	if (!gp_gate.active || gp_gate.in_preempt || !hyb_on || !HY_SLOT_EN()) return;
-	if (!occ_valid || (TF_MSTYPE & 0x3000u) || hy_lock) return;
+	if (!occ_valid || (TF_MSTYPE & 0x3000u) || hy_lock || lsc_mused || g_lsc_active) return;
 	if ((hyb_on != 3u && mem_pressure_active()) || !hyb_va || !hy_vs_ensure_top()) return;
 	if (*(volatile const s16 *)0x2FC6C2 != 0) hy_mirror_fno = occ_frame_no;
 	lin = gp_plin();

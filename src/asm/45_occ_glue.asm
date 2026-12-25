@@ -119,7 +119,10 @@ occ_collect:                                  ; -> ZF = 0 when this window has a
 .t1:popfd
 %endif
     cmp     byte [0x2D2B80], 0                ; last frame's list with a potentially reused dynamic IB
-    je      .x
+    jne     .bsp_ok
+    cmp     word [MAP_TYPE_ADDR], 2           ; #1247: ui.map has 0 BSP surfaces; Halo ring is static scenery
+    jne     .x
+.bsp_ok:
     call    occ_xsave
     call    OCC_occ_mem_prep                  ; #1206 Slice 3: acquire/refresh culler contracts via src/memory.c
     call    occ_xrest
@@ -154,6 +157,8 @@ occ_src_gpu:                                  ; GPU depth source (micro-frame co
     xor     eax, eax                          ; ZF = 1: not ready
     ret
 occ_src_cpu:                                  ; CPU depth source: this window's BSP1 surfaces via 0x54010 (our callbacks
+    cmp     byte [0x2D2B80], 0                ; #1247: skip BSP walk when BSP1 has 0 surfaces (ui.map scenery-only)
+    je      .scn
 %ifdef TELEM
     CV0_CALL1 OCC_cv0_walk, dword 1                 ; the range walk's own time (src/dev/cv0.c CV_WALK)
 %endif
@@ -168,6 +173,7 @@ occ_src_cpu:                                  ; CPU depth source: this window's 
 %ifdef TELEM
     CV0_CALL1 OCC_cv0_walk, dword 0
 %endif
+.scn:
     call    occ_xsave                         ; + the scenery drawn last frame, then the hi-Z
     call    OCC_occ_scen_raster
     call    occ_xrest
