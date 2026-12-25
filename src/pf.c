@@ -275,7 +275,9 @@ __asm__(".text\n.globl pf_tsc\npf_tsc:\n    rdtsc\n    ret\n");   /* the frozen 
 #define PF_NSITE 5
 #define PF_NBK   10
 #endif
+#ifdef TELEM
 u32 pf_nbk = PF_NBK, pf_nsite = PF_NSITE;
+#endif
 #ifdef TELEM
 struct h7_prof_subsplit pf_sub __attribute__((aligned(4)));
 u32 pf_sub_rest_us[H7_PR_COUNT] __attribute__((aligned(4)));

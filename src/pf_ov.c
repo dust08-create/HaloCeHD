@@ -233,6 +233,7 @@ static u16 *ov_ph(u16 *d, const u32 *a, const char *nm, u32 first, u32 cnt)     
 #endif
 #define OV_USED_ALL (OV_A32(OVS_MMSTATS)[1] - OV_A32(OVS_MMSTATS)[2])   /* pages in use (a macro: no symbol of its own in release) */
 static u16 *ov_mb(u16 *d, u32 pg) { return ov_tenths(d, (pg * 10u) >> 8); }                                 /* pages -> MB.x */
+#if defined(TELEM) || defined(DBG_STATS)
 static u16 *ov_ph_head(u16 *d, const u32 *a, const char *nm)   /* the GPU phase columns PRE .. GLOW (the release line 3 and the --dbg-stats phase lines) */
 {
     static const struct { const char *nm; u8 first, cnt; } col[] __attribute__((aligned(4))) = {
@@ -241,6 +242,7 @@ static u16 *ov_ph_head(u16 *d, const u32 *a, const char *nm)   /* the GPU phase 
     for (i = 0; i < sizeof col / sizeof col[0]; i++) d = ov_ph(d, a, col[i].nm ? col[i].nm : nm, col[i].first, col[i].cnt);
     return d;
 }
+#endif
 static u16 *ov_n_l1(u16 *d, u32 lv)                     /* line 1: FPS only at the FPS level (D-arch-150), then at DETAILED the state the release page keeps: resolution, AA, VSYNC mode, displayed (output) resolution */
 {
     const u32 *ph = OV_A32(OVS_PHYS);                       /* g_cur_physW / g_cur_physH: the frame buffers in use */

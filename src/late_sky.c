@@ -60,10 +60,12 @@ u8  g_late_sky = 1u;
 u8  g_late_sky_mode;
 u8  g_late_sky_pend;
 
-/* Lightweight telemetry counters (readable via xbx peek). */
+/* Lightweight telemetry counters (readable via xbx peek / hosttest). */
+#if defined(TELEM) || defined(H7_LATE_SKY_HOSTTEST)
 u32 g_lsky_deferred;
 u32 g_lsky_drawn;
 u32 g_lsky_bypassed;
+#endif
 
 static u32 lsky_saved_dt;
 static s16 lsky_saved_lcnt;
@@ -104,11 +106,15 @@ void late_sky_begin_early(void)
     if (late_sky_gate_eval(g_late_sky, LSKY_SKY_ON, LSKY_IS_MIRROR, LSKY_BINK_HANDLE)) {
         g_late_sky_mode = LSKY_DEFER;
         g_late_sky_pend = 1u;
+#if defined(TELEM) || defined(H7_LATE_SKY_HOSTTEST)
         g_lsky_deferred++;
+#endif
     } else {
         g_late_sky_mode = LSKY_STOCK;
         g_late_sky_pend = 0u;
+#if defined(TELEM) || defined(H7_LATE_SKY_HOSTTEST)
         g_lsky_bypassed++;
+#endif
     }
 }
 
@@ -138,7 +144,9 @@ void late_sky_end_late(void)
     LSKY_LIGHT_COUNT   = lsky_saved_lcnt;
     LSKY_FLAG_1F99CF   = lsky_saved_1f99cf;
     LSKY_FLAG_2E352A   = lsky_saved_2e352a;
+#if defined(TELEM) || defined(H7_LATE_SKY_HOSTTEST)
     g_lsky_drawn++;
+#endif
 }
 
 void late_sky_vp_push(void)

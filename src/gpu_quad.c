@@ -21,6 +21,7 @@
  * Both are D3D calls: never call them inside a gpu_push.c group (push_begin .. push_end).
  * The SET_VERTEX_DATA methods leave the NV2A's inline attribute values changed (not D3D state, no shadow; D3D's own
  * Present / copy quads do the same): Halo's draws feed every attribute their shaders read from vertex arrays. */
+#ifdef TELEM
 #define GQ_BEGIN          ((void (GC_STD *)(u32))0x1846C0)
 #pragma GCC push_options
 #pragma GCC optimize("Os")
@@ -50,3 +51,4 @@ int gquad_draw(const float *xy, float z, u32 ntc, const float *tc)
     return 1;
 }
 #pragma GCC pop_options
+#endif

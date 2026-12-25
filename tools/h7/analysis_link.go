@@ -157,7 +157,23 @@ func asmRefs(root string) (map[string]bool, error) {
 		}
 		return nil
 	}
-	return out, walk(filepath.Join(root, "src"))
+	if err := walk(filepath.Join(root, "src")); err != nil {
+		return nil, err
+	}
+	if b, err := os.ReadFile(filepath.Join(root, "src", "recipe", "image.tsv")); err == nil {
+		for _, line := range strings.Split(string(b), "\n") {
+			code, _, _ := strings.Cut(line, "#")
+			for _, w := range strings.FieldsFunc(code, func(c rune) bool {
+				return !(c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z')
+			}) {
+				out[w] = true
+				if x, ok := strings.CutPrefix(w, "OCC_"); ok && x != "" {
+					out[x] = true
+				}
+			}
+		}
+	}
+	return out, nil
 }
 
 // ---- the link ----
@@ -176,7 +192,7 @@ func (j analysisJob) run(ctx context.Context) (*analysisRes, error) {
 	}
 	defer os.RemoveAll(gdir)
 	gdir = filepath.ToSlash(gdir)
-	cflags := r.cflags(tc.cc, tc.copt, analysisNoFold, "")
+	cflags := r.cflags(tc.cc, tc.copt, append(slices.Clone(analysisNoFold), "-DBOOT_VA=0x400000"), "")
 	jn := func(n string) string { return gdir + "/" + n }
 	occO := jn("occ.o")
 	occ := append([]string{tc.cc}, cflags...)
