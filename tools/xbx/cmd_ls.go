@@ -13,7 +13,7 @@ Exit codes: 0 listed; 1 failed; 2 refused; 3 console down.`,
 			rec := fs.Bool("R", false, "recurse")
 			return func(c *Ctx, pos xss) int {
 				if len(pos) > 1 {
-					return c.Refuse("usage", "ls takes one PATH (see: xbx ls --help)")
+					return c.use("ls takes one PATH (see: xbx ls --help)")
 				}
 				path, err := checkRemote(xjoin(pos, ""), true)
 				if err != nil {
@@ -24,10 +24,7 @@ Exit codes: 0 listed; 1 failed; 2 refused; 3 console down.`,
 					if *rec {
 						ls = s.Walk
 					}
-					es, err := ls(path, s.Soon())
-					if err != nil {
-						return c.Fatal(s, err)
-					}
+					es := mustS(ls(path, s.Soon()))
 					var b xsb
 					for _, e := range es {
 						d := " "

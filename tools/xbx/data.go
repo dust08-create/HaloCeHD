@@ -4,15 +4,13 @@ import (
 	"bufio"
 	"encoding/json"
 	"os"
-
-	"strconv"
 )
 
 // Data loaders. Tunables live in tools/xbx/data, never in Go code.
 
 // readTSV reads a tab-separated file: first non-comment line is the header; lines
 // starting with # and blank lines are skipped. Rows come back keyed by header.
-func readTSVFile(path string) ([]map[string]string, error) {
+func readTSVFile(path string) ([]xmss, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -21,10 +19,10 @@ func readTSVFile(path string) ([]map[string]string, error) {
 	return parseTSV(bufio.NewScanner(f), path)
 }
 
-func parseTSV(sc *bufio.Scanner, name string) ([]map[string]string, error) {
-	sc.Buffer(make([]byte, 1<<20), 16<<20)
-	var header []string
-	var rows []map[string]string
+func parseTSV(sc *bufio.Scanner, name string) ([]xmss, error) {
+	sc.Buffer(make(xbs, 1<<20), 16<<20)
+	var header xss
+	var rows []xmss
 	for sc.Scan() {
 		line := xtrr(sc.Text(), "\r")
 		if xtrim(line) == "" || xpre(line, "#") {
@@ -35,7 +33,7 @@ func parseTSV(sc *bufio.Scanner, name string) ([]map[string]string, error) {
 			header = cols
 			continue
 		}
-		row := make(map[string]string, len(header))
+		row := make(xmss, len(header))
 		for i, h := range header {
 			if i < len(cols) {
 				row[h] = cols[i]
@@ -49,7 +47,7 @@ func parseTSV(sc *bufio.Scanner, name string) ([]map[string]string, error) {
 	return rows, nil
 }
 
-func loadDataTSV(name string) ([]map[string]string, error) {
+func loadDataTSV(name string) ([]xmss, error) {
 	d, err := dataDir()
 	if err != nil {
 		return nil, err
@@ -58,10 +56,10 @@ func loadDataTSV(name string) ([]map[string]string, error) {
 }
 
 // Timings is data/timings.tsv (key, value, unit, note).
-type Timings map[string]string
+type Timings xmss
 
 // timingsOverride replaces rows of timings.tsv; only the test binary sets it (TestMain), to shorten waits that are timeouts.
-var timingsOverride map[string]string
+var timingsOverride xmss
 
 func loadTimings() (Timings, error) {
 	rows, err := loadDataTSV("timings.tsv")
@@ -93,7 +91,7 @@ func (t Timings) Int(key string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	n, err := strconv.Atoi(v)
+	n, err := xatoi(v)
 	if err != nil {
 		return 0, xef("data/timings.tsv key %q: %v", key, err)
 	}

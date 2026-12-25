@@ -10,7 +10,7 @@ func init() {
 		register(&Cmd{
 			Name: c[0], Short: "removed: cold reboot requires the user", Usage: "xbx " + c[0],
 			Help: "UNAVAILABLE — " + coldRebootRemovedMsg + "\n\nExample:\n  " + c[1],
-			Run:  func(ctx *Ctx, _ []string) int { return ctx.Refuse("unavailable", coldRebootRemovedMsg) },
+			Run:  func(ctx *Ctx, _ xss) int { return ctx.Refuse("unavailable", coldRebootRemovedMsg) },
 		})
 	}
 }

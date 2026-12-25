@@ -2,7 +2,7 @@ package main
 
 func runCmd(c *Ctx, pos xss, lookEvery int, keep bool, size string, replay bool, tag string, noLink, resume, allowKSwap bool) int {
 	if len(pos) != 1 {
-		return c.Refuse("usage", "want: run SCRIPT or run LOCAL.xbe")
+		return c.use("want: run SCRIPT or run LOCAL.xbe")
 	}
 	if !replay && xsuf(xlow(pos[0]), ".xbe") {
 		return runXbe(c, pos[0], tag, noLink, resume, allowKSwap)

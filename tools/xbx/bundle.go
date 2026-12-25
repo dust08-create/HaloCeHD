@@ -37,7 +37,7 @@ func checkRemoteName(n string) error {
 	if len(n) > maxRemoteName {
 		return xef("%q is %d bytes, the console takes at most %d", n, len(n), maxRemoteName)
 	}
-	if xpre(n, "/") || xsuf(n, "/") || strings.Contains(n, "//") {
+	if xpre(n, "/") || xsuf(n, "/") || xcon(n, "//") {
 		return xef("%q: no empty path part (use a/b/c, relative to the console's D:\\)", n)
 	}
 	for _, part := range xsplit(n, "/") {

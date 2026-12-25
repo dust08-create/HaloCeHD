@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
-	"strings"
 )
 
 // The scene library. A scene is Halo's own core save (0x345000 bytes of game state, #631): the
@@ -21,7 +20,7 @@ type SceneRow struct {
 	Name, Level, Map, Diff, Note string
 }
 
-func sceneRows(rows []map[string]string, where string) ([]SceneRow, error) {
+func sceneRows(rows []xmss, where string) ([]SceneRow, error) {
 	var out []SceneRow
 	for i, r := range rows {
 		if !sceneNameRe.MatchString(r["name"]) {
@@ -91,14 +90,14 @@ func saveLocalScenes(rows []SceneRow) error {
 		return err
 	}
 	sortScenes(rows)
-	var b strings.Builder
+	var b xsb
 	b.WriteString("name\tlevel\tmap\tdiff\tnote\n")
 	b.WriteString("# Local, untracked: the scenes this machine's agents saved (xbx scene save). The shared library is tools/xbx/data/scenes.tsv.\n")
 	for _, r := range rows {
 		xfp(&b, "%s\t%s\t%s\t%s\t%s\n", r.Name, r.Level, r.Map, r.Diff, tabNL.ReplaceAllString(r.Note, " "))
 	}
 	tmp := p + ".tmp"
-	if err := xwf(tmp, []byte(b.String()), 0o644); err != nil {
+	if err := xwf(tmp, xbs(b.String()), 0o644); err != nil {
 		return err
 	}
 	return xrn(tmp, p)

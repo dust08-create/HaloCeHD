@@ -437,8 +437,10 @@ func addBudget(ctx context.Context, e *Env, rep *Report) {
 	if err == nil {
 		ph, mb := cmp.Or(rep.Head, e.Head), cmp.Or(rep.MergeBase, e.MergeBase) // a merge worktree's own head is the merge commit; receipts name the PR head
 		if rep.ReleaseChanged || kernelTSVChanged(ctx, e.Root, e.MergeBase, e.Head) {
-			if rs := hwBankReceipts(ctx, e, ph, commitMsg+"\n"+os.Getenv("H7_PR_BODY")); len(rs) > 0 {
-				rep.HWBank = judgeHWBank(rs, bv[ratchet.HWBankKey], in.BugIssue, hwWaivedFrom(in.Grants, in.Approvals, ticket, "hw-waive"))
+			msg := commitMsg + "\n" + os.Getenv("H7_PR_BODY")
+			if rs := hwBankReceipts(ctx, e, ph, msg); len(rs) > 0 {
+				prs := hwMemPressReceipts(ctx, e, ph, msg)
+				rep.HWBank = judgeHWBankWithPressure(rs, prs, bv[ratchet.HWBankKey], in.BugIssue, hwWaivedFrom(in.Grants, in.Approvals, ticket, "hw-waive"))
 			} else if e.Merged || rep.Merge {
 				bankInfo = append(bankInfo, "hw/bank pending: no A/B xbx bench --json receipt for "+short(ph)+" (required by h7 merge)")
 			}

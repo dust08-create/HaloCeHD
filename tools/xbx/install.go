@@ -3,7 +3,6 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/json"
-	"errors"
 	"hash/crc32"
 	"os"
 	"path/filepath"
@@ -190,7 +189,7 @@ func instMapErr(err error, where string) *instError {
 	var je *JobError
 	if errorsIsDown(err) {
 		e.Down, e.Msg = true, xsp("the console stopped answering at %s; run the same command again: it looks at what is on the disk and finishes or repairs", where)
-	} else if errors.As(err, &je) {
+	} else if xas(err, &je) {
 		switch je.Status {
 		case stProt:
 			if where == "the rename onto default.xbe" {

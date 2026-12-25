@@ -38,9 +38,7 @@ Exit codes: 0 all read; 1 unreadable/failed; 2 refused; 3 console down.`,
 					if err == nil {
 						*maxLen, err = t.Int("peek_max_len")
 					}
-					if err != nil {
-						return c.FailErr(err)
-					}
+					mustOK(err)
 				}
 				// Syntax errors are refused before anything is sent: parse with a resolver that cannot resolve.
 				for _, p := range pos {
@@ -93,10 +91,7 @@ Exit codes: 0 all read; 1 unreadable/failed; 2 refused; 3 console down.`,
 						}
 						reqs = append(reqs, r)
 					}
-					res, err := s.X.Peek(reqs, s.Deadline)
-					if err != nil {
-						return c.Fatal(s, err)
-					}
+					res := mustS(s.X.Peek(reqs, s.Deadline))
 					code := ExitOK
 					b := ""
 					var out []M

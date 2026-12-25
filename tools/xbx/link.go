@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net"
 	"strconv"
-	"strings"
 	"syscall"
 	"time"
 )
@@ -20,7 +19,7 @@ func isAddrInUse(err error) bool {
 	}
 	// Windows: WSAEADDRINUSE 10048 ("Only one usage of each socket address").
 	s := err.Error()
-	return strings.Contains(s, "Only one usage") || strings.Contains(s, "forbidden by its access permissions") || strings.Contains(s, "address already in use")
+	return xcon(s, "Only one usage") || xcon(s, "forbidden by its access permissions") || xcon(s, "address already in use")
 }
 
 // bindUDP binds UDP port on the adapter address local. errPortBusy (wrapped) when it is taken.
@@ -44,7 +43,7 @@ func acceptSource(from, console net.IP) bool {
 
 type rxPkt struct {
 	at   time.Time
-	data []byte
+	data xbs
 	from net.IP
 }
 
@@ -52,7 +51,7 @@ type rxPkt struct {
 func startRx(conn net.PacketConn) <-chan rxPkt {
 	rxc := make(chan rxPkt, 4096)
 	go func() {
-		buf := make([]byte, 2048)
+		buf := make(xbs, 2048)
 		for {
 			n, from, err := conn.ReadFrom(buf)
 			if err != nil {
@@ -61,7 +60,7 @@ func startRx(conn net.PacketConn) <-chan rxPkt {
 				}
 				continue // Windows reports ICMP port-unreachable here; keep reading
 			}
-			pkt := rxPkt{at: xnow(), data: append([]byte(nil), buf[:n]...)}
+			pkt := rxPkt{at: xnow(), data: append(xbs(nil), buf[:n]...)}
 			if ua, ok := from.(*net.UDPAddr); ok {
 				pkt.from = ua.IP
 			}

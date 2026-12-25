@@ -43,10 +43,7 @@ Exit codes: 0 resolved; 1 unmatched or missing symbols.`,
 				if len(pos) == 0 {
 					return c.Refuse("no-query", "give a symbol name or a 0x address (see: xbx sym --help)")
 				}
-				maxGap, err := resolveMaxGap(*gap)
-				if err != nil {
-					return c.FailErr(err)
-				}
+				maxGap := must(resolveMaxGap(*gap))
 				var idwV uint32
 				hasIdw := false
 				if *idw != "" {
@@ -69,14 +66,10 @@ Exit codes: 0 resolved; 1 unmatched or missing symbols.`,
 				for _, q := range pos {
 					if isKernel(q) {
 						if kt == nil {
-							if kt, kinfo, err = loadKernelSyms(idwV, hasIdw); err != nil {
-								return c.FailErr(err)
-							}
+							kt, kinfo = must2(loadKernelSyms(idwV, hasIdw))
 						}
 					} else if t == nil {
-						if t, err = loadSymTab(*tag); err != nil {
-							return c.FailErr(err)
-						}
+						t = must(loadSymTab(*tag))
 					}
 				}
 				type hit struct {

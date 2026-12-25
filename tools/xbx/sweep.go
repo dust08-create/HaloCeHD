@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"path"
 	"slices"
 	"strings"
@@ -31,7 +30,7 @@ type RootItem struct {
 type SweepOpts struct {
 	Dry     bool
 	Wipe    bool
-	Protect map[string]bool
+	Protect xmb
 }
 
 // SweepResult is what the sweep saw and did.
@@ -48,7 +47,7 @@ type SweepResult struct {
 // missingFolder: the console says the folder is not there (an optional folder is fine without it).
 func missingFolder(err error) bool {
 	var je *JobError
-	if errors.As(err, &je) {
+	if xas(err, &je) {
 		switch je.Status {
 		case 0xC0000034, 0xC000003A, 0xC0000033:
 			return true
@@ -92,7 +91,7 @@ func (s *Session) runningScratch(e LsEntry) bool {
 	return strings.EqualFold(path.Base(normRemote(e.Path)), s.Hello.Tag+".xbe")
 }
 
-func sceneProtected(prot map[string]bool, f DevFolder, e LsEntry) bool {
+func sceneProtected(prot xmb, f DevFolder, e LsEntry) bool {
 	if f.Name == "boot" && !e.Dir && instKept(e.Path) { // #793: install's backup and staging files are never rotated out
 		return true
 	}
@@ -155,7 +154,7 @@ func (s *Session) rotateDev(f DevFolder, es []LsEntry, maxEntries int, maxBytes 
 }
 
 // MakeRoom rotates folder name so that `count` more entries of `bytes` bytes fit under its caps (a put).
-func (s *Session) MakeRoom(name string, count int, bytes int64, prot map[string]bool) (*SweepResult, error) {
+func (s *Session) MakeRoom(name string, count int, bytes int64, prot xmb) (*SweepResult, error) {
 	f, ok := devFolder(name)
 	if !ok {
 		return nil, xef("no dev folder %q", name)
@@ -311,7 +310,7 @@ func (s *Session) underFloor(o SweepOpts, res *SweepResult) {
 		res.Notes = append(res.Notes, xsp("the volume has %d MiB free, under the %d MiB floor: a real run drops the oldest dev files", res.Free>>20, devFloor>>20))
 		return
 	}
-	for _, name := range []string{"xbx", "burst", "telem", "rec", "boot"} {
+	for _, name := range (xss{"xbx", "burst", "telem", "rec", "boot"}) {
 		for i := 0; i < 64; i++ {
 			es, err := s.Ls(devRoot+"/"+name, s.Soon())
 			if err != nil || len(es) == 0 {
@@ -348,7 +347,7 @@ func (s *Session) underFloor(o SweepOpts, res *SweepResult) {
 
 // Text is the report: every stray, what moved, what rotated.
 func (r *SweepResult) Text() string {
-	var b strings.Builder
+	var b xsb
 	for _, m := range r.Moved {
 		xfp(&b, "  moved   %s\n", m)
 	}

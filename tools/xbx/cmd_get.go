@@ -24,7 +24,7 @@ Exit codes: 0 fetched; 1 failed; 2 refused; 3 console down.`,
 			resume := fs.Bool("resume", false, "skip identical local files")
 			return func(c *Ctx, pos xss) int {
 				if len(pos) < 2 {
-					return c.Refuse("usage", "want REMOTE... LOCAL (see: xbx get --help)")
+					return c.use("want REMOTE... LOCAL (see: xbx get --help)")
 				}
 				remotes, local := pos[:len(pos)-1], pos[len(pos)-1]
 				localDir := xsuf(local, "/") || xsuf(local, "\\")
@@ -38,19 +38,13 @@ Exit codes: 0 fetched; 1 failed; 2 refused; 3 console down.`,
 					}
 				}
 				return c.withSession(func(s *Session) int {
-					dest := map[string]string{}
+					dest := xmss{}
 					single := len(remotes) == 1 && !localDir
 					for _, r := range remotes {
 						n := normRemote(r)
-						isDir, err := s.IsDir(n, s.Soon())
-						if err != nil {
-							return c.Fatal(s, err)
-						}
+						isDir := mustS(s.IsDir(n, s.Soon()))
 						if isDir {
-							es, err := s.Walk(n, s.Soon())
-							if err != nil {
-								return c.Fatal(s, err)
-							}
+							es := mustS(s.Walk(n, s.Soon()))
 							single = false
 							for _, e := range es {
 								if e.Dir {

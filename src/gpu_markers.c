@@ -353,7 +353,7 @@ static inline void GM_ATTR gm_sub_step(const struct gm_ctx *c, u32 marker)
 {
     u32 now = pf_now();
     u32 wait = *c->g_wait_run;
-    u32 excl = pf_cyc[PQ_CULL] + pf_cyc[PQ_SEAM];
+    u32 excl = pf_sub_excl_cyc();
     if (gm_sub_mk != 0xFFu) {
         u32 de = (excl >= gm_sub_excl) ? (excl - gm_sub_excl) : 0u;
         h7_prof_sub_record(&pf_sub, gm_sub_mk, now - gm_sub_tsc, wait - gm_sub_wait, de);

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -29,7 +28,7 @@ type ScriptLine struct {
 
 func tokenize(s string) (xss, error) {
 	var out xss
-	var cur strings.Builder
+	var cur xsb
 	in := false
 	var q rune
 	for _, r := range s + " " { // the sentinel space flushes the last word
@@ -109,7 +108,7 @@ type RunSummary struct {
 }
 
 func (r RunSummary) text() string {
-	var b strings.Builder
+	var b xsb
 	for _, s := range r.Steps {
 		mark := "ok  "
 		if s.Code != 0 {
@@ -230,7 +229,7 @@ func (c *Ctx) runScript(path string, lines []ScriptLine, o runOpts) RunSummary {
 				sum.Looks = append(sum.Looks, p)
 			}
 		case "wait":
-			n, err := strconv.Atoi(xjoin(a[1:], ""))
+			n, err := xatoi(xjoin(a[1:], ""))
 			if len(a) != 2 || err != nil {
 				code, res, et := c.sub(a) // not a frame count: the xbx wait command (conditions on the console state)
 				_ = res

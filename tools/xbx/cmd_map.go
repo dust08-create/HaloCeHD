@@ -3,8 +3,6 @@ package main
 import (
 	"fmt"
 	"io"
-	"slices"
-	"strings"
 )
 
 func walkMenuLogs(c *Ctx, s *Session, pm PadMap, steps []MenuStep, look bool, to io.Writer) ([]MenuLog, error) {
@@ -50,7 +48,7 @@ Exit codes: 0 loaded; 1 failed; 2 refused; 3 console down; 4 CRASHED.`,
 			look := fs.Bool("look", false, "a tiny picture after each menu step")
 			return func(c *Ctx, pos xss) int {
 				if len(pos) != 1 {
-					return c.Refuse("usage", "want: map LEVEL")
+					return c.use("want: map LEVEL")
 				}
 				level, err := levelOf(pos[0])
 				if err != nil {
@@ -63,49 +61,34 @@ Exit codes: 0 loaded; 1 failed; 2 refused; 3 console down; 4 CRASHED.`,
 				if err != nil {
 					return c.RefuseErr("bad-diff", err)
 				}
-				pm, err := loadPads()
-				if err != nil {
-					return c.FailErr(err)
-				}
-				levels, err := loadLevels()
-				if err != nil {
-					return c.FailErr(err)
-				}
-				m, err := loadMenus()
-				if err != nil {
-					return c.FailErr(err)
-				}
-				if !*direct && level != "ui" && !slices.Contains(levels, level) {
+				pm := must(loadPads())
+				levels := must(loadLevels())
+				m := must(loadMenus())
+				if !*direct && level != "ui" && !xhas(levels, level) {
 					return c.Refuse("no-route", xsp("%s is not in the campaign carousel (%s); use --direct to load it without the menus", level, xjoin(levels, " ")))
 				}
-				if *from != "" && !slices.Contains(levels, *from) {
+				if *from != "" && !xhas(levels, *from) {
 					return c.Refuse("bad-from", xsp("--from %q: want one of %s", *from, xjoin(levels, " ")))
 				}
 				return c.withSession(func(s *Session) int {
 					if *direct {
-						r, err := s.DirectMap(level, d)
-						if err != nil {
-							return c.Fatal(s, err)
-						}
+						r := mustS(s.DirectMap(level, d))
 						c.Detail = xsp("%s direct %.1fs", level, r.Wall)
 						c.Emit(M{"ok": true, "level": level, "direct": true, "wall_s": r.Wall}, xsp("map %s loaded directly in %.1f s\n", level, r.Wall))
 						return ExitOK
 					}
 					t0 := xnow()
-					st, _, err := s.X.Status(s.Soon())
-					if err != nil {
-						return c.Fatal(s, err)
-					}
-					var text strings.Builder
+					st, _ := mustS2(s.X.Status(s.Soon()))
+					var text xsb
 					// the carousel opens on the level last played from it (and wraps): where it stands is needed
 					start := *from
-					if start == "" && slices.Contains(levels, st.Map) {
+					if start == "" && xhas(levels, st.Map) {
 						start = st.Map
 					}
 					if start == "" {
 						start = readMenuLast()
 					}
-					if !slices.Contains(levels, start) {
+					if !xhas(levels, start) {
 						return c.Refuse("no-start", "the carousel wraps and opens on the level last played (any map xbx saw a level in is remembered), which is not known here: give --from LEVEL (the level highlighted on the level select screen: xbx shot --size half shows it)")
 					}
 					if st.Map != "ui" {
@@ -125,10 +108,7 @@ Exit codes: 0 loaded; 1 failed; 2 refused; 3 console down; 4 CRASHED.`,
 						// the difficulty is a cell the walk's own menu choice sets; a direct request is not made from here
 						xfp(&text, "note: --diff is chosen by the menu route (data/menus.tsv), not forced\n")
 					}
-					cp, err := carouselPresses(levels, start, level)
-					if err != nil {
-						return c.FailErr(err)
-					}
+					cp := must(carouselPresses(levels, start, level))
 					steps := append([]MenuStep{}, m["campaign-open"]...)
 					if len(cp) > 0 {
 						steps = append(steps, MenuStep{Route: "carousel", N: 1, Expect: "solo_level_select_screen", Press: cp, Note: start + " to " + level})
@@ -165,7 +145,7 @@ Exit codes: 0 loaded; 1 failed; 2 refused; 3 console down; 4 CRASHED.`,
 						}
 						xslp(200 * xms)
 					}
-					if slices.Contains(levels, last.Map) {
+					if xhas(levels, last.Map) {
 						writeMenuLast(last.Map) // what the carousel will open on next time
 					}
 					if last.Map != level {
@@ -198,10 +178,7 @@ Exit codes: 0 ok; 1 failed; 2 refused; 3 console down; 4 CRASHED.`,
 			list := fs.Bool("list", false, "list the routes")
 			look := fs.Bool("look", false, "a tiny picture after each step")
 			return func(c *Ctx, pos xss) int {
-				m, err := loadMenus()
-				if err != nil {
-					return c.FailErr(err)
-				}
+				m := must(loadMenus())
 				routes := routeNames(m)
 				if *list {
 					var b xsb
@@ -214,23 +191,17 @@ Exit codes: 0 ok; 1 failed; 2 refused; 3 console down; 4 CRASHED.`,
 				}
 				var steps []MenuStep
 				if len(pos) > 1 {
-					return c.Refuse("usage", "want: menu [ROUTE]")
+					return c.use("want: menu [ROUTE]")
 				}
 				if len(pos) == 1 {
 					if steps = m[pos[0]]; len(steps) == 0 {
 						return c.Refuse("no-route", xsp("no route %q in data/menus.tsv (routes: %s)", pos[0], xjoin(routes, ", ")))
 					}
 				}
-				pm, err := loadPads()
-				if err != nil {
-					return c.FailErr(err)
-				}
+				pm := must(loadPads())
 				return c.withSession(func(s *Session) int {
 					if len(pos) == 0 {
-						sc, err := s.Screen()
-						if err != nil {
-							return c.Fatal(s, err)
-						}
+						sc := mustS(s.Screen())
 						c.Detail = sc.String()
 						c.Emit(M{"ok": true, "screen": sc}, "screen: "+sc.String()+"\n")
 						return ExitOK

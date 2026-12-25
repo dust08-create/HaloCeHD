@@ -139,6 +139,8 @@ type hwSceneDelta struct {
 
 type hwReceipt struct {
 	OK          bool
+	RAMOK       bool `json:"ram_ok"`
+	MemPressure bool `json:"mem_pressure"`
 	Mode        string
 	HeadSHA     string  `json:"head_sha"`
 	PeakRAMMB   float64 `json:"peak_ram_mb"`
@@ -216,6 +218,17 @@ func readReceiptJSON[T any](prefix, g string) (r T, path string, err error) {
 }
 
 func readHWReceipt(g string) (hwReceipt, string, error) { return readReceiptJSON[hwReceipt]("", g) }
+func readHWMemPressReceipt(g string) (hwReceipt, string, error) {
+	path := P.Join(stateDir(), "receipts", short(g)+"_mempress.json")
+	b, err := os.ReadFile(path)
+	if err != nil && short(g) != g {
+		if b2, err2 := os.ReadFile(P.Join(stateDir(), "receipts", g+"_mempress.json")); err2 == nil {
+			b, err = b2, nil
+		}
+	}
+	var r hwReceipt
+	return r, path, errors.Join(err, json.Unmarshal(b, &r))
+}
 func readToolReceipt(tool, g string) (toolReceipt, string, error) {
 	return readReceiptJSON[toolReceipt]("tool_ab_"+tool+"_", g)
 }

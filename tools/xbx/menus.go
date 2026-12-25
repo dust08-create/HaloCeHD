@@ -3,7 +3,6 @@ package main
 import (
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 )
 
@@ -18,23 +17,23 @@ type MenuStep struct {
 	Route  string
 	N      int
 	Expect string
-	Press  []string
+	Press  xss
 	After  string
 	Note   string
 	Settle xdur // extra pause once the After screen is up (a screen that slides in ignores input for a while)
 }
 
-func parseMenus(rows []map[string]string) (map[string][]MenuStep, error) {
+func parseMenus(rows []xmss) (map[string][]MenuStep, error) {
 	out := map[string][]MenuStep{}
 	for i, r := range rows {
 		where := xsp("data/menus.tsv row %d", i+1)
-		n, err := strconv.Atoi(r["step"])
+		n, err := xatoi(r["step"])
 		if r["route"] == "" || err != nil || n < 1 {
 			return nil, xef("%s: route and a step number from 1 are required", where)
 		}
 		st := MenuStep{Route: r["route"], N: n, Expect: r["expect"], After: r["after"], Note: r["note"]}
 		if r["settle"] != "" {
-			ms, err := strconv.Atoi(r["settle"])
+			ms, err := xatoi(r["settle"])
 			if err != nil || ms < 0 || ms > 20000 {
 				return nil, xef("%s: settle %q: want milliseconds, 0 to 20000", where, r["settle"])
 			}
@@ -44,7 +43,7 @@ func parseMenus(rows []map[string]string) (map[string][]MenuStep, error) {
 			base, rep, hasRep := xcut(tok, "*")
 			k := 1
 			if hasRep {
-				if k, err = strconv.Atoi(rep); err != nil || k < 1 || k > 14 {
+				if k, err = xatoi(rep); err != nil || k < 1 || k > 14 {
 					return nil, xef("%s: press %q: want NAME*N with N 1 to 14", where, tok)
 				}
 			}
@@ -73,7 +72,7 @@ func loadMenus() (map[string][]MenuStep, error) {
 	return parseMenus(rows)
 }
 
-func routeNames(m map[string][]MenuStep) []string { return slices.Sorted(maps.Keys(m)) }
+func routeNames(m map[string][]MenuStep) xss { return slices.Sorted(maps.Keys(m)) }
 
 // MenuLog is what one step did.
 type MenuLog struct {

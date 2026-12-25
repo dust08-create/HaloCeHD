@@ -63,9 +63,79 @@ func setOf(words ...string) xmb {
 	return m
 }
 
+type (
+	bailFail struct{ err error }
+	bailSess struct{ err error }
+)
+
+func wrapBail(fn xrun) xrun {
+	if fn == nil {
+		return nil
+	}
+	return func(c *Ctx, pos xss) (rc int) {
+		defer func() {
+			if r := recover(); r != nil {
+				if b, ok := r.(bailFail); ok {
+					rc = c.FailErr(b.err)
+					return
+				}
+				panic(r)
+			}
+		}()
+		return fn(c, pos)
+	}
+}
+
+func must[T any](v T, err error) T {
+	if err != nil {
+		panic(bailFail{err})
+	}
+	return v
+}
+func must2[T, U any](a T, b U, err error) (T, U) {
+	if err != nil {
+		panic(bailFail{err})
+	}
+	return a, b
+}
+func mustS[T any](v T, err error) T {
+	if err != nil {
+		panic(bailSess{err})
+	}
+	return v
+}
+func mustS2[T, U any](a T, b U, err error) (T, U) {
+	if err != nil {
+		panic(bailSess{err})
+	}
+	return a, b
+}
+func mustOK(err error) {
+	if err != nil {
+		panic(bailFail{err})
+	}
+}
+func mustSOK(err error) {
+	if err != nil {
+		panic(bailSess{err})
+	}
+}
+
+func (c *Ctx) use(msg string) int              { return c.Refuse("usage", msg) }
+func xhas[S ~[]E, E comparable](s S, v E) bool { return slices.Contains(s, v) }
+func xsort[S ~[]E, E interface {
+	~int | ~uint32 | ~float64 | ~string
+}](s S) {
+	slices.Sort(s)
+}
+
 func register(c *Cmd) {
 	if registry[c.Name] != nil {
 		panic("xbx: command registered twice: " + c.Name)
+	}
+	c.Run = wrapBail(c.Run)
+	if setup := c.Setup; setup != nil {
+		c.Setup = func(fs xfs) xrun { return wrapBail(setup(fs)) }
 	}
 	registry[c.Name] = c
 }

@@ -75,7 +75,7 @@ func selectLink(ads []Adapter, console net.IP, bind string) (Link, error) {
 }
 
 func describe(ads []Adapter) string {
-	var s []string
+	var s xss
 	for _, a := range ads {
 		s = append(s, a.String())
 	}

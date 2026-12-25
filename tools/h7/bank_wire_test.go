@@ -167,6 +167,36 @@ func TestHWBankSettlement(t *testing.T) {
 	errIf(t, judgeHWBank(nil, 0, false, false).Result.Verdict != "FAIL", "no scenes must fail closed")
 }
 
+func TestHWBankMemPressureWinner(t *testing.T) {
+	mk := func(cpuB, cpuH, ramB, ramH float64, press bool) []hwReceipt {
+		rc := hwRcpt("H", []hwScene{hwOne("a", 16, cpuB, ramB)}, []hwScene{hwOne("a", 16, cpuH, ramH)})
+		rc.RAMOK = true
+		rc.MemPressure = press
+		return []hwReceipt{rc}
+	}
+	// 1. Normal only -> exact normNetPts, Source empty
+	g1 := judgeHWBankWithPressure(mk(10, 10, 100, 100, false), nil, 0, false, false)
+	errIf(t, g1.Source != "" || g1.Result.NetPts != 0, "norm only: %+v", g1)
+	// 2. Pressure elastic RAM win (+2 MB = +600) beats perf cost (-0.5 ms = -150 -> +450 net > 0)
+	g2 := judgeHWBankWithPressure(mk(10, 10, 100, 100, false), mk(10, 10.5, 100, 98, true), 0, false, false)
+	errIf(t, g2.Source != "mem_pressure" || g2.Result.Verdict != "PASS" || g2.Result.NetPts != 450 || len(g2.Scenes) != 1, "press win: %+v", g2)
+	// 3. Self-balancing: perf hit (-2 ms = -600) outweighs RAM win (+1 MB = +300 -> -300 < 0) -> picks normal
+	g3 := judgeHWBankWithPressure(mk(10, 10, 100, 100, false), mk(10, 12, 100, 99, true), 100, false, false)
+	errIf(t, g3.Source != "" || g3.Result.NetPts != 0, "self-balance: %+v", g3)
+	// 4. Stalled normal cannot be rescued by pressure
+	stallNorm := []hwReceipt{hwRcpt("H", []hwScene{hwOne("a", 16, 10, 100)}, []hwScene{hwOne("a", 17, 10, 100)})}
+	g4 := judgeHWBankWithPressure(stallNorm, mk(10, 10, 100, 95, true), 0, false, false)
+	errIf(t, g4.Result.Verdict != "FAIL" || g4.Source != "", "stalled normal must fail: %+v", g4)
+	// 5. Missing normal cannot be rescued by pressure
+	g5 := judgeHWBankWithPressure(nil, mk(10, 10, 100, 95, true), 0, false, false)
+	errIf(t, g5.Result.Verdict != "FAIL" || g5.Source != "", "nil normal must fail: %+v", g5)
+	// 6. Stalled pressure is ignored even if NetPts higher
+	stallPress := []hwReceipt{hwRcpt("H", []hwScene{hwOne("a", 16, 10, 100)}, []hwScene{hwOne("a", 17, 10, 95)})}
+	stallPress[0].MemPressure = true
+	g6 := judgeHWBankWithPressure(mk(10, 10, 100, 100, false), stallPress, 100, false, false)
+	errIf(t, g6.Source != "" || g6.Result.NetPts != 0, "stalled pressure ignored: %+v", g6)
+}
+
 func TestHWBankScenesUnionAcrossReceipts(t *testing.T) {
 	r1 := hwRcpt("H", []hwScene{hwOne("a", 16, 10, 100), hwOne("only_base", 16, 10, 100)}, []hwScene{hwOne("a", 16, 8, 100)})
 	r2 := hwRcpt("H",

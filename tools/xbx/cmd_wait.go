@@ -100,7 +100,7 @@ Example:
   xbx --ticket 628 wait --timeout 30s presents>=200 map==a10
 
 Exit codes: 0 all held; 1 timeout; 2 refused; 3 console down.`,
-		Run: func(c *Ctx, pos []string) int {
+		Run: func(c *Ctx, pos xss) int {
 			if len(pos) == 0 {
 				return c.Refuse("no-condition", "give at least one condition, for example frame>=600 (see: xbx wait --help)")
 			}
@@ -113,11 +113,8 @@ Exit codes: 0 all held; 1 timeout; 2 refused; 3 console down.`,
 				conds = append(conds, cd)
 			}
 			return c.withSession(func(s *Session) int {
-				poll, err := s.Timings.Millis("wait_poll_ms")
-				if err != nil {
-					return c.FailErr(err)
-				}
-				var specs []string
+				poll := must(s.Timings.Millis("wait_poll_ms"))
+				var specs xss
 				for _, cd := range conds {
 					if cd.Mem {
 						specs = append(specs, cd.Spec)
@@ -143,7 +140,7 @@ Exit codes: 0 all held; 1 timeout; 2 refused; 3 console down.`,
 				start := xnow()
 				end := start.Add(s.Timeout)
 				answered, silent := false, false
-				var vals []string
+				var vals xss
 				var holds []bool
 				for {
 					st, _, err := s.X.Status(end)
@@ -201,8 +198,8 @@ Exit codes: 0 all held; 1 timeout; 2 refused; 3 console down.`,
 	})
 }
 
-func (c *Ctx) waitDone(conds []cond, vals []string, holds []bool, took xdur, ok bool, s *Session) int {
-	var b strings.Builder
+func (c *Ctx) waitDone(conds []cond, vals xss, holds []bool, took xdur, ok bool, s *Session) int {
+	var b xsb
 	var rows []M
 	for i, cd := range conds {
 		v, h := "", false

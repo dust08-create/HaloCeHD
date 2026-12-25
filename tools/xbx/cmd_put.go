@@ -1,7 +1,5 @@
 package main
 
-import "errors"
-
 func init() {
 	register(&Cmd{
 		Name:  "put",
@@ -31,13 +29,13 @@ Exit codes: 0 sent; 1 failed; 2 refused; 3 console down.`,
 				}
 				defer parseFault("")
 				if len(pos) < 2 {
-					return c.Refuse("usage", "want LOCAL... REMOTE (see: xbx put --help)")
+					return c.use("want LOCAL... REMOTE (see: xbx put --help)")
 				}
 				locals, rem := pos[:len(pos)-1], pos[len(pos)-1]
 				trail := xsuf(rem, "/") || xsuf(rem, "\\")
 				remote := normRemote(rem)
 				var files []PutFile
-				seen := map[string]string{}
+				seen := xmss{}
 				for _, l := range locals {
 					fi, err := xst(l)
 					if err != nil {
@@ -150,7 +148,7 @@ func (c *Ctx) TransferFail(s *Session, err error, what string) int {
 		return c.Fatal(s, err)
 	}
 	var je *JobError
-	if what == "put" && errors.As(err, &je) && putWriteRefused(je.Status) {
+	if what == "put" && xas(err, &je) && putWriteRefused(je.Status) {
 		return c.Fail(err.Error() + "\nhint: " + writesHintMsg)
 	}
 	return c.FailErr(err)

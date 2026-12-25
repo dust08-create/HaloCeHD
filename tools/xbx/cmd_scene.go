@@ -22,10 +22,7 @@ Exit codes: 0 listed; 2 refused; 3 console down.`,
 			level := fs.String("level", "", "only this level")
 			con := fs.Bool("console", false, "also check the console's disk")
 			return func(c *Ctx, _ xss) int {
-				rows, err := loadScenes()
-				if err != nil {
-					return c.FailErr(err)
-				}
+				rows := must(loadScenes())
 				on := xmb{}
 				if *con {
 					if rc := c.withSession(func(s *Session) int {
@@ -86,30 +83,18 @@ Exit codes: 0 loaded; 1 failed; 2 refused; 3 console down; 4 CRASHED.`,
 			diff := fs.String("diff", "", "difficulty: easy, normal, hard, legendary (default: the row's, else unchanged)")
 			return func(c *Ctx, pos xss) int {
 				if len(pos) != 1 {
-					return c.Refuse("usage", "want: scene load NAME")
+					return c.use("want: scene load NAME")
 				}
 				name := pos[0]
-				rows, err := loadScenes()
-				if err != nil {
-					return c.FailErr(err)
-				}
+				rows := must(loadScenes())
 				level, d, code, msg := resolveScene(rows, name, *mp, *diff)
 				if code != "" {
 					return c.Refuse(code, msg)
 				}
-				pm, err := loadPads()
-				if err != nil {
-					return c.FailErr(err)
-				}
+				pm := must(loadPads())
 				return c.withSession(func(s *Session) int {
-					note, err := s.EnsureMenu(pm, c.Ticket)
-					if err != nil {
-						return c.Fatal(s, err)
-					}
-					r, err := s.SceneLoad(name, mapPathOf(level), d)
-					if err != nil {
-						return c.Fatal(s, err)
-					}
+					note := mustS(s.EnsureMenu(pm, c.Ticket))
+					r := mustS(s.SceneLoad(name, mapPathOf(level), d))
 					c.Detail = xsp("%s level %s %.1fs", name, level, r.Wall)
 					c.Emit(M{"ok": true, "scene": name, "level": level, "wall_s": r.Wall, "console_ms": r.Millis, "ensure": note},
 						xsp("scene %s loaded (level %s) in %.1f s (console %d ms); %s\n", name, level, r.Wall, r.Millis, note))
@@ -137,17 +122,14 @@ Exit codes: 0 saved; 1 failed; 2 refused; 3 console down; 4 CRASHED.`,
 			note := fs.String("note", "", "one-line note: where this is and why it is worth coming back to")
 			return func(c *Ctx, pos xss) int {
 				if len(pos) != 1 {
-					return c.Refuse("usage", "want: scene save NAME [--note TEXT]")
+					return c.use("want: scene save NAME [--note TEXT]")
 				}
 				name := pos[0]
 				if !sceneNameRe.MatchString(name) {
 					return c.Refuse("bad-name", xsp("scene name %q: want 1 to 32 characters of A-Z a-z 0-9 _ -", name))
 				}
 				return c.withSession(func(s *Session) int {
-					st, _, err := s.X.Status(s.Soon())
-					if err != nil {
-						return c.Fatal(s, err)
-					}
+					st, _ := mustS2(s.X.Status(s.Soon()))
 					if st.Map == "ui" || st.Map == "" {
 						return c.Refuse("not-in-level", "the console is in the menu map, not in a level: load a level first (xbx map NAME or scene load)")
 					}
@@ -181,18 +163,9 @@ Exit codes: 0 saved; 1 failed; 2 refused; 3 console down; 4 CRASHED.`,
 					} else if !missingFolder(lerr) {
 						return c.Fatal(s, lerr)
 					}
-					r, err := s.SceneSave(name)
-					if err != nil {
-						return c.Fatal(s, err)
-					}
-					all, err := loadScenes()
-					if err != nil {
-						return c.FailErr(err)
-					}
-					rows, err := loadLocalScenes()
-					if err != nil {
-						return c.FailErr(err)
-					}
+					r := mustS(s.SceneSave(name))
+					all := must(loadScenes())
+					rows := must(loadLocalScenes())
 					row := SceneRow{Name: name, Level: st.Map, Map: mapPathOf(st.Map), Diff: diff, Note: *note}
 					if old, ok := findScene(all, name); ok && *note == "" {
 						row.Note = old.Note

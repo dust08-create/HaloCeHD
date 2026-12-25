@@ -159,19 +159,19 @@ func (c *Ctx) downResult(timeout xdur, consoleIP, dest string, port int) int {
 
 func ms(d xdur) float64 { return float64(d) / float64(xms) }
 
-func pct(sorted []float64, p float64) float64 {
+func pct(sorted xfl, p float64) float64 {
 	if len(sorted) == 0 {
 		return 0
 	}
 	return sorted[int(float64(len(sorted)-1)*p/100+0.5)]
 }
 
-func sampleStats(vals []float64) (mn, avg, p50, p90, p99, mx float64) {
+func sampleStats(vals xfl) (mn, avg, p50, p90, p99, mx float64) {
 	if len(vals) == 0 {
 		return
 	}
 	s := slices.Clone(vals)
-	slices.Sort(s)
+	xsort(s)
 	sum := 0.0
 	for _, v := range s {
 		sum += v
@@ -238,11 +238,20 @@ func (c *Ctx) Open() (*Session, int) {
 	return s, 0
 }
 
-func (c *Ctx) withSession(fn func(*Session) int) int {
+func (c *Ctx) withSession(fn func(*Session) int) (rc int) {
 	s, rc := c.Open()
 	if s == nil {
 		return rc
 	}
 	defer s.Close()
+	defer func() {
+		if r := recover(); r != nil {
+			if b, ok := r.(bailSess); ok {
+				rc = c.Fatal(s, b.err)
+				return
+			}
+			panic(r)
+		}
+	}()
 	return fn(s)
 }

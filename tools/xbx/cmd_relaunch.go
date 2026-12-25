@@ -45,10 +45,7 @@ Exit codes: 0 back and drawing; 1 failed/tag mismatch; 2 refused; 3 no hello.`,
 				}
 				return c.withSession(func(s *Session) int {
 					was := s.Hello.Tag
-					r, err := s.Relaunch(xbe, *tag, 0, 0)
-					if err != nil {
-						return c.Fatal(s, err)
-					}
+					r := mustS(s.Relaunch(xbe, *tag, 0, 0))
 					return c.emitRelaunch(r, was, ftag, stag, "", "", nil)
 				})
 			}
@@ -63,7 +60,7 @@ func (c *Ctx) checkTargetLink(ftag, tag, symDir, verb string, noLink bool) (stri
 		return "", ExitOK
 	}
 	has, known, stag := false, false, ""
-	for _, cand := range []string{tag, ftag} {
+	for _, cand := range (xss{tag, ftag}) {
 		if cand == "" {
 			continue
 		}

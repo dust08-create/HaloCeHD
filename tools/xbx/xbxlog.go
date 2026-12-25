@@ -29,7 +29,7 @@ func clean(s string) string {
 }
 
 func (e logEntry) line() string {
-	return xjoin([]string{e.Time, clean(e.Ticket), clean(e.Cmd), strconv.Itoa(e.Exit), strconv.FormatInt(e.WallMS, 10), clean(e.Detail)}, "\t") + "\n"
+	return xjoin(xss{e.Time, clean(e.Ticket), clean(e.Cmd), strconv.Itoa(e.Exit), strconv.FormatInt(e.WallMS, 10), clean(e.Detail)}, "\t") + "\n"
 }
 
 func parseLogLine(line string) (logEntry, bool) {
@@ -37,7 +37,7 @@ func parseLogLine(line string) (logEntry, bool) {
 	if len(f) < 5 {
 		return logEntry{}, false
 	}
-	exit, e1 := strconv.Atoi(f[3])
+	exit, e1 := xatoi(f[3])
 	wall, e2 := strconv.ParseInt(f[4], 10, 64)
 	if e1 != nil || e2 != nil {
 		return logEntry{}, false

@@ -20,12 +20,12 @@ import "cmp"
 
 type Toggle struct {
 	Name, Symbol, Type, State, StateType, Mode, Boot, Note string
-	On, Off                                                []byte
+	On, Off                                                xbs
 }
 
-func parseToggles(rows []map[string]string) ([]Toggle, error) {
+func parseToggles(rows []xmss) ([]Toggle, error) {
 	var out []Toggle
-	seen := map[string]bool{}
+	seen := xmb{}
 	for i, r := range rows {
 		t := Toggle{r["name"], r["symbol"], r["type"], cmp.Or(r["state"], r["symbol"]), cmp.Or(r["state_type"], r["type"]), r["mode"], cmp.Or(r["boot"], "off"), r["note"], nil, nil}
 		where := xsp("data/toggles.tsv row %d (%q)", i+1, t.Name)
@@ -63,7 +63,7 @@ func loadToggles() ([]Toggle, error) {
 }
 
 func findToggle(ts []Toggle, name string) (Toggle, error) {
-	var names []string
+	var names xss
 	for _, t := range ts {
 		if t.Name == name {
 			return t, nil
@@ -76,7 +76,7 @@ func findToggle(ts []Toggle, name string) (Toggle, error) {
 func (t Toggle) stateWidth() int { return map[string]int{"u8": 1, "u16": 2, "u32": 4}[t.StateType] }
 
 // stateOf reads the state out of the bytes the state symbol holds: "on", "off", or "other".
-func (t Toggle) stateOf(b []byte) string {
+func (t Toggle) stateOf(b xbs) string {
 	v, ok := leValue(b)
 	if !ok {
 		return "other"
@@ -98,8 +98,8 @@ func (t Toggle) stateOf(b []byte) string {
 	return "other"
 }
 
-func padTo(b []byte, n int) []byte {
-	out := make([]byte, n)
+func padTo(b xbs, n int) xbs {
+	out := make(xbs, n)
 	copy(out, b)
 	return out
 }

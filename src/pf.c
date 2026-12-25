@@ -282,6 +282,7 @@ u32 pf_nbk = PF_NBK, pf_nsite = PF_NSITE;
 struct h7_prof_subsplit pf_sub __attribute__((aligned(4)));
 u32 pf_sub_rest_us[H7_PR_COUNT] __attribute__((aligned(4)));
 u32 pf_sub_rest_unacc_us;
+u32 __attribute__((target("no-sse,no-mmx"))) pf_sub_excl_cyc(void) { return pf_cyc[PQ_CULL] + pf_cyc[PQ_SEAM]; }
 #endif
 _Static_assert(PF_SITE_LAST - PQ_TICK + 1 == PF_NSITE && PQ_REST - PQ_TICK + 1 == PF_NBK - (PF_NBK > 10 ? 3 : 0), "pf.c: pf_nbk / pf_nsite");
 

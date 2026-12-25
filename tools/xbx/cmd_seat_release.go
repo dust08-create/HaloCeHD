@@ -32,10 +32,7 @@ Exit codes: 0 released and clean; 1 stray/failed; 2 refused.`,
 				if c.Ticket == "" && !*force {
 					return c.Refuse("no-ticket", "seat release needs --ticket N (or env XBX_TICKET)")
 				}
-				env, err := realSeatEnv()
-				if err != nil {
-					return c.FailErr(err)
-				}
+				env := must(realSeatEnv())
 				h := *holder
 				if h == "" && xenv("XBX_HOLDER") == "" && c.Ticket != "" { // default: the seat this ticket holds, whatever name took it
 					if l0, err := env.Read(); err == nil && l0 != nil && l0.Ticket == c.Ticket {
@@ -56,9 +53,7 @@ Exit codes: 0 released and clean; 1 stray/failed; 2 refused.`,
 					return env.bookSeat(l, w)
 				}
 				freed, held, err := env.Release(h, c.Ticket, *force, book)
-				if err != nil {
-					return c.FailErr(err)
-				}
+				mustOK(err)
 				if held != nil {
 					return c.Refuse("seat-held", xsp("the seat belongs to %q for ticket %s; only that holder (or --force --why) can release it", held.Holder, held.Ticket),
 						M{"holder": held.Holder, "ticket": held.Ticket})

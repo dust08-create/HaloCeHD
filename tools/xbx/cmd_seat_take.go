@@ -46,20 +46,12 @@ Exit codes: 0 taken; 1 failed; 2 refused.`,
 				}
 				h := cmp.Or(*holder, xenv("XBX_HOLDER"), "ticket-"+c.Ticket)
 				c.Detail = "holder=" + h
-				t, err := loadTimings()
-				if err != nil {
-					return c.FailErr(err)
-				}
+				t := must(loadTimings())
 				ttlMin := *ttl
 				if !ttlSet {
-					if ttlMin, err = t.Int("seat_ttl_min"); err != nil {
-						return c.FailErr(err)
-					}
+					ttlMin = must(t.Int("seat_ttl_min"))
 				}
-				env, err := realSeatEnv()
-				if err != nil {
-					return c.FailErr(err)
-				}
+				env := must(realSeatEnv())
 				life := xdur(ttlMin) * time.Minute
 				now := env.Now()
 				want := Lock{Holder: h, Ticket: c.Ticket, PID: *pid, Taken: now.Unix(), Expires: now.Add(life).Unix()}
@@ -68,12 +60,9 @@ Exit codes: 0 taken; 1 failed; 2 refused.`,
 					xfp(os.Stderr, "xbx: note: --wait is in seconds and capped at %d; repeat the command to keep your place in the queue\n", seatWaitMax)
 				}
 				if *wait > 0 {
-					res, err = env.TakeWait(want, env.bookSeat, waitCap(*wait), func(m string) { xfp(os.Stderr, "xbx: %s\n", m) })
+					res = must(env.TakeWait(want, env.bookSeat, waitCap(*wait), func(m string) { xfp(os.Stderr, "xbx: %s\n", m) }))
 				} else {
-					res, err = env.Take(want, env.bookSeat)
-				}
-				if err != nil {
-					return c.FailErr(err)
+					res = must(env.Take(want, env.bookSeat))
 				}
 				if res.Queue != nil {
 					return c.Refuse("seat-queued", xsp("ticket %s is waiting for the console seat and asked first; use --wait SECS to queue behind it", res.Queue.Ticket),

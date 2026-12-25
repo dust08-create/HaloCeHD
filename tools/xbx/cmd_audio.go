@@ -133,10 +133,7 @@ func init() {
 					return code
 				}
 				return c.withSession(func(s *Session) int {
-					rep, err := evalAudioHealth(func(a uint32, n int) (xbs, bool, error) { return s.X.peek1(a, n, s.Deadline) }, xslp, xdur(*winMS)*xms, *allowSilent)
-					if err != nil {
-						return c.Fatal(s, err)
-					}
+					rep := mustS(evalAudioHealth(func(a uint32, n int) (xbs, bool, error) { return s.X.peek1(a, n, s.Deadline) }, xslp, xdur(*winMS)*xms, *allowSilent))
 					rep.BuildTag = s.Hello.Tag
 					code, st := ExitOK, "OK"
 					if !rep.OK {

@@ -1,7 +1,5 @@
 package main
 
-import "slices"
-
 // Relaunch detection. The console relaunches itself after a crash within about 5 s, which looks
 // like "the game backed out to the main menu". Every action that waits records the boot id the
 // session opened with; a different boot id afterwards is a CRASH + relaunch, never a back-out.
@@ -66,7 +64,7 @@ func (s *Session) crashOr(err error, during string) error {
 // rememberLevel records a campaign level the console is in: the level carousel opens on the level
 // last PLAYED (by any means, a scene load too), which is where the next menu walk starts.
 func rememberLevel(m string) {
-	if lv, err := loadLevels(); err == nil && slices.Contains(lv, m) {
+	if lv, err := loadLevels(); err == nil && xhas(lv, m) {
 		writeMenuLast(m)
 	}
 }
