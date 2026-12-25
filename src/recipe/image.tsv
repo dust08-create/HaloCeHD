@@ -172,6 +172,7 @@ rel32	0x109794:0x14A162:OCC_fa_s_ai
 rel32	0x1097EA:0x900E0:OCC_fa_s_obj
 rel32	0xFAB5E:0x108FD0:OCC_fa_s_fxf
 rel32	0x7B743:0x183F90:OCC_c36_hook
+rel32	0x58D62:0x35510:OCC_mem_bsp_load_hook
 # task-179: unconditional .d3d (0x180E40..0x18F14B) and remaining .text (0x11000..0x16FFFF) patch/d32/abs32/rel32 rows from src/asm/11_patch_table.asm (applied in file order).
 d32	0x58DB1:0x2E36BF:seam_bsp_stub
 patch	0x181CFA:ff,ff,ff,03:ff,ff,ff,07

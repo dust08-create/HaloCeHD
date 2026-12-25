@@ -79,6 +79,11 @@ mod_menu_boot_init:
 ui_map_load_hook:
     pop     dword [ui_map_load_ret]
     inc     dword [OCC_pbc_mapgen]        ; governor recorded index streams belong to the old tag data (before + after)
+    pushad
+    pushfd
+    call    OCC_mem_tag_tail_evacuate     ; #1293 S1: vacate reclaimed tag-cache tail before Halo reads next map
+    popfd
+    popad
     call    MAP_LOAD_FUNC                 ; consumes the caller's arg
     inc     dword [OCC_pbc_mapgen]
     mov     dword [st_font_map], 0        ; Re-resolve the font each map load. The tag-array pointer is
@@ -86,6 +91,10 @@ ui_map_load_hook:
                                           ; glyph table and fault at stock text renderer 0x4FB9D.
     pushad
     pushfd
+    cmp     byte [0x2DE9C0], 0            ; map loaded?
+    je      .skip_tag_tail
+    call    OCC_mem_tag_tail_register     ; #1293 S1: reclaim [used_end .. g_tag_cache_base + 22 MiB)
+.skip_tag_tail:
     call    OCC_ui_inject                     ; the tag injection (src/ui_inject.c)
     call    res_request_for_map               ; SP/MP resolution per map
     popfd
