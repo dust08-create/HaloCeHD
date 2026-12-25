@@ -175,6 +175,9 @@ rel32	0x7B743:0x183F90:OCC_c36_hook
 rel32	0x58D62:0x35510:OCC_mem_bsp_load_hook
 rel32	0x5D7F3:0x59D80:OCC_gm_ptl_b
 rel32	0x5D7F8:0x110C80:OCC_gm_ptl_e
+# #1291 S1: shrink stock Xbox sound cache boot reservation 4.0 MiB -> 2.0 MiB (0x32E89 XPhysicalAlloc, 0x32D0D lruv_cache_new)
+patch	0x32E89:68,00,00,40,00:68,00,00,20,00
+patch	0x32D0D:68,00,04,00,00:68,00,02,00,00
 # task-179: unconditional .d3d (0x180E40..0x18F14B) and remaining .text (0x11000..0x16FFFF) patch/d32/abs32/rel32 rows from src/asm/11_patch_table.asm (applied in file order).
 d32	0x58DB1:0x2E36BF:seam_bsp_stub
 patch	0x181CFA:ff,ff,ff,03:ff,ff,ff,07
