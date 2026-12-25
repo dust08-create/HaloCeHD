@@ -219,8 +219,8 @@ patch	0x188506:b9,90,01,00,00:e9,00,00,00,00
 d32	0x188507:0x0:w10_spin
 patch	0x188559:8b,ce,e8,d0,fa,ff,ff:e9,00,00,00,00,90,90
 d32	0x18855A:0x0:w10_end
-d32	0x88B92:0x0:cbsp_node
-d32	0x87EAE:0x0:cbsp_sph
+d32	0x88B92:0x0:OCC_cbsp_node
+d32	0x87EAE:0x0:OCC_cbsp_sph
 patch	0x184420:0f,18,46,40,0f:e9,00,00,00,00
 d32	0x184421:0x0:pf_loop
 patch	0x18804A:8b,89,04,04,00,00,8b,81,4c,32,00,00,83,e0,fe,0d,00,00,00,80:e8,00,00,00,00,90,90,90,90,90,90,90,90,90,90,90,90,90,90,90
@@ -363,9 +363,9 @@ abs32	0x20903C:0x000CA160:OCC_ui_opts_init
 abs32	0x209040:0x000CA160:mod_opts_save
 abs32	0x208938:0x000C7400:gdi2_dispatch
 # Former [0x170000, 0x180E40) rows (section-generic since PR #1142).
-rel32	0x18014D:0x0A26B0:sky_draw_hook
-rel32	0x066891:0x182D50:sky_zenable_hook
-rel32	0x06F8B1:0x182D50:sky_zenable_hook
-rel32	0x070315:0x182D50:sky_zenable_hook
+rel32	0x18014D:0x0A26B0:OCC_sky_draw_hook
+rel32	0x066891:0x182D50:OCC_sky_zenable_hook
+rel32	0x06F8B1:0x182D50:OCC_sky_zenable_hook
+rel32	0x070315:0x182D50:OCC_sky_zenable_hook
 rel32	0x17A800:0x12AA3:ptex_yield
 rel32	0x17A865:0x17A750:ptex_wrap
