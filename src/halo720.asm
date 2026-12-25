@@ -43,7 +43,6 @@ ORG 0x3B5000
 %include "asm/47_waits_limiter.asm"      ; CPU wait probes (ld_*), frame limiter wrap (lim_wrap)
 %include "asm/49_gpu_markers.asm"        ; GPU phase markers (gpu_mark / gpu_frame), calibration feed
 %include "asm/51_fb_pool.asm"
-%include "asm/53_cpu_levers.asm"        ; governor CPU stage: particle thinning              ; governor SSE node test for the collision BSP vector recursion            ; frame-buffer pool, screen alias sync, loading screen override
 %include "asm/60_debug_tools.asm"        ; PART 4  file helpers, present tick, screenshots, ini load/save
 %include "asm/61_stats.asm"              ; stats overlay (FPS / LIGHT / FULL)
 %ifdef TELEM

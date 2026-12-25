@@ -161,13 +161,13 @@ rel32	0x07E40C:0x183F90:vsm_hook
 rel32	0x07E5CA:0x183F90:nup_hook
 rel32	0x0BD747:0x0E3750:input_update_hook
 # #847 S5: the unconditional plain rel32 redirects of src/asm/11_patch_table.asm (stock operand = orig_target - (va + 4), as there).
-rel32	0x8A153:0x10E8B0:ptl_new_wrap
-rel32	0x112BE2:0x10E8B0:ptl_new_wrap
-rel32	0x108FFD:0x10E7A0:ptl_upd_wrap
-rel32	0x14E1D8:0x156770:aip_wrap
-rel32	0x90295:0x8FB70:obi_wrap
-rel32	0x5B3AD:0xA26B0:rm_lod_wrap
-rel32	0x5B421:0xA26B0:rm_lod_wrap
+rel32	0x8A153:0x10E8B0:OCC_ptl_new_wrap
+rel32	0x112BE2:0x10E8B0:OCC_ptl_new_wrap
+rel32	0x108FFD:0x10E7A0:OCC_ptl_upd_c
+rel32	0x14E1D8:0x156770:OCC_aip_wrap
+rel32	0x90295:0x8FB70:OCC_obi_wrap
+rel32	0x5B3AD:0xA26B0:OCC_rm_lod_wrap
+rel32	0x5B421:0xA26B0:OCC_rm_lod_wrap
 rel32	0x109794:0x14A162:OCC_fa_s_ai
 rel32	0x1097EA:0x900E0:OCC_fa_s_obj
 rel32	0xFAB5E:0x108FD0:OCC_fa_s_fxf
@@ -235,15 +235,15 @@ d32	0x18855A:0x0:w10_end
 d32	0x88B92:0x0:OCC_cbsp_node
 d32	0x87EAE:0x0:OCC_cbsp_sph
 patch	0x184420:0f,18,46,40,0f:e9,00,00,00,00
-d32	0x184421:0x0:pf_loop
+d32	0x184421:0x0:OCC_pf_loop
 patch	0x18804A:8b,89,04,04,00,00,8b,81,4c,32,00,00,83,e0,fe,0d,00,00,00,80:e8,00,00,00,00,90,90,90,90,90,90,90,90,90,90,90,90,90,90,90
-d32	0x18804B:0x0:pbj_getfix
+d32	0x18804B:0x0:OCC_pbj_getfix
 patch	0x18807B:8b,81,04,04,00,00,8b,80,4c,32,00,00,83,e0,fe,0d,00,00,00,80:e8,00,00,00,00,90,90,90,90,90,90,90,90,90,90,90,90,90,90,90
-d32	0x18807C:0x0:pbj_getfix
+d32	0x18807C:0x0:OCC_pbj_getfix
 patch	0x18847F:8b,86,04,04,00,00,8b,80,4c,32,00,00,83,e0,fe,0d,00,00,00,80:e8,00,00,00,00,90,90,90,90,90,90,90,90,90,90,90,90,90,90,90
-d32	0x188480:0x0:pbj_getfix
+d32	0x188480:0x0:OCC_pbj_getfix
 patch	0x188539:8b,86,04,04,00,00,8b,80,4c,32,00,00,83,e0,fe,0d,00,00,00,80:e8,00,00,00,00,90,90,90,90,90,90,90,90,90,90,90,90,90,90,90
-d32	0x18853A:0x0:pbj_getfix
+d32	0x18853A:0x0:OCC_pbj_getfix
 d32	0x181171:0x192390:ld_vbl
 d32	0x12EBC:0x0:ld_slp
 d32	0x6AB79:0x3:shd_t_texsel
@@ -314,11 +314,11 @@ d32	0x5D8D1:0x0:widget_scale_entry
 # #1072 Slice 4b (task-310): conditional rows migrated from src/asm/11_patch_table.asm (requires PR #1147 @TELEM/@!TELEM/@PLAYTEST/@DETCTR).
 # Non-TELEM (!TELEM) governor hooks (paired with TELEM entries at the same VAs).
 patch@!TELEM	0x1842D0:55,8b,ec,83,ec,08:e9,00,00,00,00,90
-d32@!TELEM	0x1842D1:0x0:div_hook
+d32@!TELEM	0x1842D1:0x0:OCC_div_hook
 patch@!TELEM	0x184230:53,8b,1d,90,23,19,00:e9,00,00,00,00,90,90
-d32@!TELEM	0x184231:0x0:dv_hook
-rel32@!TELEM	0x08FC08:0x8DDF0:nmx_wrap
-rel32@!TELEM	0x08FC47:0x8D760:att_wrap
+d32@!TELEM	0x184231:0x0:OCC_dv_hook
+rel32@!TELEM	0x08FC08:0x8DDF0:OCC_nmx_wrap_c
+rel32@!TELEM	0x08FC47:0x8D760:OCC_att_wrap
 # TELEM + DETCTR (ea_skin, --det-ctr only, #796).
 rel32@DETCTR	0x07039B:0x1820A0:ea_blh
 rel32@DETCTR	0x07040B:0x1820A0:ea_ath

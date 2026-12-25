@@ -648,7 +648,7 @@ tl_dc_dip:
 .nr:pop     edx
     pop     eax
     DEV_END tl_dc_dip_dev
-    jmp     div_hook                          ; governor the push-buffer index cache (53_cpu_levers.asm), then stock
+    jmp     OCC_div_hook                      ; governor the push-buffer index cache (src/gov_waits.c), then stock
 tl_dc_dv:
     DEV_BEGIN tl_dc_dv_dev
     push    eax
@@ -659,7 +659,7 @@ tl_dc_dv:
 .k: inc     dword [tl_dc_vn + eax*4]
     pop     eax
     DEV_END tl_dc_dv_dev
-    jmp     dv_hook
+    jmp     OCC_dv_hook
 ;  governor tick study : object_update's node-matrix (0x8DDF0, stdcall handle) and map reconnect (0x8D760: EAX
 ;  handle, stdcall 2 args) calls timed with RDTSC -> OCC_nm_acc / OCC_nm_racc (buckets: seen x distance, type)
 nm_wrap:
@@ -668,7 +668,7 @@ nm_wrap:
     mov     [nm_t0], eax
     push    dword [esp + 4]
     DEV_END nm_wrap_pre
-    call    nmx_wrap                          ; (the node-matrix skip, 53_cpu_levers.asm)
+    call    OCC_nmx_wrap_c                    ; (the node-matrix skip, src/gov_waits.c)
     DEV_BEGIN nm_wrap_post
     rdtsc
     sub     eax, [nm_t0]
@@ -691,7 +691,7 @@ nm_rwrap:
     push    dword [esp + 8]
     push    dword [esp + 8]
     DEV_END nm_rwrap_pre
-    call    att_wrap                          ; (governor tick-detail attachments, 53_cpu_levers.asm)
+    call    OCC_att_wrap                      ; (governor tick-detail attachments, src/gov_waits.c)
     DEV_BEGIN nm_rwrap_post
     rdtsc
     sub     eax, [nm_t1]
