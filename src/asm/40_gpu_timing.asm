@@ -460,9 +460,9 @@ GM_THUNK gm_p4,    GM_P4,    0x054010
 GM_THUNK gm_trs,   GM_TRS,   0x054010
 GM_THUNK gm_p6,    GM_P6,    0x074D10
 GM_THUNK gm_bspe,  GM_FXP,   0x10C300
-GM_THUNK gm_tr1,   GM_TR1,   0x05E270
+GM_THUNK gm_tr1,   GM_TR1,   OCC_gm_trs_a
 GM_THUNK gm_wat,   GM_WAT,   0x054C10
-GM_THUNK gm_tr2,   GM_TR2,   0x05E270
+GM_THUNK gm_tr2,   GM_TR2,   OCC_gm_trs_b
 GM_THUNK gm_fog,   GM_FOG,   0x073FD0
 gm_post:
 %ifdef OCC_HYB

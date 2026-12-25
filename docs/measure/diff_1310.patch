@@ -1,0 +1,131 @@
+diff --git a/src/gpu_span.c b/src/gpu_span.c
+index f6cfa2a10..1d73df842 100644
+--- a/src/gpu_span.c
++++ b/src/gpu_span.c
+@@ -84,6 +84,7 @@ static u32 gs_ns_us(u32 ns, u32 gcal)       /* ns * gcal / 1024000 without libgc
+ void gspan_frame(u32 gcal)
+ { DEV_SCOPE();
+     u32 id, s, iss, fno = *(volatile const u32 *)STK_FRAME_COUNT + 1u;
++    u32 trs_us = 0u, trs_ok = 0u;
+     volatile const u32 *b, *e;
+     if (gs_last_frame == fno) return;       /* #1206 Slice 5: idempotent once-per-frame guard across SEAM/HYB/burst */
+     gs_last_frame = fno;
+@@ -112,10 +113,16 @@ void gspan_frame(u32 gcal)
+                 } else if (id == GSPAN_G12(2)) {                    /* #1286 S2: isolated GPU particle pass PQ_PTL_GPU */
+                     pf_us[PQ_PTL_GPU] = gspan_us[id]; pf_r3_push(PQ_PTL_GPU, gspan_us[id]);
+                     pf_ps[PQ_PTL_GPU] += gspan_us[id]; pf_pn[PQ_PTL_GPU]++;
++                } else if (id == GSPAN_G12(3) || id == GSPAN_G12(4)) { /* #1298 S1: sorted transparent geometry */
++                    trs_us += gspan_us[id]; trs_ok = 1u;
+                 }
+             }
+         }
+     }
++    if (trs_ok) {
++        pf_us[PQ_TRS_GPU] = trs_us; pf_r3_push(PQ_TRS_GPU, trs_us);
++        pf_ps[PQ_TRS_GPU] += trs_us; pf_pn[PQ_TRS_GPU]++;
++    }
+     gs_iss[s] = 0;
+     gs_set = s;
+     gspan_frames++;
+@@ -123,9 +130,13 @@ void gspan_frame(u32 gcal)
+ 
+ static __attribute__((used, noinline)) void gspan_ptl_b(void) { gspan_begin(GSPAN_G12(2)); }
+ static __attribute__((used, noinline)) void gspan_ptl_e(void) { gspan_end(GSPAN_G12(2)); }
++static __attribute__((used, noinline)) void gspan_trs_a_b(void) { gspan_begin(GSPAN_G12(3)); }
++static __attribute__((used, noinline)) void gspan_trs_a_e(void) { gspan_end(GSPAN_G12(3)); }
++static __attribute__((used, noinline)) void gspan_trs_b_b(void) { gspan_begin(GSPAN_G12(4)); }
++static __attribute__((used, noinline)) void gspan_trs_b_e(void) { gspan_end(GSPAN_G12(4)); }
+ 
+-/* #1286 S2: isolate particles_render (0x59D80) + q_particle_systems_render_pass (0x110C80)
+- * from weather (0x10C300) and contrails (0x17F350) inside render_window (0x5D7F2..0x5D7F7). */
++/* #1286 S2 + #1298 S1: isolate particles (0x59D80+0x110C80) and sorted transparent geometry
++ * (0x5E270 pre-water @0x5D805 and post-water @0x5D85A, stdcall ret 4; excluding decals & water). */
+ __asm__(".text\n"
+         ".globl gm_ptl_b\n"
+         "gm_ptl_b:\n"
+@@ -143,5 +154,35 @@ __asm__(".text\n"
+         "    call gspan_ptl_e\n"
+         "    popfl\n"
+         "    popal\n"
+-        "    ret\n");
++        "    ret\n"
++        ".globl gm_trs_a\n"
++        "gm_trs_a:\n"
++        "    pushal\n"
++        "    pushfl\n"
++        "    call gspan_trs_a_b\n"
++        "    popfl\n"
++        "    popal\n"
++        "    pushl 4(%esp)\n"
++        "    call  0x5E270\n"
++        "    pushal\n"
++        "    pushfl\n"
++        "    call gspan_trs_a_e\n"
++        "    popfl\n"
++        "    popal\n"
++        "    ret   $4\n"
++        ".globl gm_trs_b\n"
++        "gm_trs_b:\n"
++        "    pushal\n"
++        "    pushfl\n"
++        "    call gspan_trs_b_b\n"
++        "    popfl\n"
++        "    popal\n"
++        "    pushl 4(%esp)\n"
++        "    call  0x5E270\n"
++        "    pushal\n"
++        "    pushfl\n"
++        "    call gspan_trs_b_e\n"
++        "    popfl\n"
++        "    popal\n"
++        "    ret   $4\n");
+ #pragma GCC pop_options
+diff --git a/src/pf.c b/src/pf.c
+index ac1d55e51..2e6cf3548 100644
+--- a/src/pf.c
++++ b/src/pf.c
+@@ -195,7 +195,7 @@ u32 pf_gph_us[PF_GPH_N] __attribute__((aligned(4))), pf_gph_cpu[PF_GPH_N] __attr
+  * the sample counts (pf_pn). Nobody clears the sums for it (the old page's formatter did, and then reset pf_gsnap; the old page is gone, #367). pf_gnw = samples of the window (0: '-'). */
+ #define PF_WROWS PQ_GPU_BUSY                         /* the per-frame window loops (pf_frame, pf_window, pf_clear) run over the rows BELOW the sample rows: ids 1 .. PF_WROWS - 1 */
+ u32 pf_wph_us[PF_GPH_N] __attribute__((aligned(4))), pf_wph_cpu[PF_GPH_N] __attribute__((aligned(4))), pf_gnw;
+-struct pf_gsn { u32 us[PF_GPH_N], cpu[PF_GPH_N], span, per, ovlg, cg, sg, mr, pg, nb, np, no, ncg, nsg, nmr, npg; } pf_gsnap __attribute__((aligned(4)));   /* the sums and counts at the previous window close */
++struct pf_gsn { u32 us[PF_GPH_N], cpu[PF_GPH_N], span, per, ovlg, cg, sg, mr, pg, tg, nb, np, no, ncg, nsg, nmr, npg, ntg; } pf_gsnap __attribute__((aligned(4)));   /* the sums and counts at the previous window close */
+ /* GPU idle by cause (gov.c gov_gpu_busy writes gov_gi_* per sample frame; pf_frame sums them per window into the GPU_STARVE / PACE / FLIP rows) */
+ #define PF_GI_STARVE 0
+ #define PF_GI_PACE   1
+@@ -501,7 +501,7 @@ PF_CO static void pf_frame(u32 frame_us, u32 cpu_us, u32 gw_us, u32 active)
+ PF_CO static void pf_wsamples(void)
+ {
+     u32 i, dn, dnp, dno, ds, dp, dg;
+-    u32 dnc, dns, dnm, dnp2, dcg, dsg, dmr, dpg;
++    u32 dnc, dns, dnm, dnp2, dnt, dcg, dsg, dmr, dpg, dtg;
+     struct pf_gsn *s = &pf_gsnap;
+     if (pf_pn[PQ_GPU_BUSY] < s->nb) s->nb = s->span = 0;       /* (cleared: the old page's formatter) */
+     if (pf_pn[PQ_GPU_PERIOD] < s->np) s->np = s->per = 0;
+@@ -511,12 +511,12 @@ PF_CO static void pf_wsamples(void)
+     if (pf_pn[PQ_GPU_MIRR] < s->nmr) s->nmr = s->mr = 0;
+     dn = pf_pn[PQ_GPU_BUSY] - s->nb; dnp = pf_pn[PQ_GPU_PERIOD] - s->np; dno = pf_pn[PQ_OVL_GPU] - s->no;
+     ds = pf_ps[PQ_GPU_SPAN] - s->span; dp = pf_ps[PQ_GPU_PERIOD] - s->per; dg = pf_ps[PQ_OVL_GPU] - s->ovlg;
+-    dnc = pf_pn[PQ_CULL_GPU] - s->ncg; dns = pf_pn[PQ_SEAM_GPU] - s->nsg; dnm = pf_pn[PQ_GPU_MIRR] - s->nmr; dnp2 = pf_pn[PQ_PTL_GPU] - s->npg;
+-    dcg = pf_ps[PQ_CULL_GPU] - s->cg; dsg = pf_ps[PQ_SEAM_GPU] - s->sg; dmr = pf_ps[PQ_GPU_MIRR] - s->mr; dpg = pf_ps[PQ_PTL_GPU] - s->pg;
++    dnc = pf_pn[PQ_CULL_GPU] - s->ncg; dns = pf_pn[PQ_SEAM_GPU] - s->nsg; dnm = pf_pn[PQ_GPU_MIRR] - s->nmr; dnp2 = pf_pn[PQ_PTL_GPU] - s->npg; dnt = pf_pn[PQ_TRS_GPU] - s->ntg;
++    dcg = pf_ps[PQ_CULL_GPU] - s->cg; dsg = pf_ps[PQ_SEAM_GPU] - s->sg; dmr = pf_ps[PQ_GPU_MIRR] - s->mr; dpg = pf_ps[PQ_PTL_GPU] - s->pg; dtg = pf_ps[PQ_TRS_GPU] - s->tg;
+     pf_gnw = dn;
+     pf_mean[PQ_GPU_SPAN] = dn ? ds / dn : 0u; pf_mean[PQ_GPU_PERIOD] = dnp ? dp / dnp : 0u; pf_mean[PQ_OVL_GPU] = dno ? dg / dno : 0u;
+     pf_mean[PQ_CULL_GPU] = dnc ? dcg / dnc : 0u; pf_mean[PQ_SEAM_GPU] = dns ? dsg / dns : 0u; pf_mean[PQ_GPU_MIRR] = dnm ? dmr / dnm : 0u;
+-    pf_mean[PQ_PTL_GPU] = dnp2 ? dpg / dnp2 : 0u;
++    pf_mean[PQ_PTL_GPU] = dnp2 ? dpg / dnp2 : 0u; pf_mean[PQ_TRS_GPU] = dnt ? dtg / dnt : 0u;
+     if (!dnc) { pf_us[PQ_CULL_GPU] = 0u; pf_r3_push(PQ_CULL_GPU, 0u); pf_r3_push(PQ_CULL_GPU, 0u); pf_r3_push(PQ_CULL_GPU, 0u); }
+     if (!dns) { pf_us[PQ_SEAM_GPU] = 0u; pf_r3_push(PQ_SEAM_GPU, 0u); pf_r3_push(PQ_SEAM_GPU, 0u); pf_r3_push(PQ_SEAM_GPU, 0u); }
+     for (i = 0; i < PF_GPH_N; i++) {
+@@ -527,8 +527,8 @@ PF_CO static void pf_wsamples(void)
+     }
+     s->nb = pf_pn[PQ_GPU_BUSY]; s->np = pf_pn[PQ_GPU_PERIOD]; s->no = pf_pn[PQ_OVL_GPU];
+     s->span = pf_ps[PQ_GPU_SPAN]; s->per = pf_ps[PQ_GPU_PERIOD]; s->ovlg = pf_ps[PQ_OVL_GPU];
+-    s->ncg = pf_pn[PQ_CULL_GPU]; s->nsg = pf_pn[PQ_SEAM_GPU]; s->nmr = pf_pn[PQ_GPU_MIRR]; s->npg = pf_pn[PQ_PTL_GPU];
+-    s->cg = pf_ps[PQ_CULL_GPU]; s->sg = pf_ps[PQ_SEAM_GPU]; s->mr = pf_ps[PQ_GPU_MIRR]; s->pg = pf_ps[PQ_PTL_GPU];
++    s->ncg = pf_pn[PQ_CULL_GPU]; s->nsg = pf_pn[PQ_SEAM_GPU]; s->nmr = pf_pn[PQ_GPU_MIRR]; s->npg = pf_pn[PQ_PTL_GPU]; s->ntg = pf_pn[PQ_TRS_GPU];
++    s->cg = pf_ps[PQ_CULL_GPU]; s->sg = pf_ps[PQ_SEAM_GPU]; s->mr = pf_ps[PQ_GPU_MIRR]; s->pg = pf_ps[PQ_PTL_GPU]; s->tg = pf_ps[PQ_TRS_GPU];
+ }
+ /* the governor's window closed (gov_frame_core): publish its means / maxima */
+ PF_CO static void pf_window(void)
