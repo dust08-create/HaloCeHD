@@ -91,11 +91,14 @@ static void mp_free_chunk(uint32_t idx)
     mem_release(&mp_handles[idx]);
 }
 
+#include "wkdm_p3.c"
+
 void dev_mem_pressure_tick(void)
 {
     mem_elastic_stat_t snap[MP_MAX_CLIENTS];
     uint32_t cli_kb[MP_MAX_CLIENTS];
     uint32_t n, i, free_kb;
+    if (dev_wkdm_req) dev_wkdm_run();
     if (!dev_mem_pin_mb && !g_mp_stat.pinned_chunks) return;
     n = mem_elastic_snapshot(snap, MP_MAX_CLIENTS);
     for (i = 0u; i < n; i++) cli_kb[i] = snap[i].granted_bytes >> 10;
