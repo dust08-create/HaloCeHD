@@ -371,7 +371,15 @@ gm_sky:
     push    dword GM_SKY
     jmp     gm_common
 gm_sky_wrap:
-    call    OCC_late_sky_early_wrap
+    call    OCC_late_sky_begin_early
+    cmp     byte [OCC_g_late_sky_pend], 0
+    jne     .defer_clr
+    call    clr_fix                           ; #1324 (#1287): clear BEFORE early sky (g_late_sky==0 / mirror / fallback)
+    call    0x17FCC0
+    jmp     OCC_late_sky_end_early
+.defer_clr:
+    call    0x17FCC0
+    call    OCC_late_sky_end_early
     jmp     clr_fix                           ; #1287 B2: skip clear if skybox deferred, else occ_clear_tiles
 gm_prep:
     push    dword 0x0D80C0
