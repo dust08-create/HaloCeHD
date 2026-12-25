@@ -54,18 +54,9 @@ static s32 lsc_sbuf[32];                 /* 8 hardware windows (was asm_bss lsc_
 typedef void (__attribute__((stdcall)) *set_scissors_fn)(u32 count, u32 exclusive, const s32 *rects);
 #define D3D_SetScissors ((set_scissors_fn)0x181D50)
 
-#define LSC_RSTK_N 4u
-static u32 lsc_rstk_e[LSC_RSTK_N], lsc_rstk_r[LSC_RSTK_N], lsc_rsp;
-
 static void lsc_restore_radius(void)
 {
-    if (lsc_rsp) {
-        u32 e = lsc_rstk_e[--lsc_rsp];
-        u32 r = lsc_rstk_r[lsc_rsp];
-        if (e) *(u32 *)(e + 0x34) = r;
-        lsc_rent = lsc_rsp ? lsc_rstk_e[lsc_rsp - 1u] : 0u;
-        lsc_rsave = lsc_rsp ? lsc_rstk_r[lsc_rsp - 1u] : 0u;
-    } else if (lsc_rent) {
+    if (lsc_rent) {
         *(u32 *)(lsc_rent + 0x34) = lsc_rsave;
         lsc_rent = 0;
     }
@@ -135,29 +126,16 @@ u32 lsc_pre_c(const float *centre, u32 *args)
             return 0;
         }
     }
-    {
-        u32 push_e = 0, push_r = 0;
-        if (g_gov_lv && lsc_omni) {          /* governor shrinks omni lights: sphere arg + entry radius, restored after */
-            float rs = g_gov_rs;
-            if (rs < 0.5f) rs = 0.5f;        /* #1252: strict 50% radius floor */
-            else if (rs > 1.0f) rs = 1.0f;
-            *radius *= rs;
-            if (lent && lsc_rsp < LSC_RSTK_N) {
-                u32 k, dup = 0;
-                for (k = 0; k < lsc_rsp; k++)
-                    if (lsc_rstk_e[k] == lent) { dup = 1; break; }
-                if (!dup) {
-                    push_e = lent;
-                    push_r = *(u32 *)(lent + 0x34);
-                    *(float *)(lent + 0x34) *= rs;
-                }
-            }
-        }
-        if (lsc_rsp < LSC_RSTK_N) {
-            lsc_rstk_e[lsc_rsp] = push_e;
-            lsc_rstk_r[lsc_rsp] = push_r;
-            lsc_rsp++;
-            if (push_e) { lsc_rent = push_e; lsc_rsave = push_r; }
+    lsc_rent = 0;
+    if (g_gov_lv && lsc_omni) {          /* governor shrinks omni lights: sphere arg + entry radius, restored after */
+        float rs = g_gov_rs;
+        if (rs < 0.5f) rs = 0.5f;        /* #1252: strict 50% radius floor */
+        else if (rs > 1.0f) rs = 1.0f;
+        *radius *= rs;
+        if (lent) {
+            lsc_rent = lent;
+            lsc_rsave = *(u32 *)(lent + 0x34);
+            *(float *)(lent + 0x34) *= rs;
         }
     }
     if (occ_valid && occ_light(centre, *radius)) { lsc_restore_radius(); return 1; }   /* hidden: skip */

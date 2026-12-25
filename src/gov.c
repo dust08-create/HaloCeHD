@@ -1686,7 +1686,6 @@ void __attribute__((stdcall)) dv_pool_free(void *p, u32 n);
 #endif
 
 #define GG_DYN_MODE 6u                    /* DYN_MODE (00_header.asm): DYNAMIC RESOLUTION */
-#define GG_POPT_LSC  0x02u                /* POPT_LSC (43_lights.asm) */
 #define GG_POPT_LTRI 0x40u                /* POPT_LTRI */
 #define GG_POPT_GOV  0x80u                /* POPT_GOV: ADAPTIVE QUALITY */
 #define GG_GM_LITE   7u                   /* GM_LITE (49_gpu_markers.asm): GPU load only */
@@ -1763,10 +1762,8 @@ static s32 gg_step(u32 frame_tsc)
     g_cpu_bound = gov_busy > 950u && gov_ema * 100u > cap * 105u ? 1u : 0u;
     allow = 0;
     if (g_popts_eff & GG_POPT_LTRI) allow |= 2u;
-    if (g_popts_eff & GG_POPT_GOV) {
+    if (g_popts_eff & GG_POPT_GOV)
         allow |= 4u | 16u | 64u | 128u;
-        if (!(g_popts_eff & GG_POPT_LSC)) allow &= ~4u;
-    }
     steps = 0;
     if (g_res_cur == GG_DYN_MODE && g_res_pending == 0xFFFFFFFFu && !g_dyn_test) {
         gov_res_maxH = g_dyn_maxH;
