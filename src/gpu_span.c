@@ -84,6 +84,7 @@ static u32 gs_ns_us(u32 ns, u32 gcal)       /* ns * gcal / 1024000 without libgc
 void gspan_frame(u32 gcal)
 { DEV_SCOPE();
     u32 id, s, iss, fno = *(volatile const u32 *)STK_FRAME_COUNT + 1u;
+    u32 trs_us = 0u, trs_ok = 0u;
     volatile const u32 *b, *e;
     if (gs_last_frame == fno) return;       /* #1206 Slice 5: idempotent once-per-frame guard across SEAM/HYB/burst */
     gs_last_frame = fno;
@@ -112,9 +113,15 @@ void gspan_frame(u32 gcal)
                 } else if (id == GSPAN_G12(2)) {                    /* #1286 S2: isolated GPU particle pass PQ_PTL_GPU */
                     pf_us[PQ_PTL_GPU] = gspan_us[id]; pf_r3_push(PQ_PTL_GPU, gspan_us[id]);
                     pf_ps[PQ_PTL_GPU] += gspan_us[id]; pf_pn[PQ_PTL_GPU]++;
+                } else if (id == GSPAN_G12(3) || id == GSPAN_G12(4)) { /* #1298 S1: sorted transparent geometry */
+                    trs_us += gspan_us[id]; trs_ok = 1u;
                 }
             }
         }
+    }
+    if (trs_ok) {
+        pf_us[PQ_TRS_GPU] = trs_us; pf_r3_push(PQ_TRS_GPU, trs_us);
+        pf_ps[PQ_TRS_GPU] += trs_us; pf_pn[PQ_TRS_GPU]++;
     }
     gs_iss[s] = 0;
     gs_set = s;
@@ -123,9 +130,13 @@ void gspan_frame(u32 gcal)
 
 static __attribute__((used, noinline)) void gspan_ptl_b(void) { gspan_begin(GSPAN_G12(2)); }
 static __attribute__((used, noinline)) void gspan_ptl_e(void) { gspan_end(GSPAN_G12(2)); }
+static __attribute__((used, noinline)) void gspan_trs_a_b(void) { gspan_begin(GSPAN_G12(3)); }
+static __attribute__((used, noinline)) void gspan_trs_a_e(void) { gspan_end(GSPAN_G12(3)); }
+static __attribute__((used, noinline)) void gspan_trs_b_b(void) { gspan_begin(GSPAN_G12(4)); }
+static __attribute__((used, noinline)) void gspan_trs_b_e(void) { gspan_end(GSPAN_G12(4)); }
 
-/* #1286 S2: isolate particles_render (0x59D80) + q_particle_systems_render_pass (0x110C80)
- * from weather (0x10C300) and contrails (0x17F350) inside render_window (0x5D7F2..0x5D7F7). */
+/* #1286 S2 + #1298 S1: isolate particles (0x59D80+0x110C80) and sorted transparent geometry
+ * (0x5E270 pre-water @0x5D805 and post-water @0x5D85A, stdcall ret 4; excluding decals & water). */
 __asm__(".text\n"
         ".globl gm_ptl_b\n"
         "gm_ptl_b:\n"
@@ -143,5 +154,35 @@ __asm__(".text\n"
         "    call gspan_ptl_e\n"
         "    popfl\n"
         "    popal\n"
-        "    ret\n");
+        "    ret\n"
+        ".globl gm_trs_a\n"
+        "gm_trs_a:\n"
+        "    pushal\n"
+        "    pushfl\n"
+        "    call gspan_trs_a_b\n"
+        "    popfl\n"
+        "    popal\n"
+        "    pushl 4(%esp)\n"
+        "    call  0x5E270\n"
+        "    pushal\n"
+        "    pushfl\n"
+        "    call gspan_trs_a_e\n"
+        "    popfl\n"
+        "    popal\n"
+        "    ret   $4\n"
+        ".globl gm_trs_b\n"
+        "gm_trs_b:\n"
+        "    pushal\n"
+        "    pushfl\n"
+        "    call gspan_trs_b_b\n"
+        "    popfl\n"
+        "    popal\n"
+        "    pushl 4(%esp)\n"
+        "    call  0x5E270\n"
+        "    pushal\n"
+        "    pushfl\n"
+        "    call gspan_trs_b_e\n"
+        "    popfl\n"
+        "    popal\n"
+        "    ret   $4\n");
 #pragma GCC pop_options
