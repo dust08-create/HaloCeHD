@@ -13,9 +13,13 @@ struct rbox;
 extern struct rbox *occ_rbc;
 extern struct vte *occ_vt_tab;
 #define VT_N 4096u
+#ifdef TELEM
 u32 occ_vt_on = 1;                        /* Object-level visibility skip is always on. Poke occ_vt_on = 0 to test every
  * frame in emulator scenes. Assembly does not write this test override. Visible objects becoming hidden can remain drawn
  * for up to eight frames. */
+#else
+#define occ_vt_on 1u                      /* #1280 (#136 S2): baked compile-time constant in release/playtest */
+#endif
 #define VT_TAB occ_vt_tab                 /* #1206 Slice 3: lives at end of occ_rbc contract (split from occ_rbc_aux) */
 static inline u32 vt_key(u32 kind, u32 a, u32 b) { u32 k = (a * 2654435761u) ^ (b * 0x85EBCA77u) ^ (kind << 28); return k ? k : 1; }
 static inline u32 vt_recent(u32 key)

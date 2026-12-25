@@ -47,7 +47,11 @@ u32 pbc_on = 4u, pbc_pool, pbc_pool_sz, pbc_used, pbc_mapgen, pbc_gen_seen;
  * kernel-allocated dynamic index streams and must not be cached as static. */
 u32 pbc_lo = 0x803A6000u, pbc_hi = 0x803A6000u + 0x1600000u;   /* 0x819A6000 (instances array 0x803A6024 on HW) */
 u32 pbc_hits, pbc_miss, pbc_rerec, pbc_full, pbc_saved;   /* counters (indices not copied) */
+#ifdef TELEM
 u32 pbc_min = 24u;                         /* fewer indices: stock (XDK: the JUMP pair has 'significant GPU overhead' - HW A/B) */
+#else
+#define pbc_min 24u                        /* #1280 (#136 S2): baked compile-time constant in release/playtest */
+#endif
 u32 pbj_k = 8u, pbj_nc, pbj_cur, pbj_busy, pbj_gin, pbj_gout, pbj_wraps;
 #ifdef TELEM
 u32 pbj_t5[8], pbj_t5n;                    /* the staged empty-copy test (pbc_on 5, dev builds only) */

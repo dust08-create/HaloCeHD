@@ -15,14 +15,14 @@ cv0_on	fixed	-	debug / telemetry / test poke (dev flavours)
 cv0_reset	fixed	-	debug / telemetry / test poke (dev flavours)
 dch_off	fixed	-	unclassified: owner - culler exact-optimisation A/B or experiment, changes cost, no LR id
 dec_goff	fixed	-	unclassified: owner - culler exact-optimisation A/B or experiment, changes cost, no LR id
-g_aa1p	fixed	-	unclassified: owner - GPU path A/B (stretch / hybrid temp), changes cost, no LR id
-g_aa1x_en	fixed	-	unclassified: owner - GPU path A/B (stretch / hybrid temp), changes cost, no LR id
+g_aa1p	fixed	-	baked compile-time const in release (#1280 / #136 S2); TELEM-only poke
+g_aa1x_en	fixed	-	baked compile-time const in release (#1280 / #136 S2); TELEM-only poke
 g_fbpool_bump	fixed	-	memory sizing or enable, no per-frame work change
 g_fx_exp	fixed	-	unclassified: owner - culler exact-optimisation A/B or experiment, changes cost, no LR id
 g_gm_cheap_set	fixed	-	governor measurement / on-off A/B, no cost trade
 g_gm_kick	fixed	-	governor measurement / on-off A/B, no cost trade
 g_gov_en	fixed	-	governor measurement / on-off A/B, no cost trade
-g_hy_rtt	fixed	-	unclassified: owner - GPU path A/B (stretch / hybrid temp), changes cost, no LR id
+g_hy_rtt	fixed	-	baked compile-time const in release (#1280 / #136 S2); TELEM-only poke
 g_ini_dirty	fixed	-	correctness state: the settings changed, the next present hook writes the ini (#786: C sets it too); no frame-cost effect
 g_ip_en	fixed	-	interpolation is never shed (LR_IP has no lr_ord row, owner rule); option or internal always-on
 g_lgt_live	fixed	-	governor measurement / on-off A/B, no cost trade
@@ -52,12 +52,12 @@ ip_on	fixed	-	interpolation is never shed (LR_IP has no lr_ord row, owner rule);
 ip_pffix	fixed	-	correctness: per-frame nodes follow the blended root
 nmx_on	fixed	-	always-on exact optimization (no visible or gameplay effect, D-arch-130): skips node-matrix work that would write the same bits; 0 = stock, verify modes for checks
 obi_on	fixed	-	always-on exact optimization (no visible or gameplay effect, D-arch-130): skips object updates that would write the same bits; 0 = stock, verify modes for checks
-occ_ch_on	fixed	-	unclassified: owner - culler exact-optimisation A/B or experiment, changes cost, no LR id
-occ_osk_on	fixed	-	unclassified: owner - culler exact-optimisation A/B or experiment, changes cost, no LR id
-occ_tc_on	fixed	-	unclassified: owner - culler exact-optimisation A/B or experiment, changes cost, no LR id
-occ_tiny_bsp	fixed	-	unclassified: owner - culler exact-optimisation A/B or experiment, changes cost, no LR id
-occ_vt_on	fixed	-	unclassified: owner - culler exact-optimisation A/B or experiment, changes cost, no LR id
-pbc_min	fixed	-	unclassified: owner - GPU path A/B (stretch / hybrid temp), changes cost, no LR id
+occ_ch_on	fixed	-	baked compile-time const in release (#1280 / #136 S2); TELEM-only poke
+occ_osk_on	fixed	-	baked compile-time const in release (#1280 / #136 S2); TELEM-only poke
+occ_tc_on	fixed	-	baked compile-time const in release (#1280 / #136 S2); TELEM-only poke
+occ_tiny_bsp	fixed	-	baked compile-time const in release (#1280 / #136 S2); TELEM-only poke
+occ_vt_on	fixed	-	baked compile-time const in release (#1280 / #136 S2); TELEM-only poke
+pbc_min	fixed	-	baked compile-time const in release (#1280 / #136 S2); TELEM-only poke
 seam_arkb	fixed	-	memory sizing or enable, no per-frame work change
 seam_ctr	fixed	-	measurement or diagnostic switch (counters, spans, tests)
 seam_hyf	lever	LR_SPATH	GEAA path choice: S-HYB eligibility (skinned parts, F1 size-class mask)

@@ -55,9 +55,15 @@ u32 occ_cht = 8u, occ_chmin = 1u;         /* occ_chmin: classify a chunk only if
                                            * 8 + half 1191 (100); 8 + all-need-a-test 1041 us - same 1,780 hidden triangles */
 static u32 cht_cur = 8u;
 #define CH_F 6u                           /* floats per chunk record */
+#ifdef TELEM
 u32 occ_tc_on = 1;                        /* (tests: 0 = every triangle every frame) */
 u32 occ_ch_on = 1;                        /* (tests: 0 = no chunk boxes) */
 u32 occ_osk_on = 1;                       /* (tests: 0 = rasterize hidden-last-frame occluder tris too) */
+#else
+#define occ_tc_on  1u                     /* #1280 (#136 S2): baked compile-time constants in release/playtest */
+#define occ_ch_on  1u
+#define occ_osk_on 1u
+#endif
 
 static void occ_level_apply_rbc(void)
 {

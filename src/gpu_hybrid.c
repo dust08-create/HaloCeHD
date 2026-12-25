@@ -69,7 +69,11 @@ u32 g_vp_on;                                  /* ANA: Halo viewports are mapped 
 float g_hy_ou, g_hy_ov, g_hy_k;               /* hy_upscale's pass 2 correction: the u / v offset (dynamic resolution) and the scale about the centre (read by the emulator test) */
 u32 g_hy_ok;                                  /* hy_upscale's result for its stub: 1 = done / 0 = no temp surface (late_upscale reads it as EAX) */
 u32 g_rtt_count;                              /* render-to-temp frames since boot (telemetry) */
+#ifdef TELEM
 u8  g_hy_rtt = 1;                             /* render the 3D directly into the temp (PC poke; default on) */
+#else
+#define g_hy_rtt 1u                           /* #1280 (#136 S2): baked compile-time constant in release/playtest */
+#endif
 u8  g_rtt_on;                                 /* ... and it is on this frame */
 
 static struct hyu_state {                      /* the other scalars; the asm reads g_hy_scaled (OCC_g_hy_* below) */
