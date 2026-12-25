@@ -47,6 +47,10 @@ static void mem_copy_reloc(u32 dst, u32 src, u32 bytes)
 #endif
 
 #define MEM_MAX_CHUNKS        12u
+#define MEM_TAG_TAIL_CH       MEM_MAX_CHUNKS /* #1293 S1: external map-only slot (never kernel-trimmed) */
+#define MEM_CH_SLOTS          (MEM_MAX_CHUNKS + 1u)
+#define MEM_TAG_CACHE_SIZE    0x01600000u    /* stock 22 MiB g_tag_cache_base ([0x2E2D18]) */
+#define MEM_TAG_TAIL_ALIGN    0x00001000u    /* 4 KiB page rounding above tag_data + max(sbsp) */
 #define MEM_MAX_SPANS         64u
 #define MEM_MAX_SLOTS         32u
 #define MEM_MAX_RETIRE        8u
@@ -93,7 +97,7 @@ struct mem_elast_ent {
     u8  pf_stage, bound;
 };
 
-static struct mem_chunk mem_ch[MEM_MAX_CHUNKS] __attribute__((aligned(4)));
+static struct mem_chunk mem_ch[MEM_CH_SLOTS]   __attribute__((aligned(4)));
 static struct mem_span  mem_sp[MEM_MAX_SPANS]  __attribute__((aligned(4)));
 static struct mem_slot  mem_sl[MEM_MAX_SLOTS]  __attribute__((aligned(4)));
 static struct mem_elast_ent mem_el[MEM_MAX_SLOTS] __attribute__((aligned(4)));
@@ -351,7 +355,7 @@ uint32_t mem_report_used_count(void)
     return n;
 }
 
-static u32 mem_span_alloc(u8 zone, u32 bytes, u32 align, u32 low64, u8 *out_chunk)
+static u32 mem_span_alloc(u8 zone, u32 bytes, u32 align, u32 low64, u32 map_only_ok, u8 *out_chunk)
 {
     u32 i, pass, best_sz = 0xFFFFFFFFu;
     int best = -1;
@@ -363,6 +367,7 @@ static u32 mem_span_alloc(u8 zone, u32 bytes, u32 align, u32 low64, u8 *out_chun
             if (!mem_sp[i].size || mem_sp[i].used) continue;
             ch = mem_sp[i].chunk;
             if (mem_ch[ch].zone != zone) continue;
+            if (ch == (u8)MEM_TAG_TAIL_CH && !map_only_ok) continue;
             if (low64 && ((mem_ch[ch].base & 0x7FFFFFFFu) + mem_ch[ch].size - 1u) > MEM_LOW_MAX) continue;
             if (!low64 && pass == 0u && ch == mem_low_wb_chunk) continue; /* keep <64 MiB WB chunk free for MEM_FLAG_LOW_64M */
             b = mem_sp[i].base; e = b + mem_sp[i].size; lim = mem_chunk_limit(ch);
@@ -488,9 +493,10 @@ uint32_t mem_acquire(const mem_contract_t *c, mem_handle_t *out)
     } else {
         u32 try_b = want, min_b = mem_clamp_step(c->req.min_bytes, c->req.min_bytes, c->req.max_bytes, c->step_bytes, c->profile, al);
         u32 low64 = (c->req.flags & MEM_FLAG_LOW_64M) ? 1u : 0u;
+        u32 frame_ok = (u32)(c->req.lifetime == (u8)MEM_LIFE_FRAME);
         for (;;) {
             u32 next;
-            va = mem_span_alloc(c->zone, try_b, al, low64, &chunk);
+            va = mem_span_alloc(c->zone, try_b, al, low64, frame_ok, &chunk);
             if (va) { got = try_b; break; }
             if (c->profile == (u8)MEM_PROFILE_FIXED || c->req.oom_policy == (u8)MEM_OOM_REFUSE || try_b <= min_b)
                 break;
@@ -701,7 +707,7 @@ uint32_t mem_resize(mem_handle_t *h, uint32_t new_target_bytes)
             mem_charge(add, 1u);
         } else if (mem_ch[sl->chunk].zone == (u8)MEM_ZONE_GENERAL) {
             u8 nc = 0xFFu;
-            u32 nva = mem_span_alloc((u8)MEM_ZONE_GENERAL, want, MEM_DEF_ALIGN, 0u, &nc);
+            u32 nva = mem_span_alloc((u8)MEM_ZONE_GENERAL, want, MEM_DEF_ALIGN, 0u, 0u, &nc);
             if (nva) {
                 mem_copy_reloc(nva, sl->base, sl->size);
                 sp->used = 0;
@@ -1066,6 +1072,106 @@ uint32_t mem_map_end(void)
 
 __attribute__((noinline)) uint32_t mem_frame_leak_count(void) { return mem_frame_leaks; }
 __attribute__((noinline)) const mem_oom_fault_t *mem_last_oom_fault(void) { return &mem_oom_last; }
+
+/* ---- #1293 Slice 1: stock 22 MiB tag-cache unused per-map gap reclamation ----
+ * Halo CE packs tag_data bottom-up from tag_base (0x803A6000) and every structure_bsp
+ * top-down from tag_base + 22 MiB (0x819A6000). The middle hole
+ * [align_up(tag_base + tag_size, 4096) .. align_down(min_i(bsp[i].addr), 4096))
+ * is never touched by map_load or mid-level structure_bsp_switch. */
+void mem_tag_tail_calc_gap(uint32_t tag_base, uint32_t tag_size, const mem_bsp_span_t *bsps, uint32_t bsp_cnt,
+                           uint32_t *out_lo, uint32_t *out_hi)
+{
+    u32 lo = (tag_base + tag_size + (MEM_TAG_TAIL_ALIGN - 1u)) & ~(MEM_TAG_TAIL_ALIGN - 1u);
+    u32 hi = tag_base + MEM_TAG_CACHE_SIZE;
+    u32 i;
+    for (i = 0u; i < bsp_cnt; i++) {
+        u32 a = bsps[i].addr & ~(MEM_TAG_TAIL_ALIGN - 1u);
+        if (a < hi) hi = a;
+    }
+    *out_lo = lo;
+    *out_hi = hi;
+}
+
+void mem_tag_tail_evacuate(void)
+{
+    u32 i;
+    struct mem_chunk *ch = &mem_ch[MEM_TAG_TAIL_CH];
+    if (!ch->in_use) return;
+    for (i = 0u; i < MEM_MAX_SPANS; i++) {
+        if (mem_sp[i].size && mem_sp[i].chunk == (u8)MEM_TAG_TAIL_CH) mem_sp[i].size = 0u;
+    }
+    mem_st_own.capacity_bytes -= ch->size;
+    memset(ch, 0, sizeof *ch);
+    mem_sync_free();
+}
+
+uint32_t mem_tag_tail_register_ex(uint32_t tag_base, uint32_t tag_size, const mem_bsp_span_t *bsps, uint32_t bsp_cnt)
+{
+    u32 lo, hi, avail;
+    struct mem_span *sp;
+    struct mem_chunk *ch = &mem_ch[MEM_TAG_TAIL_CH];
+    mem_tag_tail_calc_gap(tag_base, tag_size, bsps, bsp_cnt, &lo, &hi);
+    avail = hi - lo;
+    sp = mem_span_free_slot();
+    ch->base = lo; ch->size = avail; ch->frame_top = avail;
+    ch->zone = (u8)MEM_ZONE_GENERAL; ch->in_use = 1u;
+    sp->base = lo; sp->size = avail; sp->chunk = (u8)MEM_TAG_TAIL_CH; sp->used = 0u;
+    mem_st_own.capacity_bytes += avail;
+    __atomic_fetch_add(&mem_free_win_min, avail, __ATOMIC_RELAXED);
+    mem_sync_free();
+    return avail;
+}
+
+#ifndef H7_MEMORY_HOSTTEST
+void mem_tag_tail_register(void)
+{
+    u32 tag_base = *(volatile u32 *)0x002E2D18u;
+    u32 tag_size = *(volatile u32 *)0x002DE9D8u; /* map_load 0x3544b: cache_file_header+0x14 */
+    u32 hdr = *(volatile u32 *)0x002DF1C4u;
+    u32 tidx = *(volatile u32 *)0x0039CE24u;
+    u32 scnr_id = *(volatile u32 *)(hdr + 4u);
+    u32 scnr = *(volatile u32 *)(tidx + ((scnr_id & 0xFFFFu) << 5) + 0x14u);
+    u32 bsp_cnt = *(volatile u32 *)(scnr + 0x5A4u); /* structure_bsp_switch 0x58cf8 */
+    u32 bsp_ptr = *(volatile u32 *)(scnr + 0x5A8u); /* structure_bsp_switch 0x58d09 */
+    mem_bsp_span_t bsps[16];
+    u32 i;
+    for (i = 0u; i < bsp_cnt; i++) {
+        bsps[i].size = *(volatile u32 *)(bsp_ptr + (i << 5) + 4u); /* structure_bsp_load 0x3551b */
+        bsps[i].addr = *(volatile u32 *)(bsp_ptr + (i << 5) + 8u); /* structure_bsp_load 0x35511 */
+    }
+    (void)mem_tag_tail_register_ex(tag_base, tag_size, bsps, bsp_cnt);
+}
+
+void mem_tag_tail_register_bsp(uint32_t bsp_addr)
+{
+    mem_bsp_span_t one;
+    one.addr = bsp_addr;
+    one.size = 0u;
+    (void)mem_tag_tail_register_ex(*(volatile u32 *)0x002E2D18u, *(volatile u32 *)0x002DE9D8u, &one, 1u);
+}
+
+/* #1293 S1b: hook structure_bsp_switch (0x58D62 -> structure_bsp_load 0x35510)
+ * so MEM_TAG_TAIL_CH expands to the active BSP's exact [tag_end .. active_bsp_addr) gap. */
+__asm__(".text\n"
+        ".globl mem_bsp_load_hook\n"
+        "mem_bsp_load_hook:\n"
+        "    pushal\n"
+        "    pushfl\n"
+        "    call mem_tag_tail_evacuate\n"
+        "    popfl\n"
+        "    popal\n"
+        "    call 0x35510\n"
+        "    pushal\n"
+        "    pushfl\n"
+        "    testb %al, %al\n"
+        "    jz   1f\n"
+        "    pushl 8(%edi)\n"
+        "    call mem_tag_tail_register_bsp\n"
+        "    addl $4, %esp\n"
+        "1:  popfl\n"
+        "    popal\n"
+        "    ret\n");
+#endif
 
 #ifdef TELEM
 /* Zero-leak on-console self-test of every profile, resize path, and fault injection (--cov-branch). */

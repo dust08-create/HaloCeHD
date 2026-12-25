@@ -116,6 +116,18 @@ uint32_t               mem_map_end(void);
 uint32_t               mem_frame_leak_count(void);
 const mem_oom_fault_t *mem_last_oom_fault(void);
 
+/* #1293 Slice 1: stock 22 MiB tag-cache unused per-map middle gap reclamation
+ * (tag_data grows bottom-up from tag_base; structure_bsps pack top-down from tag_base + 22 MiB). */
+typedef struct mem_bsp_span_s {
+    uint32_t addr;
+    uint32_t size;
+} mem_bsp_span_t;
+
+void     mem_tag_tail_calc_gap(uint32_t tag_base, uint32_t tag_size, const mem_bsp_span_t *bsps, uint32_t bsp_cnt, uint32_t *out_lo, uint32_t *out_hi);
+uint32_t mem_tag_tail_register_ex(uint32_t tag_base, uint32_t tag_size, const mem_bsp_span_t *bsps, uint32_t bsp_cnt);
+void     mem_tag_tail_evacuate(void);
+void     mem_tag_tail_register(void);
+
 #ifdef TELEM
 extern uint32_t mem_inj_mode;
 extern uint32_t mem_drill_req;
