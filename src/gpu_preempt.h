@@ -4,7 +4,7 @@
 #define GP_MAX_SLOTS    128u
 #define GP_MAX_ACTIVE   4u
 #define GP_FSNAP_MAX    8u
-#define GP_SAFE_MARGIN  1024u /* >= 2x NV2A CACHE1 (512 B) + prefetch; guarded by GP_CONFIRM_MIN */
+#define GP_SAFE_MARGIN  8192u /* #1285: 2 pages, strictly > NV2A PFIFO CACHE1 prefetch window */
 #define GP_CONFIRM_MIN  256u  /* post-sfence DMA_GET confirmation threshold */
 #define GP_TAIL_DW      96u   /* reserved words at body tail for NV097 epilogue + JUMP */
 #define GP_SID_NONE     0xFFFFFFFFu
