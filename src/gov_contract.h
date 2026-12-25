@@ -200,4 +200,55 @@ static inline int gov_plan_is_shedding(const gov_plan_t *p)
 	return 0;
 }
 
+/* Rolling 3-sample median (single-frame spike rejection, integer-only). */
+static inline uint32_t gov_med3_u32(uint32_t a, uint32_t b, uint32_t c)
+{
+	if (a > b) {
+		uint32_t t = a;
+		a = b;
+		b = t;
+	}
+	if (b > c) {
+		b = c;
+		if (a > b)
+			b = a;
+	}
+	return b;
+}
+
+/* Combined owner visual + gameplay impact weight (0..10; 0 = zero-impact). */
+static inline uint32_t gov_impact_weight(uint32_t visual_weight,
+					 uint32_t gameplay_weight)
+{
+	return visual_weight + gameplay_weight;
+}
+
+/* Algorithmic shed efficiency score: expected_bottleneck_us_saved / impact_weight.
+ * Zero-impact levers (impact_weight == 0) always outrank lossy levers (scored in
+ * the high bit); lossy levers scale by 16 for integer precision without 64-bit
+ * division. Returns 0 when est_saving_us == 0. */
+static inline uint32_t gov_shed_score(uint32_t est_saving_us,
+				      uint32_t impact_weight)
+{
+	uint32_t s;
+
+	if (est_saving_us == 0u)
+		return 0u;
+	if (impact_weight == 0u)
+		return 0x80000000u |
+		       (est_saving_us > 0x7FFFFFFFu ? 0x7FFFFFFFu : est_saving_us);
+	s = (est_saving_us > 0x07FFFFFFu ? 0x07FFFFFFu : est_saving_us) * 16u /
+	    impact_weight;
+	return s != 0u ? s : 1u;
+}
+
+/* Dynamic-light radius scale in per-mille for GL_RAD step (0..4 => 1000..500).
+ * Clamped to a strict 50% (500 per-mille) floor so lights never vanish. */
+static inline uint32_t gov_rad_scale_pm(uint32_t step)
+{
+	if (step > 4u)
+		step = 4u;
+	return 1000u - 125u * step;
+}
+
 #endif /* H7_GOV_CONTRACT_H */

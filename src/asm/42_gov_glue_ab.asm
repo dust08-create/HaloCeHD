@@ -1,6 +1,6 @@
-; GOVERNOR GLUE / A/B: C-owned (#55, #1196).
+; GOVERNOR GLUE / A/B: C-owned (#55, #1196, #1252).
 ; Frame glue, stats_tier (incl. test-recorder free), popts_update, ab_slots, and all
-; governor glue state live in src/gov_glue.c. This file keeps only `equ` aliases for
+; governor glue state live in src/gov.c. This file keeps only `equ` aliases for
 ; sibling asm readers and the 10-instruction gov_tick XMM/dyn_set_level trampoline.
 POPT_ALL    equ 0xFE                          ; every PERF OPT (60_debug_tools.asm ini_load)
 ab_slots    equ OCC_ab_slots

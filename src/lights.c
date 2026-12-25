@@ -49,9 +49,21 @@ static s32 lsc_sbuf[32];                 /* 8 hardware windows (was asm_bss lsc_
 typedef void (__attribute__((stdcall)) *set_scissors_fn)(u32 count, u32 exclusive, const s32 *rects);
 #define D3D_SetScissors ((set_scissors_fn)0x181D50)
 
+#define LSC_RSTK_N 4u
+static u32 lsc_rstk_e[LSC_RSTK_N], lsc_rstk_r[LSC_RSTK_N], lsc_rsp;
+
 static void lsc_restore_radius(void)
 {
-    if (lsc_rent) *(u32 *)(lsc_rent + 0x34) = lsc_rsave;
+    if (lsc_rsp) {
+        u32 e = lsc_rstk_e[--lsc_rsp];
+        u32 r = lsc_rstk_r[lsc_rsp];
+        if (e) *(u32 *)(e + 0x34) = r;
+        lsc_rent = lsc_rsp ? lsc_rstk_e[lsc_rsp - 1u] : 0u;
+        lsc_rsave = lsc_rsp ? lsc_rstk_r[lsc_rsp - 1u] : 0u;
+    } else if (lsc_rent) {
+        *(u32 *)(lsc_rent + 0x34) = lsc_rsave;
+        lsc_rent = 0;
+    }
 }
 
 /* clip volume for the receivers: cone-bounded spot -> box along its axis
@@ -97,32 +109,49 @@ static float lsc_dist2(const float *p)
  * the scissor (stub calls sphere_scissor, then lsc_post_c, then the target). */
 u32 lsc_pre_c(const float *centre, u32 *args)
 {
+    u32 lent = 0;
     float *radius = (float *)&args[1];
     if (!(g_popts_eff & POPT_LSC))       /* culling without PERF OPTS: hidden light skipped, else stock */
         return occ_valid && occ_light(centre, *radius) ? 1 : 0;
-    lsc_cone_e = 0;
-    if ((g_popts_eff & POPT_CONE) && args[0] < 0x80u && args[0] < *(const u32 *)LIGHT_TAB_N)
-        lsc_cone_e = LIGHT_TAB + args[0] * 0x38u;
+    if (args[0] < 0x80u && args[0] < *(const u32 *)LIGHT_TAB_N)
+        lent = LIGHT_TAB + args[0] * 0x38u;
+    lsc_cone_e = (g_popts_eff & POPT_CONE) ? lent : 0u;
     lsc_omni = 1;
-    if (lsc_cone_e && *(const u32 *)lsc_cone_e &&
-        !(*(const float *)(*(const u32 *)lsc_cone_e + 0x14) > 1.59f)) {   /* spot / hemi tag (NaN counts, as comiss/ja) */
+    if (lent && *(const u32 *)lent &&
+        !(*(const float *)(*(const u32 *)lent + 0x14) > 1.59f)) {   /* spot / hemi tag (NaN counts, as comiss/ja) */
         lsc_omni = 0;
         /* a spot light with the camera inside its sphere or within 6 units of
          * its origin fills the screen: draw it fully stock (the own
          * flashlight lost its centre beam / hard-cut on our path) */
         if (g_lgt_nst && (lsc_dist2(centre) < *radius * *radius ||
-                          lsc_dist2((const float *)(lsc_cone_e + 4)) < 36.0f)) {
+                          lsc_dist2((const float *)(lent + 4)) < 36.0f)) {
             g_lgt_near++;
             return 0;
         }
     }
-    lsc_rent = 0;
-    if (g_gov_lv && lsc_omni) {          /* governor shrinks omni lights: sphere arg + entry radius, restored after */
-        *radius *= g_gov_rs;
-        if (args[0] < 0x80u && args[0] < *(const u32 *)LIGHT_TAB_N) {
-            lsc_rent = LIGHT_TAB + args[0] * 0x38u;
-            lsc_rsave = *(u32 *)(lsc_rent + 0x34);
-            *(float *)(lsc_rent + 0x34) *= g_gov_rs;
+    {
+        u32 push_e = 0, push_r = 0;
+        if (g_gov_lv && lsc_omni) {          /* governor shrinks omni lights: sphere arg + entry radius, restored after */
+            float rs = g_gov_rs;
+            if (rs < 0.5f) rs = 0.5f;        /* #1252: strict 50% radius floor */
+            else if (rs > 1.0f) rs = 1.0f;
+            *radius *= rs;
+            if (lent && lsc_rsp < LSC_RSTK_N) {
+                u32 k, dup = 0;
+                for (k = 0; k < lsc_rsp; k++)
+                    if (lsc_rstk_e[k] == lent) { dup = 1; break; }
+                if (!dup) {
+                    push_e = lent;
+                    push_r = *(u32 *)(lent + 0x34);
+                    *(float *)(lent + 0x34) *= rs;
+                }
+            }
+        }
+        if (lsc_rsp < LSC_RSTK_N) {
+            lsc_rstk_e[lsc_rsp] = push_e;
+            lsc_rstk_r[lsc_rsp] = push_r;
+            lsc_rsp++;
+            if (push_e) { lsc_rent = push_e; lsc_rsave = push_r; }
         }
     }
     if (occ_valid && occ_light(centre, *radius)) { lsc_restore_radius(); return 1; }   /* hidden: skip */

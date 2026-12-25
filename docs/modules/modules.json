@@ -75,7 +75,6 @@
   "governor": [
     "src/gov_contract.h",
     "src/gov.c",
-    "src/gov_glue.c",
     "src/gov_waits.c",
     "src/playtest/pt_rate.c",
     "src/asm/42_gov_glue_ab.asm",

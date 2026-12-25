@@ -602,6 +602,10 @@ void GM_ATTR gpu_frame_c(const struct gm_ctx *c)
                 if (sub_us > c->pf_gph_us[i])
                     sub_us = c->pf_gph_us[i];
                 c->pf_gph_us[i] -= sub_us;
+                if ((issued & (1u << c->gm_lgt)) != 0u) {
+                    u32 gs = gns_us_c(c, sub_ns);
+                    c->gov_ph[i] = gs < c->gov_ph[i] ? c->gov_ph[i] - gs : 0u;
+                }
             }
         }
     }
