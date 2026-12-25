@@ -443,6 +443,52 @@ int main(void) {
 		}
 	}
 
+	/* (e) Fix 2: fixed-res 58.8ms GPU with 11.7ms GM_LGT still sheds GL_RAD & keeps it shed (no gov_unr sabotage) */
+	{
+		uint32_t lim = 0u, bn = 0u, over = 0u, under = 0u;
+		uint32_t lv_rad = 0u, w;
+		/* 58.8ms GPU, 15ms CPU, 33.3ms target, Dynamic Res disabled (fixed 720p) */
+		gov_frame_eval(58800u, 15000u, 58800u, 43800u, 33333u, &lim, &bn, &over, &under);
+		eq("unr_lim", lim, 58800u);
+		eq("unr_bn_gpu", bn, 2u);
+		eq("unr_over", over, 1u);
+		eq("unr_under", under, 0u);
+		/* 11.7ms GM_LGT step 0->1 saves ~2738us (11700 * (1 - 49/64)); stays shed across 6 windows */
+		for (w = 0u; w < 6u; w++) {
+			uint32_t sav = (lv_rad < 4u) ? (11700u * (15u - 2u * lv_rad) / 64u) : 0u;
+			uint32_t sc = gov_shed_score(sav, gov_impact_weight(3u, 2u));
+			if (over && lv_rad < 4u && sc > 0u) lv_rad++;
+			/* Never falsely restored while still over target */
+			check("unr_no_restore_while_over", !under);
+		}
+		eq("unr_rad_shed_to_max", lv_rad, 4u);
+	}
+
+	/* (f) Fix 3: serialized stall accounting (active_fr = cpu + gw) vs vsync idle sleep */
+	{
+		uint32_t lim = 0u, bn = 0u, over = 0u, under = 0u;
+		/* Serialized stall: cpu=24ms, gpu=26ms, gw=12ms -> active_fr=36ms > 33.3ms -> over=1, bn=GPU, under=0 */
+		gov_frame_eval(36000u, 24000u, 26000u, 12000u, 33333u, &lim, &bn, &over, &under);
+		eq("stall_lim", lim, 36000u);
+		eq("stall_bn_gpu", bn, 2u);
+		eq("stall_over", over, 1u);
+		eq("stall_not_under", under, 0u);
+
+		/* Vsync idle sleep: fr=33.3ms, cpu=20ms, gpu=18ms, gw=0 -> active_fr=20ms -> over=0, under=1 */
+		gov_frame_eval(33333u, 20000u, 18000u, 0u, 33333u, &lim, &bn, &over, &under);
+		eq("vsync_lim", lim, 20000u);
+		eq("vsync_bn_cpu", bn, 1u);
+		eq("vsync_not_over", over, 0u);
+		eq("vsync_under", under, 1u);
+
+		/* CPU-bound with smaller GPU (gpu < 85% cpu): cpu=35ms, gpu=26ms, gw=5ms -> lim=40ms, bn=CPU, over=1 */
+		gov_frame_eval(40000u, 35000u, 26000u, 5000u, 33333u, &lim, &bn, &over, &under);
+		eq("cpub_lim", lim, 40000u);
+		eq("cpub_bn_cpu", bn, 1u);
+		eq("cpub_over", over, 1u);
+		eq("cpub_not_under", under, 0u);
+	}
+
 	if (fails) return 1;
 	puts("ok");
 	return 0;

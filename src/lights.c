@@ -30,7 +30,12 @@ u32 lsc_rent, lsc_rsave;                 /* governor-scaled entry + its saved ra
 u8  g_lgt_nst = 1, lsc_mused, g_lgt_cur, g_lgt_live = 1;
 u32 g_lgt_near;                          /* spot-light draws left stock (camera at the light) */
 u8  lsc_lst[0x44];                       /* light clip volume (shadow-struct layout; sphere_scissor mode 4 reads) */
-s32 lsc_ltab[18] = { 0, -1, 0,  0, 1, 0,  4, -1, 0,  4, 1, 0,  8, 1, 0,  8, -1, 0 };   /* clip planes; [2,5,8,11,14,17] = bounds */
+struct lsc_plane lsc_ltab[6] = {         /* #1252: IEEE-754 float signs (-1.0f/+1.0f), NOT integer -1 (NaN) / +1 (denormal) */
+    { 0u, -1.0f, 0.0f }, { 0u,  1.0f, 0.0f },
+    { 4u, -1.0f, 0.0f }, { 4u,  1.0f, 0.0f },
+    { 8u,  1.0f, 0.0f }, { 8u, -1.0f, 0.0f },
+};
+_Static_assert(sizeof(lsc_ltab) == 72u, "lsc_ltab 6x12 layout");
 u32 lsc_lc;                              /* light centre for the clip volume */
 float lsc_lr;                            /* light radius (after governor scaling) */
 u32 lsc_ck0;                             /* g_lsc_cone when the pass began */
@@ -92,8 +97,9 @@ static void lgt_volume_c(void)
         lat = far = near = lsc_lr * 1.02f;
     }
     if (lat < 0.0001f || far < 0.0001f) return;   /* degenerate (NaN: proceeds, as comiss/jb) */
-    lsc_ltab[2] = lsc_ltab[5] = lsc_ltab[8] = lsc_ltab[11] = (s32)fbits(lat);
-    lsc_ltab[14] = (s32)fbits(near); lsc_ltab[17] = (s32)fbits(far);
+    lsc_ltab[0].off_scale = lsc_ltab[1].off_scale = lsc_ltab[2].off_scale = lsc_ltab[3].off_scale = lat;
+    lsc_ltab[4].off_scale = near;
+    lsc_ltab[5].off_scale = far;
     lst[0x40 / 4] = 0x3F800000u;         /* plane offsets absolute (r = 1) */
     g_lgt_cur = 1;
 }

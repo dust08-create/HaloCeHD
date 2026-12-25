@@ -251,4 +251,34 @@ static inline uint32_t gov_rad_scale_pm(uint32_t step)
 	return 1000u - 125u * step;
 }
 
+/* Frame limit, bottleneck, and over/under evaluation (#1252).
+ * active_fr = cpu_us + gw_us accounts for serialized CPU+GPU sync stalls while
+ * excluding vsync/limiter idle sleep (frame_us - active_fr).
+ * out_bn: 1 = CPU-bound (GR_CPU), 2 = GPU-bound (GR_GPU). */
+static inline void gov_frame_eval(uint32_t frame_us, uint32_t cpu_us,
+				  uint32_t gpu_us, uint32_t gw_us,
+				  uint32_t target_us, uint32_t *out_lim,
+				  uint32_t *out_bn, uint32_t *out_over,
+				  uint32_t *out_under)
+{
+	uint32_t active_fr = cpu_us + gw_us;
+	uint32_t lim = cpu_us > gpu_us ? cpu_us : gpu_us;
+	uint32_t bn;
+
+	if (active_fr > lim)
+		lim = active_fr;
+	bn = (gpu_us > cpu_us + cpu_us / 10u ||
+	      (gw_us * 10u > frame_us && gpu_us * 100u >= cpu_us * 85u))
+		     ? 2u
+		     : 1u;
+	if (out_lim)
+		*out_lim = lim;
+	if (out_bn)
+		*out_bn = bn;
+	if (out_over)
+		*out_over = (target_us != 0u && lim * 100u > target_us * 92u) ? 1u : 0u;
+	if (out_under)
+		*out_under = (target_us != 0u && lim * 100u < target_us * 85u) ? 1u : 0u;
+}
+
 #endif /* H7_GOV_CONTRACT_H */
