@@ -22,18 +22,7 @@
 g_dyn_H        equ OCC_g_dyn_H            ; render height in use (0 = off; 32 / 42 / 61 read it)
 g_dyn_maxH     equ OCC_g_dyn_maxH
 g_dyn_minH     equ OCC_g_dyn_minH
-g_dyn_sum      equ OCC_g_dyn_sum
-g_dyn_n        equ OCC_g_dyn_n
-g_dyn_good     equ OCC_g_dyn_good
-g_dyn_probe    equ OCC_g_dyn_probe
-g_dyn_up_wait  equ OCC_g_dyn_up_wait
 g_dyn_changes  equ OCC_g_dyn_changes
-g_dyn_valid    equ OCC_g_dyn_valid
-g_dyn_tsc      equ OCC_g_dyn_tsc
-g_dyn_ema      equ OCC_g_dyn_ema
-g_dyn_skip     equ OCC_g_dyn_skip
-g_dyn_gdiv     equ OCC_g_dyn_gdiv
-g_dyn_win      equ OCC_g_dyn_win
 g_dyn_fps      equ OCC_g_dyn_fps
 g_dyn_test     equ OCC_g_dyn_test         ; ini dyn_test (42 / 60 read and write it)
 g_dyn_tcount   equ OCC_g_dyn_tcount
@@ -102,16 +91,12 @@ dyn_test_shot:
     popad
     ret
 
-; DYNAMIC RESOLUTION controller, once per frame from present_hook (pushad).
-; g_dyn_force / g_gov_en are 42_gov_glue_ab.asm's cells: snapshot arguments.
+; DYNAMIC RESOLUTION test-sweep hook, once per frame from present_hook (pushad).
 dyn_tick:
     pushad
-    movzx   eax, byte [g_gov_en]
-    push    eax
-    push    dword [g_dyn_force]
     push    dyn_bridge_tab
     call    OCC_dyn_tick_c
-    add     esp, 12
+    add     esp, 4
     popad
     ret
 

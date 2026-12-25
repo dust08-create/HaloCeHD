@@ -4,7 +4,9 @@
 ; sibling asm readers and the 10-instruction gov_tick XMM/dyn_set_level trampoline.
 POPT_ALL    equ 0xFE                          ; every PERF OPT (60_debug_tools.asm ini_load)
 ab_slots    equ OCC_ab_slots
+%ifdef TELEM
 g_dyn_force equ OCC_g_dyn_force
+%endif
 gov_t       equ OCC_gov_t
 gov_cpu_tsc equ OCC_gov_cpu_tsc
 gov_gw_prev equ OCC_gov_gw_prev
