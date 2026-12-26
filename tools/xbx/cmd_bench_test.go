@@ -136,6 +136,7 @@ func newBenchFake(t *testing.T) *benchFake {
 	syms := rlSyms(map[string]uint32{
 		"telem_on": aTelemOn, "dv_avail_tot": aAvailTot, "dv_avail_min": aAvailMin,
 		"dv_avail_now": aAvailNow, "dv_mem": aDvMem, "dv_img": aDvImg, "telem_vp": aTelemVP, "xl_tick": fakeBase + 0x300,
+		"OCC_gown_chk": fakeBase + 0x224, "OCC_gown_first": fakeBase + 0x228,
 	})
 	e.nm("tfake", syms)
 	e.nm("tbase", syms)
@@ -402,6 +403,7 @@ func TestBenchMemPressureFlag(t *testing.T) {
 		"telem_on": fakeBase + 0x200, "dv_avail_tot": fakeBase + 0x204, "dv_avail_min": fakeBase + 0x208,
 		"dv_avail_now": fakeBase + 0x20C, "dv_mem": fakeBase + 0x210, "dv_img": fakeBase + 0x214,
 		"telem_vp": fakeBase + 0x218, "xl_tick": fakeBase + 0x300, "mem_press_force": aPress,
+		"OCC_gown_chk": fakeBase + 0x224, "OCC_gown_first": fakeBase + 0x228,
 	})
 	bf.env.nm("tfake", syms)
 	var pokes []uint32

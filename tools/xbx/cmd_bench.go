@@ -153,9 +153,9 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 			baselineReceipt := fs.String("baseline-receipt", "", "baseline receipt JSON")
 			noPerfFail := fs.Bool("no-perf-fail", false, "ignore perf regression")
 			memPressure := fs.Bool("mem-pressure", false, "force max memory pressure via mem_press_force")
-			gownChk := fs.Bool("gown-chk", true, "enable OCC_gown_chk=2 and fail on any GOK_* violation (#1383)")
-			visualOracle := fs.Bool("visual-oracle", false, "capture still-camera base-vs-head PNG diff + flicker burst (#1383)")
-			smoke1080i := fs.Bool("smoke-1080i", false, "run 1080i smoke pass with gown_chk=2 (#1383)")
+			gownChk := fs.Bool("gown-chk", true, "enable OCC_gown_chk=2 and fail closed on any GOK_* violation (#1383)")
+			visualOracle := fs.Bool("visual-oracle", true, "in A/B mode, capture still-camera base-vs-head PNG diff + flicker burst (#1383)")
+			smoke1080i := fs.Bool("smoke-1080i", false, "run 1080i smoke pass with gown_chk=2 and physH==1080 check (#1383)")
 			return func(c *Ctx, pos xss) int {
 				usage := func(msg string) int { return c.use(msg) }
 				badFile := func(err error) int { return c.RefuseErr("bad-file", err) }
@@ -336,19 +336,22 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 						var gownChkA, gownFirstA uint32
 						if *gownChk {
 							if gownChkA, err = lookup("OCC_gown_chk"); err != nil {
-								gownChkA, err = lookup("gown_chk")
-							}
-							if err == nil {
-								if gownFirstA, err = lookup("OCC_gown_first"); err != nil {
-									gownFirstA, err = lookup("gown_first")
+								if gownChkA, err = lookup("gown_chk"); err != nil {
+									return xef("gown-chk: lookup gown_chk failed: %v", err)
 								}
 							}
-							if err == nil && gownChkA != 0 && gownFirstA != 0 {
-								_ = poke(gownFirstA+28, appendU32(nil, 0), "gown_first[7] reset")
-								_ = poke(gownChkA, appendU32(nil, 2), "gown_chk=2")
-								defer func() { _ = poke(gownChkA, appendU32(nil, 0), "gown_chk=0") }()
+							if gownFirstA, err = lookup("OCC_gown_first"); err != nil {
+								if gownFirstA, err = lookup("gown_first"); err != nil {
+									return xef("gown-chk: lookup gown_first failed: %v", err)
+								}
 							}
-							err = nil
+							if err = poke(gownFirstA+28, appendU32(nil, 0), "gown_first[7] reset"); err != nil {
+								return xef("gown-chk: reset gown_first[7]: %v", err)
+							}
+							if err = poke(gownChkA, appendU32(nil, 2), "gown_chk=2"); err != nil {
+								return xef("gown-chk: enable gown_chk=2: %v", err)
+							}
+							defer func() { _ = poke(gownChkA, appendU32(nil, 0), "gown_chk=0") }()
 						}
 						med := func(d *xfl, v xfl) {
 							if len(v) > 0 {
@@ -379,19 +382,22 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 							med(&a.cpuMeds, cms)
 							med(&a.gpuMeds, gms)
 						}
-						if *gownChk && gownFirstA != 0 {
-							if b, ok, perr := s.X.peek1(gownFirstA, 32, s.Soon()); perr == nil && ok && len(b) == 32 {
-								if tot := le32(b, 28); tot > 0 {
-									gownTotal += tot
-									return xef("gown_chk=2 violation: total=%d kind=%d region=%d method=%#x val=%#x",
-										tot, le32(b, 0), le32(b, 4), le32(b, 8), le32(b, 12))
-								}
+						if *gownChk {
+							b, ok, perr := s.X.peek1(gownFirstA, 32, s.Soon())
+							if perr != nil || !ok || len(b) != 32 {
+								return xef("gown-chk: peek gown_first failed: ok=%v len=%d err=%v", ok, len(b), perr)
+							}
+							if tot := le32(b, 28); tot > 0 {
+								gownTotal += tot
+								return xef("gown_chk=2 violation: total=%d kind=%d region=%d method=%#x val=%#x",
+									tot, le32(b, 0), le32(b, 4), le32(b, 8), le32(b, 12))
 							}
 						}
 						return nil
 					}
 					var cover, baseTag, headTag string
 					var visualDiffs []VisualDiffResult
+					var smoke1080iOK bool
 					ran := xmb{}
 					captureStill := func(tag string, tg benchTarget, burst int) ([]string, error) {
 						if _, err := s.EnsureMenu(pm, c.Ticket); err != nil {
@@ -432,6 +438,12 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 							extra["gown_violations"] = gownTotal
 							if gownTotal > 0 {
 								failG("gown_error", xef("gown_chk=2 reported %d violation(s)", gownTotal))
+							}
+						}
+						if *smoke1080i {
+							extra["smoke_1080i"] = smoke1080iOK
+							if !smoke1080iOK {
+								failG("smoke_1080i_error", xef("1080i smoke pass did not complete cleanly"))
 							}
 						}
 						if len(visualDiffs) > 0 {
@@ -563,18 +575,69 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 								}
 							}
 							if err == nil && k == 1 && *smoke1080i && i == *samples-1 {
-								if symT, serr := s.Symbols(); serr == nil {
-									if rpA, rerr := tableLookup(symT)("g_res_pending"); rerr == nil {
-										if err = s.X.poke1(rpA, appendU32(nil, 4), "res_pending=1080i", s.Soon()); err == nil {
-											time.Sleep(800 * time.Millisecond)
-											_, err = s.EnsureMenu(pm, c.Ticket)
-											if err == nil {
-												_, err = s.SceneLoad(targets[0].name, mapPathOf(targets[0].level), targets[0].diff)
-											}
-											time.Sleep(500 * time.Millisecond)
-											_ = s.X.poke1(rpA, appendU32(nil, 3), "res_pending=720p", s.Soon())
-											time.Sleep(600 * time.Millisecond)
+								symT, serr := s.Symbols()
+								if serr != nil {
+									err = xef("smoke-1080i: symbols: %v", serr)
+								} else {
+									lkp := tableLookup(symT)
+									rpA, rerr := lkp("g_res_pending")
+									phA, phErr := lkp("g_cur_physH")
+									gcA, gcErr := lkp("OCC_gown_chk")
+									if gcErr != nil {
+										gcA, gcErr = lkp("gown_chk")
+									}
+									gfA, gfErr := lkp("OCC_gown_first")
+									if gfErr != nil {
+										gfA, gfErr = lkp("gown_first")
+									}
+									switch {
+									case rerr != nil:
+										err = xef("smoke-1080i: lookup g_res_pending: %v", rerr)
+									case phErr != nil:
+										err = xef("smoke-1080i: lookup g_cur_physH: %v", phErr)
+									case gcErr != nil || gfErr != nil:
+										err = xef("smoke-1080i: lookup gown_chk/gown_first: %v / %v", gcErr, gfErr)
+									default:
+										err = s.X.poke1(gfA+28, appendU32(nil, 0), "1080i gown_first[7] reset", s.Soon())
+										if err == nil {
+											err = s.X.poke1(gcA, appendU32(nil, 2), "1080i gown_chk=2", s.Soon())
 										}
+										if err == nil {
+											err = s.X.poke1(rpA, appendU32(nil, 4), "res_pending=1080i", s.Soon())
+										}
+										if err == nil {
+											time.Sleep(900 * time.Millisecond)
+											b, ok, perr := s.X.peek1(phA, 4, s.Soon())
+											if perr != nil || !ok || len(b) != 4 || le32(b, 0) != 1080 {
+												gotH := uint32(0)
+												if len(b) == 4 {
+													gotH = le32(b, 0)
+												}
+												err = xef("smoke-1080i: expected g_cur_physH=1080, got %d (ok=%v err=%v)", gotH, ok, perr)
+											}
+										}
+										if err == nil {
+											_, err = s.EnsureMenu(pm, c.Ticket)
+										}
+										if err == nil {
+											_, err = s.SceneLoad(targets[0].name, mapPathOf(targets[0].level), targets[0].diff)
+										}
+										if err == nil {
+											time.Sleep(600 * time.Millisecond)
+											b, ok, perr := s.X.peek1(gfA, 32, s.Soon())
+											if perr != nil || !ok || len(b) != 32 {
+												err = xef("smoke-1080i: peek gown_first failed: ok=%v err=%v", ok, perr)
+											} else if tot := le32(b, 28); tot > 0 {
+												gownTotal += tot
+												err = xef("smoke-1080i: gown_chk=2 reported %d violation(s) (kind=%d region=%d method=%#x)",
+													tot, le32(b, 0), le32(b, 4), le32(b, 8))
+											} else {
+												smoke1080iOK = true
+											}
+										}
+										_ = s.X.poke1(gcA, appendU32(nil, 0), "1080i gown_chk=0", s.Soon())
+										_ = s.X.poke1(rpA, appendU32(nil, 3), "res_pending=720p", s.Soon())
+										time.Sleep(600 * time.Millisecond)
 									}
 								}
 							}
