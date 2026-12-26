@@ -295,18 +295,24 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 							return err
 						}
 						lookup := tableLookup(t)
-						var ramAddrs [5]uint32
-						for i, name := range xsplit("dv_avail_tot,dv_avail_min,dv_avail_now,dv_mem,dv_img", ",") {
-							if ramAddrs[i], err = lookup(name); err != nil {
+						poke := func(a uint32, d xbs, tag string) error { return s.X.poke1(a, d, tag, s.Soon()) }
+						var addrs [6]uint32
+						for i, name := range xsplit("dv_avail_tot,dv_avail_min,dv_avail_now,dv_mem,dv_img,telem_vp", ",") {
+							if addrs[i], err = lookup(name); err != nil {
 								return err
 							}
 						}
+						ramAddrs, vpAddr := [5]uint32(addrs[:5]), addrs[5]
+						if err = poke(vpAddr, xbs{15, 15}, "vpad on"); err != nil {
+							return err
+						}
+						defer func() { _ = poke(vpAddr, xbs{0, 0}, "vpad off") }()
 						if tscA, e1 := lookup("g_tsc_per_us"); *stockCPU && e1 == nil {
 							if pmA, e2 := lookup("g_slow_pm"); e2 == nil {
 								if b, ok, err := s.X.peek1(tscA, 4, s.Soon()); err == nil && ok && len(b) == 4 {
 									if tsc := le32(b, 0); tsc > 900 && tsc <= 4000 {
-										if err := s.X.poke1(pmA, appendU32(nil, min(max((tsc*1000+366)/733, 1000), 4000)), "g_slow_pm stock-cpu", s.Soon()); err != nil {
-											return xef("stock-cpu g_slow_pm poke failed: %v", err)
+										if err = poke(pmA, appendU32(nil, min(max((tsc*1000+366)/733, 1000), 4000)), "g_slow_pm"); err != nil {
+											return err
 										}
 									}
 								}
@@ -315,11 +321,9 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 						var mpAddr uint32
 						if *memPressure {
 							if mpAddr, err = lookup("mem_press_force"); err != nil {
-								return xef("--mem-pressure requires mem_press_force symbol (dev build): %v", err)
+								return xef("mem_press_force: %v", err)
 							}
-							defer func() {
-								_ = s.X.poke1(mpAddr, appendU32(nil, 0), "mem_press_force off", s.Soon())
-							}()
+							defer func() { _ = poke(mpAddr, appendU32(nil, 0), "mp off") }()
 						}
 						med := func(d *xfl, v xfl) {
 							if len(v) > 0 {
@@ -329,8 +333,8 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 						}
 						for i, tg := range targets {
 							if *memPressure {
-								if err := s.X.poke1(mpAddr, appendU32(nil, 1), "mem_press_force on", s.Soon()); err != nil {
-									return xef("mem_press_force poke failed: %v", err)
+								if err = poke(mpAddr, appendU32(nil, 1), "mp on"); err != nil {
+									return err
 								}
 								time.Sleep(benchMemPressSettle)
 							}
@@ -368,7 +372,7 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 							gateOK, gateNote = gateOK && okCmp, gateNote+noteCmp
 						}
 						ok := head.RAMOK && gateOK
-						m := M{"ok": ok, "ram_cap_mb": *ramCap, "samples": *samples, "frames": *frames, "ram_ok": head.RAMOK}
+						m := M{"ok": ok, "ram_cap_mb": *ramCap, "samples": *samples, "frames": *frames, "ram_ok": head.RAMOK, "vpad_exclusive": true, "god_mode": true}
 						if *headSHA != "" {
 							m["head_sha"] = *headSHA
 						}
@@ -543,21 +547,21 @@ func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr St
 			}
 			es[i] = qEntry{Frame: uint32(1 + i*seg), ID: nextQID(), Kind: qkPad, Fl: qfRel | qfMask, B: uint32(seg), D: d}
 		}
-		rel := qEntry{Frame: uint32(1 + len(benchMotionSticks)*seg), ID: nextQID(), Kind: qkPad, Fl: qfRel | qfRelease | qfClearMask}
+		rel := qEntry{Frame: uint32(1 + len(benchMotionSticks)*seg), ID: nextQID(), Kind: qkPad, Fl: qfRel | qfRelease}
 		es[len(benchMotionSticks)] = rel
 		if _, err = s.X.Queue(es, s.Soon()); err != nil {
 			return
 		}
 		defer func() {
-			fid := nextQID()
-			if _, qerr := s.X.Queue([]qEntry{{Frame: 0, ID: fid, Kind: qkFlush, Fl: qfRel}}, s.Soon()); qerr == nil {
-				_, _, _ = s.X.WaitResult(fid, qWait{Poll: 10 * xms}, s.Soon())
-			}
-			rel.Frame, rel.ID = 0, nextQID()
-			if _, qerr := s.X.Queue([]qEntry{rel}, s.Soon()); qerr == nil {
-				_, _, _ = s.X.WaitResult(rel.ID, qWait{Poll: 10 * xms}, s.Soon())
+			for _, e := range []qEntry{{Kind: qkFlush, Fl: qfRel}, {Kind: qkPad, Fl: qfRel | qfRelease}} {
+				e.ID = nextQID()
+				if _, qerr := s.X.Queue([]qEntry{e}, s.Soon()); qerr == nil {
+					_, _, _ = s.X.WaitResult(e.ID, qWait{Poll: 10 * xms}, s.Soon())
+				}
 			}
 		}()
+	} else if d, perr := pm.encode(PadState{}); perr == nil {
+		_, _ = s.X.Queue([]qEntry{{Frame: 1, ID: nextQID(), Kind: qkPad, Fl: qfRel, B: 1, D: d}}, s.Soon())
 	}
 	var recs []xbs
 	end := xnow().Add(max(s.Timeout, xdur(wantFrames)*100*xms))
@@ -645,8 +649,8 @@ func summarizeBench(tag string, targets []benchTarget, acc []sceneAcc, ramCap fl
 		if sc.GPUMedianMS > 0 {
 			gpuMeds = append(gpuMeds, sc.GPUMedianMS)
 		}
-		if sc.FreeRAMMB > 0 && (out.FreeRAMMB == 0 || sc.FreeRAMMB < out.FreeRAMMB) {
-			out.FreeRAMMB = sc.FreeRAMMB
+		if sc.FreeRAMMB > 0 {
+			out.FreeRAMMB = min(cmp.Or(out.FreeRAMMB, sc.FreeRAMMB), sc.FreeRAMMB)
 		}
 		out.P95MS, out.CPUP95MS, out.GPUP95MS = max(out.P95MS, sc.P95MS), max(out.CPUP95MS, sc.CPUP95MS), max(out.GPUP95MS, sc.GPUP95MS)
 		out.NoiseMS, out.CPUNoiseMS, out.GPUNoiseMS, out.PeakRAMMB = max(out.NoiseMS, sc.NoiseMS), max(out.CPUNoiseMS, sc.CPUNoiseMS), max(out.GPUNoiseMS, sc.GPUNoiseMS), max(out.PeakRAMMB, sc.PeakRAMMB)
@@ -676,13 +680,12 @@ func saveBenchReceipt(sha string, m M) (string, error) {
 		return "", xef("head_sha %q is not a file name", sha)
 	}
 	dir, la := xenv("H7_STATE"), xenv("LOCALAPPDATA")
-	switch {
-	case dir != "":
+	if dir != "" {
 		dir = pjoin(dir, "receipts")
-	case la != "":
+	} else if la != "" {
 		dir = pjoin(la, "h7", "state", "receipts")
-	default:
-		return "", xef("no $H7_STATE or %%LOCALAPPDATA%% to save the receipt under")
+	} else {
+		return "", xef("no H7_STATE or LOCALAPPDATA")
 	}
 	b, err := json.MarshalIndent(m, "", "  ")
 	if err == nil {

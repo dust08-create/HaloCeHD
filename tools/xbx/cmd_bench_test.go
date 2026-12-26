@@ -123,6 +123,7 @@ func newBenchFake(t *testing.T) *benchFake {
 		aAvailNow = fakeBase + 0x20C
 		aDvMem    = fakeBase + 0x210
 		aDvImg    = fakeBase + 0x214
+		aTelemVP  = fakeBase + 0x218
 	)
 	writeRAM := func() {
 		binary.LittleEndian.PutUint32(e.f.mem[aAvailTot-fakeBase:], 32768)
@@ -134,7 +135,7 @@ func newBenchFake(t *testing.T) *benchFake {
 	writeRAM()
 	syms := rlSyms(map[string]uint32{
 		"telem_on": aTelemOn, "dv_avail_tot": aAvailTot, "dv_avail_min": aAvailMin,
-		"dv_avail_now": aAvailNow, "dv_mem": aDvMem, "dv_img": aDvImg, "xl_tick": fakeBase + 0x300,
+		"dv_avail_now": aAvailNow, "dv_mem": aDvMem, "dv_img": aDvImg, "telem_vp": aTelemVP, "xl_tick": fakeBase + 0x300,
 	})
 	e.nm("tfake", syms)
 	e.nm("tbase", syms)
@@ -400,7 +401,7 @@ func TestBenchMemPressureFlag(t *testing.T) {
 	syms := rlSyms(map[string]uint32{
 		"telem_on": fakeBase + 0x200, "dv_avail_tot": fakeBase + 0x204, "dv_avail_min": fakeBase + 0x208,
 		"dv_avail_now": fakeBase + 0x20C, "dv_mem": fakeBase + 0x210, "dv_img": fakeBase + 0x214,
-		"xl_tick": fakeBase + 0x300, "mem_press_force": aPress,
+		"telem_vp": fakeBase + 0x218, "xl_tick": fakeBase + 0x300, "mem_press_force": aPress,
 	})
 	bf.env.nm("tfake", syms)
 	var pokes []uint32
@@ -957,7 +958,7 @@ func captureMotionBatches(bf *benchFake) *[][]qEntry {
 		if op == queueOp {
 			var kept []qEntry
 			for _, e := range decodeTestQueue(q) {
-				if e.Kind == qkFlush || (e.Kind == qkPad && (e.Fl&qfMask != 0 || e.Fl&qfClearMask != 0)) {
+				if e.Kind == qkFlush || (e.Kind == qkPad && (e.Fl&(qfMask|qfRelease|qfClearMask) != 0)) {
 					kept = append(kept, e)
 				}
 			}
@@ -992,10 +993,10 @@ func TestBenchMotionScriptedAndDisable(t *testing.T) {
 	if got.MotionProfile != benchMotionProfile || !reflect.DeepEqual(got.MotionPhases, wantPhases) {
 		t.Fatalf("motion receipt fields = (%q, %v), want (%q, %v)", got.MotionProfile, got.MotionPhases, benchMotionProfile, wantPhases)
 	}
-	// Normal exit queues 6 holds + scheduled rel, then unconditional defer flushes and releases/unmasks before returning.
+	// Normal exit queues 6 holds + scheduled rel, then unconditional defer flushes and releases before returning (runPass restores telem_vp).
 	if len(*batches) != 3 || len((*batches)[0]) != 7 ||
 		len((*batches)[1]) != 1 || (*batches)[1][0].Kind != qkFlush || (*batches)[1][0].Fl != qfRel ||
-		len((*batches)[2]) != 1 || (*batches)[2][0].Kind != qkPad || (*batches)[2][0].Frame != 0 || (*batches)[2][0].Fl != qfRel|qfRelease|qfClearMask {
+		len((*batches)[2]) != 1 || (*batches)[2][0].Kind != qkPad || (*batches)[2][0].Frame != 0 || (*batches)[2][0].Fl != qfRel|qfRelease {
 		t.Fatalf("unexpected normal motion batches: %+v", *batches)
 	}
 	b0 := (*batches)[0]
@@ -1015,8 +1016,8 @@ func TestBenchMotionScriptedAndDisable(t *testing.T) {
 			t.Fatalf("phase %d sticks = %v, want %v", i, [3]int16{lx, ly, rx}, wantRaw[i])
 		}
 	}
-	if rel := b0[6]; rel.Frame != 13 || rel.Fl != qfRel|qfRelease|qfClearMask || rel.A != 0 {
-		t.Fatalf("release entry = %+v, want Frame=13 Fl=qfRel|qfRelease|qfClearMask A=0", rel)
+	if rel := b0[6]; rel.Frame != 13 || rel.Fl != qfRel|qfRelease || rel.A != 0 {
+		t.Fatalf("release entry = %+v, want Frame=13 Fl=qfRel|qfRelease A=0", rel)
 	}
 
 	*batches = nil
@@ -1046,7 +1047,44 @@ func TestBenchMotionScriptedAndDisable(t *testing.T) {
 	if code == ExitOK {
 		t.Fatal("expected error exit on mid-PullRing failure")
 	}
-	if len(*batches) != 3 || (*batches)[1][0].Kind != qkFlush || (*batches)[2][0].Fl != qfRel|qfRelease|qfClearMask {
-		t.Fatalf("mid-PullRing error must flush before qfClearMask release, got %+v", *batches)
+	if len(*batches) != 3 || (*batches)[1][0].Kind != qkFlush || (*batches)[2][0].Fl != qfRel|qfRelease {
+		t.Fatalf("mid-PullRing error must flush before qfRelease, got %+v", *batches)
+	}
+}
+
+func TestBenchVPadExclusiveAndGodMode(t *testing.T) {
+	bf := newBenchFake(t)
+	var seenDuringLoad [2]byte
+	bf.fq.onScene = func(fq *fakeQ, e qEntry) {
+		seenDuringLoad = [2]byte{bf.env.f.mem[0x218], bf.env.f.mem[0x219]}
+	}
+	code, out, errs := bf.env.run("bench", "--scenes", "a30_sun,b30_battle", "--samples", "1", "--frames", "6", "--json")
+	if code != ExitOK {
+		t.Fatalf("bench failed: exit %d\nstdout: %s\nstderr: %s", code, out, errs)
+	}
+	if seenDuringLoad != ([2]byte{0x0F, 0x0F}) {
+		t.Fatalf("telem_vp during SceneLoad = %x, want 0f0f", seenDuringLoad)
+	}
+	if got := [2]byte{bf.env.f.mem[0x218], bf.env.f.mem[0x219]}; got != ([2]byte{0x00, 0x00}) {
+		t.Fatalf("telem_vp after exit = %x, want 0000", got)
+	}
+	var rec struct {
+		VPadExclusive bool `json:"vpad_exclusive"`
+		GodMode       bool `json:"god_mode"`
+	}
+	if err := json.Unmarshal([]byte(out), &rec); err != nil || !rec.VPadExclusive || !rec.GodMode {
+		t.Fatalf("receipt flags = %+v (err=%v), want vpad_exclusive=true god_mode=true", rec, err)
+	}
+
+	// Mid-bench failure (god-on refused) must still restore telem_vp to {0x00, 0x00}.
+	p := filepath.Join(bf.dataDir, "toggles.tsv")
+	b, _ := os.ReadFile(p)
+	_ = os.WriteFile(p, []byte(strings.Replace(string(b), hex32(benchGodAddr), hex32(fakeBase+0x800), 1)), 0o644)
+	code, _, _ = bf.env.run("bench", "--scenes", "a30_sun", "--samples", "1", "--frames", "6", "--json")
+	if code == ExitOK {
+		t.Fatal("expected error exit on god failure")
+	}
+	if got := [2]byte{bf.env.f.mem[0x218], bf.env.f.mem[0x219]}; got != ([2]byte{0x00, 0x00}) {
+		t.Fatalf("telem_vp after error = %x, want 0000", got)
 	}
 }
