@@ -16,6 +16,7 @@ import (
 // preferred, not required.
 
 const crashDriver = `
+#define H7_CRUMB_HOSTTEST 1
 #include <stdio.h>
 #include <stdint.h>
 #include <string.h>
