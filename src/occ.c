@@ -127,7 +127,7 @@ void occ_ov_syms(void)
     OVSYM(decn); OVSYM(decocc); OVSYM(decstack); OVSYM(sky_n); OVSYM(sky_keep); OVSYM(flrn); OVSYM(flrhid);
 }
 
-u16 *occ_zb;                       /* set by the asm side (ExAllocatePool, 72 KB) */
+/* #1232: legacy CPU occ_zb (72 KB) & occ_raster.c retired; GPU occ_hyb.c owns visibility via hiz[]/hizx[]. */
 /* (governor M0, occ_gl, the governor's culler level, is gone - the culler is never shed; GL_OCC is reserved) */
 u32 occ_valid;                     /* camera usable this window */
 
@@ -248,21 +248,11 @@ void occ_restore(void);
 extern u32 occ_chk_i, occ_mism;
 static u32 occ_mism0;
 u32 occ_vcount;                    /* vertex count of the current range (0 = unknown) */
-static inline void rt_reset(void);
-/* written span per buffer row (zx0 > zx1 = row untouched): occ_frame clears only what the last
- * window wrote, hi-Z / sky rects skip the untouched texels (the buffer stays all-zero outside the spans) */
 static u8 zx0[OH], zx1[OH];
-static u16 *zb_clr;                       /* buffer the spans describe (other / first -> full clear) */
-static u32 occ_zb_dirty;                  /* #1206 Slice D: occ_frame defers the buffer clear; set until occ_zb_flush ran or hyb_collect rewrote every texel */
-static inline void zspan(int y, int xl, int xr)
-{
-    if (xl < zx0[y]) zx0[y] = (u8)xl;
-    if (xr > zx1[y]) zx1[y] = (u8)xr;
-}
 static void proj_setup(void);
 static void occ_fx_stamps_wrap(void);    /* (occ_objects.c) */
 #ifdef OCC_HYB
-extern u32 hyb_used;                      /* (occ_hyb.c): this window's occ_zb is the GPU depth */
+extern u32 hyb_used;                      /* (occ_hyb.c): this window's hi-Z is the GPU depth */
 extern u32 hyb_scn_used;                  /* (occ_hyb.c): ... and it already holds the scenery occluders (#1206 Slice B) */
 static u32 hy_primary;                    /* window 0, not the mirror pass (occ_frame) */
 void hyb_snap(void);
@@ -272,29 +262,6 @@ void hyb_frame(void);
 #endif
 #pragma GCC push_options
 #pragma GCC optimize("Os")
-/* #1206 Slice D: the 72 KB buffer clear, run lazily by the first CPU user of the window (occ_draw mode 0 / 1, occ_scen_raster, occ_hiz_build, the
- * texel scans). A window whose depth came from the GPU (hyb_collect) overwrites all 72 KB itself and never pays it. After a full clear (new buffer)
- * or the last window's written spans only; the spans are reset here, after they were used. */
-static __attribute__((noinline)) void occ_zb_flush(void)
-{
-    u32 i, *z = (u32 *)occ_zb;
-    occ_zb_dirty = 0;
-    if (!occ_zb) return;
-    if (zb_clr != occ_zb) {                             /* q 0 = infinitely far */
-        u32 n = OW * OH / 2;
-        __asm__ volatile("rep stosl" : "+D"(z), "+c"(n) : "a"(0u) : "memory");
-        zb_clr = occ_zb;
-        occ_st.zclr += OW * OH;
-    } else
-        for (i = 0; i < OH; i++)                        /* last window's spans only */
-            if (zx0[i] <= zx1[i]) {
-                u32 a = zx0[i] >> 1, b = zx1[i] >> 1, *zr = z + i * (OW / 2);   /* (u32 pairs) */
-                occ_st.zclr += (b - a + 1) * 2;
-                for (; a <= b; a++) zr[a] = 0;
-            }
-    for (i = 0; i < OH; i++) { zx0[i] = 0xFF; zx1[i] = 0; }
-}
-#define ZB_NEED() do { if (__builtin_expect(occ_zb_dirty, 0)) occ_zb_flush(); } while (0)
 u32 occ_frame(void)
 {
     CV_SCOPE(CV_FRAME);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
@@ -305,7 +272,6 @@ u32 occ_frame(void)
     occ_valid = 0;
     hiz_ok = 0;
     occ_rec_n = 0;
-    rt_reset();                           /* raster target = the occluder buffer */
     occ_win_id++;                         /* never repeats (occ_st.windows restarts per frame) */
     if (!occ_win_id) occ_win_id = 1;
     if (!(occ_win_id & 0xFFFFu)) occ_fx_stamps_wrap();    /* (the transparent-part stamps are u16) */
@@ -314,7 +280,6 @@ u32 occ_frame(void)
     hyb_used = 0; hyb_scn_used = 0;
     hy_primary = *(volatile const s16 *)0x2FC6C0 == 0 && *(volatile const s16 *)0x2FC6C2 == 0;
 #endif
-    if (!occ_zb) return 0;
     FC_USE();                                          /* fc_window (occ_restore_win) filled fc_w for this window; the basis is valid for mirrors too */
     for (i = 0; i < 3; i++) { cP[i] = fc_w.pv.pos[i]; cF[i] = fc_w.pv.fwd[i]; cU[i] = fc_w.pv.up[i]; cR[i] = fc_w.pv.right[i]; }
     for (i = 0; i < 5; i++) {
@@ -330,14 +295,12 @@ u32 occ_frame(void)
     sxk = (float)OW / (tmax - tmin);
     syk = (float)OH / (umax - umin);
     proj_setup();
-    occ_zb_dirty = 1;                                   /* the clear is lazy (occ_zb_flush) */
     occ_valid = 1;
     return 1;
 }
 
 /* end of a frame (Present): publish the counters */
 float front = 1.0f;                       /* +1: area > 0 is front facing */
-extern u32 occ_bf_skip, occ_tiny_skip;
 u32 occ_frame_no;
 static void t0d_frame(void);
 #ifdef OCC_DISK_WIP                           /* #1206 Slice D: the <map>.occ disk LRU is deferred (default OFF), see src/occ_disk.c and culler.md */
@@ -375,17 +338,7 @@ void occ_publish(void)
     { hyb_frame(); }             /* hybrid V1 end of frame (nothing while hyb_on = 0) */
 #endif
     occ_disk_tick();             /* #1206 Slice 6b (OCC_DISK_WIP only, #1206 Slice D: off by default) */
-    {   /* the winding most level triangles in view have is the front face (the
-         * GPU culls the other); switch only on a clear 2:1 majority over >= 200 triangles */
-        extern u32 occ_wpos, occ_wneg;
-        if (occ_wpos + occ_wneg >= 200) {
-            if (front > 0.0f && occ_wneg > 2u * occ_wpos) front = -1.0f;
-            else if (front < 0.0f && occ_wpos > 2u * occ_wneg) front = 1.0f;
-        }
-        occ_st.wpos = occ_wpos; occ_st.wneg = occ_wneg; occ_st.bfs = occ_bf_skip; occ_st.tiny = occ_tiny_skip;
-        occ_st.front = front > 0.0f ? 1u : 2u;
-        occ_wpos = occ_wneg = occ_bf_skip = occ_tiny_skip = 0;
-    }
+    occ_st.front = 1u;
     occ_frame_no++;
     occ_pdbg_n = 0;
     occ_last = occ_st;
@@ -400,7 +353,47 @@ void occ_publish(void)
 /* #1206 Slice 4: generic elastic cache priority registration (implemented in src/gov.c) */
 enum { GOV_DOM_CPU_CACHE = 0, GOV_DOM_GPU_RT = 1, GOV_DOM_DMA_STREAM = 2, GOV_DOM_IO_LRU = 3 };
 void gov_cache_register(mem_handle_t *h, u32 owner_id, u8 domain, u8 base_prio, u32 min_b, u32 max_b, u32 step_b, u8 pf_cost_q);
-#include "occ_raster.c"
+/* #1232: GPU-only conservative tile hi-Z (replaces retired src/occ_raster.c + 72 KB occ_zb) */
+typedef float v4f __attribute__((vector_size(16)));
+#define TS 8
+#define TW (OW / TS)
+#define TH (OH / TS)
+static u16 hiz[TH * TW], hizx[TH * TW];
+struct orec { u8 type, res; u16 pad; float x0, y0, x1, y1, q; };
+struct orec *occ_rec;
+#define OREC_N 16384
+u32 occ_rec_n, occ_rec_on;
+static u32 rtype;
+static void rec(u32 type, u32 res, float x0, float y0, float x1, float y1, float q)
+{
+    struct orec *r;
+    if (!occ_rec_on || !occ_rec || occ_rec_n >= OREC_N) return;
+    r = occ_rec + occ_rec_n++;
+    r->type = (u8)type; r->res = (u8)res; r->pad = 0; r->x0 = x0; r->y0 = y0; r->x1 = x1; r->y1 = y1; r->q = q;
+}
+static int box_hidden0(float fx0, float fy0, float fx1, float fy1, float qn)
+{
+    int x0, x1, y0, y1, tx0, tx1, ty0, ty1, tx, ty;
+    u32 need;
+    if (fx1 < -2.0f || fy1 < -2.0f || fx0 > (float)OW + 2.0f || fy0 > (float)OH + 2.0f) { occ_st.frust++; return 1; }
+    if (!hiz_ok) return 0;
+    x0 = clampi(floori(fx0) - 1, 0, OW - 1); x1 = clampi(floori(fx1) + 1, 0, OW - 1);
+    y0 = clampi(floori(fy0) - 1, 0, OH - 1); y1 = clampi(floori(fy1) + 1, 0, OH - 1);
+    qn = qn * 1.02f + 2.0f;
+    if (qn >= 65535.0f) return 0;
+    need = (u32)(int)qn;
+    tx0 = x0 / TS; tx1 = x1 / TS; ty0 = y0 / TS; ty1 = y1 / TS;
+    for (ty = ty0; ty <= ty1; ty++)
+        for (tx = tx0; tx <= tx1; tx++)
+            if (hiz[ty * TW + tx] <= need) return 0;
+    return 1;
+}
+static int box_hidden(float fx0, float fy0, float fx1, float fy1, float qn)
+{
+    int h = box_hidden0(fx0, fy0, fx1, fy1, qn);
+    rec(rtype, (u32)h, fx0, fy0, fx1, fy1, qn);
+    return h;
+}
 #include "occ_draw.c"
 #include "occ_cull.c"
 #include "occ_tests.c"
@@ -413,7 +406,7 @@ extern u8 set_pstats;
 #if defined(TELEM) || defined(PLAYTEST)
 void *__attribute__((stdcall)) dv_pool_alloc(u32 n);
 #endif
-static mem_handle_t occ_h_zb, occ_h_log, occ_h_cbuf;
+static mem_handle_t occ_h_log, occ_h_cbuf;
 static u32 occ_frame_t0;
 /* #1206 Slice D: culler-owned adaptive working buffers. occ_log starts at 128 KB and occ_cbuf starts at 64 KB; the culler itself
  * grows them (64 KB steps, max 384 KB) the frame after one came within 1/8 of full (unless under memory pressure) - BEFORE a triangle is dropped -
@@ -458,14 +451,6 @@ u32 g_oc_sum[4], g_oc_n, g_occ_mm_l;      /* culler stats-second TSC sums & mism
 u32 occ_mem_prep(void)
 {
     if (!occ_frame_t0) occ_frame_t0 = pf_now();
-    if (!occ_zb) {
-        mem_contract_t c = {
-            .req = { 0xC100u, 64u, (u32)(OW * OH * 2), (u32)(OW * OH * 2), (u32)(OW * OH * 2), 0u, (u8)MEM_LIFE_FRAME, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_REFUSE, 0 },
-            .step_bytes = 0u, .profile = (u8)MEM_PROFILE_FIXED, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
-        };
-        if (mem_acquire(&c, &occ_h_zb) != (u32)MEM_ST_GRANTED || !occ_h_zb.base_addr) return 0u;
-        occ_zb = (u16 *)(uintptr_t)occ_h_zb.base_addr;
-    }
     if (!occ_log) {
         mem_contract_t c = {
             .req = { 0xC101u, 64u, OCC_AB_MIN, occ_log_want, OCC_AB_MAX, 0u, (u8)MEM_LIFE_FRAME, (u8)MEM_CLASS_ARENA, (u8)MEM_OOM_DEGRADE, 0 },
@@ -522,15 +507,12 @@ void occ_arena_end_frame(void)
 #ifdef OCC_HYB
     hyb_snap_flush();     /* #1206 Slice D (P0): the hybrid snapshot must not keep pointers into occ_cbuf past this frame (see occ_hyb.c) */
 #endif
-    occ_life_emit(&occ_h_zb, 0xC100u, occ_h_zb.granted_bytes, dur_us);
     occ_life_emit(&occ_h_log, 0xC101u, occ_log_peak * (u32)sizeof(struct ulog), dur_us);
     occ_life_emit(&occ_h_cbuf, 0xC102u, occ_cbuf_peak * 2u, dur_us);
     occ_life_emit(&sc_h_scr, 0xC103u, sc_scr_peak, dur_us);
     occ_frame_t0 = 0u; occ_log_peak = 0u; occ_cbuf_peak = 0u; sc_scr_peak = 0u;
-    /* #1206 Slice 5: requester explicitly releases all MEM_LIFE_FRAME contracts (occ_zb + frame arena = 344 KB) for immediate aliasing */
-    occ_zb = 0; zb_clr = 0; occ_zb_dirty = 0;
+    /* #1206 Slice 5 / #1232: requester explicitly releases all MEM_LIFE_FRAME contracts for immediate aliasing */
     occ_log = 0; occ_log_cap = 0; occ_cbuf = 0; occ_cbuf_max = 0;
-    mem_release(&occ_h_zb);
     mem_release(&occ_h_log);
     mem_release(&occ_h_cbuf);
     occ_scenery_arena_end();

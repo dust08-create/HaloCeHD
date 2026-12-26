@@ -4,7 +4,6 @@
 # design FIXED vs elastic {min,target,max} and disk backing (NONE|Z_LRU + disk_max_kb),
 # record its row here, and obtain owner approval (`mem-contract-ok <client>` on the ticket).
 # client	file	profile	min_kb	target_kb	max_kb	backing	disk_max_kb	hw_evidence	owner_approval
-occ_zb	src/occ.c	FIXED	72	72	72	NONE	0	256x144x2 D16 fixed depth buffer (100% used)	#1206
 occ_log	src/occ.c	ARENA	64	128	384	NONE	0	#1206 Slice D culler-owned adaptive (start 128KB, +64KB at 7/8 full, decay after 120 frames < 1/2): b30 live peak 82.9KB (7070 tris, 0 drops), 4-scene max 38.5KB	#1206
 occ_cbuf	src/occ.c	ARENA	64	64	384	NONE	0	#1206 Slice D culler-owned adaptive (start 64KB, +64KB at 7/8 full, decay after 120 frames < 1/2): 22k-frame b30 live peak 30.7KB (0 drops), 4-scene max 37.7KB	#1206
 occ_sctri_scr	src/occ_scenery.c	ARENA	16	48	64	NONE	0	b30 live single-obj peak 35.1KB (1499 verts); SC_OVMAX 6144->2048	#1206

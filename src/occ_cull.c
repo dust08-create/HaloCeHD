@@ -186,7 +186,6 @@ static int tri_exact(const float *a, const float *b, const float *c, float qm, i
         v4f hiC = __builtin_ia32_orps(__builtin_ia32_andps(t, mNeg), kHi);   /* non-hi lanes: OW - 1, the scalar hi seed */
         float lo, hi;
         int xl, xr, x;
-        const u16 *row;
         pyv += (v4f){ 1.0f, 1.0f, 1.0f, 1.0f };
         OCS(19, 1);
         if (__builtin_ia32_movmskps(__builtin_ia32_andps(__builtin_ia32_cmpgtps(zero, r), mHor)) & 7) continue;
@@ -201,22 +200,12 @@ static int tri_exact(const float *a, const float *b, const float *c, float qm, i
         xr = floori(hi);
         if (xl < bx0) xl = bx0;
         if (xr > bx1) xr = bx1;
-        row = occ_zb + y * OW;
-        if (!hiz_ok) {
-            ZB_NEED();
-            for (x = xl; x <= xr; x++) if (row[x] <= need) return 0;
-            continue;
-        }
-        {   /* per tile of the span: all nearer -> skip, nearest not nearer -> open texel: visible */
-            const u16 *hz = hiz + (y >> 3) * TW, *hx = hizx + (y >> 3) * TW;
-            for (x = xl; x <= xr; ) {
-                int t = x >> 3, e = (t << 3) + 7;
-                if (e > xr) e = xr;
-                if (hz[t] > need) { x = e + 1; continue; }
-                if (hx[t] <= need) return 0;
-                OCS(18, (u32)(e - x + 1));
-                for (; x <= e; x++) if (row[x] <= need) return 0;
-            }
+        if (xl > xr) continue;
+        if (!hiz_ok) return 0;
+        {   /* #1232: conservative tile hi-Z check (all tiles nearer -> occluded, else visible) */
+            const u16 *hz = hiz + (y >> 3) * TW;
+            for (x = xl >> 3; x <= xr >> 3; x++)
+                if (hz[x] <= need) return 0;
         }
     }
     return 1;

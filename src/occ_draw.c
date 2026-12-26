@@ -1,4 +1,4 @@
-/* occ_draw.c - SSE projection + view-space vertex cache, raster_clip, occ_draw.
+/* occ_draw.c - SSE projection + view-space vertex cache, occ_draw (#1232: CPU raster_clip removed).
  * Part of the C module: #included by src/occ.c (one translation unit; the shared types, globals and
  * helpers are declared there and in the files included before this one). */
 #include "helpers.h"
@@ -66,31 +66,6 @@ static inline __attribute__((always_inline)) const float *vproj(const u8 *vb, u3
     return vc_s[k];
 }
 
-/* Clip triangles at z = ZN and rasterize the one or two pieces in front,
- * preserving near-camera ground coverage. */
-u32 occ_nclip;
-static void raster_clip(const float *a, const float *b, const float *c)
-{
-    const float *v[3] = { a, b, c };
-    float out[4][3], sp[4][3];
-    int n = 0, i, k;
-    for (i = 0; i < 3; i++) {
-        const float *p = v[i], *q = v[(i + 1) % 3];
-        int pin = p[2] >= ZN, qin = q[2] >= ZN;
-        if (pin) { out[n][0] = p[0]; out[n][1] = p[1]; out[n][2] = p[2]; n++; }
-        if (pin != qin) {
-            float t = (ZN - p[2]) / (q[2] - p[2]);
-            for (k = 0; k < 3; k++) out[n][k] = p[k] + t * (q[k] - p[k]);
-            out[n][2] = ZN; n++;
-        }
-    }
-    if (n < 3) return;
-    for (i = 0; i < n; i++) proj(out[i], sp[i]);
-    occ_nclip++;
-    raster(sp[0], sp[1], sp[2]);
-    if (n == 4) raster(sp[0], sp[2], sp[3]);
-}
-
 /* draw = triangle list: idx (3 shorts per tri), vb (float3 position at the start of
  * each vertex), stride. mode 0 = occluder, 1 = test, 2 = occluder skipped (alpha test) */
 /* OCCLUDER SKIP: level triangles found hidden by the previous frame's cull (their byte = last frame)
@@ -106,64 +81,36 @@ void occ_draw(const u16 *idx, u32 ntri, const u8 *vb, u32 stride, u32 mode)
 {
     CV_SCOPE(mode == 0u || mode == 2u ? CV_BSP : CV_ENVD);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
     u32 t0 = PF_R0(CULL), i, hid = 0;
-    const u8 *osk = mode == 0 ? d_osk : 0;
-    u8 last = (u8)(occ_frame_no - 1u);
     if (!occ_valid || !idx || !vb) return;
     if (mode == 2) { occ_st.askip++; return; }
-#ifdef OCC_HYB
-    if (mode == 0 && hyb_used) { occ_st.rdraws++; return; }   /* BSP occluders are in the GPU depth (the walk still records the range) */
-#endif
-    ZB_NEED();                                        /* #1206 Slice D: the buffer clear is lazy: before the first raster / test of a CPU window */
+    if (mode == 0) { occ_st.rdraws++; return; }       /* #1232: BSP occluders live in GPU depth; CPU occ_zb/raster removed */
     if (ntri > 20000) ntri = 20000;
-    occ_tiny_min = occ_tiny_bsp;
     vc_bind(vb, stride);                              /* shared vertices across same-vb passes/ranges */
 #ifdef DETCTR
-    DEV_WORK(ocs_ph = mode == 0 ? 0u : 1u);
+    DEV_WORK(ocs_ph = 1u);
 #endif
     rtype = 1;
     for (i = 0; i < ntri; i++) {
         const float *s0, *s1, *s2;
         const u16 *t = idx + 3 * i;
-        if ((occ_pf & 1) && i + OCC_PFD < ntri && !(osk && osk[i + OCC_PFD] == last)) {   /* governor vertices OCC_PFD triangles ahead */
+        if ((occ_pf & 1) && i + OCC_PFD < ntri) {
             const u16 *tp = t + 3 * OCC_PFD;
             __builtin_prefetch(vb + (u32)tp[0] * stride); __builtin_prefetch(vb + (u32)tp[1] * stride); __builtin_prefetch(vb + (u32)tp[2] * stride);
         }
-        if (osk && osk[i] == last) { occ_st.oskip++; continue; }
         if (occ_vcount && (t[0] >= occ_vcount || t[1] >= occ_vcount || t[2] >= occ_vcount)) continue;
         s0 = vproj(vb, stride, t[0]); s1 = vproj(vb, stride, t[1]); s2 = vproj(vb, stride, t[2]);
         if (s0[2] < 0.0f || s1[2] < 0.0f || s2[2] < 0.0f) {          /* near plane: visible (test) */
-            if (mode != 0 && s0[3] < 0.0f && s1[3] < 0.0f && s2[3] < 0.0f) { hid++; occ_st.frust++; }   /* behind */
-            if (mode == 0) {                                               /* occluder clipped */
-                float a[3] = { s0[4], s0[5], s0[3] }, b[3] = { s1[4], s1[5], s1[3] }, c[3] = { s2[4], s2[5], s2[3] };
-#ifdef DETCTR
-                u32 r0 = PF_T0(CULL_RAS); rt_wind = 1; raster_clip(a, b, c); rt_wind = 0; DEV_WORK(PF_ADD(CULL_RAS, pf_now() - r0));
-#else
-                rt_wind = 1; raster_clip(a, b, c); rt_wind = 0;   /* (governor no TSC pair per triangle in release) */
-#endif
-            }
+            if (s0[3] < 0.0f && s1[3] < 0.0f && s2[3] < 0.0f) { hid++; occ_st.frust++; }   /* behind */
             continue;
         }
-        if (mode == 0) {
-#ifdef DETCTR
-            u32 r0 = PF_T0(CULL_RAS); rt_wind = 1; raster(s0, s1, s2); rt_wind = 0; DEV_WORK(PF_ADD(CULL_RAS, pf_now() - r0));
-#else
-            rt_wind = 1; raster(s0, s1, s2); rt_wind = 0;
-#endif
-        }
-        else if (box_hidden(minf(s0[0], minf(s1[0], s2[0])), minf(s0[1], minf(s1[1], s2[1])),
-                            maxf(s0[0], maxf(s1[0], s2[0])), maxf(s0[1], maxf(s1[1], s2[1])),
-                            maxf(s0[2], maxf(s1[2], s2[2]))))
+        if (box_hidden(minf(s0[0], minf(s1[0], s2[0])), minf(s0[1], minf(s1[1], s2[1])),
+                       maxf(s0[0], maxf(s1[0], s2[0])), maxf(s0[1], maxf(s1[1], s2[1])),
+                       maxf(s0[2], maxf(s1[2], s2[2]))))
             hid++;
     }
-    if (mode == 0) {
-        u32 dt = PF_CLOSE(CULL, t0);
-        occ_st.rdraws++; occ_st.rtris += ntri;
-        occ_st.c_bsp += dt;
-    } else {
-        occ_st.pdraws++; occ_st.ptris += ntri; occ_st.ptocc += hid;
-        if (hid == ntri) occ_st.pdocc++;
-        PF_R1(CULL, t0);
-    }
+    occ_st.pdraws++; occ_st.ptris += ntri; occ_st.ptocc += hid;
+    if (hid == ntri) occ_st.pdocc++;
+    PF_R1(CULL, t0);
 }
 
 OCC_HOT_END
