@@ -69,6 +69,9 @@ type hwProofReceipt struct {
 	// Scripted player/camera motion proof written by `xbx bench --motion=true` (#1237).
 	MotionProfile string `json:"motion_profile,omitempty"`
 	MotionPhases  sxStrs `json:"motion_phases,omitempty"`
+	// Distinct benchmark scene names (#1354: union across HW-Receipt trailers must be >= 3).
+	Scene  string            `json:"scene,omitempty"`
+	Scenes []json.RawMessage `json:"scenes,omitempty"`
 }
 
 func (r hwProofReceipt) headString() string {
@@ -77,6 +80,38 @@ func (r hwProofReceipt) headString() string {
 		return s
 	}
 	return ""
+}
+
+func (r hwProofReceipt) sceneNames() sxStrs {
+	var out sxStrs
+	add := func(s string) {
+		if s = xlo(xtr(s)); s != "" {
+			out = append(out, s)
+		}
+	}
+	add(r.Scene)
+	for _, raw := range r.Scenes {
+		var s string
+		var obj struct {
+			Scene string `json:"scene"`
+		}
+		if json.Unmarshal(raw, &s) == nil {
+			add(s)
+		} else if json.Unmarshal(raw, &obj) == nil {
+			add(obj.Scene)
+		}
+	}
+	var headObj struct {
+		Scenes []struct {
+			Scene string `json:"scene"`
+		} `json:"scenes"`
+	}
+	if len(r.Head) > 0 && json.Unmarshal(r.Head, &headObj) == nil {
+		for _, sc := range headObj.Scenes {
+			add(sc.Scene)
+		}
+	}
+	return out
 }
 
 type hwProofInput struct {
@@ -285,6 +320,23 @@ func judgeMotionProof(receipts []*hwProofReceipt, waived bool) sxFindings {
 	return nil
 }
 
+const hwMinScenes = 3
+
+func judgeMinScenes(receipts []*hwProofReceipt) sxFindings {
+	seen := map[string]bool{}
+	for _, r := range receipts {
+		for _, s := range r.sceneNames() {
+			seen[s] = true
+		}
+	}
+	if len(seen) >= hwMinScenes {
+		return nil
+	}
+	return sxFindings{*hwFail("", "hw-proof/min-scenes",
+		xsp("HW-Receipt union covers %d distinct scene(s); minimum %d required (#1354)", len(seen), hwMinScenes),
+		"run xbx bench across at least 3 distinct scenes (e.g. a10_owner1,b30_warthog,dropship_shadow) and attach HW-Receipt: trailers")}
+}
+
 func judgeHWProof(in hwProofInput) sxFindings {
 	var hasRuntime, hasVisual, hasCrash bool
 	var visualPath string
@@ -327,6 +379,7 @@ func judgeHWProof(in hwProofInput) sxFindings {
 	if hasClose && len(receipts) > 0 && touchesRuntimeC(in.Paths) {
 		out = append(out, judgeBranchCoverage(receipts, branchWaivesFrom(in.OwnerApprovals))...)
 		out = append(out, judgeMotionProof(receipts, motionWaivedFrom(in.OwnerApprovals))...)
+		out = append(out, judgeMinScenes(receipts)...)
 	}
 	if hasVisual {
 		var shots sxStrs
