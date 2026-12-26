@@ -1108,7 +1108,7 @@ uint32_t mem_elastic_snapshot(mem_elastic_stat_t *out, uint32_t cap)
 }
 
 #if !defined(H7_MEMORY_HOSTTEST) && !defined(H7_GOV_ARBITER_HOSTTEST)
-void gov_cache_register(mem_handle_t *h, u32 owner_id, u8 domain, u8 base_prio, u32 min_b, u32 max_b, u32 step_b, u8 pf_cost_q);
+void gov_cache_bind_ioc(mem_handle_t *h, const mem_client_desc_t *d);
 #endif
 /* #1360 IoC client API: mem_bind_client / mem_need / mem_miss / mem_gov_step */
 uint32_t mem_bind_client(mem_handle_t *h, const mem_client_desc_t *d)
@@ -1129,8 +1129,7 @@ uint32_t mem_bind_client(mem_handle_t *h, const mem_client_desc_t *d)
                 !mem_in_drill &&
 #endif
                 d->grow_quantum && d->contract.req.max_bytes > d->contract.req.min_bytes)
-                gov_cache_register(h, d->client_id, d->domain, d->base_prio,
-                                   d->contract.req.min_bytes, d->contract.req.max_bytes, d->grow_quantum, d->pf_stage);
+                gov_cache_bind_ioc(h, d);
 #endif
         }
         el = &mem_el[sl - mem_sl];
