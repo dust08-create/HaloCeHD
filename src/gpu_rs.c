@@ -84,11 +84,11 @@ static void tf_stage(u32 s, u32 tex, u32 filt)
 #define TFL_TSS(s)        ((volatile u32 *)(0x18F180u + (s) * 0x80u))
 #define TFL_DEVTEX(s)     (*(volatile const u32 *)((u32)(GC_DEV) + 0xBA0u + (s) * 4u))
 #define TFL_DIRTY         (*(u32 *)((u32)(GC_DEV) + 8u))
-#define TFL_STAGES        1u
 tfl_rung_t g_tfl_cur = { 1u, 1u, 0u, 0u };                    /* active target descriptor (pf_ov.c reads) */
 u8         g_tfl_eff;                                         /* 0 = stock bypass; 1 = apply g_tfl_cur */
-static u32 tfl_save[TFL_STAGES][4];                           /* per stage: min(14), aniso(18), mip(15), bias(16) */
-static u8  tfl_elig[TFL_STAGES];
+static u32 tfl_save[4];                                       /* stage 0: min(14), aniso(18), mip(15), bias(16) */
+static u32 tfl_s1_bias;                                       /* stage 1: bias(16) only at floor rungs 5-6 */
+static u8  tfl_elig[2];
 static u8  tfl_mod_mask;
 
 /* Sync g_tfl_cur / g_tfl_eff from manual menu settings (set_aniso 0..3, set_tfilt 0..2). */
@@ -121,45 +121,64 @@ static TFL_GRO TFL_REG __attribute__((noinline)) u32 tfl_eligible(u32 tex)
     return !(f & 4u) && ((f >> 4) & 0xFu) == 2u && ((f >> 16) & 0xFu) > 1u;
 }
 
-/* tex_filter_hook, around the flush: mode != 0 applies g_tfl_cur to eligible stage 0 only (#1353);
- * mode == 0 restores stage 0 if modified by the matching pre-flush call. */
+/* tex_filter_hook, around the flush (#1353): Stage 0 gets AF/TRI/bias; Stage 1 gets ONLY
+ * positive MIPMAPLODBIAS d[16] at floor rungs 5-6 (never d[14]/d[18]/d[15]). */
 TFL_GRO TFL_REG void tfl_flush(u32 mode)
 {
     volatile u32 *d;
     u32 a;
     if (!mode) {
-        if (tfl_mod_mask) {
-            tfl_mod_mask = 0u;
+        u32 m = tfl_mod_mask;
+        tfl_mod_mask = 0u;
+        if (m & 1u) {
             d = TFL_TSS(0u);
-            d[14] = tfl_save[0][0];
-            d[18] = tfl_save[0][1];
-            d[15] = tfl_save[0][2];
-            d[16] = tfl_save[0][3];
+            d[14] = tfl_save[0];
+            d[18] = tfl_save[1];
+            d[15] = tfl_save[2];
+            d[16] = tfl_save[3];
         }
+        if (m & 2u) TFL_TSS(1u)[16] = tfl_s1_bias;
         return;
     }
     tfl_mod_mask = 0u;
     tfl_elig[0] = (u8)tfl_eligible(TFL_DEVTEX(0u));
-    if (!tfl_elig[0]) return;
-    d = TFL_TSS(0u);
-    if (d[14] != 2u) return;                                  /* bilinear minification only; never touch MAGFILTER (13) */
-    tfl_save[0][0] = d[14];
-    tfl_save[0][1] = d[18];
-    tfl_save[0][2] = d[15];
-    tfl_save[0][3] = d[16];
-    a = (u32)g_tfl_cur.s0;
-    d[14] = (a > 1u) ? 3u : 2u;                               /* D3DTEXF_ANISOTROPIC only when > 1x */
-    d[18] = a;                                                /* 1..4 (1X/2X/4X/8X) */
-    d[15] = d[15] + (g_tfl_cur.tri & (u32)(d[15] == 1u));     /* upgrade POINT(1)->LINEAR(2) when trilinear */
-    if (g_tfl_cur.bias_idx) d[16] = g_tfl_bias_bits[g_tfl_cur.bias_idx];
-    tfl_mod_mask = 1u;
+    if (tfl_elig[0]) {
+        d = TFL_TSS(0u);
+        if (d[14] == 2u) {                                    /* bilinear minification only; never touch MAGFILTER (13) */
+            tfl_save[0] = d[14];
+            tfl_save[1] = d[18];
+            tfl_save[2] = d[15];
+            tfl_save[3] = d[16];
+            a = (u32)g_tfl_cur.s0;
+            d[14] = (a > 1u) ? 3u : 2u;                       /* D3DTEXF_ANISOTROPIC only when > 1x */
+            d[18] = a;                                        /* 1..4 (1X/2X/4X/8X) */
+            d[15] = d[15] + (g_tfl_cur.tri & (u32)(d[15] == 1u)); /* upgrade POINT(1)->LINEAR(2) when trilinear */
+            if (g_tfl_cur.bias_idx) d[16] = g_tfl_bias_bits[g_tfl_cur.bias_idx];
+            tfl_mod_mask = 1u;
+        }
+    }
+    if (g_tfl_cur.bias_idx) {
+        tfl_elig[1] = (u8)tfl_eligible(TFL_DEVTEX(1u));
+        if (tfl_elig[1]) {
+            d = TFL_TSS(1u);
+            if (d[14] == 2u) {
+                tfl_s1_bias = d[16];
+                d[16] = g_tfl_bias_bits[g_tfl_cur.bias_idx];
+                tfl_mod_mask |= 2u;
+            }
+        }
+    }
 }
 
-/* settex_hook (override active): re-run the filter flush only for stage 0 when eligibility changed */
+/* settex_hook: stage 0 always; stage 1 only when positive mip-bias (rungs 5-6) is active */
 TFL_GRO TFL_REG void tfl_settex(u32 tex, u32 stage)
 {
-    if ((stage & 3u) != 0u) return;
-    if (tfl_eligible(tex) != tfl_elig[0]) TFL_DIRTY |= 0x10u;
+    u32 s = stage & 3u;
+    if (s == 0u) {
+        if (tfl_eligible(tex) != tfl_elig[0]) TFL_DIRTY |= 0x10u;
+    } else if (s == 1u && g_tfl_cur.bias_idx) {
+        if (tfl_eligible(tex) != tfl_elig[1]) TFL_DIRTY |= 0x10u;
+    }
 }
 
 /* #55 Wave 1: retired src/asm/36_tex_filter.asm trampolines into owning gpu_rs.c. */
