@@ -192,14 +192,10 @@ static u16 *ov_line2(u16 *d)                            /* size, AA by name, dyn
         d = ov_sl(d, "  DYN ", OV_U32(OVS_DYN_H)); *d++ = '/'; d = ov_dec(d, OV_U32(OVS_DYN_MAXH));
         d = ov_sl(d, " C ", OV_U32(OVS_DYN_CHG));
     }
-    {   /* #1124/#1286: active texture filtering mode + mip bias readout right next to AA */
-        if (g_tfl_cur.s0 > 1u || g_tfl_cur.s1 > 1u) {
+    {   /* #1124/#1286/#1353: active diffuse-only Stage 0 texture filtering mode + mip bias readout */
+        if (g_tfl_cur.s0 > 1u) {
             d = pf_put(d, "  AF ");
             d = ov_dec(d, g_tfl_tap_label[g_tfl_cur.s0]); *d++ = 'X';
-            if (g_tfl_cur.s1 != g_tfl_cur.s0) {
-                *d++ = '/';
-                d = ov_dec(d, g_tfl_tap_label[g_tfl_cur.s1]); *d++ = 'X';
-            }
             d = pf_put(d, g_tfl_cur.tri ? " TRI" : " BIL");
         } else {
             d = pf_put(d, g_tfl_cur.tri ? "  TRI" : "  BIL");
