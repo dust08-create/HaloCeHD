@@ -95,7 +95,7 @@ struct mem_retire_ent {
 };
 struct mem_elast_ent {
     u32 peak_b, used_b, win_cur, win_prev;
-    u32 frame_used, fixed_hdr_b, elem_b, grow_q, disk_max_b;
+    u32 frame_used, fixed_hdr_b, elem_b, grow_q, disk_max_b, target_b;
     mem_rebind_fn on_rebind;
     void *ctx;
     mem_handle_t *hptr;
@@ -914,10 +914,13 @@ static void mem_ioc_decay_all(void)
         struct mem_elast_ent *el = &mem_el[i];
         if (!mem_sl[i].id || !el->bound || !el->hptr) continue;
         if (!(mem_sl[i].flags & MEM_FL_FENCE_DEFER)) {
+            u32 floor_u = el->frame_used;
+            if (!(mem_sl[i].flags & MEM_FL_USAGE_FLOOR) && !mem_pressure_active() && el->target_b > floor_u)
+                floor_u = el->target_b;
             if (mem_pending_shrink(el->hptr) && mem_ack_shrink(el->hptr, (u16)MEM_REPORT_NONE) <= (u32)MEM_ST_DEGRADED) {
                 if (el->on_rebind) el->on_rebind((void *)(uintptr_t)el->hptr->base_addr, el->hptr->granted_bytes, el->ctx);
             }
-            if (mem_hwm_tick(el->hptr, el->frame_used, 15u) && el->on_rebind)
+            if (mem_hwm_tick(el->hptr, floor_u, 15u) && el->on_rebind)
                 el->on_rebind((void *)(uintptr_t)el->hptr->base_addr, el->hptr->granted_bytes, el->ctx);
         }
         el->frame_used = el->fixed_hdr_b;
@@ -1125,7 +1128,7 @@ uint32_t mem_bind_client(mem_handle_t *h, const mem_client_desc_t *d)
         el = &mem_el[sl - mem_sl];
         el->hptr = h; el->on_rebind = d->on_rebind; el->ctx = d->ctx;
         el->fixed_hdr_b = d->fixed_hdr_bytes; el->elem_b = d->elem_bytes;
-        el->grow_q = d->grow_quantum; el->disk_max_b = d->disk_max_bytes;
+        el->grow_q = d->grow_quantum; el->disk_max_b = d->disk_max_bytes; el->target_b = d->contract.req.target_bytes;
         el->domain = d->domain; el->frame_used = d->fixed_hdr_bytes;
     }
     if (d->on_rebind) d->on_rebind((void *)(uintptr_t)h->base_addr, h->granted_bytes, d->ctx);
@@ -1571,7 +1574,9 @@ static void mem_drill_run(void)
         ok += (u32)(cb_cnt >= 2u);
     }
     /* Exercise mem_frame_tick() arena leak sweep & mem_map_end() on drill-owned slots only */
+    mem_inj_mode = 1u;
     mem_frame_tick();
+    mem_inj_mode = 0u;
     mem_frame_leaks = leaks0;
     for (i = 0u; i < MEM_MAX_SLOTS; i++)
         if (mem_sl[i].id && mem_sl[i].id < id0 && mem_sl[i].rsv0 == (u8)MEM_LIFE_MAP) mem_sl[i].rsv0 |= 0x80u;
