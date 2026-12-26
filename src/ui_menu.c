@@ -225,7 +225,7 @@ static __attribute__((noinline)) void ui_vsync_skip(u32 r, u32 sp, const u32 *rm
 /* #1374: ANISO & TEX FILTER lock to OFF(0) whenever ADAPTIVE QUALITY (set_popts) is ON. */
 static __attribute__((noinline)) void ui_tfilt_skip(u32 r, u32 sp)
 {
-    if ((r == O_ANISO || r == O_TFILT) && set_popts) W16(sp, 0x3C) = 0;
+    if (r == O_ANISO && set_popts) W16(sp, 0x3C) = 0;
 }
 
 /* gdi fn 2 on the profile edit list: description text index = the focused item, pic index = edit_pic_map[focused] */

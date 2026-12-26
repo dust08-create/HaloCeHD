@@ -112,7 +112,7 @@ static struct glever gl[GL_N] __attribute__((aligned(4))) = {
     { GK_NONE, 0,              0, 0, 0,                       2000000u, 2000000u, 0, 0, 0, 0 },  /* GL_OCC: reserved (governor M0) */
     { GK_CPU, GR_CPU,          0, 2, 0,                       2000000u, 2000000u, 0, 0, 300, 0 },
     { GK_GPU, GR_CPU | GR_GPU, 5, 4, PHB(GM_LGT_) | PHB(GM_SPL_), 150000u, 1500000u, 0, 0, 0, 0 },   /* #1252: v=3, g=2 -> impact 5 */
-    { GK_GPU, GR_GPU,          4, (TFL_RUNG_COUNT - 1u), PHB(GM_OBJ_) | PHB(GM_BSP1_) | PHB(GM_SHD_) | PHB(GM_P2_) | PHB(GM_P4_), 150000u, 2000000u, 0, 0, 0, 0 },  /* #1286/#1353 GL_TFILT: v=4, g=0 -> impact 4 (7-rung diffuse-only) */
+    { GK_GPU, GR_GPU,          4, (TFL_RUNG_COUNT - 1u), PHB(GM_OBJ_) | PHB(GM_BSP1_) | PHB(GM_SHD_) | PHB(GM_P2_) | PHB(GM_P4_), 150000u, 2000000u, 0, 0, 0, 0 },  /* #1286/#1353/#1374 GL_TFILT: v=4, g=0 -> impact 4 (6-rung seam-free TRI diffuse ladder) */
     { GK_GPU, GR_CPU | GR_GPU, 1, 4, PHB(GM_DC1_) | PHB(GM_DC2_), 150000u, 1500000u, 0, 0, 0, 0 },   /* v=1, g=0 -> impact 1 */
     { GK_RES, GR_GPU,          7, 0, 0,                       0, 0, 0, 0, 0, 0 },           /* v=5, g=2 -> impact 7; max = gov_res_steps */
     { GK_GPU, GR_CPU | GR_GPU, 3, 4, PHB(GM_OBJ_) | PHB(GM_FLR_), 150000u, 1500000u, 0, 0, 0, 0 },   /* v=2, g=1 -> impact 3 */
@@ -450,8 +450,8 @@ u32 gov_res_F, gov_res_changes;           /* overlay / telemetry: F x 1000, chan
  *   1 model (gr_*: learned GPU model, per 0.5 s window, jumps down / probes up)
  *   2 frame-history (Unreal-style: 16-frame history, headroom, panic after 3 frames over, 1 step up per period) */
 u32 gov_policy = 1;
-extern u8 set_aniso, set_tfilt, set_tfilt_adapt; /* ui_opts.c: #1217/#1286 split texture controls */
-void tfl_sync_manual(u8 aniso_idx, u8 tfilt_idx); /* gpu_rs.c */
+extern u8 set_aniso; /* ui_opts.c: #1217/#1374 manual Stage-0 AF */
+void tfl_sync_manual(u8 aniso_idx); /* gpu_rs.c */
 void tfl_sync_rung(u8 rung);                      /* gpu_rs.c */
 #define GU_HIST  16u
 #define GU_PER   8u                       /* frames between non-panic changes */
@@ -1985,7 +1985,7 @@ static s32 gg_step(u32 frame_tsc)
     g_lgt_live = gov_lv[1] < 2u ? 1u : 0u;
     g_gov_lv = gov_lv[2] > 4u ? 4u : gov_lv[2];
     if (gov_allow & GBIT(GL_TFILT)) tfl_sync_rung((u8)gov_lv[GL_TFILT]);
-    else tfl_sync_manual(set_aniso, set_tfilt);
+    else tfl_sync_manual(set_aniso);
     wldn_p4_set_gov((u8)gov_lv[GL_WLDN]);
     h = 0xFFFFFFFFu;
 #ifdef TELEM

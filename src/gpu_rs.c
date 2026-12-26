@@ -101,26 +101,25 @@ static u32 tfl_dev_bias_save;                                 /* saved GC_DEV+0x
 static u8  tfl_elig0;
 static u8  tfl_mod_mask;
 
-/* Sync g_tfl_cur / g_tfl_eff from manual menu settings (set_aniso 0..3, set_tfilt 0..2). */
-void tfl_sync_manual(u8 aniso_idx, u8 tfilt_idx)
+/* Sync g_tfl_cur / g_tfl_eff from manual menu setting (set_aniso 0..3; always stock Trilinear). */
+void tfl_sync_manual(u8 aniso_idx)
 {
     u8 a = (aniso_idx <= 3u) ? (u8)(aniso_idx + 1u) : 1u;     /* 0..3 -> d[18] 1..4 (1X/2X/4X/8X) */
-    u8 tri = (u8)((tfilt_idx == 1u) ? 0u : 1u);               /* #1374: 0=OFF(stock TRI), 1=BILINEAR(d[15]=1), 2=TRILINEAR */
     g_tfl_cur.s0 = a;
     g_tfl_cur.s1 = 1u;                                        /* #1353: Stage 1 (detail) always stock 1X */
-    g_tfl_cur.tri = tri;
+    g_tfl_cur.tri = 1u;                                       /* #1374: always Trilinear (global BIL retired) */
     g_tfl_cur.bias_idx = 0u;
-    g_tfl_eff = (u8)((a > 1u || tfilt_idx == 1u) ? 1u : 0u);  /* #1374: stock is 1X TRI; hook only when AF>1X or BILINEAR */
-    g_tfl_need_settex = (u8)((a > 1u) ? 1u : 0u);
+    g_tfl_eff = (u8)((a > 1u) ? 1u : 0u);                     /* #1374: stock is 1X TRI; hook only when AF>1X */
+    g_tfl_need_settex = g_tfl_eff;
 }
 
-/* Sync g_tfl_cur / g_tfl_eff from governor LR_TFILT rung 0..6. */
+/* Sync g_tfl_cur / g_tfl_eff from governor GL_TFILT rung 0..5. */
 void tfl_sync_rung(u8 rung)
 {
     if (rung >= TFL_RUNG_COUNT) rung = TFL_RUNG_STOCK;
     g_tfl_cur = g_tfl_rungs[rung];
     g_tfl_eff = (u8)((rung == TFL_RUNG_STOCK) ? 0u : 1u);
-    g_tfl_need_settex = (u8)((g_tfl_cur.s0 > 1u) ? 1u : 0u);  /* #1374: skip settex_hook on BIL/BIL+bias rungs (4..6) */
+    g_tfl_need_settex = (u8)((g_tfl_cur.s0 > 1u) ? 1u : 0u);  /* #1374: skip settex_hook on TRI+bias rungs (4..5) */
 }
 
 /* 1 if a swizzled (+0x10 Size 0) 2D (dim 2) non-cube mipmapped (>1 level) texture */
@@ -133,8 +132,8 @@ static inline u32 tfl_eligible(tfl_ptr_t tex)
     return !(f & 4u) && ((f >> 4) & 0xFu) == 2u && ((f >> 16) & 0xFu) > 1u;
 }
 
-/* tex_filter_hook, around 0x1862B0 (#1374): Stage 0 applies AF + exact d[15] (1=BIL / 2=TRI);
- * positive mip-bias writes native GC_DEV+0x50C (0 extra Stage-1 dirty flushes, auto-restored). */
+/* tex_filter_hook, around 0x1862B0 (#1374): Stage 0 applies AF (2X/4X/8X) while preserving stock Trilinear;
+ * positive mip-bias rungs (4..5) write native GC_DEV+0x50C (0 TSS writes, 0 Stage-1 dirty flushes, auto-restored). */
 TFL_GRO TFL_REG void tfl_flush(u32 mode)
 {
     volatile u32 *d;
@@ -156,14 +155,16 @@ TFL_GRO TFL_REG void tfl_flush(u32 mode)
     if (tfl_elig0) {
         d = TFL_TSS(0u);
         if (d[14] == 2u) {                                    /* bilinear minification only; never touch MAGFILTER (13) */
-            tfl_save[0] = d[14];
-            tfl_save[1] = d[18];
-            tfl_save[2] = d[15];
             a = (u32)g_tfl_cur.s0;
-            d[14] = (a > 1u) ? 3u : 2u;                       /* D3DTEXF_ANISOTROPIC only when > 1x */
-            d[18] = a;                                        /* 1..4 (1X/2X/4X/8X) */
-            if (d[15]) d[15] = g_tfl_cur.tri ? 2u : 1u;       /* #1374: downgrade 2->1 for BIL, upgrade 1->2 for TRI */
-            tfl_mod_mask = 1u;
+            if (a > 1u) {
+                tfl_save[0] = d[14];
+                tfl_save[1] = d[18];
+                tfl_save[2] = d[15];
+                d[14] = 3u;                                   /* D3DTEXF_ANISOTROPIC */
+                d[18] = a;                                    /* 2..4 (2X/4X/8X) */
+                if (d[15]) d[15] = 2u;                        /* preserve/upgrade Trilinear; never downgrade to BIL */
+                tfl_mod_mask = 1u;
+            }
             if (g_tfl_cur.bias_idx) {
                 tfl_dev_bias_save = TFL_DEV_LODBIAS;
                 TFL_DEV_LODBIAS = g_tfl_bias_bits[g_tfl_cur.bias_idx];
