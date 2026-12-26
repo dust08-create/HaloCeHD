@@ -283,12 +283,9 @@ PF_CO static void gov_cache_tick(u32 bn, u32 mem_press)
         w_us = gov_dom_match(bn, e->domain) ? cost_us : (cost_us >> 2);
         if (e->dwell) { e->dwell--; continue; }
         if (w_us >= 150u && !mem_press && e->h->granted_bytes + e->step_b <= e->max_b) {
-            u32 st = mem_gov_step(e->h, e->step_b);
-            if (st == (u32)MEM_ST_REFUSED && w_us >= 300u) {
-                u32 bp = (u32)e->eff_prio + 20u;
-                if (mem_temp_bump(e->h, e->owner_id, (u8)(bp > MEM_PRIO_ELASTIC_MAX ? MEM_PRIO_ELASTIC_MAX : bp)))
-                    st = mem_gov_step(e->h, e->step_b);
-            }
+            u32 bp = (u32)e->eff_prio + 20u;
+            u32 st = mem_gov_step(e->h, e->step_b, e->owner_id,
+                w_us >= 300u ? (u8)(bp > MEM_PRIO_ELASTIC_MAX ? MEM_PRIO_ELASTIC_MAX : bp) : 0u);
             if (st == (u32)MEM_ST_GRANTED) { e->dwell = 3u; e->grow_reqs++; gov_cache_grows++; }
             else if (st == (u32)MEM_ST_BLOCKED || st == (u32)MEM_ST_REFUSED) e->dwell = 4u;
         }

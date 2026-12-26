@@ -1144,13 +1144,15 @@ void mem_miss(mem_handle_t *h)
     if (sl && mem_el[sl - mem_sl].misses < 0xFFFFu) mem_el[sl - mem_sl].misses++;
 }
 
-uint32_t mem_gov_step(mem_handle_t *h, uint32_t delta_bytes)
+uint32_t mem_gov_step(mem_handle_t *h, uint32_t delta_bytes, uint32_t owner_id, uint8_t bump_prio)
 {
     struct mem_slot *sl = (h && h->id) ? mem_slot_find(h->id) : 0;
     struct mem_elast_ent *el;
     u32 st;
     if (!sl) return (u32)MEM_ST_REFUSED;
     st = mem_resize(h, h->granted_bytes + delta_bytes);
+    if (st == (u32)MEM_ST_REFUSED && bump_prio && mem_temp_bump(h, owner_id, bump_prio))
+        st = mem_resize(h, h->granted_bytes + delta_bytes);
     el = &mem_el[sl - mem_sl];
     if (st == (u32)MEM_ST_GRANTED && el->on_rebind)
         el->on_rebind((void *)(uintptr_t)h->base_addr, h->granted_bytes, el->ctx);
@@ -1386,10 +1388,12 @@ __asm__(".text\n"
 
 #ifdef TELEM
 /* Zero-leak on-console self-test of every profile, resize path, and fault injection (--cov-branch). */
+static void drill_ioc_cb(void *b, uint32_t g, void *ctx) { (void)b; (void)g; (*(u32 *)ctx)++; }
 static void mem_drill_run(void)
 {
     u32 used0 = mem_st_own.used_bytes, id0 = mem_next_id, leaks0 = mem_frame_leaks, ok = 0, bad = 0, last = 0, i, chunks = 0, low_cap = 0;
-    mem_handle_t hf, hs, hc, ha, hl, hbad;
+    mem_handle_t hf, hs, hc, ha, hl, hbad, h_im, h_ia;
+    u32 cb_cnt = 0u;
     mem_contract_t c;
     mem_in_drill = 1u;
     if (!mem_swept) mem_arena_sweep();
@@ -1521,6 +1525,38 @@ static void mem_drill_run(void)
         }
         p10 = r1 & r2;
         ok += p10; bad += 1u - p10;
+    }
+    /* 11. #1360 IoC drill: mem_bind_client, mem_need, mem_miss, pending shrink, arena & map_end callbacks */
+    {
+        mem_client_desc_t d_ioc;
+        struct mem_slot *slim;
+        memset(&h_im, 0, sizeof h_im);
+        memset(&h_ia, 0, sizeof h_ia);
+        memset(&d_ioc, 0, sizeof d_ioc);
+        d_ioc.contract.req.owner_id = 0xD5u; d_ioc.contract.req.align = 64u;
+        d_ioc.contract.req.min_bytes = 4096u; d_ioc.contract.req.target_bytes = 4096u; d_ioc.contract.req.max_bytes = 32768u;
+        d_ioc.contract.req.flags = 80u; d_ioc.contract.req.lifetime = (u8)MEM_LIFE_MAP;
+        d_ioc.contract.req.mem_class = (u8)MEM_CLASS_CPU; d_ioc.contract.req.oom_policy = (u8)MEM_OOM_DEGRADE;
+        d_ioc.contract.profile = (u8)MEM_PROFILE_CONTINUOUS; d_ioc.contract.zone = (u8)MEM_ZONE_GENERAL;
+        d_ioc.fixed_hdr_bytes = 256u; d_ioc.elem_bytes = 64u; d_ioc.grow_quantum = 4096u;
+        d_ioc.on_rebind = drill_ioc_cb; d_ioc.ctx = &cb_cnt; d_ioc.client_id = 0xD5u; d_ioc.pf_stage = 1u; d_ioc.base_prio = 80u;
+        if (mem_bind_client(&h_im, &d_ioc) <= (u32)MEM_ST_DEGRADED) {
+            (void)mem_need(&h_im, 200u);
+            mem_miss(&h_im);
+            (void)mem_gov_step(&h_im, 4096u, 0xD5u, 0u);
+            mem_inj_mode = 5u;
+            (void)mem_gov_step(&h_im, 4096u, 0xD5u, 140u);
+            mem_inj_mode = 0u;
+            slim = mem_slot_find(h_im.id);
+            if (slim) slim->dwell_until = mem_frame_seq;
+            (void)mem_reclaim_for((u8)MEM_ZONE_GENERAL, 4096u, 200u, 0u);
+        }
+        d_ioc.contract.req.min_bytes = 2048u; d_ioc.contract.req.target_bytes = 4096u; d_ioc.contract.req.max_bytes = 8192u;
+        d_ioc.contract.req.flags = 0u; d_ioc.contract.req.lifetime = (u8)MEM_LIFE_FRAME;
+        d_ioc.contract.req.mem_class = (u8)MEM_CLASS_ARENA; d_ioc.contract.profile = (u8)MEM_PROFILE_ARENA;
+        d_ioc.client_id = 0xD6u;
+        (void)mem_bind_client(&h_ia, &d_ioc);
+        ok += (u32)(cb_cnt >= 2u);
     }
     /* Exercise mem_frame_tick() arena leak sweep & mem_map_end() on drill-owned slots only */
     mem_frame_tick();

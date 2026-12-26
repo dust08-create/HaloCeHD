@@ -134,7 +134,7 @@ typedef struct mem_client_desc_s {
 uint32_t               mem_bind_client(mem_handle_t *h, const mem_client_desc_t *desc);
 void                  *mem_need(mem_handle_t *h, uint32_t need_elems);
 void                   mem_miss(mem_handle_t *h);
-uint32_t               mem_gov_step(mem_handle_t *h, uint32_t delta_bytes);
+uint32_t               mem_gov_step(mem_handle_t *h, uint32_t delta_bytes, uint32_t owner_id, uint8_t bump_prio);
 uint32_t               mem_elastic_bind(const mem_handle_t *h, uint16_t client_id, uint8_t pf_stage, uint8_t base_prio);
 uint32_t               mem_elastic_unbind(const mem_handle_t *h);
 uint32_t               mem_elastic_snapshot(mem_elastic_stat_t *out, uint32_t cap);
