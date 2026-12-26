@@ -119,6 +119,10 @@ static struct glever gl[GL_N] __attribute__((aligned(4))) = {
     { GK_GPU, GR_GPU,          4, 1, PHB(GM_P4_),               150000u, 2000000u, 0, 0, 0, 0 },   /* #1297 S3 GL_WLDN: v=4, g=0, max=1 */
 };
 u32 gov_lv[GL_N];                         /* current step per lever (asm reads) */
+#ifdef TELEM
+u8 gov_sweep_lever = 0xFFu;               /* #1375: xbx --lever-sweep deterministic rung pin (0xFF = off; 0 release B) */
+u8 gov_sweep_rung  = 0u;
+#endif
 u32 gov_shd_en;                           /* governor shadow LOD rides on lever 6 (HW b30: level 4 = no object shadow saved ~0 GPU -> off by default; PC-pokeable) */
 u32 gov_shd_lv;                           /* governor = gov_lv[GL_SHD] when gov_shd_en, else 0 (asm shd_pre / occ.c shd_lod_skip) */
 float gov_lod_k = 1.0f;                   /* governor model LOD size factor of lever 6 (asm rm_lod_wrap) */
@@ -1512,6 +1516,22 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
     if (!gov_odt_en && !gov_shd_en) gov_allow &= ~(1u << GL_SHD);
     gov_allow &= ~(1u << GL_OCC); /* GL_OCC reserved; GL_WLDN enabled via GOV_AQ */
     for (i = 0; i < GL_N; i++) if (!(gov_allow & GBIT(i))) gov_lv[i] = (i == GL_TFILT) ? TFL_RUNG_STOCK : 0u;
+#ifdef TELEM
+    if (gov_sweep_lever < GL_N) {
+        u32 lv = gov_sweep_rung > gl[gov_sweep_lever].max ? gl[gov_sweep_lever].max : gov_sweep_rung;
+        gov_lv[gov_sweep_lever] = lv;
+        gov_lod_k = gov_odt_en ? gov_lod_tab[gov_lv[GL_SHD] > 4u ? 4u : gov_lv[GL_SHD]] : 1.0f;
+        gov_shd_lv = gov_shd_en ? gov_lv[GL_SHD] : 0u;
+        return;
+    }
+    if (gov_sweep_lever >= 0x80u && (u32)(gov_sweep_lever - 0x80u) < CL_N) {
+        u32 ci = (u32)(gov_sweep_lever - 0x80u);
+        u32 lv = gov_sweep_rung > cl_max[ci] ? cl_max[ci] : gov_sweep_rung;
+        gov_cl_lv[ci] = lv;
+        gcs_apply();
+        return;
+    }
+#endif
     gov_lod_k = gov_odt_en ? gov_lod_tab[gov_lv[GL_SHD] > 4u ? 4u : gov_lv[GL_SHD]] : 1.0f;
     gov_shd_lv = gov_shd_en ? gov_lv[GL_SHD] : 0u;
     gl[GL_RES].max = (u8)(gov_res_steps > 255u ? 255u : gov_res_steps);

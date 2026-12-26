@@ -48,6 +48,32 @@ type hwCrashDumpProof struct {
 	MapName string  `json:"map_name,omitempty"`
 }
 
+type hwLeverRung struct {
+	Rung       int     `json:"rung"`
+	Label      string  `json:"label"`
+	Role       string  `json:"role"` // "enhance", "baseline", "degrade"
+	CPUMS      float64 `json:"cpu_ms"`
+	GPUMS      float64 `json:"gpu_ms"`
+	MedianMS   float64 `json:"median_ms"`
+	DeltaCPUMS float64 `json:"delta_cpu_ms,omitempty"`
+	DeltaGPUMS float64 `json:"delta_gpu_ms,omitempty"`
+	DeltaMS    float64 `json:"delta_ms,omitempty"`
+}
+
+type hwLeverSweep struct {
+	Lever         string        `json:"lever"`
+	Scene         string        `json:"scene"`
+	Axis          string        `json:"axis"`           // "gpu", "cpu", "cpu+gpu"
+	Adds          string        `json:"adds,omitempty"` // "", "gpu", "cpu"
+	BaselineLabel string        `json:"baseline_label"`
+	BaselineMS    float64       `json:"baseline_ms"`
+	BaselineCPUMS float64       `json:"baseline_cpu_ms"`
+	BaselineGPUMS float64       `json:"baseline_gpu_ms"`
+	NoiseMS       float64       `json:"noise_ms"`
+	Rungs         []hwLeverRung `json:"rungs"`
+	OK            bool          `json:"ok"`
+}
+
 type hwProofReceipt struct {
 	Verdict       string             `json:"verdict"`
 	Status        string             `json:"status"`
@@ -70,8 +96,9 @@ type hwProofReceipt struct {
 	MotionProfile string `json:"motion_profile,omitempty"`
 	MotionPhases  sxStrs `json:"motion_phases,omitempty"`
 	// Distinct benchmark scene names (#1354: union across HW-Receipt trailers must be >= 3).
-	Scene  string            `json:"scene,omitempty"`
-	Scenes []json.RawMessage `json:"scenes,omitempty"`
+	Scene       string            `json:"scene,omitempty"`
+	Scenes      []json.RawMessage `json:"scenes,omitempty"`
+	LeverSweeps []hwLeverSweep    `json:"lever_sweeps,omitempty"`
 }
 
 func (r hwProofReceipt) headString() string {
@@ -121,8 +148,9 @@ type hwProofInput struct {
 	HeadTree string
 	BuildTag string
 	ReadFile func(p string) ([]byte, error)
-	// OwnerApprovals are owner approval lines (valve/hw-waive/branch-waive ...); judged for `branch-waive <file:line>`.
+	// OwnerApprovals are owner approval lines (valve/hw-waive/branch-waive/lever-waive ...); judged for `branch-waive <file:line>` and `lever-waive <LEVER>`.
 	OwnerApprovals []string
+	ChangedDiff    string
 }
 
 func hwFail(file, rule, msg, fix string) *Finding {
@@ -337,6 +365,157 @@ func judgeMinScenes(receipts []*hwProofReceipt) sxFindings {
 		"run xbx bench across at least 3 distinct scenes (e.g. a10_owner1,b30_warthog,dropship_shadow) and attach HW-Receipt: trailers")}
 }
 
+func touchedLeversFrom(paths sxStrs, diff string) sxStrs {
+	seen := map[string]bool{}
+	add := func(l string) { seen[l] = true }
+	for _, p := range paths {
+		if p == "src/texfilter_modes.h" {
+			add("GL_TFILT")
+		}
+	}
+	anyHit := false
+	for ln := range strings.SplitSeq(diff, "\n") {
+		if len(ln) == 0 || (ln[0] != '+' && ln[0] != '-') || strings.HasPrefix(ln, "+++") || strings.HasPrefix(ln, "---") {
+			continue
+		}
+		body := ln[1:]
+		if strings.Contains(body, "GL_TFILT") || strings.Contains(body, "tfl_rungs") || strings.Contains(body, "g_tfl_cur") || strings.Contains(body, "tfl_sync_") {
+			add("GL_TFILT")
+		}
+		if strings.Contains(body, "GL_WLDN") || strings.Contains(body, "wldn_p4") {
+			add("GL_WLDN")
+		}
+		if strings.Contains(body, "GL_RAD") {
+			add("GL_RAD")
+		}
+		if strings.Contains(body, "GL_DEC") {
+			add("GL_DEC")
+		}
+		if strings.Contains(body, "GL_SHD") || strings.Contains(body, "gov_lod") || strings.Contains(body, "gov_shd_lv") {
+			add("GL_SHD")
+		}
+		if strings.Contains(body, "GL_LTRI") {
+			add("GL_LTRI")
+		}
+		if strings.Contains(body, "GL_RES") {
+			add("GL_RES")
+		}
+		if strings.Contains(body, "CL_PTL") {
+			add("CL_PTL")
+		}
+		if strings.Contains(body, "CL_TL") {
+			add("CL_TL")
+		}
+		if strings.Contains(body, "CL_AI") {
+			add("CL_AI")
+		}
+		if strings.Contains(body, "lr_tab") || strings.Contains(body, "gl[") || strings.Contains(body, "gov_lv[") || strings.Contains(body, "gov_level(") || strings.Contains(body, "cl_lv") {
+			anyHit = true
+		}
+	}
+	if len(seen) == 0 && anyHit {
+		return sxStrs{"ANY"}
+	}
+	out := make(sxStrs, 0, len(seen))
+	for k := range seen {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func judgeLeverSweepOne(s hwLeverSweep) sxFindings {
+	const rule = "hw-proof/lever-sweep"
+	fix := xsp("re-run `xbx bench --lever-sweep %s` or fix the lever perf regression (or request owner 'lever-waive %s')", cmp.Or(s.Lever, "<LEVER>"), cmp.Or(s.Lever, "<LEVER>"))
+	fail := func(msg string) sxFindings { return sxFindings{*hwFail("", rule, xsp("lever %s: %s", s.Lever, msg), fix)} }
+	if !s.OK || xtr(s.Scene) == "" || s.BaselineMS <= 0 || len(s.Rungs) < 2 {
+		return fail("invalid or failing lever_sweep entry (need ok=true, scene, baseline_ms>0, >=2 rungs)")
+	}
+	axis := xlo(xtr(s.Axis))
+	axisVal := func(r hwLeverRung) (float64, float64) {
+		switch axis {
+		case "gpu":
+			return r.GPUMS, s.BaselineGPUMS
+		case "cpu":
+			return r.CPUMS, s.BaselineCPUMS
+		default:
+			return r.MedianMS, s.BaselineMS
+		}
+	}
+	tolBase, tolDeg, tolMono := max(s.NoiseMS, 0.25), max(s.NoiseMS, 0.15), max(s.NoiseMS, 0.25)
+	var out sxFindings
+	haveDeg, prevDeg, deepestDeg, baseRef := false, 0.0, 0.0, 0.0
+	for _, r := range s.Rungs {
+		v, b := axisVal(r)
+		baseRef = b
+		role := xlo(xtr(r.Role))
+		switch role {
+		case "baseline":
+			if v-b > tolBase {
+				out = append(out, *hwFail("", rule, xsp("%s baseline rung %s regressed (+%.2fms > %.2fms)", s.Lever, r.Label, v-b, tolBase), fix))
+			}
+		case "degrade":
+			if v-b > tolDeg {
+				out = append(out, *hwFail("", rule, xsp("%s degrade rung %s slower than baseline (+%.2fms > %.2fms)", s.Lever, r.Label, v-b, tolDeg), fix))
+			}
+			if haveDeg && v > prevDeg+tolMono {
+				out = append(out, *hwFail("", rule, xsp("%s degrade rung %s broke monotonicity (%.2fms > %.2fms + %.2fms)", s.Lever, r.Label, v, prevDeg, tolMono), fix))
+			}
+			haveDeg, prevDeg, deepestDeg = true, v, v
+		case "enhance":
+			if v <= 0 {
+				out = append(out, *hwFail("", rule, xsp("%s enhance rung %s unmeasured (%.2fms)", s.Lever, r.Label, v), fix))
+			}
+		}
+		if strings.TrimSpace(s.Adds) == "" && (role == "baseline" || role == "degrade") {
+			if axis == "gpu" && r.CPUMS-s.BaselineCPUMS > tolBase {
+				out = append(out, *hwFail("", rule, xsp("%s rung %s cross-axis CPU regression (+%.2fms > %.2fms)", s.Lever, r.Label, r.CPUMS-s.BaselineCPUMS, tolBase), fix))
+			} else if axis == "cpu" && r.GPUMS-s.BaselineGPUMS > tolBase {
+				out = append(out, *hwFail("", rule, xsp("%s rung %s cross-axis GPU regression (+%.2fms > %.2fms)", s.Lever, r.Label, r.GPUMS-s.BaselineGPUMS, tolBase), fix))
+			}
+		}
+	}
+	if haveDeg && deepestDeg > baseRef+0.05 {
+		out = append(out, *hwFail("", rule, xsp("%s deepest degrade rung regressed vs baseline (%.2fms > %.2fms + 0.05ms)", s.Lever, deepestDeg, baseRef), fix))
+	}
+	return out
+}
+
+func judgeLeverSweeps(receipts []*hwProofReceipt, touchedLevers sxStrs, waives map[string]bool) sxFindings {
+	if len(touchedLevers) == 0 || waives["*"] {
+		return nil
+	}
+	byLever := map[string]hwLeverSweep{}
+	for _, r := range receipts {
+		for _, s := range r.LeverSweeps {
+			byLever[strings.ToUpper(xtr(s.Lever))] = s
+		}
+	}
+	var out sxFindings
+	for _, L := range touchedLevers {
+		if waives[L] {
+			continue
+		}
+		if L == "ANY" {
+			if len(byLever) == 0 {
+				out = append(out, *hwFail("", "hw-proof/lever-sweep", "governor lever table modified without any lever_sweeps entry in HW-Receipt", "run `xbx bench --lever-sweep <LEVER>` or request owner 'lever-waive *'"))
+				continue
+			}
+			for _, s := range byLever {
+				out = append(out, judgeLeverSweepOne(s)...)
+			}
+			continue
+		}
+		s, ok := byLever[L]
+		if !ok {
+			out = append(out, *hwFail("", "hw-proof/lever-sweep", xsp("PR touches lever %s but HW-Receipt lacks lever_sweeps entry for %s", L, L), xsp("run `xbx bench --lever-sweep %s` or request owner 'lever-waive %s'", L, L)))
+			continue
+		}
+		out = append(out, judgeLeverSweepOne(s)...)
+	}
+	return out
+}
+
 func judgeHWProof(in hwProofInput) sxFindings {
 	var hasRuntime, hasVisual, hasCrash bool
 	var visualPath string
@@ -380,6 +559,7 @@ func judgeHWProof(in hwProofInput) sxFindings {
 		out = append(out, judgeBranchCoverage(receipts, branchWaivesFrom(in.OwnerApprovals))...)
 		out = append(out, judgeMotionProof(receipts, motionWaivedFrom(in.OwnerApprovals))...)
 		out = append(out, judgeMinScenes(receipts)...)
+		out = append(out, judgeLeverSweeps(receipts, touchedLeversFrom(in.Paths, in.ChangedDiff), leverWaivesFrom(in.OwnerApprovals))...)
 	}
 	if hasVisual {
 		var shots sxStrs
@@ -430,14 +610,17 @@ func checkHWProof(ctx xctx, e *Env) (sxFindings, error) {
 		msg = strings.TrimLeft(msg+"\n"+body, "\n")
 	}
 	var ap []string
+	var diffText string
 	if hwCloseIssueRe.MatchString(msg) && touchesRuntimeC(paths) {
 		_, b := ownerTexts(ctx, e, runTicket(ctx, e))
 		ap = []string{string(b)}
+		base := cmp.Or(e.MergeBase, ref+"~1")
+		diffText = gitOut("diff", "-U0", base+".."+ref, "--", "src/")
 	}
 	return judgeHWProof(hwProofInput{
 		Paths: paths, Message: msg,
 		HeadSHA: cmp.Or(e.OrigHead, xtr(gitOut("rev-parse", "HEAD"))), HeadTree: xtr(gitOut("rev-parse", ref+"^{tree}")),
-		BuildTag: os.Getenv("H7_BUILD_TAG"), OwnerApprovals: ap,
+		BuildTag: os.Getenv("H7_BUILD_TAG"), OwnerApprovals: ap, ChangedDiff: diffText,
 		ReadFile: func(p string) ([]byte, error) {
 			if b, err := e.Read(ctx, p); err == nil {
 				return b, nil

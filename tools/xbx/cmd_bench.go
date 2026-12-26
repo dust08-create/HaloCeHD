@@ -149,6 +149,7 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 			baselineReceipt := fs.String("baseline-receipt", "", "baseline receipt JSON")
 			noPerfFail := fs.Bool("no-perf-fail", false, "ignore perf regression")
 			memPressure := fs.Bool("mem-pressure", false, "force max memory pressure via mem_press_force")
+			leverSweep := fs.String("lever-sweep", "", "comma-separated governor levers to sweep vs stock baseline (#1375)")
 			return func(c *Ctx, pos xss) int {
 				usage := func(msg string) int { return c.use(msg) }
 				badFile := func(err error) int { return c.RefuseErr("bad-file", err) }
@@ -365,6 +366,9 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 						if err := checkBenchRes(head.Env, wantW, wantH); !*allowRes && err != nil {
 							failG("res_error", err)
 						}
+						if msg, ok := extra["lever_sweep_error"].(string); ok && msg != "" {
+							gateOK, gateNote = false, gateNote+msg+"\n"
+						}
 						if baseErr != nil {
 							failG("baseline_error", baseErr)
 						} else if cmpBase != nil {
@@ -416,6 +420,85 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 						}
 						return nil
 					}
+					addLeverSweeps := func(extra M) error {
+						if xtrim(*leverSweep) == "" {
+							return nil
+						}
+						t, err := s.Symbols()
+						if err != nil {
+							return err
+						}
+						lookup := tableLookup(t)
+						infos, err := s.X.Streams(s.Soon())
+						if err != nil {
+							return err
+						}
+						fr, ok := findStream(infos, "frame")
+						if !ok {
+							return xef("no frame stream on console")
+						}
+						var addrs [5]uint32
+						for i, name := range xsplit("dv_avail_tot,dv_avail_min,dv_avail_now,dv_mem,dv_img", ",") {
+							if addrs[i], err = lookup(name); err != nil {
+								return err
+							}
+						}
+						origGov := uint32(1)
+						if ga, err := lookup("g_gov_en"); err == nil {
+							if b, ok, err := s.X.peek1(ga, 4, s.Soon()); err == nil && ok && len(b) == 4 {
+								origGov = le32(b, 0)
+							}
+						}
+						pokeSym := func(sym string, v uint32) error {
+							a, err := lookup(sym)
+							if err != nil {
+								return err
+							}
+							var d xbs
+							if sym == "gov_sweep_lever" || sym == "gov_sweep_rung" || sym == "set_tfilt" {
+								d = xbs{byte(v)}
+							} else {
+								d = appendU32(nil, v)
+							}
+							return s.X.poke1(a, d, sym, s.Soon())
+						}
+						sampleOne := func() (benchMetrics, error) {
+							acc := make([]sceneAcc, 1)
+							for range *samples {
+								fms, cms, gms, peakMB, freeMB, err := s.benchScene(pm, c.Ticket, infos, fr, targets[0], *frames, addrs, false)
+								if err != nil {
+									return benchMetrics{}, err
+								}
+								a := &acc[0]
+								a.frames, a.cpu, a.gpu, a.peakMB = append(a.frames, fms...), append(a.cpu, cms...), append(a.gpu, gms...), max(a.peakMB, peakMB)
+								if freeMB > 0 {
+									a.freeMB = min(cmp.Or(a.freeMB, freeMB), freeMB)
+								}
+								if len(fms) > 0 {
+									xsort(fms)
+									a.meds = append(a.meds, pct(fms, 50))
+								}
+								if len(cms) > 0 {
+									xsort(cms)
+									a.cpuMeds = append(a.cpuMeds, pct(cms, 50))
+								}
+								if len(gms) > 0 {
+									xsort(gms)
+									a.gpuMeds = append(a.gpuMeds, pct(gms, 50))
+								}
+							}
+							return summarizeBench(s.Hello.Tag, targets[:1], acc, *ramCap).benchMetrics, nil
+						}
+						sweeps, okAll, err := runLeverSweeps(xsplit(*leverSweep, ","), targets[0].name, sampleOne, pokeSym, origGov)
+						if err != nil {
+							return err
+						}
+						extra["lever_sweeps"] = sweeps
+						if !okAll {
+							extra["lever_sweep_error"] = "one or more governor lever sweeps regressed vs stock baseline"
+						}
+						return nil
+					}
 					headAcc := make([]sceneAcc, len(targets))
 					var baseEnv, headEnv *BenchEnv
 					if !ab {
@@ -440,6 +523,7 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 							extra["free_ram_mb"] = r.FreeRAMMB
 						}
 						mustSOK(addCov(extra))
+						mustSOK(addLeverSweeps(extra))
 						br, bpath, berr := loadBaselineReceipt(*baselineReceipt)
 						if berr == nil && br != nil {
 							extra["baseline_receipt"] = bpath

@@ -24,7 +24,7 @@ const (
 
 var (
 	reGrantLine   = regexp.MustCompile(`(?m)^[ \t]*(?:Grant|Trade) #(\d+): ([^\s*]+) \+(\d+)[ \t]*$`)
-	reApproveLine = regexp.MustCompile(`(?mi)^[ \t]*(valve \S+ [0-9a-f]{8}|backoff \S+|tradeoff \S+(?: \+\d+)?|hw-waive(?:\s+\S+)?|branch-waive \S+|motion-waive(?:\s+\S+)?|tool-waive(?:\s+\S+)?|no-ram-bank|mem-contract-ok \S+)[ \t]*$`)
+	reApproveLine = regexp.MustCompile(`(?mi)^[ \t]*(valve \S+ [0-9a-f]{8}|backoff \S+|tradeoff \S+(?: \+\d+)?|hw-waive(?:\s+\S+)?|branch-waive \S+|motion-waive(?:\s+\S+)?|lever-waive \S+|tool-waive(?:\s+\S+)?|no-ram-bank|mem-contract-ok \S+)[ \t]*$`)
 )
 
 type ghComment struct {
@@ -130,4 +130,18 @@ func motionWaivedFrom(approvals []string) bool {
 		}
 	}
 	return false
+}
+
+// leverWaivesFrom extracts uppercased lever names (or "*") from owner `lever-waive <LEVER>` lines (#1375).
+func leverWaivesFrom(approvals []string) map[string]bool {
+	out := map[string]bool{}
+	for _, a := range approvals {
+		for l := range strings.SplitSeq(normNL(a), "\n") {
+			f := strings.Fields(l)
+			if len(f) == 2 && strings.EqualFold(f[0], "lever-waive") {
+				out[strings.ToUpper(strings.TrimSpace(f[1]))] = true
+			}
+		}
+	}
+	return out
 }

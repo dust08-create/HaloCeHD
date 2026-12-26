@@ -466,3 +466,52 @@ func TestJudgeHWProof_MinScenes(t *testing.T) {
 		t.Fatalf("3 distinct scenes across receipt union must pass, got %+v", fs)
 	}
 }
+
+func TestJudgeLeverSweeps(t *testing.T) {
+	if got := touchedLeversFrom(sxStrs{"src/gov.c"}, "+void gov_mem_arbiter_tick(void) {}"); len(got) != 0 {
+		t.Fatalf("arbiter-only edit should not trigger, got %v", got)
+	}
+	good := hwLeverSweep{
+		Lever: "GL_TFILT", Scene: "b30_warthog", Axis: "gpu", Adds: "",
+		BaselineLabel: "stock_tri", BaselineMS: 30.0, BaselineCPUMS: 10.0, BaselineGPUMS: 28.0, NoiseMS: 0.10, OK: true,
+		Rungs: []hwLeverRung{
+			{Rung: 0, Label: "AF8X", Role: "enhance", CPUMS: 10.0, GPUMS: 31.2, MedianMS: 31.5},
+			{Rung: 3, Label: "TRI", Role: "baseline", CPUMS: 10.0, GPUMS: 28.1, MedianMS: 30.1},
+			{Rung: 5, Label: "BIL+0.5", Role: "degrade", CPUMS: 10.0, GPUMS: 27.5, MedianMS: 29.5},
+			{Rung: 6, Label: "BIL+1.0", Role: "degrade", CPUMS: 10.0, GPUMS: 27.1, MedianMS: 29.1},
+		},
+	}
+	if got := judgeLeverSweeps([]*hwProofReceipt{{}}, sxStrs{"GL_TFILT"}, nil); len(got) == 0 {
+		t.Fatal("missing GL_TFILT sweep must fail")
+	}
+	if got := judgeLeverSweeps([]*hwProofReceipt{{LeverSweeps: []hwLeverSweep{good}}}, sxStrs{"GL_TFILT"}, nil); len(got) != 0 {
+		t.Fatalf("valid GL_TFILT sweep should pass, got %+v", got)
+	}
+	bad1374 := good
+	bad1374.Rungs = append([]hwLeverRung(nil), good.Rungs...)
+	bad1374.Rungs[3].GPUMS = 29.3
+	if got := judgeLeverSweeps([]*hwProofReceipt{{LeverSweeps: []hwLeverSweep{bad1374}}}, sxStrs{"GL_TFILT"}, nil); len(got) == 0 {
+		t.Fatal("#1374 degrade regression must fail")
+	}
+	badBase := good
+	badBase.Rungs = append([]hwLeverRung(nil), good.Rungs...)
+	badBase.Rungs[1].GPUMS = 28.6
+	if got := judgeLeverSweeps([]*hwProofReceipt{{LeverSweeps: []hwLeverSweep{badBase}}}, sxStrs{"GL_TFILT"}, nil); len(got) == 0 {
+		t.Fatal("baseline parity regression must fail")
+	}
+	badCPU := good
+	badCPU.Rungs = append([]hwLeverRung(nil), good.Rungs...)
+	badCPU.Rungs[2].CPUMS = 10.8
+	if got := judgeLeverSweeps([]*hwProofReceipt{{LeverSweeps: []hwLeverSweep{badCPU}}}, sxStrs{"GL_TFILT"}, nil); len(got) == 0 {
+		t.Fatal("cross-axis CPU regression must fail")
+	}
+	if got := judgeLeverSweeps([]*hwProofReceipt{{}}, sxStrs{"GL_TFILT"}, leverWaivesFrom([]string{"lever-waive GL_TFILT"})); len(got) != 0 {
+		t.Fatalf("lever-waive GL_TFILT should pass, got %+v", got)
+	}
+	if got := judgeLeverSweeps([]*hwProofReceipt{{}}, sxStrs{"GL_TFILT"}, leverWaivesFrom([]string{"lever-waive *"})); len(got) != 0 {
+		t.Fatalf("lever-waive * should pass, got %+v", got)
+	}
+	if !reApproveLine.MatchString("lever-waive GL_TFILT") || !reApproveLine.MatchString("lever-waive *") {
+		t.Fatal("reApproveLine must recognize lever-waive")
+	}
+}
