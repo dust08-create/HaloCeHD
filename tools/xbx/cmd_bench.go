@@ -25,6 +25,8 @@ const (
 	defaultBenchScenes = "a10_owner1,b30_warthog,dropship_shadow,c40_battle"
 	defaultExpectRes   = "1280x720"
 	benchPerfMinMS     = 0.50
+	benchQuietMinMS    = 0.20
+	benchSysMinMS      = 0.15
 	benchMotionProfile = "walk_strafe_pan_v1"
 )
 
@@ -60,6 +62,8 @@ type BenchSceneDelta struct {
 	DeltaCPUMS    float64 `json:"delta_cpu_ms,omitempty"`
 	DeltaGPUMS    float64 `json:"delta_gpu_ms,omitempty"`
 	NoiseMS       float64 `json:"noise_ms"`
+	CPUNoiseMS    float64 `json:"cpu_noise_ms,omitempty"`
+	GPUNoiseMS    float64 `json:"gpu_noise_ms,omitempty"`
 	Regressed     bool    `json:"regressed,omitempty"`
 }
 
@@ -149,6 +153,9 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 			baselineReceipt := fs.String("baseline-receipt", "", "baseline receipt JSON")
 			noPerfFail := fs.Bool("no-perf-fail", false, "ignore perf regression")
 			memPressure := fs.Bool("mem-pressure", false, "force max memory pressure via mem_press_force")
+			gownChk := fs.Bool("gown-chk", true, "enable OCC_gown_chk=2 and fail on any GOK_* violation (#1383)")
+			visualOracle := fs.Bool("visual-oracle", false, "capture still-camera base-vs-head PNG diff + flicker burst (#1383)")
+			smoke1080i := fs.Bool("smoke-1080i", false, "run 1080i smoke pass with gown_chk=2 (#1383)")
 			return func(c *Ctx, pos xss) int {
 				usage := func(msg string) int { return c.use(msg) }
 				badFile := func(err error) int { return c.RefuseErr("bad-file", err) }
@@ -281,6 +288,7 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 						covOverflow = max(covOverflow, overflow)
 						return err
 					}
+					var gownTotal uint32
 					runPass := func(acc []sceneAcc, envOut **BenchEnv) error {
 						infos, err := s.X.Streams(s.Soon())
 						if err != nil {
@@ -325,6 +333,23 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 							}
 							defer func() { _ = poke(mpAddr, appendU32(nil, 0), "mp off") }()
 						}
+						var gownChkA, gownFirstA uint32
+						if *gownChk {
+							if gownChkA, err = lookup("OCC_gown_chk"); err != nil {
+								gownChkA, err = lookup("gown_chk")
+							}
+							if err == nil {
+								if gownFirstA, err = lookup("OCC_gown_first"); err != nil {
+									gownFirstA, err = lookup("gown_first")
+								}
+							}
+							if err == nil && gownChkA != 0 && gownFirstA != 0 {
+								_ = poke(gownFirstA+28, appendU32(nil, 0), "gown_first[7] reset")
+								_ = poke(gownChkA, appendU32(nil, 2), "gown_chk=2")
+								defer func() { _ = poke(gownChkA, appendU32(nil, 0), "gown_chk=0") }()
+							}
+							err = nil
+						}
 						med := func(d *xfl, v xfl) {
 							if len(v) > 0 {
 								xsort(v)
@@ -354,16 +379,69 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 							med(&a.cpuMeds, cms)
 							med(&a.gpuMeds, gms)
 						}
+						if *gownChk && gownFirstA != 0 {
+							if b, ok, perr := s.X.peek1(gownFirstA, 32, s.Soon()); perr == nil && ok && len(b) == 32 {
+								if tot := le32(b, 28); tot > 0 {
+									gownTotal += tot
+									return xef("gown_chk=2 violation: total=%d kind=%d region=%d method=%#x val=%#x",
+										tot, le32(b, 0), le32(b, 4), le32(b, 8), le32(b, 12))
+								}
+							}
+						}
 						return nil
 					}
 					var cover, baseTag, headTag string
+					var visualDiffs []VisualDiffResult
 					ran := xmb{}
+					captureStill := func(tag string, tg benchTarget, burst int) ([]string, error) {
+						if _, err := s.EnsureMenu(pm, c.Ticket); err != nil {
+							return nil, err
+						}
+						if _, err := s.SceneLoad(tg.name, mapPathOf(tg.level), tg.diff); err != nil {
+							return nil, err
+						}
+						if err := s.godOn(); err != nil {
+							return nil, err
+						}
+						time.Sleep(400 * time.Millisecond)
+						dir, err := os.MkdirTemp("", "xbx-vis-*")
+						if err != nil {
+							return nil, err
+						}
+						paths := make([]string, 0, burst)
+						for bi := range burst {
+							outp := xsp("%s/%s_%s_%d.png", dir, tag, tg.name, bi)
+							if _, err := s.Step(pm, c.Ticket, StepOpts{Size: "half", Out: outp}); err != nil {
+								return nil, err
+							}
+							paths = append(paths, outp)
+							if bi+1 < burst {
+								time.Sleep(150 * time.Millisecond)
+							}
+						}
+						return paths, nil
+					}
 					emit := func(detail string, base *BenchBuild, head BenchBuild, extra M, cmpBase *BenchBuild, baseErr error) int {
 						c.Detail = detail
 						gateOK, gateNote := true, ""
 						failG := func(k string, e error) { gateOK, extra[k], gateNote = false, e.Error(), gateNote+e.Error()+"\n" }
 						if err := checkBenchRes(head.Env, wantW, wantH); !*allowRes && err != nil {
 							failG("res_error", err)
+						}
+						if *gownChk {
+							extra["gown_violations"] = gownTotal
+							if gownTotal > 0 {
+								failG("gown_error", xef("gown_chk=2 reported %d violation(s)", gownTotal))
+							}
+						}
+						if len(visualDiffs) > 0 {
+							extra["visual_diffs"] = visualDiffs
+							for _, vd := range visualDiffs {
+								if !vd.OK {
+									failG("visual_error", xef("visual oracle failed on %s: %s", vd.Scene, vd.Reason))
+									break
+								}
+							}
 						}
 						if baseErr != nil {
 							failG("baseline_error", baseErr)
@@ -447,6 +525,8 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 						return emit(xsp("med=%.2fms cpu=%.2fms p95=%.2fms ram=%.1fMB", r.MedianMS, r.CPUMedianMS, r.P95MS, r.PeakRAMMB), nil, r, extra, br, berr)
 					}
 					baseAcc := make([]sceneAcc, len(targets))
+					baseShots := make([]string, len(targets))
+					headBursts := make([][]string, len(targets))
 					accs, tags := [2][]sceneAcc{baseAcc, headAcc}, [2]*string{&baseTag, &headTag}
 					for i := range *samples {
 						for j := range rems {
@@ -460,7 +540,43 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 									keepDeploySyms("", ftags[k], r.Hello.Tag)
 								}
 								*tags[k] = r.Hello.Tag
-								err = runPass(accs[k], [2]**BenchEnv{&baseEnv, &headEnv}[k])
+								if *visualOracle && i == 0 {
+									for ti, tg := range targets {
+										burst := 1
+										if k == 1 {
+											burst = 3
+										}
+										ps, serr := captureStill(*tags[k], tg, burst)
+										if serr != nil {
+											err = serr
+											break
+										}
+										if k == 0 {
+											baseShots[ti] = ps[0]
+										} else {
+											headBursts[ti] = ps
+										}
+									}
+								}
+								if err == nil {
+									err = runPass(accs[k], [2]**BenchEnv{&baseEnv, &headEnv}[k])
+								}
+							}
+							if err == nil && k == 1 && *smoke1080i && i == *samples-1 {
+								if symT, serr := s.Symbols(); serr == nil {
+									if rpA, rerr := tableLookup(symT)("g_res_pending"); rerr == nil {
+										if err = s.X.poke1(rpA, appendU32(nil, 4), "res_pending=1080i", s.Soon()); err == nil {
+											time.Sleep(800 * time.Millisecond)
+											_, err = s.EnsureMenu(pm, c.Ticket)
+											if err == nil {
+												_, err = s.SceneLoad(targets[0].name, mapPathOf(targets[0].level), targets[0].diff)
+											}
+											time.Sleep(500 * time.Millisecond)
+											_ = s.X.poke1(rpA, appendU32(nil, 3), "res_pending=720p", s.Soon())
+											time.Sleep(600 * time.Millisecond)
+										}
+									}
+								}
 							}
 							if err == nil && k == 1 {
 								if arm != nil {
@@ -474,6 +590,24 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 								}
 							}
 							mustSOK(err)
+						}
+					}
+					if *visualOracle {
+						for ti, tg := range targets {
+							if baseShots[ti] != "" && len(headBursts[ti]) > 0 {
+								vd, verr := ComparePNGs(tg.name, baseShots[ti], headBursts[ti][0])
+								if verr != nil {
+									vd = VisualDiffResult{Scene: tg.name, OK: false, Reason: verr.Error()}
+								}
+								visualDiffs = append(visualDiffs, vd)
+								if len(headBursts[ti]) >= 2 {
+									fb, ferr := CheckFlickerBurst(tg.name+"_flicker", headBursts[ti])
+									if ferr != nil {
+										fb = VisualDiffResult{Scene: tg.name + "_flicker", OK: false, Reason: ferr.Error()}
+									}
+									visualDiffs = append(visualDiffs, fb)
+								}
+							}
 						}
 					}
 					baseRes, headRes := summarizeBench(baseTag, targets, baseAcc, *ramCap), summarizeBench(headTag, targets, headAcc, *ramCap)
@@ -1306,32 +1440,65 @@ func applyBenchCompare(base, head *BenchBuild, extra M, noPerfFail bool) (bool, 
 	var deltas []BenchSceneDelta
 	var regressed xss
 	var bestWinMS float64
+	var sysFrame, sysCPU, sysGPU int
 	for _, hs := range head.Scenes {
 		bs, ok := byName[hs.Scene]
 		if !ok {
 			continue
 		}
 		dMed, noise := hs.MedianMS-bs.MedianMS, max(bs.NoiseMS, hs.NoiseMS)
+		cNoise := max(bs.CPUNoiseMS, hs.CPUNoiseMS)
+		gNoise := max(bs.GPUNoiseMS, hs.GPUNoiseMS)
 		thresh := max(noise, benchPerfMinMS)
-		d := BenchSceneDelta{Scene: hs.Scene, DeltaMedianMS: dMed, NoiseMS: noise, Regressed: dMed > thresh}
+		d := BenchSceneDelta{
+			Scene: hs.Scene, DeltaMedianMS: dMed,
+			NoiseMS: noise, CPUNoiseMS: cNoise, GPUNoiseMS: gNoise,
+			Regressed: dMed > thresh,
+		}
 		addR := func(f string, a ...any) { d.Regressed, regressed = true, append(regressed, xsp(f, a...)) }
+		if dMed > thresh {
+			regressed = append(regressed, xsp("%s %+.2fms (>%.2fms)", hs.Scene, dMed, thresh))
+		}
+		if dMed > benchSysMinMS {
+			sysFrame++
+		}
 		if bs.CPUMedianMS > 0 && hs.CPUMedianMS > 0 {
 			d.DeltaCPUMS = hs.CPUMedianMS - bs.CPUMedianMS
+			if cth := max(cNoise, benchQuietMinMS); d.DeltaCPUMS > cth {
+				addR("%s cpu %+.2fms (>%.2fms)", hs.Scene, d.DeltaCPUMS, cth)
+			}
+			if d.DeltaCPUMS > benchSysMinMS {
+				sysCPU++
+			}
 		}
 		if bs.GPUMedianMS > 0 && hs.GPUMedianMS > 0 {
 			d.DeltaGPUMS = hs.GPUMedianMS - bs.GPUMedianMS
-			if gth := max(bs.GPUNoiseMS, hs.GPUNoiseMS, noise, benchPerfMinMS); d.DeltaGPUMS > gth {
+			// #1383: judge each scene against its OWN GPU noise band (never let noisy combat scene mask quiet scenes).
+			if gth := max(gNoise, benchQuietMinMS); d.DeltaGPUMS > gth {
 				addR("%s gpu %+.2fms (>%.2fms)", hs.Scene, d.DeltaGPUMS, gth)
+			}
+			if d.DeltaGPUMS > benchSysMinMS {
+				sysGPU++
 			}
 		} else if (bs.GPUMedianMS > 0) != (hs.GPUMedianMS > 0) {
 			addR("%s gpu_ms missing on one side", hs.Scene)
 		}
-		if d.Regressed {
-			regressed = append(regressed, xsp("%s %+.2fms (>%.2fms)", hs.Scene, dMed, thresh))
-		} else if -dMed >= benchPerfMinMS && -dMed > noise {
+		if !d.Regressed && -dMed >= benchPerfMinMS && -dMed > noise {
 			bestWinMS = max(bestWinMS, -dMed)
 		}
 		deltas = append(deltas, d)
+	}
+	if n := len(deltas); n >= 2 {
+		maj := n/2 + 1
+		if sysGPU >= maj {
+			regressed = append(regressed, xsp("systematic gpu regression on %d/%d scenes (>%.2fms)", sysGPU, n, benchSysMinMS))
+		}
+		if sysCPU >= maj {
+			regressed = append(regressed, xsp("systematic cpu regression on %d/%d scenes (>%.2fms)", sysCPU, n, benchSysMinMS))
+		}
+		if sysFrame >= maj {
+			regressed = append(regressed, xsp("systematic frame regression on %d/%d scenes (>%.2fms)", sysFrame, n, benchSysMinMS))
+		}
 	}
 	if len(deltas) > 0 {
 		extra["scene_deltas"] = deltas
