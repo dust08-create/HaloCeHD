@@ -51,11 +51,11 @@ func TestWatertightProfilerInvariants(t *testing.T) {
 	}
 	for _, want := range []string{
 		`ov_lab(d, " (FLARE ", OV_W(FLARE_WAIT))`,
-		`pf_put(d, "GPU SUB: LGT ")`,
-		`pf_put(d, " SHD ")`,
+		`pf_put(d, " (LGT ")`,
+		`pf_put(d, " LMAP ")`,
 		`pf_put(d, " ENVM ")`,
 		`pf_put(d, " DEC ")`,
-		`pf_put(d, " MIRR ")`,
+		`pf_put(d, " (MIRR ")`,
 		`pf_put(d, " CULL ")`,
 		`pf_put(d, " TFILT ")`,
 		`ov_starve_tag(d)`,
