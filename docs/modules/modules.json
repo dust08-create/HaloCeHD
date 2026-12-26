@@ -72,8 +72,7 @@
     "src/mem_tex.c",
     "src/fb_pool.c",
     "src/dev/dv_mem.c",
-    "src/gpu_arena.c",
-    "src/asm/51_fb_pool.asm"
+    "src/gpu_arena.c"
   ],
   "governor": [
     "src/gov.h",

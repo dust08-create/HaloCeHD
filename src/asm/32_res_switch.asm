@@ -315,4 +315,50 @@ g_force_reset:     dd 0
 g_halo_noq:        db 0
 ALIGN 4
 
+; ---- Merged from retired src/asm/51_fb_pool.asm (#1335/#55) ----
+fb_pool_init            equ OCC_fb_pool_init
+fb_pool_alloc           equ OCC_fb_pool_alloc
+fb_pool_free            equ OCC_fb_pool_free
+g_fbpool_base           equ OCC_g_fbpool_base
+g_fbpool_bump           equ OCC_g_fbpool_bump
+g_fbpool_live           equ OCC_g_fbpool_live
+g_fbpool_kernel         equ OCC_g_fbpool_kernel
+sync_screen_alias       equ OCC_sync_screen_alias
+g_res_cur               equ OCC_g_res_cur
+g_res_pending           equ OCC_g_res_pending
+g_cur_ms                equ OCC_g_cur_ms
+g_cur_bbcount           equ OCC_g_cur_bbcount
+g_force_plain           equ OCC_g_force_plain
+g_resolve_surf          equ OCC_g_resolve_surf
+g_loading_override      equ OCC_g_loading_override
+g_loading_req           equ OCC_g_loading_req
+g_loading_seen          equ OCC_g_loading_seen
+
+gsurf_mode_switch_free:
+    pushad
+    call    occ_xsave
+    call    OCC_gsurf_mode_free_all
+    call    occ_xrest
+    popad
+    ret
+
+loading_override_tick:
+    pushad
+    call    OCC_loading_tick
+    popad
+    ret
+
+loading_override_present:
+    pushad
+%ifdef PLAYTEST
+    mov     al, [g_loading_seen]
+    mov     [g_pt_loading], al
+%endif
+    call    OCC_loading_present
+    test    eax, eax
+    jz      .x
+    call    res_request_for_map
+.x: popad
+    ret
+
 ; ---------------------------------------------------------------------------
