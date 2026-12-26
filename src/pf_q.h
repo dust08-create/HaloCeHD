@@ -23,8 +23,8 @@
 #define PFK_GAUGE 2
 #define PFK_PMC   3
 #define PFK_IDX   4
-/* levers: lr_tab order of src/gov.c (LR_LTRI .. LR_OPATH), PL_NONE = none */
-enum { PL_NONE, PL_LTRI, PL_RAD, PL_DEC, PL_RES, PL_ODT, PL_GEAA, PL_IP, PL_PTL, PL_TL, PL_AI, PL_SPATH, PL_OPATH, PL_N };
+/* levers: lr_tab order of src/gov.c (LR_LTRI .. LR_TFILT), PL_NONE = none */
+enum { PL_NONE, PL_LTRI, PL_RAD, PL_DEC, PL_RES, PL_ODT, PL_GEAA, PL_IP, PL_PTL, PL_TL, PL_AI, PL_SPATH, PL_OPATH, PL_TFILT, PL_N };
 
 #define PF_Q_LIST(X) \
     /* ---- the FRAME block (S1, src/pf.c), in the legacy fa_* bucket order: TICK .. OBSV are the thunk sites, CULL .. REST the derived buckets; FRAME_CPU = cpu_us ---- */ \
@@ -103,6 +103,7 @@ enum { PL_NONE, PL_LTRI, PL_RAD, PL_DEC, PL_RES, PL_ODT, PL_GEAA, PL_IP, PL_PTL,
     X(GPU_MIRR,  REL,  SPAN,  NONE,      NONE)   /* #1225: pre-window GPU time (planar mirror reflection / secondary window), us per sample */ \
     X(PTL_GPU,   REL,  SPAN,  NONE,      PTL)    /* #1286 S2: isolated GPU particle pass span (GSPAN_G12(2), frame-2 readback), us per sample */ \
     X(TRS_GPU,   REL,  SPAN,  NONE,      NONE)   /* #1298 S1: isolated GPU sorted transparent geometry (0x5E270 pre+post water via GSPAN_G12(3)+GSPAN_G12(4)) */ \
+    X(TFILT_GPU, REL,  SPAN,  NONE,      TFILT)  /* #1286: calibrated real-time GPU texture-filtering overhead (derived from textured phases + rung factor) */ \
     /* ---- the marker: the rows above have a writer ---- */ \
     X(LIVE,      REL,  COUNT, NONE,      NONE) \
     X(CULL_CAT,  DEV,  IDX,   CULL,      NONE)   /* the CV_* categories of occ.c (22 + reserved): still cv0.c's exclusive scopes (S6) */ \

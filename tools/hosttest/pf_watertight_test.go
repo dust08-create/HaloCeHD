@@ -44,7 +44,7 @@ func TestWatertightProfilerInvariants(t *testing.T) {
 		t.Fatalf("pf.c missing per-frame PQ_FLARE_WAIT close or PQ_GPU_MIRR window mean")
 	}
 
-	// 3. Detailed overlay: IDLE = PACE + VBL only (no FLARE_WAIT), WAIT GPU shows (FLARE ...), L3 shows LIT(LGT/SHD/LMAP/DEC), MIRR, CULL, STARVE phase.
+	// 3. Detailed overlay: IDLE = PACE + VBL only (no FLARE_WAIT), WAIT GPU shows (FLARE ...), L3 shows LIT(LGT/SHD/ENVM/DEC), MIRR, CULL, TFILT, STARVE phase.
 	ov := read("src/pf_ov.c")
 	if strings.Contains(ov, "OV_W(PACE_WAIT) + OV_W(VBL_WAIT) + OV_W(FLARE_WAIT)") {
 		t.Fatalf("pf_ov.c still folds FLARE_WAIT into IDLE")
@@ -53,10 +53,11 @@ func TestWatertightProfilerInvariants(t *testing.T) {
 		`ov_lab(d, " (FLARE ", OV_W(FLARE_WAIT))`,
 		`pf_put(d, "GPU SUB: LGT ")`,
 		`pf_put(d, " SHD ")`,
-		`pf_put(d, " LMAP ")`,
+		`pf_put(d, " ENVM ")`,
 		`pf_put(d, " DEC ")`,
 		`pf_put(d, " MIRR ")`,
 		`pf_put(d, " CULL ")`,
+		`pf_put(d, " TFILT ")`,
 		`ov_starve_tag(d)`,
 	} {
 		if !strings.Contains(ov, want) {

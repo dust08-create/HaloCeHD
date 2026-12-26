@@ -262,7 +262,6 @@ rm_ctx:
     dd g_req_msaa
     dd g_force_plain
     dd g_ir_flip
-    dd set_filter
     dd g_bbscale_x
     dd g_bbscale_y
     dd scale_factor
@@ -369,9 +368,9 @@ res_boot_init:
     and     eax, 0xFFFEFFFF
     mov     cr0, eax
     mov     eax, RES_BOOT_MODE
-    call    res_compute
+    call    res_compute                   ; cli-bounded: fixed-size boot mode table
     mov     eax, 1
-    call    res_apply_sites
+    call    res_apply_sites               ; cli-bounded: fixed-size site table
     pop     eax
     mov     cr0, eax
     popfd

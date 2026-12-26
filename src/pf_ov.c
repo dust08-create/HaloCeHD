@@ -192,6 +192,20 @@ static u16 *ov_line2(u16 *d)                            /* size, AA by name, dyn
         d = ov_sl(d, "  DYN ", OV_U32(OVS_DYN_H)); *d++ = '/'; d = ov_dec(d, OV_U32(OVS_DYN_MAXH));
         d = ov_sl(d, " C ", OV_U32(OVS_DYN_CHG));
     }
+    {   /* #1124/#1286: active texture filtering mode + mip bias readout right next to AA */
+        if (g_tfl_cur.s0 > 1u || g_tfl_cur.s1 > 1u) {
+            d = pf_put(d, "  AF ");
+            d = ov_dec(d, g_tfl_tap_label[g_tfl_cur.s0]); *d++ = 'X';
+            if (g_tfl_cur.s1 != g_tfl_cur.s0) {
+                *d++ = '/';
+                d = ov_dec(d, g_tfl_tap_label[g_tfl_cur.s1]); *d++ = 'X';
+            }
+            d = pf_put(d, g_tfl_cur.tri ? " TRI" : " BIL");
+        } else {
+            d = pf_put(d, g_tfl_cur.tri ? "  TRI" : "  BIL");
+        }
+        if (g_tfl_cur.bias_idx) d = pf_put(d, g_tfl_cur.bias_idx == 1u ? " +0.5" : " +1.0");
+    }
     return d;                                               /* the caller adds the rest and ends the line */
 }
 /* S5e (#381, D-arch-115/116/117): the RELEASE page is 3 lines (L1 FPS + state, L2 CPU = work | WAIT GPU, IDLE, L3 GPU = phases | STARVE PACE FLIP) in every flavour and tier; a
@@ -323,15 +337,16 @@ static u16 *ov_n_l3(u16 *d)                               /* GPU line 1: busy to
     *d++ = 0;
     return d;
 }
-static u16 *ov_n_l4(u16 *d)                               /* GPU line 2: LIT sub-passes + MIRR/CULL + STARVE/PACE/FLIP */
+static u16 *ov_n_l4(u16 *d)                               /* GPU line 2: LIT sub-passes + MIRR/CULL/TFILT + STARVE/PACE/FLIP */
 {
     const u32 *a = pf_wph_us;
     d = pf_put(d, "GPU SUB: LGT "); d = ov_gms(d, a[6] + a[10]);
     d = pf_put(d, " SHD "); d = ov_gms(d, a[5]);
-    d = pf_put(d, " LMAP "); d = ov_gms(d, a[8]);
+    d = pf_put(d, " ENVM "); d = ov_gms(d, a[8]);
     d = pf_put(d, " DEC "); d = ov_gms(d, a[7] + a[9]);
     if (pf_mean[PQ_GPU_MIRR] >= 50u) { d = pf_put(d, " MIRR "); d = ov_gms(d, pf_mean[PQ_GPU_MIRR]); }
     if (pf_mean[PQ_CULL_GPU]) { d = pf_put(d, " CULL "); d = ov_gms(d, pf_mean[PQ_CULL_GPU]); }
+    if (pf_mean[PQ_TFILT_GPU]) { d = pf_put(d, " TFILT "); d = ov_gms(d, pf_mean[PQ_TFILT_GPU]); }
     d = ov_glab(d, " | STARVE ", OV_W(GPU_STARVE)); d = ov_starve_tag(d);
     d = ov_glab(d, " PACE ", OV_W(GPU_PACE)); d = ov_glab(d, " FLIP ", OV_W(GPU_FLIP));
     *d++ = 0;
@@ -445,7 +460,7 @@ static u16 *ov_n_detail(u16 *d)                           /* dev detail lines: t
     d = pf_put(d, "FX "); { u32 i; for (i = 0; i < 5u; i++) d = ov_gms(pf_put(d, ov_fine[12u + i]), pf_wph_us[17u + i]); } *d++ = 0;
     /* #6/#1225 shadow pass visibility: phase 5 OBJSHD (render_object_shadows 0x5B710 + flare tests) vs phase 8 LMAP (environment_shadows_begin) */
     d = pf_put(d, "SHD OBJ "); d = ov_gms(d, pf_wph_us[5u]);
-    d = pf_put(d, "  LMAP "); d = ov_gms(d, pf_wph_us[8u]);
+    d = pf_put(d, "  ENVM "); d = ov_gms(d, pf_wph_us[8u]);
     d = ov_sl(d, "  CUL ", occ_last.shdocc);
     d = ov_sl(d, "  LOD ", occ_last.shdlod);
     *d++ = 0;

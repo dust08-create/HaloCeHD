@@ -73,23 +73,43 @@ static void tf_stage(u32 s, u32 tex, u32 filt)
 }
 #pragma GCC pop_options
 
-/* TEXTURE FILTER (ANTI-ALIASING page; was 36_tex_filter.asm, whose hooks now only call these). D3D's deferred
- * texture-stage states (0x18F180 + stage * 0x80, Halo's XDK order: MAGFILTER 13, MINFILTER 14, MIPFILTER 15,
- * MAXANISOTROPY 18). #1124: upgrade MINFILTER (14) only on stages 0-1 for swizzled 2D non-cube mipmapped (>1 mip)
- * textures (skips stages 2-3 lightmaps/detail/cubemaps, keeps stock MAGFILTER & MIPFILTER, skips 1-mip HUD/flares).
- * Swapped in only for the flush and restored after it (tfl_flush), so Halo's view is intact. Integer only
- * (general-regs-only): the asm hooks save no XMM state. Args in EAX / EDX (regparm). */
+/* TEXTURE FILTER (#1124/#1286): D3D deferred texture-stage states (0x18F180 + stage * 0x80,
+ * verified re asm 0x1862B0: MAGFILTER 13, MINFILTER 14, MIPFILTER 15, MIPMAPLODBIAS 16, MAXANISOTROPY 18).
+ * Supports both manual (ANISO x TEX FILTER) and governor-driven 10-rung ADAPTIVE TEXTURING on stages 0-1
+ * for swizzled 2D non-cube mipmapped (>1 mip) textures. Swapped in only around flush and restored after.
+ * Integer only (general-regs-only): asm hooks save no XMM state. */
 #include "texfilter_modes.h"
 #define TFL_GRO           __attribute__((target("general-regs-only"), optimize("Os")))
-#define TFL_REG           __attribute__((regparm(2)))   /* called from 36_tex_filter.asm only: EAX, EDX */
+#define TFL_REG           __attribute__((regparm(2)))
 #define TFL_TSS(s)        ((volatile u32 *)(0x18F180u + (s) * 0x80u))
-#define TFL_DEVTEX(s)     (*(volatile const u32 *)((u32)(GC_DEV) + 0xBA0u + (s) * 4u))   /* device's bound textures */
-#define TFL_DIRTY         (*(u32 *)((u32)(GC_DEV) + 8u))      /* device dirty flags (one OR to memory, as the asm) */
-#define TFL_STAGES        2u                                  /* #1124: stages 0-1 (diffuse/base + detail); skip stages 2-3 */
-extern u8 g_tfl_eff;                                          /* ui_opts.c: effective mode 0..4 (gov.c/ui_opts.c write; 36_tex_filter.asm reads) */
-static u32 tfl_save[TFL_STAGES][3];                           /* per stage: min(14), aniso(18), mip(15) as Halo set them */
-static u8  tfl_elig[TFL_STAGES];                              /* per stage: eligible at the last flush */
-static u8  tfl_mod_mask;                                      /* bitmask of stages modified by active flush */
+#define TFL_DEVTEX(s)     (*(volatile const u32 *)((u32)(GC_DEV) + 0xBA0u + (s) * 4u))
+#define TFL_DIRTY         (*(u32 *)((u32)(GC_DEV) + 8u))
+#define TFL_STAGES        2u
+tfl_rung_t g_tfl_cur = { 1u, 1u, 0u, 0u };                    /* active target descriptor (pf_ov.c reads) */
+u8         g_tfl_eff;                                         /* 0 = stock bypass; 1 = apply g_tfl_cur */
+static u32 tfl_save[TFL_STAGES][4];                           /* per stage: min(14), aniso(18), mip(15), bias(16) */
+static u8  tfl_elig[TFL_STAGES];
+static u8  tfl_mod_mask;
+
+/* Sync g_tfl_cur / g_tfl_eff from manual menu settings (set_aniso 0..3, set_tfilt 0..2). */
+void tfl_sync_manual(u8 aniso_idx, u8 tfilt_idx)
+{
+    u8 a = (aniso_idx <= 3u) ? (u8)(aniso_idx + 1u) : 1u;     /* 0..3 -> d[18] 1..4 (1X/2X/4X/8X) */
+    u8 tri = (tfilt_idx == 2u) ? 1u : 0u;                     /* 0=OFF(stock), 1=BILINEAR, 2=TRILINEAR */
+    g_tfl_cur.s0 = a;
+    g_tfl_cur.s1 = a;
+    g_tfl_cur.tri = tri;
+    g_tfl_cur.bias_idx = 0u;
+    g_tfl_eff = (a > 1u || tri) ? 1u : 0u;
+}
+
+/* Sync g_tfl_cur / g_tfl_eff from governor LR_TFILT rung 0..9. */
+void tfl_sync_rung(u8 rung)
+{
+    if (rung >= TFL_RUNG_COUNT) rung = TFL_RUNG_STOCK;
+    g_tfl_cur = g_tfl_rungs[rung];
+    g_tfl_eff = (rung == TFL_RUNG_STOCK) ? 0u : 1u;
+}
 
 /* 1 if a swizzled (+0x10 Size 0) 2D (dim 2) non-cube mipmapped (>1 level) texture */
 static TFL_GRO TFL_REG __attribute__((noinline)) u32 tfl_eligible(u32 tex)
@@ -101,13 +121,11 @@ static TFL_GRO TFL_REG __attribute__((noinline)) u32 tfl_eligible(u32 tex)
     return !(f & 4u) && ((f >> 4) & 0xFu) == 2u && ((f >> 16) & 0xFu) > 1u;
 }
 
-/* tex_filter_hook, around the flush: mode 1..4 upgrades MINFILTER (14) + MAXANISOTROPY (18) and
- * (for modes 3..4, TRI+2X / TRI+4X) MIPFILTER (15: POINT 1 -> LINEAR 2 only) on eligible stages 0-1;
+/* tex_filter_hook, around the flush: mode != 0 applies g_tfl_cur to eligible stages 0-1;
  * mode == 0 restores only the stages modified by the matching pre-flush call. */
 TFL_GRO TFL_REG void tfl_flush(u32 mode)
 {
-    u32 s, aniso, tri;
-    texfilter_desc_t desc;
+    u32 s;
     if (!mode) {
         u32 m = tfl_mod_mask;
         tfl_mod_mask = 0u;
@@ -117,26 +135,28 @@ TFL_GRO TFL_REG void tfl_flush(u32 mode)
                 d[14] = tfl_save[s][0];
                 d[18] = tfl_save[s][1];
                 d[15] = tfl_save[s][2];
+                d[16] = tfl_save[s][3];
             }
         }
         return;
     }
-    desc = g_texfilter_modes[mode < H7_TEXFILTER_ADAPTIVE ? mode : H7_TEXFILTER_TRI_ANISO_4X];
-    aniso = texfilter_max_aniso(desc);
-    tri = texfilter_trilinear(desc);
     tfl_mod_mask = 0u;
     for (s = 0u; s < TFL_STAGES; s++) {
         volatile u32 *d;
+        u32 a;
         tfl_elig[s] = (u8)tfl_eligible(TFL_DEVTEX(s));
         if (!tfl_elig[s]) continue;
         d = TFL_TSS(s);
-        if (d[14] != 2u) continue;        /* bilinear minification only; never touch MAGFILTER (13) */
+        if (d[14] != 2u) continue;                            /* bilinear minification only; never touch MAGFILTER (13) */
         tfl_save[s][0] = d[14];
         tfl_save[s][1] = d[18];
         tfl_save[s][2] = d[15];
-        d[14] = 3u;                       /* D3DTEXF_ANISOTROPIC (minification only) */
-        d[18] = aniso;
-        d[15] = d[15] + (tri & (u32)(d[15] == 1u)); /* upgrade POINT(1)->LINEAR(2) only when trilinear enabled */
+        tfl_save[s][3] = d[16];
+        a = (s == 0u) ? (u32)g_tfl_cur.s0 : (u32)g_tfl_cur.s1;
+        d[14] = (a > 1u) ? 3u : 2u;                           /* D3DTEXF_ANISOTROPIC only when > 1x */
+        d[18] = a;                                            /* 1..4 (1X/2X/4X/8X) */
+        d[15] = d[15] + (g_tfl_cur.tri & (u32)(d[15] == 1u)); /* upgrade POINT(1)->LINEAR(2) when trilinear */
+        if (g_tfl_cur.bias_idx) d[16] = g_tfl_bias_bits[g_tfl_cur.bias_idx];
         tfl_mod_mask |= (u8)(1u << s);
     }
 }

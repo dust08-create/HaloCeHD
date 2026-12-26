@@ -72,7 +72,6 @@ struct rm_ctx {
     u32 *g_req_msaa;
     u32 *g_force_plain;
     u8  *g_ir_flip;
-    u8  *set_filter;
 
     float *g_bbscale_x;
     float *g_bbscale_y;
@@ -263,7 +262,7 @@ RM_NO_SSE void rm_compute_c(const struct rm_ctx *c, u32 mode_idx) {
 
     ms = c->ms_types[msidx];
     if (ms == 0u && ir != 0u && *c->g_ir_flip == 0u) {
-        ms = (*c->set_filter != 0u) ? 0x2211u : 0x2011u;
+        ms = 0x2011u;
     }
     *c->g_res_ms = ms;
 

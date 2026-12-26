@@ -42,7 +42,7 @@
 #define HYU_WIN          (STK_RENDER_CAMERA + 0x2Cu)    /* window rect {y0, x0, y1, x1} then the safe rect (s16 each): 0x2FEBBC */
 #define HYU_SAFE         (STK_RENDER_CAMERA + 0x34u)    /* 0x2FEBC4 */
 
-extern u8 set_filter;                         /* the ui module (ui_opts.c): pass 2 stretches with the gaussian filter (480P WIDE SCALING) */
+/* #1217: 480P WIDE Gaussian filter removed; always uses standard linear upscale (RS_FILTER). */
 typedef const volatile u32 hy_cu32;
 struct hy_at {                                /* the table the asm stub builds on the stack (HY_AT_CALL in 35_hybrid_480w.asm): the same order, one dword each */
     hy_cu32 *ir;                              /* g_ir: internal-resolution (backbuffer scale) active */
@@ -287,7 +287,7 @@ static u32 hy_upscale(const struct hy_at *at)
     src = (pass && g_aa1p) ? GC_DEV + STK_DEV_BACKBUF : (u32)tmp;
     dst = pass ? g_aa1x_surf : (u32 *)(GC_DEV + STK_DEV_BACKBUF);
     RS_STATE_SAVE(g_resolve_state);
-    RS_AACOPY_SETUP(g_resolve_state, dst, src, set_filter ? 5u : RS_FILTER);   /* linear / gaussian (480P WIDE SCALING) */
+    RS_AACOPY_SETUP(g_resolve_state, dst, src, RS_FILTER);   /* #1217: standard linear upscale (480P WIDE) */
     q = RS_STARTPUSH(GC_DEV);
     e = RS_AA_QUAD(q, 1u, 1u, 0);
     if (e == q + RS_QUAD_DWORDS * 4u) {       /* the plain quad: its 3 vertices {x, y, u, v} at dwords 0x18..0x23 */
