@@ -45,9 +45,24 @@ _Static_assert(UI_RES_MODES == 5 && RES_BOOT_MODE == 3, "RES_MODE_COUNT / RES_BO
  * (root_live_apply) never ran and is gone. Anything but links in the root page's rows must bring it back. */
 _Static_assert(UI_ROOT_ALL_LINKS, "root page rows are all links: root_live_apply (deleted, #413) would be needed");
 
-/* per AA row: the RESOLUTION setting of that map type and its DYNAMIC RESOLUTION setting (the main menu has its own, #514) */
+/* per AA / VSYNC row: the RESOLUTION, DYNAMIC RES, MSAA and VSYNC settings of that map type (MENU / SP / MP) */
 static u8 *const aa_row_res[UI_AA_ROWS] = { &set_res_menu, &set_res_sp, &set_res_mp };
 static u8 *const aa_row_dyn[UI_AA_ROWS] = { &set_dyn_menu, &set_dyn_sp, &set_dyn_mp };
+static u8 *const aa_row_msaa[UI_AA_ROWS] = { &set_msaa_menu, &set_msaa_sp, &set_msaa_mp };
+static u8 *const aa_row_vsync[UI_AA_ROWS] = { &set_vsync_menu, &set_vsync_sp, &set_vsync_mp };
+
+/* #1350: clamp mode-locked dependent options whenever resolution/dynres changes or a page opens/saves.
+ * At 1080i (list_res index 2, dynres off): VSYNC forces ON (0) and MSAA forces OFF (0) unless GEAA (9). */
+static void ui_clamp_res_deps(void)
+{
+    u32 i;
+    for (i = 0; i < UI_AA_ROWS; i++) {
+        if (*aa_row_res[i] == 2u && !*aa_row_dyn[i]) {
+            *aa_row_vsync[i] = 0u;
+            if (*aa_row_msaa[i] != 0u && *aa_row_msaa[i] != UI_AA_SEAM) *aa_row_msaa[i] = 0u;
+        }
+    }
+}
 /* per AA row: the value last seen, 0xFF = not focused yet (reset by ui_opts_init) */
 u8 aa_prev[4] UI_A4 = { 0xFF, 0xFF, 0xFF, 0xFF };
 
@@ -109,6 +124,7 @@ u32 GC_FAST ui_opts_init(u32 w, u32 dummy_edx, u32 arg)
     W32(aa_prev, 0) = 0xFFFFFFFFu;                  /* AA rows: first focus applies res_compute's clamp, not a direction */
     pg = ui_page_of(w);
     if (pg >= 0) {
+        ui_clamp_res_deps();
         if (pg == 6) {
             struct sv_ui_info info;
             sv_ui_scan_req();
@@ -136,7 +152,10 @@ u32 GC_FAST ui_opts_save(u32 w)
     }
     if (pg >= 0) {
         u32 ok = ui_opts_walk(w, pg, 1);
-        if (ok && pg == 8) kern_thermal_apply();
+        if (ok) {
+            ui_clamp_res_deps();
+            if (pg == 8) kern_thermal_apply();
+        }
         return ok;
     }
     return 0;
@@ -189,6 +208,18 @@ static __attribute__((noinline)) void ui_aa_skip(u32 r, u32 sp, const u32 *rm, c
 done:
     aa_prev[a] = (u8)cur;
     W16(sp, 0x3C) = (u16)cur;
+}
+
+/* #1350: VSYNC rows lock out SOFT(1) & ADAPTIVE(2) at 1080i (phys_h >= 1080), leaving only ON(0). */
+static __attribute__((noinline)) void ui_vsync_skip(u32 r, u32 sp, const u32 *rm)
+{
+    u32 v = r - O_VSYNC_MENU, res, eff;
+    if (v >= UI_AA_ROWS) return;
+    res = (u32)*aa_row_res[v] + 2u;
+    if (res >= UI_RES_MODES) res = RES_BOOT_MODE;
+    eff = rm[res * UI_RM_STRIDE + UI_RM_EFF];
+    if (*aa_row_dyn[v]) eff = UI_DYN_MODE;
+    if (rm[eff * UI_RM_STRIDE + UI_RM_H] >= 1080u) W16(sp, 0x3C) = 0;
 }
 
 /* gdi fn 2 on the profile edit list: description text index = the focused item, pic index = edit_pic_map[focused] */
@@ -261,6 +292,7 @@ static void ui_help(u32 w, const u32 *rm, const u8 *ss)
             help += ud_help_off(v);
         } else {
             ui_aa_skip(r, sp, rm, ss);              /* AA rows skip entries the mode can't use (a link / action row is no AA row: it returns) */
+            ui_vsync_skip(r, sp, rm);               /* #1350: VSYNC rows lock out SOFT & ADAPTIVE at 1080i */
             help += W16(sp, 0x3C);
         }
     }
