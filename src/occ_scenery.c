@@ -514,6 +514,8 @@ u32 dec_goff;                                      /* PC poke 1 = linear pass (A
 static inline u32 dec_ghash(u32 tag, int x, int y, int z)
 { return ((u32)x * 73856093u ^ (u32)y * 19349663u ^ (u32)z * 83492791u ^ tag * 2654435761u) >> (32u - DEC_GB); }
 static u32 dec_tag[DEC_MAXD] __attribute__((aligned(4))), dec_n, dec_win;
+static u16 dec_salt[DEC_MAXD];
+static struct dch *dec_ce[DEC_MAXD];
 static inline u32 dec_match(u32 i, u32 tag, const float *c, float sz)
 {
     float dx, dy, dz, t;
@@ -536,7 +538,7 @@ static const float dec_lod_k[5] __attribute__((aligned(4))) = { 0.0f, 0.004f, 0.
  * A new decal in the slot changes the salt (and almost surely the position), a checkpoint revert restores the
  * old decal (whose cached entry, if any, was keyed on its own salt + position). */
 #define DCH_N 1024u
-struct dch { u32 k[7]; float b[6]; };     /* #1206 Slice D: 52 B. k[6] = count (<= 4096, low 16 bits) | st << 16: st 1 = box valid, 2 = rejected (decrej) */
+struct dch { u32 k[7]; float b[6]; };     /* #1206/#1342: 52 B. k[6] = count | st<<16: 1=valid, 2=rejected, 3=permanently stack-culled */
 #define DCH_ST(c)       ((c)->k[6] >> 16)
 #define DCH_SETST(c, v) ((c)->k[6] = ((c)->k[6] & 0xFFFFu) | ((u32)(v) << 16))
 typedef char dch_size_check[(sizeof(struct dch) == 52) ? 1 : -1];
@@ -553,6 +555,7 @@ static void dch_apply(void)                        /* lay the cache out in the g
     for (i = 0; i < (1u << DEC_GB); i++) dec_gst[i] = 0;
     dch_t = (struct dch *)p;
     for (i = 0; i < n; i++) dch_t[i].k[6] = 0;
+    dec_n = 0; dec_gstamp++; /* #1342: drop any dec_ce[] pointers to prior layout */
 }
 static void dch_shrink_poll(void)
 {
@@ -594,13 +597,14 @@ u32 occ_decal(const u8 *d, u32 first, u32 count, u32 flags)
     if (!d || !(flags & 3)) return 0;
     if (!occ_valid) flags &= ~1u;
     if (!flags) return 0;
-    key[0] = *(const u32 *)d; key[1] = *(const u32 *)(d + 0x2C); key[2] = *(const u32 *)(d + 0x08);
+    key[0] = (u32)(*(const u16 *)d); key[1] = *(const u32 *)(d + 0x2C); key[2] = *(const u32 *)(d + 0x08);
     key[3] = *(const u32 *)(d + 0x0C); key[4] = *(const u32 *)(d + 0x10); key[5] = first; key[6] = count;
     if (!dch_off) ce = dch_slot(d);
     if (ce && count <= 4096u && DCH_ST(ce) && ce->k[0] == key[0] && ce->k[1] == key[1] && ce->k[2] == key[2]
         && ce->k[3] == key[3] && ce->k[4] == key[4] && ce->k[5] == key[5] && (ce->k[6] & 0xFFFFu) == key[6]) {
         dch_hit++;
         if (DCH_ST(ce) == 2u) { occ_st.decrej++; return 0; }
+        if (DCH_ST(ce) == 3u && (flags & 2u)) { occ_st.decstack++; return 1; }
         for (i = 0; i < 6; i++) b[i] = ce->b[i];
         goto have_box;
     }
@@ -656,6 +660,8 @@ have_box:
     tag = *(const u32 *)(d + 0x2C);
     {
         u32 lim = gov_lv[4] ? 1u : (u32)DEC_STACK;
+        u16 salt = (u16)key[0];
+        u32 old_i = DEC_MAXD;
         if (sz <= DEC_GQ && !dec_goff && dec_gst) {
             float tq = 0.75f * sz;
             int x0 = flr(0.5f * (c[0] - tq)), x1 = flr(0.5f * (c[0] + tq)), y0 = flr(0.5f * (c[1] - tq)), y1 = flr(0.5f * (c[1] + tq));
@@ -663,15 +669,39 @@ have_box:
             for (x = x0; x <= x1 && stack < lim; x++) for (y = y0; y <= y1 && stack < lim; y++) for (z = z0; z <= z1 && stack < lim; z++) {
                 u32 h = dec_ghash(tag, x, y, z), j;
                 if (dec_gst[h] != dec_gstamp) continue;
-                for (j = dec_ghead[h]; j && stack < lim; j = dec_gnext[j - 1]) stack += dec_match(j - 1, tag, c, sz);
+                for (j = dec_ghead[h]; j && stack < lim; j = dec_gnext[j - 1]) {
+                    u32 idx = j - 1u;
+                    if (dec_match(idx, tag, c, sz)) {
+                        stack++;
+                        if (old_i == DEC_MAXD || (s16)(dec_salt[old_i] - dec_salt[idx]) > 0) old_i = idx;
+                    }
+                }
             }
         } else {
-            for (i = 0; i < dec_n && stack < lim; i++) stack += dec_match(i, tag, c, sz);
+            for (i = 0; i < dec_n && stack < lim; i++) {
+                if (dec_match(i, tag, c, sz)) {
+                    stack++;
+                    if (old_i == DEC_MAXD || (s16)(dec_salt[old_i] - dec_salt[i]) > 0) old_i = i;
+                }
+            }
         }
-        if (stack >= lim) { occ_st.decstack++; return 1; }   /* governor 1 layer with decal LOD */
+        if (stack >= lim) {
+            /* #1342: keep newest overlapping decal; permanently cull older so culled decals never resurrect */
+            if (old_i < DEC_MAXD && (s16)(salt - dec_salt[old_i]) > 0) {
+                if (dec_ce[old_i]) DCH_SETST(dec_ce[old_i], 3u);
+                dec_c[old_i][0] = c[0]; dec_c[old_i][1] = c[1]; dec_c[old_i][2] = c[2]; dec_c[old_i][3] = sz;
+                dec_salt[old_i] = salt; dec_ce[old_i] = ce;
+                occ_st.decstack++;
+                return 0;
+            }
+            if (ce) DCH_SETST(ce, 3u);
+            occ_st.decstack++;
+            return 1;
+        }
     }
     if (dec_n < DEC_MAXD) {
         dec_c[dec_n][0] = c[0]; dec_c[dec_n][1] = c[1]; dec_c[dec_n][2] = c[2]; dec_c[dec_n][3] = sz; dec_tag[dec_n] = tag;
+        dec_salt[dec_n] = (u16)key[0]; dec_ce[dec_n] = ce;
         if (sz <= DEC_GS && dec_gst) {
             u32 h = dec_ghash(tag, flr(0.5f * c[0]), flr(0.5f * c[1]), flr(0.5f * c[2]));
             if (dec_gst[h] != dec_gstamp) { dec_gst[h] = dec_gstamp; dec_ghead[h] = 0; }
