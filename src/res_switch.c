@@ -154,25 +154,188 @@ u32 tb_reprogs;
 u32 tb_pgraph_surf_last;
 u32 tb_inflight_max;
 
-/* #16/#1189/#1339: DIRQL-safe 1080i field-parity hooks at ALL THREE stock 0x80C0 reads
- * (0x00185B00 d3d_set_crtc_start, 0x0018A1FE q_d3d_miniport_isr, 0x0018A2AF d3d_service_pcrtc_vblank),
- * migrated from src/asm/32_res_switch.asm into owning res_switch.c. */
+/* #16/#1189/#1339/#1381: DIRQL-safe 1080i field-parity + VBlank ISR/DPC race fixes.
+ * 1) All 3 stock 0x80C0 reads (0x185B00, 0x18A1FE, 0x18A2AF) invert bit 5 on Focus/Xcalibur.
+ * 2) Stock d3d_service_pcrtc_vblank (0x18A270) has 3 real 1080i variable-rate bugs:
+ *    - Bug 1 (0x18A2C1): DPC flip updates PCRTC_START without updating [0x1923A4], so the next
+ *      no-flip VBlank ISR rewrites PCRTC_START with the stale old buffer.
+ *    - Bug 2 (0x18A2A3/0x18A2BB): when PMC_INTR_EN_0==0 (PGRAPH/PFIFO DPC or wait_idle) and a
+ *      no-flip VBlank fires, ISR never runs and DPC clears PCRTC_INTR_0 without toggling the
+ *      interlaced field offset (+0 vs +pitch) -> 1-line vertical sync bounce.
+ *    - Bug 3 (0x18A2CC): when ISR already wrote PCRTC_START for the flip, DPC re-calls 0x185B00
+ *      at DISPATCH_LEVEL latency (risking an 0x80C0 edge race).
+ * 3) Stock q_d3d_software_method_dispatch (0x18A4C7) stores flip ready=1 BEFORE buf addr. */
+u8  vbl_fix_on = 1u;            /* 1 = enable all 4 stock D3D8 1080i VBlank race fixes; 0 = stock A/B */
+u8  vbl_pll_on = 1u;            /* 1 = phase-locked 1080i field toggle (immune to 0x80C0 VSync-edge ISR latency) */
+static volatile u8  vbl_isr_state; /* 0=none, 1=ISR wrote PCRTC_START, 2=DPC flip wrote */
+static volatile u32 vbl_isr_buf;
+static volatile u8  vbl_pll_valid;
+static volatile u8  vbl_pll_field;
+static volatile u8  vbl_imm_active;
+static volatile u8  vbl_pll_heal;
+static volatile u8  vbl_mid_neq_streak;
+static volatile u32 vbl_pll_tsc;
+#ifdef TELEM
+static volatile u8  vbl_raw_last = 2u;
+u32 vbl_isr_cnt;
+u32 vbl_imm_cnt;
+u32 vbl_dpc_flip_missed_isr;
+u32 vbl_dpc_flip_dup_skip;
+u32 vbl_dpc_flip_late;
+u32 vbl_dpc_noflip_miss;
+u32 vbl_raw_same_cnt;           /* raw 0x80C0 read same parity twice in a row (ISR crossed VSync edge!) */
+u32 vbl_raw_same_rmin = 9999u;
+u32 vbl_raw_same_rmax;
+u32 vbl_pll_saved_cnt;          /* bounces prevented: PLL disagreed with edge-raced 0x80C0 */
+u32 vbl_pll_reseed_cnt;
+u32 vbl_mid_eq;                 /* mid-active scanout (raster 120..420): raw 0x80C0 bit5 == pcrtc_odd */
+u32 vbl_mid_neq;                /* mid-active scanout (raster 120..420): raw 0x80C0 bit5 != pcrtc_odd */
+u32 vbl_isr_raster_max;
+u32 vbl_dpc_raster_max;
+#endif
+
 extern void crtc_field_hook(void);
 extern void crtc_field_isr_hook(void);
 extern void crtc_field_dpc_hook(void);
+extern void crtc_vbl_isr_call(void);
+extern void crtc_vbl_dpc_flip_call(void);
+extern void crtc_vbl_dpc_end_hook(void);
+extern void crtc_imm_flip_call(void);
+
 #if defined(__i386__)
+static inline u8 RES_SW_ATTR res_inb_80c0(void)
+{
+    u8 v;
+    __asm__ volatile("movw $0x80C0, %%dx\n\tinb %%dx, %0" : "=a"(v) :: "edx");
+    return v;
+}
+
+static inline void RES_SW_ATTR res_call_set_crtc(u32 miniport, u32 buf)
+{
+    __asm__ volatile("pushl %1\n\tmovl %0, %%ecx\n\tmovl $0x00185B00, %%eax\n\tcall *%%eax"
+                     :: "r"(miniport), "r"(buf) : "eax", "ecx", "edx", "memory");
+}
+
+/* Called by crtc_field_hook at 0x00185B00; returns (field_bit << 5) in EAX.
+ * Because NV2A VBlank fires at raster 540 and Xcalibur toggles port 0x80C0 bit 5 at VSync
+ * (~raster 544..549, only ~120 us later), any >120 us ISR delay (menu exit/audio/HDD/cli)
+ * causes raw 0x80C0 to read the NEXT field's bit -> 1-line vertical bounce.
+ * Solution: deterministic field ^= 1 phase-locked across consecutive 16.68 ms VBlanks
+ * (8..25 ms window), seeded from 0x80C0 on mode switch / long stall. */
+u32 RES_SW_ATTR res_field_bit_c(void)
+{
+    u8 raw, hw, bit;
+    u32 now, dt;
+    /* Mid-field immediate flip (VSYNC SOFT/ADAPTIVE via 0x18A461): keep the CURRENT active
+     * field parity without advancing or perturbing the VBlank PLL! */
+    if (vbl_imm_active && vbl_pll_valid)
+        return (u32)vbl_pll_field << 5;
+    raw = (res_inb_80c0() >> 5) & 1u;
+    hw = (g_1080_field_inv == 1u) ? (u8)(raw ^ 1u) : ((g_1080_field_inv == 2u) ? 0u : raw);
+    now = pf_now();
+    dt = now - vbl_pll_tsc;
+    vbl_pll_tsc = now;
+#ifdef TELEM
+    if (hw == vbl_raw_last) {
+        u32 r = *(volatile const u32 *)0xFD600808u & 0xFFFu;
+        vbl_raw_same_cnt++;
+        if (r < vbl_raw_same_rmin) vbl_raw_same_rmin = r;
+        if (r > vbl_raw_same_rmax) vbl_raw_same_rmax = r;
+    }
+    vbl_raw_last = hw;
+#endif
+    if (vbl_pll_on && vbl_pll_valid && pf_tsc_us && dt > pf_tsc_us * 8000u && dt < pf_tsc_us * 25000u) {
+        if (vbl_pll_heal) {
+            vbl_pll_heal = 0u;
+            bit = vbl_pll_field;                        /* one-shot phase heal after bad stall reseed */
+        } else {
+            bit = (u8)(vbl_pll_field ^ 1u);
+        }
+#ifdef TELEM
+        if (bit != hw) vbl_pll_saved_cnt++;
+#endif
+    } else {
+        bit = hw;
+        vbl_pll_valid = 1u;
+#ifdef TELEM
+        vbl_pll_reseed_cnt++;
+#endif
+    }
+    vbl_pll_field = bit;
+    return (u32)bit << 5;
+}
+
+void RES_SW_ATTR res_imm_flip_c(u32 miniport, u32 buf)
+{
+    u32 efl;
+#ifdef TELEM
+    vbl_imm_cnt++;
+#endif
+    __asm__ volatile("pushfl\n\tpopl %0\n\tcli" : "=r"(efl) :: "memory");
+    if (vbl_fix_on) *(volatile u32 *)0x001923A4u = buf; /* keep front-buf cache current for next no-flip VBlank */
+    vbl_imm_active = 1u;
+    res_call_set_crtc(miniport, buf);
+    vbl_imm_active = 0u;
+    __asm__ volatile("pushl %0\n\tpopfl" :: "r"(efl) : "memory");
+}
+
+void RES_SW_ATTR res_vbl_isr_c(u32 miniport, u32 buf)
+{
+#ifdef TELEM
+    u32 r = *(volatile const u32 *)0xFD600808u & 0xFFFu;
+    if (r > vbl_isr_raster_max) vbl_isr_raster_max = r;
+    vbl_isr_cnt++;
+#endif
+    vbl_isr_buf = buf;
+    vbl_isr_state = 1u;
+    res_call_set_crtc(miniport, buf);
+}
+
+void RES_SW_ATTR res_vbl_dpc_flip_c(u32 miniport, u32 buf)
+{
+    u8 st = vbl_isr_state;
+#ifdef TELEM
+    u32 r = *(volatile const u32 *)0xFD600808u & 0xFFFu;
+    if (r > vbl_dpc_raster_max) vbl_dpc_raster_max = r;
+    if (st == 0u) vbl_dpc_flip_missed_isr++;
+    else if (vbl_isr_buf == buf) vbl_dpc_flip_dup_skip++;
+    else vbl_dpc_flip_late++;
+#endif
+    if (vbl_fix_on) {
+        *(volatile u32 *)0x001923A4u = buf;             /* Bug 1 fix: keep front-buf cache current */
+        vbl_isr_state = 2u;
+        if (st == 1u && vbl_isr_buf == buf) return;     /* Bug 3 fix: skip redundant DPC rewrite */
+    } else {
+        vbl_isr_state = 2u;
+    }
+    res_call_set_crtc(miniport, buf);
+}
+
+void RES_SW_ATTR res_vbl_dpc_end_c(u32 miniport)
+{
+    u8 st;
+    __asm__ volatile("xchgb %0, %1" : "=r"(st), "+m"(vbl_isr_state) : "0"((u8)0));
+    if (st == 0u) {
+#ifdef TELEM
+        u32 r = *(volatile const u32 *)0xFD600808u & 0xFFFu;
+        if (r > vbl_dpc_raster_max) vbl_dpc_raster_max = r;
+        vbl_dpc_noflip_miss++;
+#endif
+        if (vbl_fix_on) {
+            u32 mode = *(volatile const u32 *)(uintptr_t)(miniport + 0x0Cu);
+            u32 caps = *(volatile const u32 *)(uintptr_t)(miniport + 0x208u);
+            if ((mode & 0xC0000000u) == 0x80000000u && (caps & 0x00200000u) != 0u)
+                res_call_set_crtc(miniport, *(volatile const u32 *)0x001923A4u); /* Bug 2 fix */
+        }
+    }
+}
+
 __asm__(".text\n"
         "crtc_field_hook:\n"
-        "    movw $0x80C0, %dx\n"
-        "    inb  %dx, %al\n"
-        "    cmpb $1, g_1080_field_inv\n"
-        "    je   1f\n"
-        "    ja   2f\n"
-        "    jmp  0x00185B05\n"
-        "1:  xorb $0x20, %al\n"
-        "    jmp  0x00185B05\n"
-        "2:  andb $0xDF, %al\n"
-        "    jmp  0x00185B05\n"
+        "    pushl %ecx\n"
+        "    call  res_field_bit_c\n"
+        "    popl  %ecx\n"
+        "    jmp   0x00185B05\n"
         "crtc_field_isr_hook:\n"
         "    movw $0x80C0, %dx\n"
         "    inb  %dx, %al\n"
@@ -194,25 +357,62 @@ __asm__(".text\n"
         "5:  xorb $0x20, %al\n"
         "    jmp  0x0018A2B4\n"
         "6:  andb $0xDF, %al\n"
-        "    jmp  0x0018A2B4\n");
+        "    jmp  0x0018A2B4\n"
+        "crtc_vbl_isr_call:\n"
+        "    pushl 4(%esp)\n"
+        "    pushl %ecx\n"
+        "    call  res_vbl_isr_c\n"
+        "    addl  $8, %esp\n"
+        "    ret   $4\n"
+        "crtc_vbl_dpc_flip_call:\n"
+        "    pushl 4(%esp)\n"
+        "    pushl %ecx\n"
+        "    call  res_vbl_dpc_flip_c\n"
+        "    addl  $8, %esp\n"
+        "    ret   $4\n"
+        "crtc_vbl_dpc_end_hook:\n"
+        "    pushl %esi\n"
+        "    call  res_vbl_dpc_end_c\n"
+        "    addl  $4, %esp\n"
+        "7:  movl  %ebx, 0x600100(%edi)\n"
+        "    testl $0x01000000, 0x100(%edi)\n"
+        "    jne   7b\n"
+        "    jmp   0x0018A362\n"
+        "crtc_imm_flip_call:\n"
+        "    pushl 4(%esp)\n"
+        "    pushl %ecx\n"
+        "    call  res_imm_flip_c\n"
+        "    addl  $8, %esp\n"
+        "    ret   $4\n");
 
-static void RES_SW_ATTR res_patch_jmp5(u32 site, const void *target)
+static void RES_SW_ATTR res_patch_rel32(u32 site, u8 op, const void *target)
 {
     volatile u8 *p = (volatile u8 *)(uintptr_t)site;
     u32 rel = (u32)(uintptr_t)target - (site + 5u);
-    p[0] = 0xE9u;
+    p[0] = op;
     *(volatile u32 *)(uintptr_t)(site + 1u) = rel;
 }
 
 static void RES_SW_ATTR res_install_field_hooks(void)
 {
     u32 cr0, tmp;
+    volatile u8 *q;
     if (*(volatile const u8 *)0x00185B00u == 0xE9u) return;
     __asm__ volatile("pushfl\n\tcli\n\tmovl %%cr0, %0\n\tmovl %0, %1\n\tandl $0xFFFEFFFF, %1\n\tmovl %1, %%cr0"
                      : "=&r"(cr0), "=&r"(tmp) :: "memory");
-    res_patch_jmp5(0x00185B00u, (const void *)crtc_field_hook);
-    res_patch_jmp5(0x0018A1FEu, (const void *)crtc_field_isr_hook);
-    res_patch_jmp5(0x0018A2AFu, (const void *)crtc_field_dpc_hook);
+    res_patch_rel32(0x00185B00u, 0xE9u, (const void *)crtc_field_hook);
+    res_patch_rel32(0x0018A1FEu, 0xE9u, (const void *)crtc_field_isr_hook);
+    res_patch_rel32(0x0018A2AFu, 0xE9u, (const void *)crtc_field_dpc_hook);
+    res_patch_rel32(0x0018A23Fu, 0xE8u, (const void *)crtc_vbl_isr_call);
+    res_patch_rel32(0x0018A2CCu, 0xE8u, (const void *)crtc_vbl_dpc_flip_call);
+    res_patch_rel32(0x0018A350u, 0xE9u, (const void *)crtc_vbl_dpc_end_hook);
+    res_patch_rel32(0x0018A461u, 0xE8u, (const void *)crtc_imm_flip_call);
+    /* Bug 4 fix (0x18A4C7..0x18A4DE): write buf addr (+0x1b8) BEFORE ready=1 (+0x1b4). */
+    q = (volatile u8 *)0x0018A4C7u;
+    q[0] = 0x89u; q[1] = 0x8Cu; q[2] = 0xD6u; q[3] = 0xB8u; q[4] = 0x01u; q[5] = 0x00u; q[6] = 0x00u;
+    q[7] = 0xC7u; q[8] = 0x84u; q[9] = 0xD6u; q[10] = 0xB4u; q[11] = 0x01u; q[12] = 0x00u; q[13] = 0x00u;
+    q[14] = 0x01u; q[15] = 0x00u; q[16] = 0x00u; q[17] = 0x00u;
+    q[18] = 0x90u; q[19] = 0x90u; q[20] = 0x90u; q[21] = 0x90u; q[22] = 0x90u; q[23] = 0x90u;
     __asm__ volatile("movl %0, %%cr0\n\tpopfl" :: "r"(cr0) : "memory");
 }
 #endif
@@ -279,6 +479,29 @@ void RES_SW_ATTR pp_tb_tick_c(u32 phys_h)
     u32 inf = TB_DEV_FPUT - TB_DEV_FGET;
     tb_pgraph_surf_last = TB_PGRAPH_SURF;
     if (inf < 8u && inf > tb_inflight_max) tb_inflight_max = inf;
+#if defined(__i386__)
+    if (phys_h >= 1080u) {
+        u32 r = *(volatile const u32 *)0xFD600808u & 0xFFFu;
+        if (r >= 120u && r <= 420u) {
+            u8 raw_mid = (res_inb_80c0() >> 5) & 1u;
+            u8 pcrtc_odd = ((*(volatile const u32 *)0xFD600800u - *(volatile const u32 *)0x001923A4u) != 0u) ? 1u : 0u;
+            if (raw_mid == pcrtc_odd) {
+#ifdef TELEM
+                vbl_mid_eq++;
+#endif
+                vbl_mid_neq_streak = 0u;
+            } else {
+#ifdef TELEM
+                vbl_mid_neq++;
+#endif
+                if (g_1080_field_inv == 1u && ++vbl_mid_neq_streak >= 4u) {
+                    vbl_pll_heal = 1u;
+                    vbl_mid_neq_streak = 0u;
+                }
+            }
+        }
+    }
+#endif
     if (tb_applied != tb_on && g_res_pending == 0xFFFFFFFFu && !g_loading_seen) {
         tb_drain_before_reset();
         tb_program_flip_ring(phys_h);
@@ -499,6 +722,10 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
         res_install_field_hooks();
 #endif
         c->set_video_mode(pp, c->surfhelp());
+        vbl_pll_valid = 0u;
+#ifdef TELEM
+        vbl_raw_last = 2u;
+#endif
         /* #1339: shift NV2A PRAMDAC FP_VSYNC_START/END +4 frame lines (+2 field lines, preserving
          * interlace parity) on Focus/Xcalibur 1080i so line 1079 doesn't wrap to top scanline 0. */
         if (pp[0x04 / 4] >= 1080u) {

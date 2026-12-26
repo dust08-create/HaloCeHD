@@ -196,10 +196,11 @@ DYN_GR void dyn_clear_front_c(void)
         u32 data = surf[1];               /* Data (physical) */
         u32 size, count, i;
         volatile u32 *p;
-        if (!data || data >= 0x08000000u) continue;
+        if (!data || data >= 0x07FE0000u) continue;
         size = surf[4];                   /* Size: pitch/64-1 <<24 | H-1 <<12 | W-1 */
         if (!size) continue;
         count = ((((size >> 24) + 1u) << 4) * (((size >> 12) & 0xFFFu) + 1u)); /* pitch dwords * rows */
+        if (count > 0x00400000u || (count << 2) > (0x07FE0000u - data)) continue; /* <=16 MiB and within RAM */
         p = (volatile u32 *)(data | 0x80000000u);
         for (i = 0; i < count; i++) p[i] = 0;
     }
