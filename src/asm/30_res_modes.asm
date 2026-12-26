@@ -91,6 +91,9 @@ res_mode_dyn:
     ; (ana=2 -> 2:1 vertical stretch, 0x1EE700=0.25f 16:9 FOV, 1x CRTC stride, 60 FPS + VSYNC ON locked)
 res_mode_1080f:
     dd 1920,  540, 0x31, 1, 7, 1920,  540, 0, 0x40000, 2   ; 7 1080I FIELD
+    ; 8 = 1080I FIELD UI state (#1189, internal, not selectable): HUD/UI laid out
+    ; in 16:9 960x540 space, stretched 2x X onto the 1920x540 surface by vp_halo
+    dd 1920,  540, 0x31, 1, 7,  960,  540, 0, 0x40000, 0   ; 8 1080F UI state
 %define ANA_MODE    1
 %define RES_FALLBACK_MODE 3
 %define D3D_GETDISPCAPS 0x189F80

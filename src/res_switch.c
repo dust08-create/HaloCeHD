@@ -418,6 +418,28 @@ static void RES_SW_ATTR res_install_field_hooks(void)
 }
 #endif
 
+/* #1189: NV2A CRTC scanline stride is 12-bit in 8-byte qwords:
+ *   CR13[7:0] = stride[7:0], CR19[7:5] = stride[10:8], CR25[5] = stride[11].
+ * Deriving stride directly from D3D backbuffer Size (dev+0x2160) guarantees
+ * exact 1x-pitch scanout regardless of what 1080i (2x pitch = 0xA00) wrote. */
+static u32 RES_SW_ATTR res_crtc_stride_qw_from_sz(u32 bb_sz)
+{
+    return (((bb_sz >> 24) + 1u) << 3);
+}
+
+static void RES_SW_ATTR res_crtc_encode_stride(u32 stride_qw, u8 cr19_old, u8 cr25_old,
+                                               u8 *out_cr13, u8 *out_cr19, u8 *out_cr25)
+{
+    *out_cr13 = (u8)(stride_qw & 0xFFu);
+    *out_cr19 = (u8)((cr19_old & 0x1Fu) | ((stride_qw >> 3) & 0xE0u));
+    *out_cr25 = (u8)((cr25_old & 0xDFu) | ((stride_qw >> 6) & 0x20u));
+}
+
+static u32 RES_SW_ATTR res_1080_vsync_adj(u8 enc_inv, u32 vs, u32 ve)
+{
+    return (u32)(enc_inv == 1u) & (u32)(vs == 1083u) & (u32)(ve == 1093u);
+}
+
 /* TB_RING_BEGIN (tools/hosttest/tb_flip_test.go compiles this block as is) */
 static u8 RES_SW_ATTR res_field_inv_for_enc(u32 enc)
 {
@@ -727,21 +749,25 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
         res_install_field_hooks();
 #endif
         /* #1189: 1080I FIELD renders 1920x540 buffers into standard SMPTE 274M 1920x1080i signal,
-         * suppresses Odd-field +pitch (g_1080_field_inv = 2), and halves CRTC stride (CR13/CR19) to 1x pitch. */
+         * suppresses Odd-field +pitch (g_1080_field_inv = 2), and programs full 12-bit NV2A CRTC
+         * stride (CR13/CR19/CR25[5]) to exact 1x backbuffer pitch from dev+0x2160. */
         if (saved_h == 540u) {
             volatile u8 *const cr_idx = (volatile u8 *)0xFD6013D4u;
             volatile u8 *const cr_dat = (volatile u8 *)0xFD6013D5u;
-            u32 stride;
-            u8 cr19;
+            u32 bb_sz = RES_SW_U32P(c->d3d_dev + 0x2160u)[0];
+            u32 stride = bb_sz ? res_crtc_stride_qw_from_sz(bb_sz) : 0x500u;
+            u8 cr13, cr19, cr25;
             g_1080_field_inv = 2u;
             pp[0x04 / 4] = 1080u;
             c->set_video_mode(pp, c->surfhelp());
             pp[0x04 / 4] = 540u;
-            *cr_idx = 0x13u; stride = (u32)*cr_dat;
+            *cr_idx = 0x1Fu; *cr_dat = 0x57u; /* unlock NV2A extended CRTC regs */
             *cr_idx = 0x19u; cr19 = *cr_dat;
-            stride = (stride | (((u32)cr19 & 0xE0u) << 3)) >> 1;
-            *cr_idx = 0x13u; *cr_dat = (u8)(stride & 0xFFu);
-            *cr_idx = 0x19u; *cr_dat = (u8)((cr19 & 0x1Fu) | ((stride >> 3) & 0xE0u));
+            *cr_idx = 0x25u; cr25 = *cr_dat;
+            res_crtc_encode_stride(stride, cr19, cr25, &cr13, &cr19, &cr25);
+            *cr_idx = 0x13u; *cr_dat = cr13;
+            *cr_idx = 0x19u; *cr_dat = cr19;
+            *cr_idx = 0x25u; *cr_dat = cr25;
         } else {
             g_1080_field_inv = g_1080_enc_inv;
             c->set_video_mode(pp, c->surfhelp());
@@ -756,7 +782,7 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
             volatile u32 *fp_vs = (volatile u32 *)0xFD68080Cu;
             volatile u32 *fp_ve = (volatile u32 *)0xFD680810u;
             u32 vs = *fp_vs, ve = *fp_ve;
-            u32 adj = (u32)(g_1080_field_inv == 1u) & (u32)(vs == 1083u) & (u32)(ve == 1093u);
+            u32 adj = res_1080_vsync_adj(g_1080_enc_inv, vs, ve);
             *fp_vs = vs + (adj << 2);
             *fp_ve = ve + (adj << 2);
         }
@@ -799,7 +825,7 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
 
     /* switching INTO 1080I sometimes leaves scan-out in a bad state;
      * schedule one forced full reset on the next present. */
-    if (do_reset && *c->g_cur_physH == 1080u) {
+    if (do_reset && (*c->g_cur_physH == 1080u || *c->g_cur_physH == 540u)) {
         u32 fr = (*c->g_force_reset == 0);
         *c->g_force_reset = fr;
         if (fr)

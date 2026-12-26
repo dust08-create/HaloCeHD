@@ -163,6 +163,11 @@ static RM_NO_SSE float rm_inset(float s) {
     return 0.0f;
 }
 
+/* #1189: Effective display height for square-pixel sniper aspect math (540 -> 1080 when ana==2). */
+static RM_NO_SSE u32 rm_eff_disp_h(u32 h, u32 ana) {
+    return (ana == 2u) ? (h << 1) : h;
+}
+
 RM_NO_SSE void rm_compute_c(const struct rm_ctx *c, u32 mode_idx) {
     const u32 *m = c->res_modes + (mode_idx * RM_MODE_DWORDS);
     u32 physW = m[0];
@@ -175,7 +180,7 @@ RM_NO_SSE void rm_compute_c(const struct rm_ctx *c, u32 mode_idx) {
     u32 ana   = m[9];
     u32 uiw;
     s32 xoff;
-    u32 sw, msidx, ms, pitch_x, u_bits, v_bits;
+    u32 eff_h, sw, msidx, ms, pitch_x, u_bits, v_bits;
     s32 sx, sy;
     float ui_sx, ui_sy, u_ins, v_ins;
 
@@ -222,7 +227,8 @@ RM_NO_SSE void rm_compute_c(const struct rm_ctx *c, u32 mode_idx) {
     c->viewport_phys[2]    = physW;
     c->viewport_phys[3]    = physH;
 
-    sw = (uiw * (640u * 3u)) / (H * 4u);
+    eff_h = rm_eff_disp_h(H, ana);
+    sw = (uiw * (640u * 3u)) / (eff_h * 4u);
     c->viewport_sniper[2]         = sw;
     c->viewport_sniper_numbers[2] = sw;
 

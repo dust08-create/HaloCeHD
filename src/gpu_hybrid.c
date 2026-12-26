@@ -38,6 +38,8 @@
 #define HYU_720_MODE     3u                   /* the 720P hook variables the HUD is drawn with */
 #define HYU_ANA_UI_MODE  5u                   /* ANA UI state: 854x480 layout */
 #define HYU_DYN_MODE     6u                   /* dynamic resolution: the same path as 480P WIDE */
+#define HYU_1080F_MODE   7u                   /* #1189: 1080I FIELD (1920x540 -> 2x vertical TV stretch) */
+#define HYU_1080F_UI     8u                   /* #1189: 1080I FIELD UI state: 960x540 layout stretched 2x X */
 #define HYU_SPLIT_MAX    2                    /* single player window only: the local player count word is < 2 */
 #define HYU_WIN          (STK_RENDER_CAMERA + 0x2Cu)    /* window rect {y0, x0, y1, x1} then the safe rect (s16 each): 0x2FEBBC */
 #define HYU_SAFE         (STK_RENDER_CAMERA + 0x34u)    /* 0x2FEBC4 */
@@ -130,15 +132,23 @@ static void hy_enter(const struct hy_at *at)
     GC_SETVIEWPORT((const u32 *)at->vp_full);
 }
 
-/* 480P ANA: the layout is 16:9 854x480, the surface 640 wide: x shorts * 854 / 640, then every viewport * 640 / 854 */
-static void hybrid_ana(const struct hy_at *at)
+/* 480P ANA (854x480 -> 640x480) and 1080I FIELD (#1189: 960x540 -> 1920x540):
+ * lay out HUD/UI in square-pixel 16:9 space, then map every viewport X into physical width. */
+static void hybrid_ana(const struct hy_at *at, u32 mode)
 {
-    u32 i, xn, xd;
+    u32 i, xn, xd, ui_mode;
     hy_snapshot(hyu.save);
-    xn = *at->ui_w;                           /* 854: y unchanged, H is the same */
-    xd = *at->res_w;                          /* 640 */
+    if (mode == HYU_1080F_MODE) {
+        xn = *at->res_w >> 1;                 /* 960: y unchanged (540), 960x540 is 16:9 */
+        xd = *at->res_w;                      /* 1920 */
+        ui_mode = HYU_1080F_UI;               /* hook vars for 960x540 (UIw 720, xoff 120) */
+    } else {
+        xn = *at->ui_w;                       /* 854: y unchanged, H is the same */
+        xd = *at->res_w;                      /* 640 */
+        ui_mode = HYU_ANA_UI_MODE;            /* hook vars for 854x480 (UIw 640, xoff 107) */
+    }
     for (i = 0; i < 6u; i++) hy_scale_short(hy_pair(i) + 1, xn, xd);
-    hy_arg(at->res_compute, HYU_ANA_UI_MODE);         /* hook vars for 854x480 (UIw 640, xoff 107) */
+    hy_arg(at->res_compute, ui_mode);
     hyu.vp_num = *at->res_physw;
     hyu.vp_den = *at->res_w;
     vp_scale_x(at->vp_full);                  /* the mod's own viewports -> physical */
@@ -147,7 +157,7 @@ static void hybrid_ana(const struct hy_at *at)
     vp_scale_x(at->vp_sniper);
     vp_scale_x(at->vp_numbers);
     g_vp_on = 1;
-    hy_enter(at);                             /* (0, 0, 640, 480) */
+    hy_enter(at);
 }
 
 /* ---- the pass-1 temp (the fb pool; 480P WIDE / DYN without MSAA: with MSAA the resolve surface serves, no extra 1.6 MB and no extra copy) ---- */
@@ -328,7 +338,7 @@ void GC_STD hybrid_begin(const struct hy_at *at)
     u32 mode = g_res_cur, ok = 0, i, xn, xd, yn, yd;
     if (g_hy_active) return;
     if (fc_players(0) >= HYU_SPLIT_MAX) return;   /* single player window only */
-    if (mode == HYU_ANA_MODE) { hybrid_ana(at); return; }
+    if (mode == HYU_ANA_MODE || mode == HYU_1080F_MODE) { hybrid_ana(at, mode); return; }
     if (mode != HYU_DYN_MODE && mode != HYU_WIDE_MODE) return;
     if (!*at->ir) return;
     hy_arg(at->gmark, 0);                             /* GPU time of the upscale (two report slots) */
