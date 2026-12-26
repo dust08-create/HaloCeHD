@@ -194,7 +194,11 @@ MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 512u << 10, 1024u << 10, 
 static void pbj_pool_rebind(void *base, uint32_t granted, void *ctx)
 {
     (void)ctx;
-    if (!base || !granted) { pbc_pool = 0; pbc_pool_sz = 0; return; }
+    if (!base || !granted) {
+        pbc_pool = 0; pbc_pool_sz = 0; pbc_t = 0; pbj_c = 0; pbj_alloc_failed = 0; pbj_shrink_pend = 0;
+        if (pbj_h_meta.id) mem_release(&pbj_h_meta);
+        return;
+    }
     pbc_pool = (u32)(uintptr_t)base;
     if (granted >= pbc_pool_sz) pbc_pool_sz = granted; /* in-place LOW_DMA grow: zero GPU race */
 }

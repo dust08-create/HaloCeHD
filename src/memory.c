@@ -1292,16 +1292,16 @@ uint32_t mem_map_end(void)
     u32 i, swept = 0u;
     for (i = 0u; i < MEM_MAX_SLOTS; i++) {
         mem_handle_t tmp;
-        mem_rebind_fn cb;
-        void *c;
         mem_handle_t *hp;
         if (!mem_sl[i].id || mem_sl[i].rsv0 != (u8)MEM_LIFE_MAP) continue;
-        cb = mem_el[i].on_rebind; c = mem_el[i].ctx; hp = mem_el[i].hptr;
-        memset(&tmp, 0, sizeof tmp);
-        tmp.id = mem_sl[i].id;
-        mem_release(&tmp);
-        if (hp) memset(hp, 0, sizeof *hp);
-        if (cb) cb(0, 0u, c);
+        hp = mem_el[i].hptr;
+        if (hp) {
+            mem_release(hp);
+        } else {
+            memset(&tmp, 0, sizeof tmp);
+            tmp.id = mem_sl[i].id;
+            mem_release(&tmp);
+        }
         swept++;
     }
     return swept;
