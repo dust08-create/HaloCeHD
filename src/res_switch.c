@@ -390,8 +390,20 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
         c->gsurf_mode_switch_free();
         c->tile1080_apply();
 
+        /* #1335: release quarter-size effect texture BEFORE fb_pool_resize so its D3D contiguous
+         * surface never pins upper 64 MB during a 720P -> 1080I pool grow (recreated in res_halo_apply_c). */
+        if (*c->g_halo_noq == 0 && *c->arena_on == 0) {
+            volatile u32 *rh = RES_SW_U32P(0x2E359Cu);
+            u32 qa;
+            if ((qa = rh[6]) != 0) c->release(qa);
+            if ((qa = rh[4]) != 0) c->release(qa);
+            rh[4] = 0;
+            rh[6] = 0;
+        }
+
         /* --- frame buffers */
         c->free_fb();
+        fb_pool_resize(pp[0x04 / 4], pp[0x10 / 4]);
         /* 1080I: allocate flip surfaces 8 rows taller (1088, cleared, never
          * drawn) while video mode stays 1080. */
         saved_h = pp[0x04 / 4];
@@ -404,6 +416,7 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
         if (hr < 0) {
             /* OOM -> free partial allocation, then fall back to plain 720P */
             c->free_fb();
+            fb_pool_resize(720u, 0u);
             (*c->g_res_fallbacks)++;
             *c->g_req_msaa = 0;
             *c->g_res_switch_mode = c->res_fallback_mode;

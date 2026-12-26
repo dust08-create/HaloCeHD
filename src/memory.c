@@ -59,7 +59,7 @@ static void mem_copy_reloc(u32 dst, u32 src, u32 bytes)
 #define MEM_REP_WORDS         (MEM_REPORT_COUNT / 32u)
 #define MEM_LOW_MAX           0x03FFAFFFu
 #define MEM_GEN_LO            0x01A00000u
-#define MEM_GEN_HI            0x07FFAFFFu
+#define MEM_GEN_HI            0x04FFFFFFu /* #1335: reserve top 48 MiB (0x05000000..0x07FE0000) unfragmented for elastic fb_pool */
 #define MEM_PROT_WC           0x404u
 #define MEM_PROT_CACHED       0x004u
 #define MEM_KRNL_RSV_128_PG   2048u      /* 8 MiB reserve while legacy mem_exceptions.tsv callers remain */
@@ -269,6 +269,8 @@ static void mem_chunk_trim_idle(u32 need_pg)
     }
     if (freed_pg) mem_sync_free();
 }
+
+void mem_trim_all_idle(void) { mem_chunk_trim_idle(0xFFFFFFFFu); }
 
 void mem_arena_sweep(void)
 {

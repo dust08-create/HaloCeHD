@@ -13,7 +13,9 @@
 #pragma GCC target("no-sse,no-mmx")
 #pragma GCC optimize("Os")
 
-#define FB_POOL_HUGE   0x2A80000u       /* 42.5 MiB: 1080I TB = 3 x 0xAA0000 (10240 x 1088) + Z */
+#define FB_POOL_720    0x1280000u       /* 18.5 MiB: 720P / 480P WIDE / DynRes / GEAA TB + Z + hybrid temp (+24.0 MiB vs 42.5 MiB) */
+#define FB_POOL_2X     0x1E00000u       /* 30.0 MiB: 720P 2x MSAA TB + Z + resolve (+12.5 MiB vs 42.5 MiB) */
+#define FB_POOL_HUGE   0x2A80000u       /* 42.5 MiB: 1080I TB = 3 x 0xAA0000 (10240 x 1088) + Z, or 720P 4x MSAA */
 #define FB_POOL_HIGH   0x07FFAFFFu      /* below D3D's (patched) contiguous limit */
 #define FB_POOL_UPPER  0x04000000u      /* the upper 64 MB of a 128 MB console starts here (physical); OXOS must hand the pool out from there (#770) */
 #define FB_POOL_ALIGN  0x4000u          /* tile alignment */
@@ -23,11 +25,23 @@
 #define MEM_KALLOC (*(u32 (GC_STD **)(u32, u32, u32, u32, u32))0x1D6728)
 #define MEM_KFREE  (*(void (GC_STD **)(u32))0x1D66DC)
 
+void mem_trim_all_idle(void);           /* memory.c: return idle arena chunks before resizing fb_pool */
 
 u32 g_fbpool_base, g_fbpool_bump, g_fbpool_end;   /* the reserved block; 0 = no pool (every request goes to the kernel) */
 u32 g_fbpool_live;                                /* blocks handed out and not yet freed */
 u32 g_fbpool_kernel;                              /* allocations that fell back to the kernel */
 u32 g_fbpool_last;                                /* start of the most recent block: the top one is reclaimed on free */
+
+/* FB_POOL_SIZE_BEGIN (tools/hosttest/fb_pool_test.go compiles this block) */
+static u32 fb_pool_bytes_for_mode(u32 phys_h, u32 ms)
+{
+    u32 samples = ((ms >> 4) & 0xFu) * (ms & 0xFu);
+    u32 is_2x = (u32)(samples >= 2u);
+    u32 is_huge = (u32)((phys_h >= 1080u) | (samples >= 4u));
+    u32 sz = FB_POOL_720 + ((FB_POOL_2X - FB_POOL_720) & (0u - is_2x));
+    return (sz & ~(0u - is_huge)) | (FB_POOL_HUGE & (0u - is_huge));
+}
+/* FB_POOL_SIZE_END */
 
 /* Boot (kernel_init, before D3D and the game allocate): reserve one contiguous write-combined block that every frame buffer, depth and
  * resolve surface is carved from, so a mode switch never fails from fragmentation. 42.5 MiB = 1080I triple buffering; every mode fits. */
@@ -56,7 +70,7 @@ static void kern_probe_game_memory(void)
 void fb_pool_init(void)
 {
     u32 size = FB_POOL_HUGE, base;
-    base = MEM_KALLOC(size, g_oxos ? FB_POOL_UPPER : 0, FB_POOL_HIGH, FB_POOL_ALIGN, FB_POOL_PROT);   /* OXOS: never in the low half the game's fixed blocks need */
+    base = MEM_KALLOC(size, g_oxos ? FB_POOL_UPPER : 0, FB_POOL_HIGH, FB_POOL_ALIGN, FB_POOL_PROT);   /* OXOS: hold 42.5 MiB at boot so permanent D3D/Halo/dev allocs park below; fb_pool_resize shrinks on first 720p switch */
     if (g_oxos && (!base || base - 0x80000000u < FB_POOL_UPPER)) {
         /* #770, OXOS only: the kernel's contiguous ceiling is 64 MB, so the pool is absent. Stop here with a screen (bug check 0x72000001: P1 size,
          * P2 base or 0, P3 its physical address or 0). */
@@ -68,6 +82,23 @@ void fb_pool_init(void)
     if (!base) return;
     g_fbpool_base = g_fbpool_bump = base;
     g_fbpool_end = base + size;
+}
+
+/* #1335/#1189: resize fb_pool between FreeFB and InitFB while GPU is idle and g_fbpool_live == 0 */
+void fb_pool_resize(u32 phys_h, u32 ms)
+{
+    u32 want = fb_pool_bytes_for_mode(phys_h, ms);
+    u32 lo = (0u - (u32)(g_oxos != 0u)) & FB_POOL_UPPER;
+    u32 base;
+    if (g_fbpool_live | (u32)((g_fbpool_end - g_fbpool_base) == want)) return;
+    if (g_fbpool_base) {
+        MEM_KFREE(g_fbpool_base);
+        g_fbpool_base = g_fbpool_bump = g_fbpool_end = g_fbpool_last = 0u;
+    }
+    mem_trim_all_idle();
+    base = MEM_KALLOC(want, lo, FB_POOL_HIGH, FB_POOL_ALIGN, FB_POOL_PROT);
+    g_fbpool_base = g_fbpool_bump = base;
+    g_fbpool_end = base + (want & (0u - (u32)(base != 0u)));
 }
 
 /* stdcall(size, lowest, highest, alignment, protect) like MmAllocateContiguousMemoryEx */
@@ -85,7 +116,7 @@ u32 GC_STD fb_pool_alloc(u32 size, u32 lowest, u32 highest, u32 align, u32 prot)
         }
     }
     g_fbpool_kernel++;
-    return MEM_KALLOC(size, lowest, highest, align, prot);
+    return MEM_KALLOC(size, lowest, g_oxos ? FB_POOL_HIGH : highest, align, prot);
 }
 
 /* stdcall(ptr) like MmFreeContiguousMemory: a pool block, else the kernel's */

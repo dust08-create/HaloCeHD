@@ -41,7 +41,6 @@ ORG 0x3B5000
 %include "asm/45_occ_glue.asm"           ; CPU occlusion culler glue: hooks into BSP / object / decal / particle draws, calls into occ.c
 %include "stock/thunks_shadows.asm"      ; L0 thunks of features/shadows (src/features/shadows.c)
 %include "asm/49_gpu_markers.asm"        ; GPU phase markers (gpu_mark / gpu_frame), calibration feed
-%include "asm/51_fb_pool.asm"
 %include "asm/60_debug_tools.asm"        ; PART 4  file helpers, present tick, screenshots, ini load/save
 %include "asm/61_stats.asm"              ; stats overlay (FPS / LIGHT / FULL)
 %ifdef TELEM

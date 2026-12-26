@@ -18,3 +18,4 @@ occ_hyb_depth	src/occ_hyb.c	FIXED	144	144	144	NONE	0	2x 256x144x2 LIN_D16 ping-p
 occ_hyb_push	src/occ_hyb.c	STEPPED	64	128	128	NONE	0	LOW_DMA <64MB WC slot body (~30k-60k indices; lazy-acquired on slot fill, released once GPU GET past hy_body_rlin)	#1206
 flr_ring	src/flare.c	FIXED	12	12	12	NONE	0	3x340x12B = 12,240B 3-bank async flare visibility ring (a10_owner1 peak 145 flares/fr, 2.3x headroom, 1020<=1024 NV2A slots)	#1213
 gpu_preempt	src/gpu_preempt.c	FIXED	5	5	5	NONE	0	128x32B gp_slots (4096B) + 8x128B gp_fsnap (1024B) = 5,120B fixed GPU preemption tables	#1171
+fb_pool	src/fb_pool.c	STEPPED	18944	18944	43520	NONE	0	#1335/#1189 mode-sized FB/Z/AA pool: 720P/480W/GEAA 18.5 MiB (+24 MiB reclaimed), 720P 2x MSAA 30 MiB (+12.5 MiB), 1080I/4x MSAA 42.5 MiB	#1189
