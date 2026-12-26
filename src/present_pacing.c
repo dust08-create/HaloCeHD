@@ -275,14 +275,19 @@ static void pp_ip_clear(void)
     ip_hash = 0; ip_hn = 0; ip_ready = 0; ip_nsv = 0; ip_pool_n = 0; ip_save_n = 0;
 }
 
+/* #1351: Rebind ip_* pointers after initial acquire (!ip_prev) or elastic resize.
+ * ip_prev (0..48 KB), ip_svl (48..80 KB), ip_seen (80..96 KB), and ip_pool (96 KB..)
+ * live at fixed offsets preserved by mem_copy_reloc(), so any resize that still fits
+ * live nodes keeps ip_prev/ip_seen/ip_pool/ip_ready intact with ZERO pose snapping. */
 static void pp_ip_apply(void)
 {
     u32 nf = pp_ip_floats_for_bytes(pp_h_ip.granted_bytes);
+    u32 fresh = (!ip_prev || nf < ip_tick_nodes * 13u);
     u8 *p = (u8 *)(uintptr_t)pp_h_ip.base_addr;
-    ip_ready = 0; ip_hash = 0; ip_hn = 0; ip_nsv = 0;
-    ip_prev = (void *)p; memset(p, 0, PP_IP_MAXOBJ * 24u); p += PP_IP_MAXOBJ * 24u;
+    ip_hash = 0; ip_hn = 0; ip_nsv = 0;
+    ip_prev = (void *)p; if (fresh) { ip_ready = 0; memset(p, 0, PP_IP_MAXOBJ * 24u); } p += PP_IP_MAXOBJ * 24u;
     ip_svl  = (void *)p; p += PP_IP_MAXOBJ * 16u;
-    ip_seen = (void *)p; memset(p, 0, PP_IP_SEEN_BYTES);   p += PP_IP_SEEN_BYTES;
+    ip_seen = (void *)p; if (fresh) memset(p, 0, PP_IP_SEEN_BYTES); p += PP_IP_SEEN_BYTES;
     ip_pool = (void *)p; p += nf * 4u;
     ip_save = (void *)p; p += nf * 4u;
     ip_aux  = p;

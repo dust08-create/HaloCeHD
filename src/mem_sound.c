@@ -55,8 +55,11 @@ SND_LINK u32 snd_calc_target_pages(u32 free_pages)
 }
 
 /* Walk tail-to-head evicting unlocked blocks extending past target_pages.
+ * Skips blocks touched within min_age frames ((u32)(cur_frame - b->last_frame) <= min_age)
+ * so active-frame textures/sounds are never evicted mid-draw (#1351).
  * Returns the lowest safe page_count >= target_pages (clamped up if a playing voice sits above target). */
 SND_LINK u32 snd_trim_tail_blocks(const snd_lruv_blk_t *blks, u32 last_handle, u32 target_pages,
+                                  u32 cur_frame, u32 min_age,
                                   snd_lock_fn is_locked, snd_del_fn del_blk, void *del_ctx)
 {
     u32 safe_cap = target_pages;
@@ -66,7 +69,8 @@ SND_LINK u32 snd_trim_tail_blocks(const snd_lruv_blk_t *blks, u32 last_handle, u
         u32 prev = b->prev_block;
         u32 end_pg = b->first_page + b->page_count;
         if (end_pg > target_pages) {
-            if (!is_locked(h)) {
+            u8 recent = (min_age != 0u && (u32)(cur_frame - b->last_frame) <= min_age) ? 1u : 0u;
+            if (!recent && !is_locked(h)) {
                 del_blk(del_ctx, h);
             } else if (end_pg > safe_cap) {
                 safe_cap = end_pg;
@@ -118,7 +122,8 @@ void mem_sound_tick(u32 avail_pg)
     if (tgt < cur) {
         const u32 *blocks_hdr = (const u32 *)lru[15]; /* +0x3C: blocks data_array* */
         const snd_lruv_blk_t *blks = (const snd_lruv_blk_t *)blocks_hdr[13]; /* +0x34: data ptr */
-        next_cap = snd_trim_tail_blocks(blks, lru[14], tgt, snd_xbox_locked, snd_xbox_delete, (void *)lru);
+        next_cap = snd_trim_tail_blocks(blks, lru[14], tgt, lru[12], 0u,
+                                        snd_xbox_locked, snd_xbox_delete, (void *)lru);
     } else if (tgt > cur) {
         next_cap = tgt;
     }

@@ -35,14 +35,22 @@ int main(void) {
 
 	g_test_del_mask = 0u;
 	g_test_lock_mask = (1u << 2) | (1u << 3);
-	cap = snd_trim_tail_blocks(blks, 4u, 64u, test_snd_lock, test_snd_del, 0);
+	cap = snd_trim_tail_blocks(blks, 4u, 64u, 100u, 0u, test_snd_lock, test_snd_del, 0);
 	if (cap != 180u) return 3;
 	if (g_test_del_mask != ((1u << 1) | (1u << 4))) return 4;
 
 	g_test_del_mask = 0u;
 	g_test_lock_mask = 0u;
-	cap = snd_trim_tail_blocks(blks, 0xFFFFFFFFu, 64u, test_snd_lock, test_snd_del, 0);
+	cap = snd_trim_tail_blocks(blks, 0xFFFFFFFFu, 64u, 100u, 0u, test_snd_lock, test_snd_del, 0);
 	if (cap != 64u || g_test_del_mask != 0u) return 5;
+
+	/* #1351: last_frame recency guard protects blocks touched within min_age frames */
+	blks[1].last_frame = 98u; /* age 2 <= 2: protected -> raises cap to 136 */
+	blks[4].last_frame = 97u; /* age 3 > 2: evicted */
+	g_test_del_mask = 0u;
+	g_test_lock_mask = 0u;
+	cap = snd_trim_tail_blocks(blks, 4u, 64u, 100u, 2u, test_snd_lock, test_snd_del, 0);
+	if (cap != 136u || (g_test_del_mask & (1u << 1)) != 0u || (g_test_del_mask & (1u << 4)) == 0u) return 6;
 
 	printf("PASS mem_sound\n");
 	return 0;

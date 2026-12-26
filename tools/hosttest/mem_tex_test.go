@@ -16,7 +16,8 @@ const memTexDriver = `
 #include "mem_tex.c"
 
 int main(void) {
-	/* Normal operation (borrowed == 0): deflate under low free RAM, inflate above threshold. */
+	/* Normal operation (borrowed == 0): deflate to 12 MiB floor under low free RAM, inflate above threshold. */
+	if (TEX_CAP_MIN_PAGES != 0x300u) return 8;
 	if (tex_calc_target_pages(1000u, TEX_CAP_MAX_PAGES, 0u) != TEX_CAP_MIN_PAGES) return 1;
 	if (tex_calc_target_pages(2047u, TEX_CAP_MAX_PAGES, 0u) != TEX_CAP_MIN_PAGES) return 2;
 	if (tex_calc_target_pages(2048u, TEX_CAP_MIN_PAGES, 0u) != TEX_CAP_MAX_PAGES) return 3;
