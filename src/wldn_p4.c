@@ -27,7 +27,20 @@ typedef int32_t  s32;
 #endif
 
 u8 g_wldn_p4_step = 0u;
+#ifdef TELEM
+u8 g_wldn_p4_force = 0u; /* dev-only poke override: 0=governor, 1..3=forced (0 B release) */
+#endif
 u32 g_wldn_p4_skips;
+
+/* #1297 S3: governor-driven Step 1 clamp (0=stock+lossless, 1=flat cubemap; NO Step 2/3) */
+void wldn_p4_set_gov(u8 lv)
+{
+    u8 st = lv ? 1u : 0u;
+#ifdef TELEM
+    if (g_wldn_p4_force) st = g_wldn_p4_force;
+#endif
+    g_wldn_p4_step = st;
+}
 
 /* Branchless integer IEEE-754 positive-threshold eval (0 FPU/XMM use, 100% hosttestable).
  * Signed int compare against positive IEEE-754 float bits handles <= 0.0f and < thr in one cmp.
