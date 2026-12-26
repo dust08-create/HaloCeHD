@@ -76,4 +76,5 @@ Every lever reports a predicted saving, then keeps the reduction only when measu
 
 ## Open questions
 
-An accepted release CPU/GPU target per lever is not documented; scene-specific savings must be measured.
+- An accepted release CPU/GPU target per lever is not documented; scene-specific savings must be measured.
+- Planned tile-aware perceptual governor weighting (`32×18` `{luma_max, contrast, velocity}` pyramid, continuous `MIPMAPLODBIAS`/AF/LOD offsets, and per-tile GEAA/TAA/reprojection handoff, `#1261`): see [PERCEPTUAL_TILE_RENDERING.md](../PERCEPTUAL_TILE_RENDERING.md).

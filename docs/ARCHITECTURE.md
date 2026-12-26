@@ -8,7 +8,10 @@ uses the same eight headings and names source files or symbols for code facts.
 For the core backbone modules (`boot`, `hal`, `memory`, `profiling`,
 `recovery`, `governor`, `frame`), [backbone](modules/backbone.md)
 is the canonical living architectural and interface spec (ratified design in
-`#477`; implementation phased in `#477` Phases B–C).
+`#477`; implementation phased in `#477` Phases B–C). For the planned GPU Hi-Z
+color/luma/velocity pyramid, perceptual tile VRS, anchor-frame Early-Z
+reprojection, and 2× non-recursive FIR TAA architecture (`#1261`, `#299`, `#216`),
+see [PERCEPTUAL_TILE_RENDERING](PERCEPTUAL_TILE_RENDERING.md).
 
 ## Module map
 
