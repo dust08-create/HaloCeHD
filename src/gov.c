@@ -61,6 +61,7 @@
 #include "texfilter_modes.h"             /* #1286: tfl_rung_t */
 extern tfl_rung_t g_tfl_cur;
 extern u8 g_tfl_eff;
+extern void wldn_p4_set_gov(u8 lv);
 #pragma GCC push_options
 #pragma GCC optimize("Os")               /* cold: runs once per frame / 0.5 s window, size over speed (as pf.c PF_CO) */
 void gov_reset(void);                    /* gov_frame calls it at each menu <-> map boundary */
@@ -76,10 +77,10 @@ static __attribute__((noinline)) u32 gov_sub(u32 a, u32 b) { return a > b ? a - 
 #define GL_SHD   6                        /* governor OBJECT DETAIL 0-4 (AQ): model LOD bias (render_model's on-screen size x
                                            * gov_lod_k[lv] at the render_objects call sites: lower LODs sooner, objects under
                                            * their model's smallest cutoff dropped) + (gov_shd_en only) governor object shadow LOD */
-#define GL_SEAM  7                        /* Reserved GEAA slot (#1093 Phase 1: the adaptive shedding lever is gone).
- * Keep the index for GL_N == 8 and the TL_VER 5 wire layout; never allowed, level always 0. */
+#define GL_WLDN  7                        /* #1297 S3: Pass 4 bumped->flat cubemap (max=1, Visual=4, Gameplay=0; reuses slot 7, keeps GL_N==8 & TL_VER==5) */
+#define GL_SEAM  GL_WLDN
 #define GL_N     8
-#define GBIT(i)  ((i) == GL_SEAM ? 0x100u : (1u << (i)))   /* gov_allow bit of a lever (bit 7 = GOV_AQ is not a lever's) */
+#define GBIT(i)  ((i) == GL_WLDN ? 0x100u : (1u << (i)))   /* gov_allow bit of a lever (bit 7 = GOV_AQ is not a lever's) */
 #define GK_CPU   1u                       /* lever kind: removes OUR CPU work (costs GPU) */
 #define GK_GPU   2u                       /* removes GPU work (visible) */
 #define GK_RES   4u                       /* governor continuous, model-driven (gov_res_*) - not in the generic loops */
@@ -115,7 +116,7 @@ static struct glever gl[GL_N] __attribute__((aligned(4))) = {
     { GK_GPU, GR_CPU | GR_GPU, 1, 4, PHB(GM_DC1_) | PHB(GM_DC2_), 150000u, 1500000u, 0, 0, 0, 0 },   /* v=1, g=0 -> impact 1 */
     { GK_RES, GR_GPU,          7, 0, 0,                       0, 0, 0, 0, 0, 0 },           /* v=5, g=2 -> impact 7; max = gov_res_steps */
     { GK_GPU, GR_CPU | GR_GPU, 3, 4, PHB(GM_OBJ_) | PHB(GM_FLR_), 150000u, 1500000u, 0, 0, 0, 0 },   /* v=2, g=1 -> impact 3 */
-    { GK_NONE, 0,              5, 0, 0,                       2000000u, 2000000u, 0, 0, 0, 0 },  /* GL_SEAM: reserved (#1093) */
+    { GK_GPU, GR_GPU,          4, 1, PHB(GM_P4_),               150000u, 2000000u, 0, 0, 0, 0 },   /* #1297 S3 GL_WLDN: v=4, g=0, max=1 */
 };
 u32 gov_lv[GL_N];                         /* current step per lever (asm reads) */
 u32 gov_shd_en;                           /* governor shadow LOD rides on lever 6 (HW b30: level 4 = no object shadow saved ~0 GPU -> off by default; PC-pokeable) */
@@ -579,7 +580,7 @@ const struct lreg lr_tab[LR_N] __attribute__((aligned(4))) = {
     { LR_FGL,   GL_DEC,  LR_GPU | LR_CPU, 0,      LV_LOD,  PQ_NONE,  PQ_NONE,     0, PHB(GM_DC1_) | PHB(GM_DC2_) },
     { LR_FGL,   GL_RES,  LR_GPU,          0,      LV_SEEN, PQ_NONE,  PQ_GPU_BUSY, 0, 0x01FFFFFFu },                 /* every phase (pixel share) */
     { LR_FGL,   GL_SHD,  LR_GPU | LR_CPU, 0,      LV_LOD,  PQ_NONE,  PQ_NONE,     0, PHB(GM_OBJ_) | PHB(GM_FLR_) }, /* #1225: object detail (GM_OBJ) + object shadow pass (0x5B710 in GM_FLR) */
-    { LR_FGL,   GL_SEAM, LR_CPU | LR_GPU | LR_MEM, 0, LV_LOD, PQ_SEAM, PQ_SEAM_GPU, 0, PHB(GM_POST_) },             /* GEAA: isolated CPU + GPU span */
+    { LR_FGL,   GL_WLDN, LR_GPU,                 0, LV_LOD, 0,       0,           0, PHB(GM_P4_) },                /* #1297 S3 WLDN: Pass 4 bumped->flat cubemap (Visual=4, Gameplay=0) */
     { LR_FCL,   CL_IP,   LR_CPU,          0,      LV_SEEN, PQ_IP,    PQ_NONE,     0, 0 },
     { LR_FCL,   CL_PTL,  LR_CPU | LR_GPU, 0,      LV_LOD,  PQ_FXF,   PQ_PTL_GPU,  0, PHB(GM_FXP_) },
     { LR_FCL,   CL_TL,   LR_CPU,          0,      LV_LOD,  PQ_OBJ,   PQ_NONE,     0, 0 },                           /* tick detail: node matrices */
@@ -819,6 +820,9 @@ static u32 gov_gpu_est(u32 i)
     } else if (i == GL_DEC) {
         ph = gov_phase_us(L);
         f = 0.25f;
+    } else if (i == GL_WLDN) {
+        ph = gov_phase_us(L);
+        f = 0.45f;                        /* #1297 S3: -16.4 ms measured on a10_owner1 1080i */
     } else {
         ph = gov_phase_us(L);
         f = 0.08f;                        /* GL_SHD (object detail / shadow LOD) */
@@ -1095,8 +1099,8 @@ static void gov_start(s32 i, u32 shed, u32 rmode, u32 lim, u32 cpu, u32 gpu, u32
  * frame settles at the best state it can reach without visual cost. While the test is counting towards out of reach no visual step is
  * shed either (a walk it would have to give back) (Hardware: b30_battle 733 MHz: CPU 45-53 ms vs GPU 20 ms at 33.3). */
 #define LR_RK(r, id) (u8)((r) << 4 | (id))
-u8 lr_ord[LR_N] = { LR_RK(0, LR_SPATH), LR_RK(0, LR_OPATH), LR_RK(0, LR_LTRI), LR_RK(2, LR_GEAA), LR_RK(3, LR_DEC), LR_RK(4, LR_PTL),
-                    LR_RK(4, LR_AI), LR_RK(4, LR_TL), LR_RK(5, LR_RAD), LR_RK(6, LR_TFILT), LR_RK(7, LR_ODT), LR_RK(8, LR_RES), 0xFFu };
+u8 lr_ord[LR_N] = { LR_RK(0, LR_SPATH), LR_RK(0, LR_OPATH), LR_RK(0, LR_LTRI), LR_RK(3, LR_DEC), LR_RK(4, LR_PTL),
+                    LR_RK(4, LR_AI), LR_RK(4, LR_TL), LR_RK(5, LR_RAD), LR_RK(6, LR_TFILT), LR_RK(6, LR_GEAA), LR_RK(7, LR_ODT), LR_RK(8, LR_RES), 0xFFu };
 u32 gov_unr_n, gov_reach, gov_reach_c, gov_reach_g;   /* #1252: retired out-of-reach telemetry slots kept zeroed for ABI/peek compat */
 static u32 gv_any;
 static u8 gv_kl[CL_N];                    /* lr_can: the lossy jump (steps) found for each lossy lever */
@@ -1502,7 +1506,7 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
     if (gpu_us) { gov_pf_gpu = gpu_us; gov_pf_gage = 0; } else if (gov_pf_gage < 255u) gov_pf_gage++;
     gov_seam_hyf += gov_seam_hyw;                                        /* frames that would use the hybrid SEAM path */
     if (!gov_odt_en && !gov_shd_en) gov_allow &= ~(1u << GL_SHD);
-    gov_allow &= ~((1u << GL_OCC) | GBIT(GL_SEAM));   /* reserved slots, never allowed (level forced 0 below; GL_SEAM since #1093) */
+    gov_allow &= ~(1u << GL_OCC); /* GL_OCC reserved; GL_WLDN enabled via GOV_AQ */
     for (i = 0; i < GL_N; i++) if (!(gov_allow & GBIT(i))) gov_lv[i] = 0;
     gov_lod_k = gov_odt_en ? gov_lod_tab[gov_lv[GL_SHD] > 4u ? 4u : gov_lv[GL_SHD]] : 1.0f;
     gov_shd_lv = gov_shd_en ? gov_lv[GL_SHD] : 0u;
@@ -1953,7 +1957,7 @@ static s32 gg_step(u32 frame_tsc)
     allow = 0;
     if (g_popts_eff & GG_POPT_LTRI) allow |= 2u;
     if (g_popts_eff & GG_POPT_GOV)
-        allow |= 4u | 16u | 64u | 128u;
+        allow |= 4u | 16u | 64u | 128u | GBIT(GL_WLDN);
     if (set_tfilt_adapt) allow |= GBIT(GL_TFILT);
     steps = 0;
     if (g_res_cur == GG_DYN_MODE && g_res_pending == 0xFFFFFFFFu && !g_dyn_test) {
@@ -1978,6 +1982,7 @@ static s32 gg_step(u32 frame_tsc)
     g_gov_lv = gov_lv[2] > 4u ? 4u : gov_lv[2];
     if (set_tfilt_adapt) tfl_sync_rung((u8)gov_lv[GL_TFILT]);
     else tfl_sync_manual(set_aniso, set_tfilt);
+    wldn_p4_set_gov((u8)gov_lv[GL_WLDN]);
     h = 0xFFFFFFFFu;
 #ifdef TELEM
     if (g_dyn_force) {

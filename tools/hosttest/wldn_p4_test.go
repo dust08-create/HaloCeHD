@@ -36,6 +36,12 @@ int main(void) {
   assert((wldn_p4_eval(2, 0, F_DIM, F_DIM) >> 16) == 1u);
   assert(wldn_p4_eval(2, 0, F_DIM, F_HI) == 1u);
   assert(g_wldn_p4_skips == 3u);
+
+  /* #1297 S3: governor clamp (0 -> 0, >=1 -> 1; never selects Step 2/3) */
+  wldn_p4_set_gov(0); assert(g_wldn_p4_step == 0u);
+  wldn_p4_set_gov(1); assert(g_wldn_p4_step == 1u);
+  wldn_p4_set_gov(2); assert(g_wldn_p4_step == 1u);
+  wldn_p4_set_gov(3); assert(g_wldn_p4_step == 1u);
   puts("OK");
   return 0;
 }
