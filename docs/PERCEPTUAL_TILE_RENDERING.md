@@ -106,6 +106,10 @@ Per owner direction (`2026-12-26`), **2× FIR Temporal AA is folded directly int
   - **Still / slow-pan high-contrast tiles (gate passed):** GEAA uses its **2× FIR Temporal path** and **skips CPU silhouette + GPU edge extrusion** completely.
   - **Dynamic / moving / disoccluded high-contrast tiles (gate failed):** GEAA runs its **edge-extrusion path** strictly on this small moving subset (preserving consistent AA without temporal ghosting).
   - **Low-contrast / fast-pan tiles:** GEAA skips both paths (`#216` contrast/velocity skip).
+- **Companion GEAA Performance Offloads (`#1067`, `#218`, `docs/modules/geaa.md`):**
+  - **GPU Preempt-Queue Offload:** Mirroring `occ_hyb.c`'s GPU preemption queue (`gpu_preempt`), offload GEAA edge/silhouette passes to the NV2A preempt queue to relieve CPU hot loops (`sem_record`, `sems_draw`, `sem_select`).
+  - **Distant Character Silhouette-Only Tier:** Drop internal crease edges on distant characters and draw silhouette-only (keeping full silhouette + crease detail only on near characters).
+  - **Unified Skinning Reuse (`#218`):** Share one pre-skinned vertex / node-matrix pass across `render_model`, `interp`, `culler`, `shadows`, and `geaa` (`seam_skin.c`) so animated character edges never re-skin vertices on CPU.
 
 ---
 
