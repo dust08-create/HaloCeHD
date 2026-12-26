@@ -950,9 +950,11 @@ void mem_ram_detect(void)
 #if defined(TELEM) || defined(PLAYTEST)
 static void mem_sim64_sample(u32 tot_pg, u32 avail_pg)
 {
-    u32 raw_kb = (tot_pg > avail_pg) ? ((tot_pg - avail_pg) << 2) : 0u;
-    u32 dv_kb  = (dv_mem + dv_img + 16384u) >> 10; /* #1367: dv_mem + dv_img + 16 KiB split-OXOS watchdog delta */
-    u32 est_kb = raw_kb > dv_kb ? (raw_kb - dv_kb) : 0u;
+    u32 krnl_kb  = (tot_pg > avail_pg) ? ((tot_pg - avail_pg) << 2) : 0u;
+    u32 arena_kb = mem_arena_free_bytes() >> 10; /* subtract pre-swept idle Memory Manager chunks */
+    u32 raw_kb   = krnl_kb > arena_kb ? (krnl_kb - arena_kb) : 0u;
+    u32 dv_kb    = (dv_mem + dv_img + 16384u) >> 10; /* #1367: dv_mem + dv_img + 16 KiB split-OXOS watchdog delta */
+    u32 est_kb   = raw_kb > dv_kb ? (raw_kb - dv_kb) : 0u;
     g_sim64_raw_kb = raw_kb; g_sim64_dv_kb = dv_kb; g_sim64_est_rel_kb = est_kb;
     if (est_kb > g_sim64_peak_kb) g_sim64_peak_kb = est_kb;
     if (set_sim64 && !g_ram64 && est_kb > 65536u) g_sim64_oom_hit = 1u;
