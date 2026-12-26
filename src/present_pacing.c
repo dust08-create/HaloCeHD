@@ -240,34 +240,92 @@ u32 pp_wd_beat_arg_c(void)                /* #763 S2 heartbeat: a loading screen
 }
 #endif
 
-/* The interpolation pools (title heap), allocated once on the first render with interpolation on. Sizes are
- * interp.c's: IP_MAXOBJ 2048 entries, IP_POOL_FLOATS 65536 floats (256 KB) each pool, IP_AUX_BYTES the
- * per-frame node detection block. A partial set leaks on failure (memory is that low anyway) and latches. */
-#define PP_IP_MAXOBJ     2048
-#define PP_IP_POOL_FLOATS 65536
-#define PP_IP_AUX_BYTES  ((65536 / 13 + 1) * 8 + 2048 * 21)
+/* Elastic CONTINUOUS interpolation pools (#1344, MEM_FLAG_USAGE_FLOOR):
+ * Fixed tables = 141,312 B (ip_prev 48 KB + ip_svl 32 KB + ip_seen 16 KB + ip_pfm 32 KB + ip_pfh 8 KB + ip_pfd 2 KB).
+ * Remaining bytes scale ip_pool + ip_save + ip_hash + ip_bhash continuously at 112 B/node (13*4*2 + 4*2) + 8 B (+1 hash). */
+#define PP_IP_MAXOBJ      2048u
+#define PP_IP_SEEN_BYTES  (8u << 11)
+#define PP_IP_FIXED_B     (PP_IP_MAXOBJ * (24u + 16u + 16u + 4u + 1u) + PP_IP_SEEN_BYTES) /* 141,312 B */
+#define PP_IP_MIN_BYTES   (160u << 10)
+#define PP_IP_MAX_BYTES   (676u << 10)
+#define PP_IP_MAX_FLOATS  65536u
+static mem_handle_t pp_h_ip;
+
+/* IP_CONT_BEGIN (compiled directly by tools/hosttest/ip_pools_test.go) */
+static u32 pp_ip_floats_for_bytes(u32 granted)
+{
+    u32 nodes, nf;
+    if (granted <= PP_IP_FIXED_B + 8u) return 0u;
+    nodes = (granted - PP_IP_FIXED_B - 8u) / 112u;
+    nf = nodes * 13u;
+    return nf > PP_IP_MAX_FLOATS ? PP_IP_MAX_FLOATS : nf;
+}
+static u32 pp_ip_bytes_for_nodes(u32 nodes)
+{
+    return PP_IP_FIXED_B + 8u + nodes * 112u;
+}
+/* IP_CONT_END */
+
+static void pp_ip_clear(void)
+{
+    ip_prev = 0; ip_svl = 0; ip_seen = 0; ip_pool = 0; ip_save = 0; ip_aux = 0;
+    ip_hash = 0; ip_hn = 0; ip_ready = 0; ip_nsv = 0; ip_pool_n = 0; ip_save_n = 0;
+}
+
+static void pp_ip_apply(void)
+{
+    u32 nf = pp_ip_floats_for_bytes(pp_h_ip.granted_bytes);
+    u8 *p = (u8 *)(uintptr_t)pp_h_ip.base_addr;
+    ip_ready = 0; ip_hash = 0; ip_hn = 0; ip_nsv = 0;
+    ip_prev = (void *)p; memset(p, 0, PP_IP_MAXOBJ * 24u); p += PP_IP_MAXOBJ * 24u;
+    ip_svl  = (void *)p; p += PP_IP_MAXOBJ * 16u;
+    ip_seen = (void *)p; memset(p, 0, PP_IP_SEEN_BYTES);   p += PP_IP_SEEN_BYTES;
+    ip_pool = (void *)p; p += nf * 4u;
+    ip_save = (void *)p; p += nf * 4u;
+    ip_aux  = p;
+    ip_pool_n = nf;
+    ip_save_n = nf;
+}
+
+void pp_ip_map_teardown(void) /* called from ui_map_load_hook before MAP_LOAD_FUNC (MEM_LIFE_MAP) */
+{
+    pp_ip_clear();
+    if (pp_h_ip.id) { mem_elastic_unbind(&pp_h_ip); mem_release(&pp_h_ip); }
+    ip_alloc_failed = 0;
+}
+
 void pp_ip_render_pre_c(u32 ip_en)
 {
-    /* prev table (zeroed below: handles 0 = none), node pool, save list, saved nodes */
-    static const u32 sz[4] = { PP_IP_MAXOBJ * 24, PP_IP_POOL_FLOATS * 4, PP_IP_MAXOBJ * 16, PP_IP_POOL_FLOATS * 4 };
-    void *a[4];
-    u32 i;
+    u32 prev_b, live_n, live_b;
     ip_low = g_ip_low;
     ip_pffix = g_pffix;
     ip_on = ip_en;
-    if (!ip_en || ip_prev || ip_alloc_failed) return;
-    for (i = 0; i < 4; i++) {
-        a[i] = EXALLOC_OCC(sz[i]);
-        if (!a[i]) { ip_alloc_failed = 1; return; }   /* a partial set leaks; never retry */
+    if (pp_h_ip.id && mem_pending_shrink(&pp_h_ip) &&
+        mem_ack_shrink(&pp_h_ip, (u16)MEM_REPORT_NONE) <= (u32)MEM_ST_DEGRADED)
+        pp_ip_apply();
+    if (!ip_en || ip_alloc_failed) return;
+    if (!ip_prev) {
+        mem_contract_t c = {
+            .req = { 0xC114u, 64u, PP_IP_MIN_BYTES, PP_IP_MIN_BYTES, PP_IP_MAX_BYTES,
+                     (u16)(MEM_PRIO_DEFAULT | MEM_FLAG_USAGE_FLOOR),
+                     (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0u },
+            .step_bytes = 0u, .profile = (u8)MEM_PROFILE_CONTINUOUS,
+            .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0u
+        };
+        if (mem_acquire(&c, &pp_h_ip) > (u32)MEM_ST_DEGRADED) {
+            ip_alloc_failed = 1;
+            return;
+        }
+        mem_elastic_bind(&pp_h_ip, 0xC114u, 0u, (u8)MEM_PRIO_DEFAULT);
+        pp_ip_apply();
+        return;
     }
-    ip_save = a[3];
-    ip_save_n = PP_IP_POOL_FLOATS;
-    ip_aux = EXALLOC_OCC(PP_IP_AUX_BYTES);            /* per-frame node detection (optional, may be 0) */
-    ip_svl = a[2];
-    ip_pool = a[1];
-    ip_pool_n = PP_IP_POOL_FLOATS;
-    memset(a[0], 0, PP_IP_MAXOBJ * 24);
-    ip_prev = a[0];
+    prev_b = pp_h_ip.granted_bytes;
+    live_n = ip_tick_nodes > ip_st.nodes ? ip_tick_nodes : ip_st.nodes;
+    live_b = pp_ip_bytes_for_nodes(live_n);
+    if (ip_st.full || live_b > prev_b) (void)mem_ensure(&pp_h_ip, live_b + (ip_st.full ? 64u * 112u : 0u));
+    (void)mem_hwm_tick(&pp_h_ip, live_b, 15u);
+    if (pp_h_ip.granted_bytes != prev_b) pp_ip_apply();
 }
 
 #pragma GCC pop_options

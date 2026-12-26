@@ -53,6 +53,8 @@ u8  *ip_aux;                           /* one block from the asm side (IP_AUX_BY
 #define IP_HN       (65536 / 13 + 1)   /* nodes per pool (IP_POOL_FLOATS / 13) */
 #define IP_AUX_BYTES (IP_HN * 4 * 2 + IP_MAXOBJ * (16 + 1 + 4))
 u32 *ip_hash;                          /* per prev-pool node: hash of cur at the last render */
+u32  ip_hn;                            /* dynamic hash capacity = ip_pool_n / 13 + 1 (#1344) */
+u32  ip_tick_nodes;                    /* live nodes requested in last ip_tick (#1344) */
 u32 *ip_pfh;                           /* IP_MAXOBJ: object handle the mask belongs to */
 static u32 ip_hvalid;                  /* ip_hash holds last render's values for the current layout */
 u32 *ip_bhash;                         /* per save-pool node: hash of the blended value written */
@@ -202,10 +204,7 @@ void ip_tick(void)
     max = *(const u16 *)(arr + 0x20);
     if (!hdr) { ip_ready = 0; return; }
     if (max > IP_MAXOBJ) max = IP_MAXOBJ;
-    if (ip_seen_on && !ip_seen) {
-        ip_seen = EXALLOC_OCC(8u << IP_SEEN_BITS);
-        if (ip_seen) for (i = 0; i < (2u << IP_SEEN_BITS); i++) ip_seen[i] = 0;
-    }
+    ip_tick_nodes = 0;
     for (i = 0; i < IP_MAXOBJ; i++) {
         struct ip_ent *e = &ip_prev[i];
         const u8 *h, *o;
@@ -225,7 +224,9 @@ void ip_tick(void)
         }
         nd = ip_nodes(o, &n);
         I3_LAP(I3_TN);
-        if (!nd || used + n * IP_NODEF > ip_pool_n) continue;
+        if (!nd) continue;
+        ip_tick_nodes += n;
+        if (used + n * IP_NODEF > ip_pool_n) continue;
         e->handle = ((u32)*(const u16 *)h << 16) | i;
         e->nodes = (u16)n;
         e->off = used;
@@ -449,10 +450,12 @@ void ip_begin(void)
     ip_big = ip_huge = 0;
     ip_pf_obj = ip_pf_nodes = 0;
     if (!ip_on) { ip_ticked = 0; ip_nticks = 0; ip_cam_have = 0; ip_alpha = 1.0f; ip_alpha1000 = 1000; ip_hvalid = 0; return; }
-    if (ip_aux && !ip_hash) {                             /* carve the aux block once */
+    if (ip_aux && !ip_hash) {                             /* carve the aux block once per grant */
+        u32 hn = ip_pool_n / IP_NODEF + 1u;
         u8 *q = ip_aux;
-        ip_hash = (u32 *)q;  q += IP_HN * 4;
-        ip_bhash = (u32 *)q; q += IP_HN * 4;
+        ip_hn = hn;
+        ip_hash = (u32 *)q;  q += hn * 4u;
+        ip_bhash = (u32 *)q; q += hn * 4u;
         ip_pfm = (u32 *)q;   q += IP_MAXOBJ * 16;
         ip_pfh = (u32 *)q;   q += IP_MAXOBJ * 4;
         ip_pfd = q;
@@ -520,7 +523,7 @@ void ip_begin(void)
         dx = pc[0] - e->c[0]; dy = pc[1] - e->c[1]; dz = pc[2] - e->c[2];
         if (dx * dx + dy * dy + dz * dz > IP_JUMP2) { ip_st.jump++; I3_LAP(I3_BM); continue; }
         m = n * IP_NODEF;
-        if (sv + m + 3 > ip_save_n || ip_nsv >= IP_MAXOBJ || bn + n > IP_HN) { ip_st.full++; break; }
+        if (sv + m + 3 > ip_save_n || ip_nsv >= IP_MAXOBJ || bn + n > ip_hn) { ip_st.full++; break; }
         /* changed at all? (static objects: nothing to do) */
         pn = ip_pool + e->off;
         for (k = 0; k < m; k++) if (pn[k] != nd[k]) break;
