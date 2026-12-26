@@ -85,6 +85,7 @@ Convex/concave edge classification and quantized-length LOD are implemented by `
 The current code still has table-miss and LOD coverage gaps; cache wait/eviction thresholds remain informational (`geaa_accept_thresholds.json`, archived in #634 S9 with the acceptance job).
 First-person arms exceeding the hybrid node limit, hardware-tuned silhouette cutoffs, GPU pre-skin and a contrast mip-chain design are unresolved (`semh_build`, `seam_skin.c`, `seam_ctr.c`).
 Full cache-miss/near-crease replacement by wireframe and edge-flag capability remain unproven (`seam_src`).
+Planned `#1261`/`#216` unified GEAA + conservative 2× FIR Temporal AA (still + slow-pan temporal path skipping edge extrusion on static/slow-pan tiles; edge-extrusion path reserved for dynamic/moving/disoccluded high-contrast edges): see [PERCEPTUAL_TILE_RENDERING.md](../PERCEPTUAL_TILE_RENDERING.md).
 
 ## #315 hot-loop profile (D-proc-108), geaa
 

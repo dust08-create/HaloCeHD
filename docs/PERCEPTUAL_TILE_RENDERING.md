@@ -1,8 +1,8 @@
 # Perceptual Tile Rendering: Hi-Z Color Pyramid, VRS, Anchor Reprojection & 2× FIR TAA
 
 **Status:** Preliminary Living Architecture Design (Owner-ratified direction, `2026-12-26`)
-**Tracking Issues:** `#1261` (GPU Hi-Z pyramid & perceptual tile extension), `#299` (NV2A CPU↔GPU feedback & depth tricks), `#216` (GEAA contrast skip), `#1297` (`ENVM`/`WLDN` pass optimizations), `#1298` (offscreen soft FX), `#147`/`#1004` (planar reflections)
-**Owners:** `culler` (`src/occ_hyb.c`), `governor` (`src/gov.c`), `geaa` (`src/seam*.c`), `gpu` (`src/gpu_arena.c`, `src/gpu_rs.c`)
+**Tracking Issues:** `#1261` (GPU Hi-Z pyramid & perceptual tile extension), `#299` (NV2A CPU↔GPU feedback & depth tricks), `#216` (GEAA contrast skip & temporal AA integration), `#1297` (`ENVM`/`WLDN` pass optimizations), `#1298` (offscreen soft FX), `#147`/`#1004` (planar reflections)
+**Owners:** `culler` (`src/occ_hyb.c`), `governor` (`src/gov.c`), `geaa` (`src/seam*.c` — owns unified GEAA + 2× FIR TAA), `gpu` (`src/gpu_arena.c`, `src/gpu_rs.c`)
 
 ---
 
@@ -12,13 +12,13 @@ Halo CE on Xbox NV2A (720p, `6.4 GB/s` peak UMA DDR, no hardware VRS, no early-s
 
 This architecture extends the existing `32×18` (`8×8`-texel) GPU Hi-Z depth pyramid (`#1261`) with a **`32×18` 16-bit (`LIN_R5G6B5`) color/luma/contrast/velocity pyramid** read back to the CPU on Frame `N+1` (`1,152 B` total, `< 0.03 ms` CPU). That single tiny tile grid drives **four complementary, zero-drift operating regimes across the entire motion spectrum**:
 
-| Camera / Tile Regime | Active Technique | GEAA State | Visual Impact | Primary Saving |
+| Camera / Tile Regime | Active Technique | GEAA Path (`geaa` module) | Visual Impact | Primary Saving |
 | :--- | :--- | :--- | :--- | :--- |
-| **Still / Frozen + High-Contrast Edge** | **2× Non-Recursive FIR TAA** (`0.5 Raw(N) + 0.5 Raw(N-1)`, `±0.25 px` jitter) | **OFF** (superseded by 2× temporal SSAA) | **Positive** (sharper than GEAA; fixes alpha-test/spec shimmer; 0 ghosting) | Cuts GEAA CPU + GPU on all static edges |
-| **Still / Frozen + Low-Contrast Interior** | **Anchor-Frame `Z = 0.0` Early-Z Reprojection** (`1:1` exact reuse, rolling `1/4` refresh) | **OFF** | **0 / 5** (exact `1:1` texels; 0 resampling blur) | Skips ~50–75% of world shading via Early-Z |
-| **Slow / Medium Pan (Skybox & Distant Low-Parallax)** | **Anchor-Frame `Z = 0.0` Early-Z Reprojection** directly from `Raw_Anchor` (`M_anchor * inv(M_curr)`) | **OFF** | **~0.5 / 5** (max 1 bilinear tap ever; 0 cumulative blur) | Skips skybox & far-terrain/wall shading across multi-frame holds |
-| **Dynamic / Moving High-Contrast Edges** | Fresh `100% Raw(N)` render | **ON (ONLY here)** | **0 / 5** (zero ghosting on enemies/weapons/FX) | GEAA shrinks to a small screen subset |
-| **Fast Camera Pan / Dark / Low-Contrast Tiles** | **Tile-Aware Governor / Perceptual VRS** (AF drop, `MIPMAPLODBIAS` ramp, mesh LOD bias, detail/bump/shadow skip) | **OFF** | **~0.5–1 / 5** (hidden by motion / darkness / fog) | Massive TMU/DRAM/pixel-shader reduction during turns & shadows |
+| **Still / Slow Pan + High-Contrast Edge** | **GEAA Temporal Mode (2× FIR TAA):** `0.5 Raw(N) + 0.5 Reproj(Raw(N-1))` (`±0.25 px` jitter + `M_prev * inv(M_curr)` on slow pans) | **Temporal path** (edge extrusion skipped) | **Positive** (consistent AA on still & slow pans; fixes alpha-test/spec shimmer; 0 ghosting) | Slashes GEAA CPU silhouette + GPU edge-extrusion cost on static/slow-pan geometry |
+| **Still / Frozen + Low-Contrast Interior** | **Anchor-Frame `Z = 0.0` Early-Z Reprojection** (`1:1` exact reuse, rolling `1/4` refresh) | **Skipped** (low contrast) | **0 / 5** (exact `1:1` texels; 0 resampling blur) | Skips ~50–75% of world shading via Early-Z |
+| **Slow / Medium Pan (Skybox & Distant Low-Parallax)** | **Anchor-Frame `Z = 0.0` Early-Z Reprojection** directly from `Raw_Anchor` (`M_anchor * inv(M_curr)`) | **Skipped** (low contrast / distant) | **~0.5 / 5** (max 1 bilinear tap ever; 0 cumulative blur) | Skips skybox & far-terrain/wall shading across multi-frame holds |
+| **Dynamic / Moving / Disoccluded High-Contrast Edges** | Fresh `100% Raw(N)` render | **Edge-extrusion path (ONLY here)** | **0 / 5** (zero ghosting on enemies/weapons/FX; seamless fallback) | Edge-extrusion GEAA shrinks to a small dynamic subset |
+| **Fast Camera Pan / Dark / Low-Contrast Tiles** | **Tile-Aware Governor / Perceptual VRS** (AF drop, `MIPMAPLODBIAS` ramp, mesh LOD bias, detail/bump/shadow skip) | **Skipped** (`#216` contrast/velocity skip) | **~0.5–1 / 5** (hidden by motion / darkness / fog) | Massive TMU/DRAM/pixel-shader reduction during turns & shadows |
 
 ---
 
@@ -96,11 +96,16 @@ A tile (plus its **1-tile 4-neighbor guard band**) is forced **dirty (fresh rend
 
 ---
 
-## 5. Conservative Zero-Ghosting 2× FIR Temporal AA & Per-Tile GEAA Handoff
+## 5. Unified GEAA + Conservative Zero-Ghosting 2× FIR Temporal AA (`geaa` Module)
 
-- **Zero-Drift 2-Tap FIR Blend:** Apply alternating 2-frame sub-pixel projection jitter `(-0.25, -0.25) <-> (+0.25, +0.25)` on static scenes and blend **`0.5 * Raw(N) + 0.5 * Reproj(Raw(N-1))`** on output. Because `Raw(N-1)` is **never** itself blended or reprojected, **cumulative error is strictly zero**, worst-case sample age is **1 frame (`16.6 ms`)**, and NV2A does **not** need an expensive 9-tap YCoCg neighborhood clamp.
-- **Strict 4-Condition Zero-Ghosting Gate:** Enable 2× FIR TAA **only** on static high-contrast tiles passing (1) near-zero camera motion, (2) tight `psadbw` temporal color delta, (3) zero previous/current dynamic object or FP weapon overlap (+ 1-tile guard band), and (4) zero Hi-Z depth discontinuity. Any failing tile outputs **`100% Raw(N)`** -> **zero ghosting possible.**
-- **Per-Tile GEAA Handoff:** Turn **GEAA OFF** on every tile covered by 2× FIR TAA (and on low-contrast / fast-pan tiles). GEAA runs **only** on dynamic/moving high-contrast edges — cutting GEAA CPU/GPU work dramatically while upgrading static edges to full 2× temporal supersampling.
+Per owner direction (`2026-12-26`), **2× FIR Temporal AA is folded directly into the `geaa` module** (one unified user `GEAA` feature, not a separate AA setting) to simultaneously improve GEAA's currently heavy CPU/GPU cost and preserve comparable AA coverage across **both still frames and slow camera pans**:
+
+- **Zero-Drift 2-Tap FIR Blend (Still + Slow Pan):** Apply alternating 2-frame sub-pixel projection jitter `(-0.25, -0.25) <-> (+0.25, +0.25)` and blend **`0.5 * Raw(N) + 0.5 * Reproj(Raw(N-1))`** using sub-pixel bilinear camera reprojection (`M_prev * inv(M_curr)`) so AA coverage stays consistent across slow pans, not only frozen frames. Because `Raw(N-1)` is **never** itself blended or reprojected, **cumulative error is strictly zero**, worst-case sample age is **1 frame (`16.6 ms`)**, and NV2A does **not** need an expensive 9-tap YCoCg neighborhood clamp.
+- **Strict 4-Condition Zero-Ghosting Gate:** Run GEAA's temporal path **only** on high-contrast tiles passing (1) camera speed within the slow-pan reprojection band (low parallax error), (2) tight `psadbw` temporal color delta (rejects flickering lights, animated textures, water, explosions), (3) zero previous/current dynamic object or FP weapon overlap (+ 1-tile guard band), and (4) zero Hi-Z depth discontinuity. Any failing tile outputs **`100% Raw(N)`** -> **zero ghosting possible.**
+- **Seamless Per-Tile GEAA Path Split:**
+  - **Still / slow-pan high-contrast tiles (gate passed):** GEAA uses its **2× FIR Temporal path** and **skips CPU silhouette + GPU edge extrusion** completely.
+  - **Dynamic / moving / disoccluded high-contrast tiles (gate failed):** GEAA runs its **edge-extrusion path** strictly on this small moving subset (preserving consistent AA without temporal ghosting).
+  - **Low-contrast / fast-pan tiles:** GEAA skips both paths (`#216` contrast/velocity skip).
 
 ---
 
