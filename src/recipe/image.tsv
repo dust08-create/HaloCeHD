@@ -91,7 +91,7 @@ rel32	0x05D4F2:0x0542F0:bsp_collect
 rel32	0x08012D:0x07AA10:dynbuf_reset_hook
 rel32	0x05D4F7:0x054740:gm_bsp1
 rel32	0x05D4FC:0x060560:gm_bsp1e
-rel32	0x0604DB:0x063460:ld_flare
+rel32	0x0604DB:0x063460:OCC_ld_flare
 rel32	0x080226:0x060460:flr_update_hook
 rel32	0x060684:0x062240:flr_test_hook
 rel32	0x05D6C8:0x0769D0:gm_lmap
@@ -221,17 +221,17 @@ patch	0x185461:75:eb
 patch	0x1830A0:83,ec,38,53,55:e9,00,00,00,00
 d32	0x1830A1:0x0:OCC_gown_clear
 patch	0x1882D0:55,56,8b,74,24,0c:e9,00,00,00,00,90
-d32	0x1882D1:0x0:ld_bot
+d32	0x1882D1:0x0:OCC_ld_bot
 # #1198: bounded idle-GPU recovery for CDevice_BlockOnFence spin loop (0x188384..0x18838D)
 patch	0x188384:8b,0a,8b,f7,2b,f1,3b,c6,72,f6:e9,00,00,00,00,90,90,90,90,90
-d32	0x188385:0x0:bot_spin_hook
+d32	0x188385:0x0:OCC_bot_spin_hook
 patch	0x181170:a1:e9
 patch	0x185694:e8,b7,28,00,00:e9,00,00,00,00
-d32	0x185695:0x0:w3_spin
+d32	0x185695:0x0:OCC_w3_spin
 patch	0x188506:b9,90,01,00,00:e9,00,00,00,00
-d32	0x188507:0x0:w10_spin
+d32	0x188507:0x0:OCC_w10_spin
 patch	0x188559:8b,ce,e8,d0,fa,ff,ff:e9,00,00,00,00,90,90
-d32	0x18855A:0x0:w10_end
+d32	0x18855A:0x0:OCC_w10_end
 d32	0x88B92:0x0:OCC_cbsp_node
 d32	0x87EAE:0x0:OCC_cbsp_sph
 patch	0x184420:0f,18,46,40,0f:e9,00,00,00,00
@@ -244,8 +244,8 @@ patch	0x18847F:8b,86,04,04,00,00,8b,80,4c,32,00,00,83,e0,fe,0d,00,00,00,80:e8,00
 d32	0x188480:0x0:OCC_pbj_getfix
 patch	0x188539:8b,86,04,04,00,00,8b,80,4c,32,00,00,83,e0,fe,0d,00,00,00,80:e8,00,00,00,00,90,90,90,90,90,90,90,90,90,90,90,90,90,90,90
 d32	0x18853A:0x0:OCC_pbj_getfix
-d32	0x181171:0x192390:ld_vbl
-d32	0x12EBC:0x0:ld_slp
+d32	0x181171:0x192390:OCC_ld_vbl
+d32	0x12EBC:0x0:OCC_ld_slp
 d32	0x6AB79:0x3:shd_t_texsel
 d32	0xBB4E1:0x1F8C80:vbl_hook
 d32	0x7E9AC:0xF3:clr_hook
