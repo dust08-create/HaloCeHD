@@ -452,11 +452,15 @@ func judgeLeverSweepOne(s hwLeverSweep) sxFindings {
 		switch role {
 		case "baseline":
 			haveBase = true
-			if v-b > tolBase {
+			if v <= 0 {
+				out = append(out, *hwFail("", rule, xsp("%s baseline rung %s unmeasured (%.2fms)", s.Lever, r.Label, v), fix))
+			} else if v-b > tolBase {
 				out = append(out, *hwFail("", rule, xsp("%s baseline rung %s regressed (+%.2fms > %.2fms)", s.Lever, r.Label, v-b, tolBase), fix))
 			}
 		case "degrade":
-			if v-b > tolDeg {
+			if v <= 0 {
+				out = append(out, *hwFail("", rule, xsp("%s degrade rung %s unmeasured (%.2fms)", s.Lever, r.Label, v), fix))
+			} else if v-b > tolDeg {
 				out = append(out, *hwFail("", rule, xsp("%s degrade rung %s slower than baseline (+%.2fms > %.2fms)", s.Lever, r.Label, v-b, tolDeg), fix))
 			}
 			if haveDeg && v > prevDeg+tolMono {

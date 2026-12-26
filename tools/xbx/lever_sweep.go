@@ -50,7 +50,7 @@ type LeverSweepResult struct {
 var leverSweepSpecs = map[string]leverSweepSpec{
 	"GL_TFILT": {Lever: "GL_TFILT", LeverID: 3, Axis: "gpu", BaselineLabel: "stock_tri", Rungs: []leverRungSpec{
 		{0, "AF8X", "enhance"}, {2, "AF2X", "enhance"}, {3, "TRI", "baseline"},
-		{4, "BIL", "degrade"}, {5, "BIL+0.5", "degrade"}, {6, "BIL+1.0", "degrade"},
+		{4, "TRI+0.5", "degrade"}, {5, "TRI+1.0", "degrade"},
 	}},
 	"GL_RAD":  {Lever: "GL_RAD", LeverID: 2, Axis: "gpu", BaselineLabel: "stock_rad", Rungs: []leverRungSpec{{0, "STOCK", "baseline"}, {2, "RAD_2", "degrade"}, {4, "RAD_4", "degrade"}}},
 	"GL_DEC":  {Lever: "GL_DEC", LeverID: 4, Axis: "gpu", BaselineLabel: "stock_dec", Rungs: []leverRungSpec{{0, "STOCK", "baseline"}, {2, "DEC_2", "degrade"}, {4, "DEC_4", "degrade"}}},
@@ -84,11 +84,15 @@ func evalLeverSweep(res *LeverSweepResult) []string {
 		switch r.Role {
 		case "baseline":
 			haveBase = true
-			if v-b > tolBase {
+			if v <= 0 {
+				fails = append(fails, fmt.Sprintf("%s baseline unmeasured", r.Label))
+			} else if v-b > tolBase {
 				fails = append(fails, fmt.Sprintf("%s baseline parity +%.2fms > %.2fms", r.Label, v-b, tolBase))
 			}
 		case "degrade":
-			if v-b > tolDeg {
+			if v <= 0 {
+				fails = append(fails, fmt.Sprintf("%s degrade unmeasured", r.Label))
+			} else if v-b > tolDeg {
 				fails = append(fails, fmt.Sprintf("%s degrade slower than baseline +%.2fms > %.2fms", r.Label, v-b, tolDeg))
 			}
 			if haveDeg && v > prevDeg+tolMono {
