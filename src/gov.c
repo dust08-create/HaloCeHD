@@ -203,6 +203,11 @@ void gov_cache_register(mem_handle_t *h, u32 owner_id, u8 domain, u8 base_prio, 
     e->pf_cost_q = pf_cost_q; e->eff_prio = e->base_prio; e->active = 1u; e->rsv = 0u;
     if (h->id) (void)mem_elastic_bind(h, (u16)owner_id, pf_cost_q, e->base_prio);
 }
+void gov_cache_bind_ioc(mem_handle_t *h, const mem_client_desc_t *d)
+{
+    gov_cache_register(h, d->client_id, d->domain, d->base_prio,
+                       d->contract.req.min_bytes, d->contract.req.max_bytes, d->grow_quantum, d->pf_stage);
+}
 #ifndef H7_GOV_ARBITER_HOSTTEST
 #pragma GCC pop_options
 #endif

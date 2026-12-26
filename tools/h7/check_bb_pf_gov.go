@@ -32,6 +32,8 @@ var (
 	bbPqRe        = sxRe(`\b(PQ_[A-Z0-9_]+)\b`)
 	bbGovLevRe    = sxRe(`\b(GOV_LEV_[A-Z0-9_]+)\b`)
 	bbGovCacheRe  = sxRe(`(?s)\bgov_cache_register\s*\(([^;]*?)\)`)
+	bbGovLvWrRe   = sxRe(`(?:\+\+|--)\s*\bgov_lv\s*\[[^\]]*\]|\bgov_lv\s*\[[^\]]*\]\s*(?:[+\-*/%&|^]=|=[^=]|\+\+|--)`)
+	bbMemGovStRe  = sxRe(`\bmem_gov_step\s*\(`)
 )
 
 func init() {
@@ -76,6 +78,12 @@ func bbPfGovScan(files sxStrMap) (sxIntMap, sxFindings) {
 				anyWriters["PQ_"+pm[1]] = true
 			}
 			if !bbGovModule[rel] {
+				if !hp(rel, "src/playtest/") && bbGovLvWrRe.MatchString(m) {
+					findings = append(findings, *hwFail(rel, "bb-pf-gov", "direct write to gov_lv[] outside src/gov.c", "route all lever state changes through src/gov.c lr_tab[]"))
+				}
+				if rel != "src/memory.c" && rel != "src/memory.h" && bbMemGovStRe.MatchString(m) {
+					findings = append(findings, *hwFail(rel, "bb-pf-gov", "raw mem_gov_step() call outside src/gov.c", "delegate elastic memory stepping to src/gov.c gov_mem_arbiter_tick()"))
+				}
 				for _, cm := range bbGovCacheRe.FindAllStringSubmatch(m, -1) {
 					args := cm[1]
 					if sxContains(args, "mem_handle_t") {
@@ -163,6 +171,9 @@ func bbPfGovScan(files sxStrMap) (sxIntMap, sxFindings) {
 					} else {
 						own[qCPU] = xtr(parts[0])
 					}
+				}
+				if !sxContains(row, "GK_NONE") && (qCPU == "" || qCPU == "PQ_NONE" || qCPU == "PQ_REST") && (qGPU == "" || qGPU == "PQ_NONE" || qGPU == "PQ_REST") && !sxContains(row, "PHB(") {
+					addGov("lr_tab lever missing dedicated PQ_* stage cost: {"+xtr(row)+"}", "register a dedicated non-NONE/non-REST PQ_* stage meter or PHB(...) phase mask for every governor lever")
 				}
 				if (isPath || isFcl) && hasCPU && (qCPU == "" || qCPU == "PQ_NONE" || qCPU == "PQ_REST") {
 					addGov("lr_tab CPU lever missing dedicated PQ_* CPU meter: {"+xtr(row)+"}", "assign an isolated CPU PQ_* meter")
