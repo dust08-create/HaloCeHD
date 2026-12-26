@@ -58,6 +58,9 @@
 #include "stock/stock.h"                 /* STK_MAP_TYPE */
 #include "gov.h"                         /* #1243 Slice 2: gov_mem_arbiter_tick + gov_contract.h */
 #include "gov_lookahead.h"               /* #1260: intra-frame budget-aware governor lookahead */
+#include "texfilter_modes.h"             /* #1286: tfl_rung_t */
+extern tfl_rung_t g_tfl_cur;
+extern u8 g_tfl_eff;
 #pragma GCC push_options
 #pragma GCC optimize("Os")               /* cold: runs once per frame / 0.5 s window, size over speed (as pf.c PF_CO) */
 void gov_reset(void);                    /* gov_frame calls it at each menu <-> map boundary */
@@ -67,7 +70,7 @@ static __attribute__((noinline)) u32 gov_sub(u32 a, u32 b) { return a > b ? a - 
  * the culler remains enabled independently of governor pressure. */
 #define GL_LTRI  1                        /* light per-draw clip: 1 multi-rect off, 2 triangle clip off */
 #define GL_RAD   2                        /* omni light radius x (1 - n/8), 0-4 (ADAPTIVE QUALITY; AQ-first, gov_aqf) */
-#define GL_SPEC  3                        /* Reserved lever slot; omni-specular skipping is disabled. */
+#define GL_TFILT 3                        /* #1286: adaptive texture filtering 10-rung ladder (reuses reserved GL_SPEC slot) */
 #define GL_DEC   4                        /* decal LOD: small / far decals skipped, 1 stacking layer (AQ) */
 #define GL_RES   5                        /* governor render height steps below the max (DYNAMIC RESOLUTION) */
 #define GL_SHD   6                        /* governor OBJECT DETAIL 0-4 (AQ): model LOD bias (render_model's on-screen size x
@@ -92,6 +95,10 @@ static __attribute__((noinline)) u32 gov_sub(u32 a, u32 b) { return a > b ? a - 
 #define GM_DC2_  9
 #define GM_SPL_  10
 #define GM_OBJ_  3                        /* (GM_FLR 5 holds render_object_shadows 0x5B710; GM_SHD 8 = environment_shadows_begin lightmap pass) */
+#define GM_BSP1_ 4
+#define GM_SHD_  8
+#define GM_P2_   12
+#define GM_P4_   14
 
 struct glever {
     u8 kind, res, vcost, max;
@@ -104,7 +111,7 @@ static struct glever gl[GL_N] __attribute__((aligned(4))) = {
     { GK_NONE, 0,              0, 0, 0,                       2000000u, 2000000u, 0, 0, 0, 0 },  /* GL_OCC: reserved (governor M0) */
     { GK_CPU, GR_CPU,          0, 2, 0,                       2000000u, 2000000u, 0, 0, 300, 0 },
     { GK_GPU, GR_CPU | GR_GPU, 5, 4, PHB(GM_LGT_) | PHB(GM_SPL_), 150000u, 1500000u, 0, 0, 0, 0 },   /* #1252: v=3, g=2 -> impact 5 */
-    { GK_NONE, 0,              0, 0, 0,                       2000000u, 2000000u, 0, 0, 0, 0 },  /* GL_SPEC: reserved */
+    { GK_GPU, GR_GPU,          4, 9, PHB(GM_OBJ_) | PHB(GM_BSP1_) | PHB(GM_SHD_) | PHB(GM_P2_) | PHB(GM_P4_), 150000u, 2000000u, 0, 0, 0, 0 },  /* #1286 GL_TFILT: v=4, g=0 -> impact 4 */
     { GK_GPU, GR_CPU | GR_GPU, 1, 4, PHB(GM_DC1_) | PHB(GM_DC2_), 150000u, 1500000u, 0, 0, 0, 0 },   /* v=1, g=0 -> impact 1 */
     { GK_RES, GR_GPU,          7, 0, 0,                       0, 0, 0, 0, 0, 0 },           /* v=5, g=2 -> impact 7; max = gov_res_steps */
     { GK_GPU, GR_CPU | GR_GPU, 3, 4, PHB(GM_OBJ_) | PHB(GM_FLR_), 150000u, 1500000u, 0, 0, 0, 0 },   /* v=2, g=1 -> impact 3 */
@@ -438,9 +445,9 @@ u32 gov_res_F, gov_res_changes;           /* overlay / telemetry: F x 1000, chan
  *   1 model (gr_*: learned GPU model, per 0.5 s window, jumps down / probes up)
  *   2 frame-history (Unreal-style: 16-frame history, headroom, panic after 3 frames over, 1 step up per period) */
 u32 gov_policy = 1;
-extern u8 set_texfilt, g_tfl_eff;         /* ui_opts.c / gpu_rs.c: #1124 texture filter mode & effective mode */
-u8 gov_tfilt_lv;                          /* #1124 ADAPTIVE rung 0..3 */
-static const u8 gov_tfilt_tab[4] = { 4u, 3u, 1u, 0u }; /* TRI+4X, TRI+2X, ANISO 2X, DEFAULT */
+extern u8 set_aniso, set_tfilt, set_tfilt_adapt; /* ui_opts.c: #1217/#1286 split texture controls */
+void tfl_sync_manual(u8 aniso_idx, u8 tfilt_idx); /* gpu_rs.c */
+void tfl_sync_rung(u8 rung);                      /* gpu_rs.c */
 #define GU_HIST  16u
 #define GU_PER   8u                       /* frames between non-panic changes */
 #ifdef TELEM
@@ -559,7 +566,7 @@ static void cl_save(u32 i, u32 lv, u32 k)   /* remember each shed step's estimat
 #define LV_NONE  0u                       /* exact / no visible change (path choices, our own CPU work) */
 #define LV_LOD   1u                       /* subtle LOD (radius, decals, object detail, AI / tick detail, particles, GEAA edges) */
 #define LV_SEEN  2u                       /* visible (resolution, interpolation judder) */
-enum { LR_LTRI, LR_RAD, LR_DEC, LR_RES, LR_ODT, LR_GEAA, LR_IP, LR_PTL, LR_TL, LR_AI, LR_SPATH, LR_OPATH, LR_N };
+enum { LR_LTRI, LR_RAD, LR_DEC, LR_RES, LR_ODT, LR_GEAA, LR_IP, LR_PTL, LR_TL, LR_AI, LR_SPATH, LR_OPATH, LR_TFILT, LR_N };
 #define LR_FGL   0u                       /* family: gl[] lever (idx = GL_*) */
 #define LR_FCL   1u                       /* lossy CPU lever (idx = CL_*) */
 #define LR_FPATH 2u                       /* path choice (no level; listed only) */
@@ -579,6 +586,7 @@ const struct lreg lr_tab[LR_N] __attribute__((aligned(4))) = {
     { LR_FCL,   CL_AI,   LR_CPU,          0,      LV_LOD,  PQ_AI,    PQ_NONE,     0, 0 },                           /* AI perception detail */
     { LR_FPATH, 0,       LR_CPU,          LR_GPU | LR_MEM, LV_NONE, PQ_SEAM, PQ_SEAM_GPU, 0, 0 },                   /* GEAA S-CPU -> S-HYB */
     { LR_FPATH, 1,       LR_CPU,          LR_GPU, LV_NONE, PQ_CULL,  PQ_CULL_GPU, 0, 0 },                           /* culler CPU -> GPU depth (LR_OPATH) */
+    { LR_FGL,   GL_TFILT, LR_GPU,         0,      LV_LOD,  PQ_NONE,  PQ_TFILT_GPU, 0, PHB(GM_OBJ_) | PHB(GM_BSP1_) | PHB(GM_SHD_) | PHB(GM_P2_) | PHB(GM_P4_) }, /* #1286 adaptive texturing */
 };
 /* v[2] / e[2] = the relief of the lever's OWN measure on the resource it was shed for (lr_own: CPU = its fa buckets, GPU = its
  * phases), PER STEP (a lossy jump of k steps / k); with no own measure, the relief of that resource's total. rsv = that resource (GR_CPU /
@@ -590,10 +598,10 @@ u32 lr_ntab = LR_N;
 #endif
 u32 lr_nstart, lr_njudge;
 static s32 lr_cur = -1;
-static const u8 lr_gl[GL_N] = { 0xFF, LR_LTRI, LR_RAD, 0xFF, LR_DEC, LR_RES, LR_ODT, LR_GEAA };
+static const u8 lr_gl[GL_N] = { 0xFF, LR_LTRI, LR_RAD, LR_TFILT, LR_DEC, LR_RES, LR_ODT, LR_GEAA };
 static const u8 lr_cl[CL_N] = { LR_IP, LR_PTL, LR_TL, LR_AI };
-/* #1252: owner-ratified combined visual + gameplay impact weight (0 = zero-impact, 1..7 = lossy). */
-static const u8 lr_imp[LR_N] = { 0u, 5u, 1u, 7u, 3u, 5u, 7u, 3u, 6u, 5u, 0u, 0u };
+/* #1252/#1286: owner-ratified combined visual + gameplay impact weight (0 = zero-impact, 1..7 = lossy). */
+static const u8 lr_imp[LR_N] = { 0u, 5u, 1u, 7u, 3u, 5u, 7u, 3u, 6u, 5u, 0u, 0u, 4u };
 /* ---- MEASURED-GAIN JUDGE  ---------------------------------------------------------
  * A shed step is KEPT only when the measure it targets - the lever's own buckets on the resource it was shed for: CPU-bound its fa.c buckets
  * (REST is not a target: it is the remainder), GPU-bound its GPU phases (a fresh sample in the judged window) - dropped by more than the NOISE
@@ -1040,7 +1048,7 @@ static void gov_start(s32 i, u32 shed, u32 rmode, u32 lim, u32 cpu, u32 gpu, u32
  * shed either (a walk it would have to give back) (Hardware: b30_battle 733 MHz: CPU 45-53 ms vs GPU 20 ms at 33.3). */
 #define LR_RK(r, id) (u8)((r) << 4 | (id))
 u8 lr_ord[LR_N] = { LR_RK(0, LR_SPATH), LR_RK(0, LR_OPATH), LR_RK(0, LR_LTRI), LR_RK(2, LR_GEAA), LR_RK(3, LR_DEC), LR_RK(4, LR_PTL),
-                    LR_RK(4, LR_AI), LR_RK(4, LR_TL), LR_RK(5, LR_RAD), LR_RK(7, LR_ODT), LR_RK(8, LR_RES), 0xFFu };
+                    LR_RK(4, LR_AI), LR_RK(4, LR_TL), LR_RK(5, LR_RAD), LR_RK(6, LR_TFILT), LR_RK(7, LR_ODT), LR_RK(8, LR_RES), 0xFFu };
 u32 gov_unr_n, gov_reach, gov_reach_c, gov_reach_g;   /* #1252: retired out-of-reach telemetry slots kept zeroed for ABI/peek compat */
 static u32 gv_any;
 static u8 gv_kl[CL_N];                    /* lr_can: the lossy jump (steps) found for each lossy lever */
@@ -1444,7 +1452,7 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
     if (gpu_us) { gov_pf_gpu = gpu_us; gov_pf_gage = 0; } else if (gov_pf_gage < 255u) gov_pf_gage++;
     gov_seam_hyf += gov_seam_hyw;                                        /* frames that would use the hybrid SEAM path */
     if (!gov_odt_en && !gov_shd_en) gov_allow &= ~(1u << GL_SHD);
-    gov_allow &= ~((1u << GL_SPEC) | (1u << GL_OCC) | GBIT(GL_SEAM));   /* reserved slots, never allowed (level forced 0 below; GL_SEAM since #1093) */
+    gov_allow &= ~((1u << GL_OCC) | GBIT(GL_SEAM));   /* reserved slots, never allowed (level forced 0 below; GL_SEAM since #1093) */
     for (i = 0; i < GL_N; i++) if (!(gov_allow & GBIT(i))) gov_lv[i] = 0;
     gov_lod_k = gov_odt_en ? gov_lod_tab[gov_lv[GL_SHD] > 4u ? 4u : gov_lv[GL_SHD]] : 1.0f;
     gov_shd_lv = gov_shd_en ? gov_lv[GL_SHD] : 0u;
@@ -1553,10 +1561,11 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
         if (gr_since < 0xFFFFu) gr_since++;
     }
     gov_last_cpu = cpu; gov_last_gpu = gpu; gov_last_lim = lim; gov_last_target = target_us; gov_last_bn = bn;
-    {   /* #1124 ADAPTIVE texture filtering: step rung 0..3 branchlessly on GPU over/under windows */
-        u32 up = (u32)(set_texfilt == 5u) & (u32)(bn == GR_GPU) & (u32)(over != 0u) & (u32)(gov_tfilt_lv < 3u);
-        u32 dn = (u32)(set_texfilt == 5u) & (u32)(under != 0u) & (u32)(gov_tfilt_lv > 0u);
-        gov_tfilt_lv = (u8)((u32)gov_tfilt_lv + up - dn);
+    {   /* #1286: real-time GPU cost meter for active texture filtering (manual or adaptive) */
+        static const u8 tfl_an_q8[5] = { 0u, 0u, 24u, 60u, 96u };
+        u32 tex_us = pf_wph_us[3] + pf_wph_us[4] + pf_wph_us[8] + pf_wph_us[12] + pf_wph_us[14];
+        u32 q8 = (((u32)tfl_an_q8[g_tfl_cur.s0] + (u32)tfl_an_q8[g_tfl_cur.s1]) >> 1) + (g_tfl_cur.tri ? 10u : 0u);
+        pf_mean[PQ_TFILT_GPU] = g_tfl_eff ? ((tex_us * q8) >> 8) : 0u;
     }
     {
         u32 mp = mem_pressure_active();
@@ -1784,7 +1793,6 @@ void gov_reset(void)
     }
     gf_pend = gf_n = gf_ne = gf_cool = gf_ok = gf_cont = 0; gf_phz(); gov_gf_plans = gov_gf_steps = gov_gf_kept = gov_gf_rev = gov_gf_n = 0;
     gov_cs_lv = 0; gcs_apply(); gcs_hold = 2000000u; gcs_rest = 0; gcs_room = 0; gov_cs_changes = 0;
-    gov_tfilt_lv = 0u;
     gcs_judge = 0; gcs_shold = 0; gcs_since = 0; gov_cs_kept = gov_cs_undone = 0;
     gov_zero((u32 *)&gov_plan, (u32)(sizeof(gov_plan) / 4u));
 }
@@ -1894,6 +1902,7 @@ static s32 gg_step(u32 frame_tsc)
     if (g_popts_eff & GG_POPT_LTRI) allow |= 2u;
     if (g_popts_eff & GG_POPT_GOV)
         allow |= 4u | 16u | 64u | 128u;
+    if (set_tfilt_adapt) allow |= GBIT(GL_TFILT);
     steps = 0;
     if (g_res_cur == GG_DYN_MODE && g_res_pending == 0xFFFFFFFFu && !g_dyn_test) {
         gov_res_maxH = g_dyn_maxH;
@@ -1915,10 +1924,8 @@ static s32 gg_step(u32 frame_tsc)
     g_lgt_mr = gov_lv[1] < 1u ? 1u : 0u;
     g_lgt_live = gov_lv[1] < 2u ? 1u : 0u;
     g_gov_lv = gov_lv[2] > 4u ? 4u : gov_lv[2];
-    {
-        u8 m = set_texfilt < 6u ? set_texfilt : 0u;
-        g_tfl_eff = (m == 5u) ? gov_tfilt_tab[gov_tfilt_lv & 3u] : m;
-    }
+    if (set_tfilt_adapt) tfl_sync_rung((u8)gov_lv[GL_TFILT]);
+    else tfl_sync_manual(set_aniso, set_tfilt);
     h = 0xFFFFFFFFu;
 #ifdef TELEM
     if (g_dyn_force) {

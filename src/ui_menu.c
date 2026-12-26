@@ -162,7 +162,7 @@ static __attribute__((noinline)) void ui_aa_skip(u32 r, u32 sp, const u32 *rm, c
     u32 a = r - O_MSAA_MENU, res, eff, cur, prev, n;
     s32 dir;
     if (a >= UI_AA_ROWS) return;                    /* (a row below the first AA row wraps to a huge number) */
-    res = *aa_row_res[a];                           /* that map type's RESOLUTION setting -> effective mode */
+    res = (u32)*aa_row_res[a] + 2u;                 /* that map type's RESOLUTION setting (0..2 -> res_modes 2..4) -> effective mode */
     if (res >= UI_RES_MODES) res = RES_BOOT_MODE;
     eff = rm[res * UI_RM_STRIDE + UI_RM_EFF];
     if (*aa_row_dyn[a]) eff = UI_DYN_MODE;         /* (every row has one, #514) */   /* DYNAMIC RESOLUTION on for this map type -> mode 6 */

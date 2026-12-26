@@ -165,10 +165,12 @@ func TestIniKeyCaps(t *testing.T) {
 	exe := buildIniDriver(t)
 	// the value count of each key's list (release: no DEV stats level); the AA rows one more (ini 10 loads as GEAA); 0 = not a registry key
 	cases := map[string]string{
-		"res_menu": "5", "res_mp": "5", "msaa_menu": "11", "msaa_sp": "11", "wide_filter": "2", "debug_stats": "3", "screenshot_keys": "4",
-		"vsyn3_menu": "3", "fps_mp": "2", "dynres_sp": "2", "dynres_max": "5", "dynres_min": "9", "texture_filter_sp": "6",
-		"adaptive_quality": "2", "occlusion_culling": "2", "dynres_menu": "2", "disk_speed": "7", "disk_try": "2",
+		"rm3_menu": "3", "rm3_mp": "3", "msaa_menu": "11", "msaa_sp": "11", "debug_stats": "3", "screenshot_keys": "4",
+		"vsyn3_menu": "3", "fps_mp": "2", "dynres_sp": "2", "dynres_max": "5", "dynres_min": "9",
+		"aniso": "4", "tfilt": "3", "tfilt_adapt": "2",
+		"adaptive_quality": "2", "dynres_menu": "2", "disk_speed": "7", "disk_try": "2",
 		"fan_floor": "9", "temp_cpu": "5", "temp_board": "5", "temp_hdd": "5",
+		"res_menu": "0", "wide_filter": "0", "texture_filter_sp": "0", "occlusion_culling": "0",
 		"vsync_menu": "0", "res_men": "0", "res_menu_": "0", "RES_MENU": "0", "disk_slow": "0", "sum": "0", "": "0",
 	}
 	var keys, in []string
@@ -185,40 +187,41 @@ func TestIniKeyCaps(t *testing.T) {
 
 func TestIniText(t *testing.T) {
 	exe := buildIniDriver(t)
-	good := iniFile("res_menu=1\r\nmsaa_sp=9\r\nvsyn3_mp=2\r\n")
+	good := iniFile("rm3_menu=1\r\nmsaa_sp=9\r\nvsyn3_mp=2\r\n")
 	flip := append([]byte(nil), good...)
-	flip[4] ^= 1 // res_menu=0: a damaged byte
+	flip[4] ^= 1 // rm3_menu=0: a damaged byte
 	lower := []byte(strings.ToLower(string(good[3986:])))
 	lowerFile := append(append([]byte(nil), good[:3986]...), lower...)
-	longer := append(append([]byte(nil), good...), []byte("res_menu=4\r\n")...)
+	longer := append(append([]byte(nil), good...), []byte("rm3_menu=2\r\n")...)
 	cases := []struct {
 		name string
 		file []byte
 		want string
 	}{
-		{"a file the mod wrote", good, "1 4000|res_menu=1|msaa_sp=9|vsyn3_mp=2"},
-		{"the crc32 in lower case", lowerFile, "1 4000|res_menu=1|msaa_sp=9|vsyn3_mp=2"},
+		{"a file the mod wrote", good, "1 4000|rm3_menu=1|msaa_sp=9|vsyn3_mp=2"},
+		{"the crc32 in lower case", lowerFile, "1 4000|rm3_menu=1|msaa_sp=9|vsyn3_mp=2"},
 		{"one byte damaged: nothing is read", flip, "3 0"},
 		{"a damaged trailer", append(append([]byte(nil), good[:3990]...), []byte("ZZZZZZZZ\r\n")...), "3 0"},
-		{"stale bytes after the trailer never count", longer, "1 4000|res_menu=1|msaa_sp=9|vsyn3_mp=2"},
-		{"cut short: read key by key", good[:2000], "2 2000|res_menu=1|msaa_sp=9|vsyn3_mp=2"},
-		{"cut in the middle of a value", []byte("res_menu=1\r\nfps_sp="), "2 19|res_menu=1"},
+		{"stale bytes after the trailer never count", longer, "1 4000|rm3_menu=1|msaa_sp=9|vsyn3_mp=2"},
+		{"cut short: read key by key", good[:2000], "2 2000|rm3_menu=1|msaa_sp=9|vsyn3_mp=2"},
+		{"cut in the middle of a value", []byte("rm3_menu=1\r\nfps_sp="), "2 19|rm3_menu=1"},
 		{"empty file", nil, "2 0"},
-		{"an older file without the trailer", []byte("res_menu=2\nfps_sp=1\n"), "2 20|res_menu=2|fps_sp=1"},
+		{"an older file without the trailer", []byte("res_menu=3\nfps_sp=1\n"), "2 20|rm3_menu=1|fps_sp=1"},
 		{"values past the list", []byte("res_menu=5\nres_sp=4\nmsaa_menu=10\nmsaa_mp=11\nvsyn3_sp=3\ndebug_stats=3\ndisk_speed=7\ndisk_try=2\ndynres_min=8\n"),
-			"2 106|res_sp=4|msaa_menu=10|dynres_min=8"},
-		{"numbers too long or wrapping", []byte("res_menu=9999999999\nres_sp=000000003\nres_mp=4294967299\n"), "2 55|res_sp=000000003"},
+			"2 106|rm3_sp=2|msaa_menu=10|dynres_min=8"},
+		{"numbers too long or wrapping", []byte("res_menu=9999999999\nres_sp=000000003\nres_mp=4294967299\n"), "2 55|rm3_sp=000000001"},
 		{"keys the registry does not know are left to their readers", []byte("disk_slow=2\nfoo=7\n"), "2 18|disk_slow=2|foo=7"},
-		{"a repeated key: the last line wins", []byte("res_menu=1\nfps_sp=1\nres_menu=2\n"), "2 31|fps_sp=1|res_menu=2"},
-		{"the last line wins over an earlier one past its list", []byte("res_menu=1\nres_menu=9\n"), "2 22|res_menu=1"},
+		{"a repeated key: the last line wins", []byte("res_menu=1\nfps_sp=1\nres_menu=4\n"), "2 31|fps_sp=1|rm3_menu=2"},
+		{"the last line wins over an earlier one past its list", []byte("res_menu=3\nres_menu=9\n"), "2 22|rm3_menu=1"},
 		{"an older vsync key and its new name are one key", []byte("vsync_sp=2\nvsyn3_sp=0\n"), "2 22|vsyn3_sp=0"},
 		{"the older name later wins", []byte("vsyn3_sp=0\nvsync_sp=3\n"), "2 22|vsyn3_sp=2"},
 		{"an older vsync value past ADAPTIVE", []byte("vsync_mp=4\n"), "2 11"},
+		{"legacy res_menu 0/1 migrate to 480P WIDE (0)", []byte("res_menu=0\nres_sp=1\nres_mp=2\n"), "2 29|rm3_menu=0|rm3_sp=0|rm3_mp=0"},
 		{"malformed lines", []byte("res_menu=abc\n=5\n res_menu=1\nres menu=1\nres_menu=\nres_menu=1x\nres\x01menu=1\nres_menu=-1\n"), "2 84"},
-		{"what may follow a value", []byte("res_menu=1 ; comment\nres_sp=2;x\nres_mp=3\r\n"), "2 42|res_menu=1 ; comment|res_sp=2;x|res_mp=3"},
-		{"comments and blank lines", []byte("; res_menu=4\n\n\r\nres_sp=1\n"), "2 25|res_sp=1"},
-		{"a NUL ends the text", []byte("res_menu=1\n\x00fps_sp=1\n"), "2 11|res_menu=1"},
-		{"a lone CR ends a line too", []byte("res_menu=1\rres_sp=9\rfps_sp=1\r\n"), "2 30|res_menu=1|fps_sp=1"},
+		{"what may follow a value", []byte("res_menu=1 ; comment\nres_sp=2;x\nres_mp=3\r\n"), "2 42|rm3_menu=0 ; comment|rm3_sp=0;x|rm3_mp=1"},
+		{"comments and blank lines", []byte("; res_menu=4\n\n\r\nres_sp=3\n"), "2 25|rm3_sp=1"},
+		{"a NUL ends the text", []byte("rm3_menu=1\n\x00fps_sp=1\n"), "2 11|rm3_menu=1"},
+		{"a lone CR ends a line too", []byte("rm3_menu=1\rrm3_sp=9\rfps_sp=1\r\n"), "2 30|rm3_menu=1|fps_sp=1"},
 		{"one line longer than the buffer", bytes.Repeat([]byte("a"), 9000), "2 4095"},
 		{"a file longer than the buffer is read to 4095 bytes", append(bytes.Repeat([]byte(";"), 4086), []byte("\nfps_sp=1\n")...), "2 4095|fps_sp=1"},
 	}

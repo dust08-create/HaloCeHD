@@ -41,7 +41,7 @@
 ; the template names, the settings bytes (set_*) and g_ip_en. C owns the data; this file keeps `equ` aliases for what its code and the other
 ; parts read, and the literal counts below, which ui_opts.c mirrors with _Static_asserts. TO ADD AN OPTION: see ui_opts.c.
 ; ---------------------------------------------------------------------------
-%define MOD_OPT_COUNT  31                ; ui_opts.c UI_OPT_COUNT - 1 (ini-persisted rows)
+%define MOD_OPT_COUNT  29                ; ui_opts.c UI_OPT_COUNT - 1 (ini-persisted rows)
 %define OPT_SZ         20
 %define AA_LIST_ID     2                  ; mod_lists index of list_msaa
 mod_lists       equ OCC_mod_lists
@@ -49,11 +49,9 @@ mod_options     equ OCC_mod_options
 g_ip_en         equ OCC_g_ip_en
 
 st_lv           equ OCC_pf_ov_lv            ; the live stats level (pf_ov.c; set_stats is the top level, C only)
-set_filter       equ OCC_set_filter
 set_shot         equ OCC_set_shot
 set_dyn_max      equ OCC_set_dyn_max
 set_dyn_min      equ OCC_set_dyn_min
-set_texfilt      equ OCC_set_texfilt
 set_pstats       equ OCC_set_pstats
 set_popts        equ OCC_set_popts
 set_fps          equ OCC_set_fps

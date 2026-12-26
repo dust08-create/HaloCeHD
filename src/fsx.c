@@ -530,6 +530,17 @@ static void fx_ini_vs3(u8 *b, u32 s, u32 j, u32 d, u32 *vp)
     *vp = v;
     for (i = d; i > j; i--) { b[i - 1u] = (u8)('0' + v % 10u); v /= 10u; }
 }
+/* #1217: 480P and 480P ANA are pruned from MOD OPTIONS; the RESOLUTION rows count 480P WIDE 0 / 720P 1 / 1080I 2 under rm3_*.
+ * An older ini's `res_*=v` (0..4) is rewritten in place, same length, as `rm3_*=v'` with v' = v >= 2 ? v - 2 : 0. */
+static void fx_ini_res3(u8 *b, u32 s, u32 j, u32 d, u32 *vp)
+{
+    u32 i, v = *vp;
+    for (i = 0; i < 4u; i++) if (b[s + i] != (u8)"res_"[i]) return;
+    b[s + 1u] = 'm'; b[s + 2u] = '3';
+    v = v >= 2u ? v - 2u : 0u;
+    *vp = v;
+    for (i = d; i > j; i--) { b[i - 1u] = (u8)('0' + v % 10u); v /= 10u; }
+}
 static u32 ui_ini_cap(const u8 *k, u32 n);  /* src/ui_opts.c (included after this file): the value count of a registry key, 0 = not one (#692) */
 static u32 fx_ini_kc(u8 c) { u8 l = c | 0x20u; return (l >= 'a' && l <= 'z') || (c >= '0' && c <= '9') || c == '_'; }   /* a key byte: letter, digit, '_' */
 /* make the text safe for the asm parser (b[n] is the NUL): a lone CR ends a line like LF; a line stays only as `key=<1..9 digits>` (key: letters,
@@ -557,6 +568,7 @@ static void fx_ini_clean(u8 *b, u32 n)
         if (!ok) { b[s] = ';'; continue; }
         for (v = 0, t = j; t < d; t++) v = v * 10u + (u32)(b[t] - '0');
         fx_ini_vs3(b, s, j, d, &v);
+        fx_ini_res3(b, s, j, d, &v);
         kl = j - s;
         if ((k = ui_ini_cap(b + s, kl - 1u)) != 0 && v >= k) { b[s] = ';'; continue; }
         for (t = 0; t < s; ) {                                   /* earlier lines (each ends in LF: line s starts past one) */

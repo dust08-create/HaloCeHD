@@ -25,11 +25,29 @@ static u32 fake_dirty;
 static u32 fake_bound[4];
 
 #define TFL_STAGES 2u
-static u32 tfl_save[TFL_STAGES][3];
+static u32 tfl_save[TFL_STAGES][4];
 static u8  tfl_elig[TFL_STAGES];
 static u8  tfl_mod_mask;
 
 #include "texfilter_modes.h"
+
+static tfl_rung_t g_tfl_cur = { 1u, 1u, 0u, 0u };
+static u8 g_tfl_eff = 0u;
+
+static void tfl_sync_manual_host(u8 aniso_idx, u8 tfilt_idx)
+{
+    u8 a = (aniso_idx <= 3u) ? (u8)(aniso_idx + 1u) : 1u;
+    u8 tri = (tfilt_idx == 2u) ? 1u : 0u;
+    g_tfl_cur.s0 = a; g_tfl_cur.s1 = a; g_tfl_cur.tri = tri; g_tfl_cur.bias_idx = 0u;
+    g_tfl_eff = (a > 1u || tri) ? 1u : 0u;
+}
+
+static void tfl_sync_rung_host(u8 rung)
+{
+    if (rung >= TFL_RUNG_COUNT) rung = TFL_RUNG_STOCK;
+    g_tfl_cur = g_tfl_rungs[rung];
+    g_tfl_eff = (rung == TFL_RUNG_STOCK) ? 0u : 1u;
+}
 
 static u32 tfl_eligible_host(const u32 *t)
 {
@@ -41,8 +59,7 @@ static u32 tfl_eligible_host(const u32 *t)
 
 static void tfl_flush_host(u32 mode)
 {
-    u32 s, aniso, tri;
-    texfilter_desc_t desc;
+    u32 s;
     if (!mode) {
         u32 m = tfl_mod_mask;
         tfl_mod_mask = 0u;
@@ -51,16 +68,14 @@ static void tfl_flush_host(u32 mode)
                 fake_tss[s][14] = tfl_save[s][0];
                 fake_tss[s][18] = tfl_save[s][1];
                 fake_tss[s][15] = tfl_save[s][2];
+                fake_tss[s][16] = tfl_save[s][3];
             }
         }
         return;
     }
-    desc = g_texfilter_modes[mode < H7_TEXFILTER_ADAPTIVE ? mode : H7_TEXFILTER_TRI_ANISO_4X];
-    aniso = texfilter_max_aniso(desc);
-    tri = texfilter_trilinear(desc);
     tfl_mod_mask = 0u;
     for (s = 0u; s < TFL_STAGES; s++) {
-        u32 *d;
+        u32 *d, a;
         tfl_elig[s] = (u8)tfl_eligible_host(fake_bound[s] ? fake_tex_buf[s] : NULL);
         if (!tfl_elig[s]) continue;
         d = fake_tss[s];
@@ -68,9 +83,12 @@ static void tfl_flush_host(u32 mode)
         tfl_save[s][0] = d[14];
         tfl_save[s][1] = d[18];
         tfl_save[s][2] = d[15];
-        d[14] = 3u;
-        d[18] = aniso;
-        d[15] = d[15] + (tri & (u32)(d[15] == 1u));
+        tfl_save[s][3] = d[16];
+        a = (s == 0u) ? (u32)g_tfl_cur.s0 : (u32)g_tfl_cur.s1;
+        d[14] = (a > 1u) ? 3u : 2u;
+        d[18] = a;
+        d[15] = d[15] + (g_tfl_cur.tri & (u32)(d[15] == 1u));
+        if (g_tfl_cur.bias_idx) d[16] = g_tfl_bias_bits[g_tfl_cur.bias_idx];
         tfl_mod_mask |= (u8)(1u << s);
     }
 }
@@ -90,7 +108,7 @@ static void eq(const char *n, u32 got, u32 want)
 
 int main(void)
 {
-    u32 s;
+    u32 s, r;
     u32 mip4[8] = {0, 0, 0, (2u << 4) | (4u << 16), 0};
     u32 mip1[8] = {0, 0, 0, (2u << 4) | (1u << 16), 0};
     u32 cube[8] = {0, 0, 0, (2u << 4) | (4u << 16) | 4u, 0};
@@ -103,15 +121,25 @@ int main(void)
     eq("elig_lin",  tfl_eligible_host(lin),  0u);
     eq("elig_null", tfl_eligible_host(NULL), 0u);
 
-    /* 2. Mode 2 (ANISO 4X): stages 0-1 MINFILTER+ANISO=4, MIPFILTER untouched; stages 2-3 untouched */
+    /* 1b. All 10 rungs obey 1-based d[18] in 1..4 (never 8!) */
+    for (r = 0u; r < TFL_RUNG_COUNT; r++) {
+        eq("rung_s0_lo", g_tfl_rungs[r].s0 >= 1u, 1u);
+        eq("rung_s0_hi", g_tfl_rungs[r].s0 <= 4u, 1u);
+        eq("rung_s1_lo", g_tfl_rungs[r].s1 >= 1u, 1u);
+        eq("rung_s1_hi", g_tfl_rungs[r].s1 <= 4u, 1u);
+    }
+
+    /* 2. Manual 4X + BILINEAR: d[18]=3 (1-based 4X!), MINFILTER=3, MIPFILTER untouched */
     for (s = 0u; s < 4u; s++) {
         memcpy(fake_tex_buf[s], mip4, sizeof mip4);
         fake_bound[s] = 1u;
-        fake_tss[s][13] = 2u; fake_tss[s][14] = 2u; fake_tss[s][15] = 1u; fake_tss[s][18] = 1u;
+        fake_tss[s][13] = 2u; fake_tss[s][14] = 2u; fake_tss[s][15] = 1u; fake_tss[s][16] = 0u; fake_tss[s][18] = 1u;
     }
-    tfl_flush_host(H7_TEXFILTER_ANISO_4X);
-    eq("s0_mag", fake_tss[0][13], 2u); eq("s0_min", fake_tss[0][14], 3u); eq("s0_mip", fake_tss[0][15], 1u); eq("s0_an", fake_tss[0][18], 4u);
-    eq("s1_mag", fake_tss[1][13], 2u); eq("s1_min", fake_tss[1][14], 3u); eq("s1_mip", fake_tss[1][15], 1u); eq("s1_an", fake_tss[1][18], 4u);
+    tfl_sync_manual_host(2u, 1u);
+    eq("man4_eff", g_tfl_eff, 1u);
+    tfl_flush_host(g_tfl_eff);
+    eq("s0_mag", fake_tss[0][13], 2u); eq("s0_min", fake_tss[0][14], 3u); eq("s0_mip", fake_tss[0][15], 1u); eq("s0_an", fake_tss[0][18], 3u);
+    eq("s1_mag", fake_tss[1][13], 2u); eq("s1_min", fake_tss[1][14], 3u); eq("s1_mip", fake_tss[1][15], 1u); eq("s1_an", fake_tss[1][18], 3u);
     eq("s2_min", fake_tss[2][14], 2u); eq("s2_an",  fake_tss[2][18], 1u);
     eq("s3_min", fake_tss[3][14], 2u); eq("s3_an",  fake_tss[3][18], 1u);
 
@@ -121,18 +149,31 @@ int main(void)
     eq("s1_rest_min", fake_tss[1][14], 2u); eq("s1_rest_an", fake_tss[1][18], 1u); eq("s1_rest_mip", fake_tss[1][15], 1u);
     eq("mod_mask_clr", tfl_mod_mask, 0u);
 
-    /* 3b. Mode 3 (TRI+2X) & Mode 4 (TRI+4X): upgrade MIPFILTER 1->2, never touch MIPFILTER==0, exact restore */
+    /* 3b. Manual 8X + TRILINEAR: d[18]=4 (8X), MIPFILTER 1->2, never touch MIPFILTER==0 */
     fake_tss[0][15] = 1u; fake_tss[1][15] = 0u;
-    tfl_flush_host(H7_TEXFILTER_TRI_ANISO_2X);
-    eq("tri2_s0_an", fake_tss[0][18], 2u); eq("tri2_s0_mip", fake_tss[0][15], 2u);
-    eq("tri2_s1_an", fake_tss[1][18], 2u); eq("tri2_s1_mip0_untouched", fake_tss[1][15], 0u);
+    tfl_sync_manual_host(3u, 2u);
+    tfl_flush_host(g_tfl_eff);
+    eq("tri8_s0_an", fake_tss[0][18], 4u); eq("tri8_s0_mip", fake_tss[0][15], 2u);
+    eq("tri8_s1_an", fake_tss[1][18], 4u); eq("tri8_s1_mip0_untouched", fake_tss[1][15], 0u);
     tfl_flush_host(0u);
-    eq("tri2_s0_rest_mip", fake_tss[0][15], 1u); eq("tri2_s1_rest_mip", fake_tss[1][15], 0u);
+    eq("tri8_s0_rest_mip", fake_tss[0][15], 1u); eq("tri8_s1_rest_mip", fake_tss[1][15], 0u);
 
-    tfl_flush_host(H7_TEXFILTER_TRI_ANISO_4X);
-    eq("tri4_s0_an", fake_tss[0][18], 4u); eq("tri4_s0_mip", fake_tss[0][15], 2u);
+    /* 3c. Adaptive rungs: rung 1 (4X/8X TRI), rung 7 (stock bypass), rung 9 (1X BIL +1.0 d[16]) */
+    tfl_sync_rung_host(1u);
+    eq("r1_eff", g_tfl_eff, 1u);
+    tfl_flush_host(g_tfl_eff);
+    eq("r1_s0_an", fake_tss[0][18], 3u); eq("r1_s1_an", fake_tss[1][18], 4u); eq("r1_s0_mip", fake_tss[0][15], 2u);
     tfl_flush_host(0u);
-    eq("tri4_s0_rest_mip", fake_tss[0][15], 1u);
+
+    tfl_sync_rung_host(TFL_RUNG_STOCK);
+    eq("r7_bypass", g_tfl_eff, 0u);
+
+    tfl_sync_rung_host(9u);
+    eq("r9_eff", g_tfl_eff, 1u);
+    tfl_flush_host(g_tfl_eff);
+    eq("r9_s0_min", fake_tss[0][14], 2u); eq("r9_s0_bias", fake_tss[0][16], 0x3F800000u);
+    tfl_flush_host(0u);
+    eq("r9_rest_bias", fake_tss[0][16], 0u);
 
     /* 4. settex ignores stages 2-3, flags dirty on stage 0-1 eligibility change */
     fake_dirty = 0u;
