@@ -32,7 +32,7 @@ var (
 	bbPqRe        = sxRe(`\b(PQ_[A-Z0-9_]+)\b`)
 	bbGovLevRe    = sxRe(`\b(GOV_LEV_[A-Z0-9_]+)\b`)
 	bbGovCacheRe  = sxRe(`(?s)\bgov_cache_register\s*\(([^;]*?)\)`)
-	bbGovLvWrRe   = sxRe(`\bgov_lv\s*\[[^\]]*\]\s*(?:[+\-*/%&|^]=|=[^=]|\+\+|--)`)
+	bbGovLvWrRe   = sxRe(`(?:\+\+|--)\s*\bgov_lv\s*\[[^\]]*\]|\bgov_lv\s*\[[^\]]*\]\s*(?:[+\-*/%&|^]=|=[^=]|\+\+|--)`)
 	bbMemGovStRe  = sxRe(`\bmem_gov_step\s*\(`)
 )
 
