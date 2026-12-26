@@ -203,11 +203,12 @@ void gov_cache_register(mem_handle_t *h, u32 owner_id, u8 domain, u8 base_prio, 
     e->pf_cost_q = pf_cost_q; e->eff_prio = e->base_prio; e->active = 1u; e->rsv = 0u;
     if (h->id) (void)mem_elastic_bind(h, (u16)owner_id, pf_cost_q, e->base_prio);
 }
-void gov_cache_bind_ioc(mem_handle_t *h, const mem_client_desc_t *d)
+#ifndef H7_GOV_ARBITER_HOSTTEST
+static void gov_cache_bind_ioc(mem_handle_t *h, u32 id, u8 dom, u8 prio, u32 min_b, u32 max_b, u32 step_b, u8 pf_stage)
 {
-    gov_cache_register(h, d->client_id, d->domain, d->base_prio,
-                       d->contract.req.min_bytes, d->contract.req.max_bytes, d->grow_quantum, d->pf_stage);
+    gov_cache_register(h, id, dom, prio, min_b, max_b, step_b, pf_stage);
 }
+#endif
 #ifndef H7_GOV_ARBITER_HOSTTEST
 #pragma GCC pop_options
 #endif
@@ -1510,7 +1511,7 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
     gov_seam_hyf += gov_seam_hyw;                                        /* frames that would use the hybrid SEAM path */
     if (!gov_odt_en && !gov_shd_en) gov_allow &= ~(1u << GL_SHD);
     gov_allow &= ~(1u << GL_OCC); /* GL_OCC reserved; GL_WLDN enabled via GOV_AQ */
-    for (i = 0; i < GL_N; i++) if (!(gov_allow & GBIT(i))) gov_lv[i] = 0;
+    for (i = 0; i < GL_N; i++) if (!(gov_allow & GBIT(i))) gov_lv[i] = (i == GL_TFILT) ? TFL_RUNG_STOCK : 0u;
     gov_lod_k = gov_odt_en ? gov_lod_tab[gov_lv[GL_SHD] > 4u ? 4u : gov_lv[GL_SHD]] : 1.0f;
     gov_shd_lv = gov_shd_en ? gov_lv[GL_SHD] : 0u;
     gl[GL_RES].max = (u8)(gov_res_steps > 255u ? 255u : gov_res_steps);
@@ -1618,11 +1619,12 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
         if (gr_since < 0xFFFFu) gr_since++;
     }
     gov_last_cpu = cpu; gov_last_gpu = gpu; gov_last_lim = lim; gov_last_target = target_us; gov_last_bn = bn;
-    {   /* #1286/#1341: real-time GPU cost meter for active texture filtering (manual or adaptive) */
+    {   /* #1286/#1341/#1374: real-time GPU cost meter for active texture filtering (manual or adaptive) */
         u32 tex_us = pf_wph_us[3] + pf_wph_us[4] + pf_wph_us[8] + pf_wph_us[12] + pf_wph_us[14];
         u32 q = tfl_cur_q8();
-        u32 base = (0u - (u32)(set_tfilt_adapt == 0u)) & 36u;
-        u32 eff = 0u - (u32)((g_tfl_eff | set_tfilt_adapt) != 0u);
+        u32 adapt_tfl = (gov_allow & GBIT(GL_TFILT)) ? 1u : 0u;
+        u32 base = (0u - (u32)(adapt_tfl == 0u)) & 46u;
+        u32 eff = 0u - (u32)((g_tfl_eff | adapt_tfl) != 0u);
         u32 d = (q > base ? q - base : 0u) & eff;
         pf_mean[PQ_TFILT_GPU] = (tex_us * d) >> 8;
     }
@@ -1824,7 +1826,7 @@ void gov_reset(void)
 {
     u32 i, k;
     for (i = 0; i < GL_N; i++) {
-        gov_lv[i] = 0; gl[i].cpu_sv = 0; gl[i].hold_up = gl[i].hold_dn = 2000000u; gl[i].since_up = gl[i].since_dn = 2000000u; gl[i].gpu_pm = i == GL_LTRI ? 300u : 0u;   /* (slot 0 reserved; was a function-local table pm0[], whose numbered symbol moved with every unrelated change in the one C unit: dead-code baseline keys pm0.N) */
+        gov_lv[i] = (i == GL_TFILT) ? TFL_RUNG_STOCK : 0u; gl[i].cpu_sv = 0; gl[i].hold_up = gl[i].hold_dn = 2000000u; gl[i].since_up = gl[i].since_dn = 2000000u; gl[i].gpu_pm = i == GL_LTRI ? 300u : 0u;   /* (slot 0 reserved; was a function-local table pm0[], whose numbered symbol moved with every unrelated change in the one C unit: dead-code baseline keys pm0.N) */
         gw_met[i] = 0; glr[i] = 1.0f; gl_nog[i] = 0;
         gov_zero(gl_svd[i], GL_SVN);
     }
@@ -1960,8 +1962,7 @@ static s32 gg_step(u32 frame_tsc)
     allow = 0;
     if (g_popts_eff & GG_POPT_LTRI) allow |= 2u;
     if (g_popts_eff & GG_POPT_GOV)
-        allow |= 4u | 16u | 64u | 128u | GBIT(GL_WLDN);
-    if (set_tfilt_adapt) allow |= GBIT(GL_TFILT);
+        allow |= 4u | 16u | 64u | 128u | GBIT(GL_WLDN) | GBIT(GL_TFILT); /* #1374: folded into ADAPTIVE QUALITY */
     steps = 0;
     if (g_res_cur == GG_DYN_MODE && g_res_pending == 0xFFFFFFFFu && !g_dyn_test) {
         gov_res_maxH = g_dyn_maxH;
@@ -1983,7 +1984,7 @@ static s32 gg_step(u32 frame_tsc)
     g_lgt_mr = gov_lv[1] < 1u ? 1u : 0u;
     g_lgt_live = gov_lv[1] < 2u ? 1u : 0u;
     g_gov_lv = gov_lv[2] > 4u ? 4u : gov_lv[2];
-    if (set_tfilt_adapt) tfl_sync_rung((u8)gov_lv[GL_TFILT]);
+    if (gov_allow & GBIT(GL_TFILT)) tfl_sync_rung((u8)gov_lv[GL_TFILT]);
     else tfl_sync_manual(set_aniso, set_tfilt);
     wldn_p4_set_gov((u8)gov_lv[GL_WLDN]);
     h = 0xFFFFFFFFu;

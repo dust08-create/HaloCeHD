@@ -385,7 +385,7 @@ u8 set_fps_sp;
 u8 set_fps_mp;
 u8 set_aniso;                           /* #1217: ANISO 0=OFF, 1=2X, 2=4X, 3=8X */
 u8 set_tfilt;                           /* #1217: TEX FILTER 0=OFF(stock), 1=BILINEAR, 2=TRILINEAR */
-u8 set_tfilt_adapt;                     /* #1217/#1286: ADAPTIVE TEXTURING 0=OFF, 1=ON */
+u8 set_tfilt_adapt;                     /* #1374: retired from menu (folded into ADAPTIVE QUALITY; ini slot kept for ABI) */
 u8 set_pstats;                          /* PERF STATS overlay (GPU timing) */
 u8 set_popts = 1;                       /* governor ADAPTIVE QUALITY (-> g_popts_on; default ON) */
 u8 set_occ = 1;                         /* #1217: internal always-on culler byte (removed from MOD OPTIONS menu) */
@@ -504,7 +504,7 @@ _Static_assert(sizeof(struct ui_page) == 40 && UI_PAGE_MAXR == 7, "mod_pages row
 const struct ui_page mod_pages[UI_PAGE_COUNT] UI_A4 = {
     { s_item, H_LK0, UI_ROOT_N, { UI_ROOT_ROWS } },
     { s_pg_res, H_LK1, 3, { O_RES_MENU, O_RES_SP, O_RES_MP, 0, 0, 0, 0 } },
-    { s_pg_aa, H_LK2, 6, { O_MSAA_MENU, O_MSAA_SP, O_MSAA_MP, O_ANISO, O_TFILT, O_TFILT_ADAPT, 0 } },
+    { s_pg_aa, H_LK2, 5, { O_MSAA_MENU, O_MSAA_SP, O_MSAA_MP, O_ANISO, O_TFILT, 0, 0 } },
     { s_pg_fps, H_LK3, 6, { O_FPS_MENU, O_FPS_SP, O_FPS_MP, O_VSYNC_MENU, O_VSYNC_SP, O_VSYNC_MP, 0 } },
     { s_pg_adv, H_LK4, 4, { O_POPTS, O_STATS, O_SHOT, O_DISK, 0, 0, 0 } },
     { s_pg_dyn, H_LK5, 5, { O_DYN_MENU, O_DYN_SP, O_DYN_MP, O_DYN_MAX, O_DYN_MIN, 0, 0 } },

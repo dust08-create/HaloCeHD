@@ -1,3 +1,4 @@
+#ifndef H7_TFL_HOSTTEST
 /* Render-state/pixel-shader encodings and stage helper shared by seam.c and
  * burst.c, included by occ.c in every flavour. */
 #define TF_SETRT          ((void (GC_STD *)(u32, u32))0x1812C0)
@@ -72,35 +73,45 @@ static void tf_stage(u32 s, u32 tex, u32 filt)
     GC_SETTSS(s, 19, 0); GC_SETTSS(s, 20, 0); GC_SETTSS(s, 21, 0);           /* COLORKEYOP, COLORSIGN, ALPHAKILL */
 }
 #pragma GCC pop_options
+#endif /* !H7_TFL_HOSTTEST */
 
-/* TEXTURE FILTER (#1124/#1286/#1353): D3D deferred texture-stage states (0x18F180 + stage * 0x80,
+/* TEXTURE FILTER (#1124/#1286/#1353/#1374): D3D deferred texture-stage states (0x18F180 + stage * 0x80,
  * verified re asm 0x1862B0: MAGFILTER 13, MINFILTER 14, MIPFILTER 15, MIPMAPLODBIAS 16, MAXANISOTROPY 18).
- * Supports both manual (ANISO x TEX FILTER) and governor-driven 7-rung ADAPTIVE TEXTURING on stage 0 only
+ * Supports both manual (ANISO x TEX FILTER) and governor-driven 7-rung ADAPTIVE QUALITY on stage 0 only
  * for swizzled 2D non-cube mipmapped (>1 mip) textures. Swapped in only around flush and restored after.
  * Integer only (general-regs-only): asm hooks save no XMM state. */
 #include "texfilter_modes.h"
+#ifndef H7_TFL_HOSTTEST
 #define TFL_GRO           __attribute__((target("general-regs-only"), optimize("Os")))
 #define TFL_REG           __attribute__((regparm(2)))
 #define TFL_TSS(s)        ((volatile u32 *)(0x18F180u + (s) * 0x80u))
 #define TFL_DEVTEX(s)     (*(volatile const u32 *)((u32)(GC_DEV) + 0xBA0u + (s) * 4u))
 #define TFL_DIRTY         (*(u32 *)((u32)(GC_DEV) + 8u))
-tfl_rung_t g_tfl_cur = { 1u, 1u, 0u, 0u };                    /* active target descriptor (pf_ov.c reads) */
+#define TFL_DEV_LODBIAS   (*(volatile u32 *)((u32)(GC_DEV) + 0x50Cu)) /* re 0x1863c5: fadd [edx+0x50c] */
+typedef u32 tfl_ptr_t;
+#else
+#define TFL_GRO
+#define TFL_REG
+#endif
+tfl_rung_t g_tfl_cur = { 1u, 1u, 1u, 0u };                    /* active target descriptor (pf_ov.c reads; stock = 1X TRI) */
 u8         g_tfl_eff;                                         /* 0 = stock bypass; 1 = apply g_tfl_cur */
-static u32 tfl_save[4];                                       /* stage 0: min(14), aniso(18), mip(15), bias(16) */
-static u32 tfl_s1_bias;                                       /* stage 1: bias(16) only at floor rungs 5-6 */
-static u8  tfl_elig[2];
+u8         g_tfl_need_settex;                                 /* #1374: 1 only when AF>1X (0 on BIL/BIL+bias -> 0 flush thrash) */
+static u32 tfl_save[3];                                       /* stage 0: min(14), aniso(18), mip(15) */
+static u32 tfl_dev_bias_save;                                 /* saved GC_DEV+0x50C global LOD bias bits */
+static u8  tfl_elig0;
 static u8  tfl_mod_mask;
 
 /* Sync g_tfl_cur / g_tfl_eff from manual menu settings (set_aniso 0..3, set_tfilt 0..2). */
 void tfl_sync_manual(u8 aniso_idx, u8 tfilt_idx)
 {
     u8 a = (aniso_idx <= 3u) ? (u8)(aniso_idx + 1u) : 1u;     /* 0..3 -> d[18] 1..4 (1X/2X/4X/8X) */
-    u8 tri = (tfilt_idx == 2u) ? 1u : 0u;                     /* 0=OFF(stock), 1=BILINEAR, 2=TRILINEAR */
+    u8 tri = (u8)((tfilt_idx == 1u) ? 0u : 1u);               /* #1374: 0=OFF(stock TRI), 1=BILINEAR(d[15]=1), 2=TRILINEAR */
     g_tfl_cur.s0 = a;
     g_tfl_cur.s1 = 1u;                                        /* #1353: Stage 1 (detail) always stock 1X */
     g_tfl_cur.tri = tri;
     g_tfl_cur.bias_idx = 0u;
-    g_tfl_eff = (a > 1u || tri) ? 1u : 0u;
+    g_tfl_eff = (u8)((a > 1u || tfilt_idx == 1u) ? 1u : 0u);  /* #1374: stock is 1X TRI; hook only when AF>1X or BILINEAR */
+    g_tfl_need_settex = (u8)((a > 1u) ? 1u : 0u);
 }
 
 /* Sync g_tfl_cur / g_tfl_eff from governor LR_TFILT rung 0..6. */
@@ -108,21 +119,22 @@ void tfl_sync_rung(u8 rung)
 {
     if (rung >= TFL_RUNG_COUNT) rung = TFL_RUNG_STOCK;
     g_tfl_cur = g_tfl_rungs[rung];
-    g_tfl_eff = (rung == TFL_RUNG_STOCK) ? 0u : 1u;
+    g_tfl_eff = (u8)((rung == TFL_RUNG_STOCK) ? 0u : 1u);
+    g_tfl_need_settex = (u8)((g_tfl_cur.s0 > 1u) ? 1u : 0u);  /* #1374: skip settex_hook on BIL/BIL+bias rungs (4..6) */
 }
 
 /* 1 if a swizzled (+0x10 Size 0) 2D (dim 2) non-cube mipmapped (>1 level) texture */
-static TFL_GRO TFL_REG __attribute__((noinline)) u32 tfl_eligible(u32 tex)
+static inline u32 tfl_eligible(tfl_ptr_t tex)
 {
-    const volatile u32 *t = (const volatile u32 *)tex;
+    const volatile u32 *t = (const volatile u32 *)(uintptr_t)tex;
     u32 f;
     if (!tex || t[4]) return 0u;
     f = t[3];
     return !(f & 4u) && ((f >> 4) & 0xFu) == 2u && ((f >> 16) & 0xFu) > 1u;
 }
 
-/* tex_filter_hook, around the flush (#1353): Stage 0 gets AF/TRI/bias; Stage 1 gets ONLY
- * positive MIPMAPLODBIAS d[16] at floor rungs 5-6 (never d[14]/d[18]/d[15]). */
+/* tex_filter_hook, around 0x1862B0 (#1374): Stage 0 applies AF + exact d[15] (1=BIL / 2=TRI);
+ * positive mip-bias writes native GC_DEV+0x50C (0 extra Stage-1 dirty flushes, auto-restored). */
 TFL_GRO TFL_REG void tfl_flush(u32 mode)
 {
     volatile u32 *d;
@@ -135,52 +147,42 @@ TFL_GRO TFL_REG void tfl_flush(u32 mode)
             d[14] = tfl_save[0];
             d[18] = tfl_save[1];
             d[15] = tfl_save[2];
-            d[16] = tfl_save[3];
         }
-        if (m & 2u) TFL_TSS(1u)[16] = tfl_s1_bias;
+        if (m & 2u) TFL_DEV_LODBIAS = tfl_dev_bias_save;
         return;
     }
     tfl_mod_mask = 0u;
-    tfl_elig[0] = (u8)tfl_eligible(TFL_DEVTEX(0u));
-    if (tfl_elig[0]) {
+    tfl_elig0 = (u8)tfl_eligible(TFL_DEVTEX(0u));
+    if (tfl_elig0) {
         d = TFL_TSS(0u);
         if (d[14] == 2u) {                                    /* bilinear minification only; never touch MAGFILTER (13) */
             tfl_save[0] = d[14];
             tfl_save[1] = d[18];
             tfl_save[2] = d[15];
-            tfl_save[3] = d[16];
             a = (u32)g_tfl_cur.s0;
             d[14] = (a > 1u) ? 3u : 2u;                       /* D3DTEXF_ANISOTROPIC only when > 1x */
             d[18] = a;                                        /* 1..4 (1X/2X/4X/8X) */
-            d[15] = d[15] + (g_tfl_cur.tri & (u32)(d[15] == 1u)); /* upgrade POINT(1)->LINEAR(2) when trilinear */
-            if (g_tfl_cur.bias_idx) d[16] = g_tfl_bias_bits[g_tfl_cur.bias_idx];
+            if (d[15]) d[15] = g_tfl_cur.tri ? 2u : 1u;       /* #1374: downgrade 2->1 for BIL, upgrade 1->2 for TRI */
             tfl_mod_mask = 1u;
-        }
-    }
-    if (g_tfl_cur.bias_idx) {
-        tfl_elig[1] = (u8)tfl_eligible(TFL_DEVTEX(1u));
-        if (tfl_elig[1]) {
-            d = TFL_TSS(1u);
-            if (d[14] == 2u) {
-                tfl_s1_bias = d[16];
-                d[16] = g_tfl_bias_bits[g_tfl_cur.bias_idx];
+            if (g_tfl_cur.bias_idx) {
+                tfl_dev_bias_save = TFL_DEV_LODBIAS;
+                TFL_DEV_LODBIAS = g_tfl_bias_bits[g_tfl_cur.bias_idx];
                 tfl_mod_mask |= 2u;
             }
         }
     }
 }
 
-/* settex_hook: stage 0 always; stage 1 only when positive mip-bias (rungs 5-6) is active */
-TFL_GRO TFL_REG void tfl_settex(u32 tex, u32 stage)
+/* settex_hook (#1374): Stage 0 only (AF>1X); update tfl_elig0 on transition so TFL_DIRTY fires once. */
+TFL_GRO TFL_REG void tfl_settex(tfl_ptr_t tex, u32 stage)
 {
-    u32 s = stage & 3u;
-    if (s == 0u) {
-        if (tfl_eligible(tex) != tfl_elig[0]) TFL_DIRTY |= 0x10u;
-    } else if (s == 1u && g_tfl_cur.bias_idx) {
-        if (tfl_eligible(tex) != tfl_elig[1]) TFL_DIRTY |= 0x10u;
+    if ((stage & 3u) == 0u) {
+        u8 el = (u8)tfl_eligible(tex);
+        if (el != tfl_elig0) { tfl_elig0 = el; TFL_DIRTY |= 0x10u; }
     }
 }
 
+#ifndef H7_TFL_HOSTTEST
 /* #55 Wave 1: retired src/asm/36_tex_filter.asm trampolines into owning gpu_rs.c. */
 __asm__(".text\n"
         ".globl tex_filter_hook\n"
@@ -200,7 +202,7 @@ __asm__(".text\n"
         "    ret  $4\n"
         ".globl settex_hook\n"
         "settex_hook:\n"
-        "    cmpb $0, g_tfl_eff\n"
+        "    cmpb $0, g_tfl_need_settex\n"
         "    je   1f\n"
         "    pushal\n"
         "    movl 40(%esp), %eax\n"
@@ -213,4 +215,5 @@ __asm__(".text\n"
         "    jmp  0x181956\n");
 
 #include "wldn_p4.c"                    /* #1297/#1337: BSP Pass 4 (0x75C10) lossless sub-1-LSB reflection skip + live-pokable step */
+#endif /* !H7_TFL_HOSTTEST */
 

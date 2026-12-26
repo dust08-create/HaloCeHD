@@ -25,7 +25,7 @@ typedef struct {
 _Static_assert(sizeof(tfl_rung_t) == 4u, "tfl_rung_t must be 4 bytes");
 
 #define TFL_RUNG_COUNT 7u
-#define TFL_RUNG_STOCK 4u
+#define TFL_RUNG_STOCK 3u /* #1374: stock Halo sets d[15]=2 (TRI); rung 3 (1X TRI) is stock bypass */
 
 static const tfl_u32 g_tfl_bias_bits[3] = {
     0x00000000u, /* +0.0f */

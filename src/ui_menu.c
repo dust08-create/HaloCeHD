@@ -222,6 +222,12 @@ static __attribute__((noinline)) void ui_vsync_skip(u32 r, u32 sp, const u32 *rm
     if (rm[eff * UI_RM_STRIDE + UI_RM_H] >= 1080u) W16(sp, 0x3C) = 0;
 }
 
+/* #1374: ANISO & TEX FILTER lock to OFF(0) whenever ADAPTIVE QUALITY (set_popts) is ON. */
+static __attribute__((noinline)) void ui_tfilt_skip(u32 r, u32 sp)
+{
+    if ((r == O_ANISO || r == O_TFILT) && set_popts) W16(sp, 0x3C) = 0;
+}
+
 /* gdi fn 2 on the profile edit list: description text index = the focused item, pic index = edit_pic_map[focused] */
 static void ui_edit_list(u32 w)
 {
@@ -293,6 +299,7 @@ static void ui_help(u32 w, const u32 *rm, const u8 *ss)
         } else {
             ui_aa_skip(r, sp, rm, ss);              /* AA rows skip entries the mode can't use (a link / action row is no AA row: it returns) */
             ui_vsync_skip(r, sp, rm);               /* #1350: VSYNC rows lock out SOFT & ADAPTIVE at 1080i */
+            ui_tfilt_skip(r, sp);                   /* #1374: ANISO/TEX FILTER lock out when ADAPTIVE QUALITY is ON */
             help += W16(sp, 0x3C);
         }
     }
