@@ -546,9 +546,17 @@ int main(void) {
 	eq("grow_sz", hs.granted_bytes, 32768u);
 	eq("ensure_oom", mem_ensure(&hs, 99999u), (uint32_t)MEM_ST_REFUSED);
 	oom = mem_last_oom_fault(); eq("oom_need", oom->need_bytes, 99999u); eq("oom_cid", oom->client_id, 0x31u);
-	for (i = 0u; i < MEM_STEAL_DWELL_FRAMES + 2u; i++) mem_frame_tick();
-	for (i = 0u; i < 4u; i++) eq("hwm_pre", mem_hwm_tick(&hs, 4096u, 5u), 0u);
-	eq("hwm_shrink", mem_hwm_tick(&hs, 4096u, 5u), 1u); eq("shrink_sz", hs.granted_bytes, 16384u);
+	{
+		mem_client_desc_t ds; mem_handle_t hi = {0};
+		memset(&ds, 0, sizeof ds);
+		ds.contract = cs; ds.elem_bytes = 1u; ds.grow_quantum = 16384u;
+		ds.client_id = 0x34u; ds.pf_stage = 3u; ds.base_prio = 255u;
+		eq("ioc_bind", mem_bind_client(&hi, &ds), (uint32_t)MEM_ST_GRANTED);
+		eq("ioc_grow", mem_need(&hi, 24000u) != 0 ? hi.granted_bytes : 0u, 32768u);
+		for (i = 0u; i < MEM_STEAL_DWELL_FRAMES + 20u; i++) mem_frame_tick();
+		eq("ioc_shrink_sz", hi.granted_bytes, 16384u);
+		mem_release(&hi);
+	}
 	eq("unbind_ok", mem_elastic_unbind(&hs), 1u);
 	eq("snap_0", mem_elastic_snapshot(snap, 4u), 0u);
 	eq("acq_perm", mem_acquire(&cp, &hp), (uint32_t)MEM_ST_GRANTED);

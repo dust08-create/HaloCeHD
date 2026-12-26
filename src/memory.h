@@ -47,7 +47,6 @@ typedef struct mem_contract_s {
 _Static_assert(sizeof(mem_contract_t) == 36, "mem_contract_t layout");
 
 uint32_t           mem_acquire(const mem_contract_t *c, mem_handle_t *out);
-uint32_t           mem_resize(mem_handle_t *h, uint32_t new_target_bytes);
 void               mem_release(mem_handle_t *h);
 uint32_t           mem_set_priority(const mem_handle_t *h, uint8_t prio);
 uint32_t           mem_get_priority(const mem_handle_t *h);
@@ -87,7 +86,7 @@ typedef struct mem_elastic_stat_s {
     uint8_t  base_prio;
     uint8_t  eff_prio;
     uint8_t  flags;
-    uint16_t reserved;
+    uint16_t miss_count; /* #1360: saturating mem_miss() feedback for gov arbiter */
 } mem_elastic_stat_t;
 _Static_assert(sizeof(mem_elastic_stat_t) == 32, "mem_elastic_stat_t layout");
 
@@ -108,11 +107,38 @@ _Static_assert(sizeof(mem_oom_fault_t) == 16, "mem_oom_fault_t layout");
         ((prof) != MEM_PROFILE_ARENA || ((life) == MEM_LIFE_FRAME && (stpb) == 0u && !((flg) & MEM_FLAG_BACK_Z_LRU))), \
         "mem_contract profile invariant")
 
+#define MEM_CLIENT_CHECK(prof, life, minb, tgtb, maxb, stpb, flg, hdrb, pfs) \
+    MEM_CONTRACT_STATIC_CHECK(prof, life, minb, tgtb, maxb, stpb, flg); \
+    _Static_assert((((hdrb) & 3u) == 0u) && \
+        (((prof) != MEM_PROFILE_STEPPED && (prof) != MEM_PROFILE_CONTINUOUS) || ((pfs) != 0u)), \
+        "mem_client_desc invariant: 4B-aligned hdr & non-zero pf_stage for elastic")
+
+/* #1360 IoC client surface (2-3 calls: mem_bind_client / mem_need / optional mem_miss). */
+typedef void (*mem_rebind_fn)(void *base, uint32_t granted_bytes, void *ctx);
+
+typedef struct mem_client_desc_s {
+    mem_contract_t contract;
+    uint32_t       fixed_hdr_bytes;
+    uint32_t       elem_bytes;
+    uint32_t       grow_quantum;
+    uint32_t       disk_max_bytes;
+    mem_rebind_fn  on_rebind;
+    void          *ctx;
+    uint16_t       client_id;
+    uint8_t        pf_stage;
+    uint8_t        domain;
+    uint8_t        base_prio;
+    uint8_t        reserved[3];
+} mem_client_desc_t;
+
+uint32_t               mem_bind_client(mem_handle_t *h, const mem_client_desc_t *desc);
+void                  *mem_need(mem_handle_t *h, uint32_t need_elems);
+void                   mem_miss(mem_handle_t *h);
+uint32_t               mem_gov_step(mem_handle_t *h, uint32_t delta_bytes, uint32_t owner_id, uint8_t bump_prio);
 uint32_t               mem_elastic_bind(const mem_handle_t *h, uint16_t client_id, uint8_t pf_stage, uint8_t base_prio);
 uint32_t               mem_elastic_unbind(const mem_handle_t *h);
 uint32_t               mem_elastic_snapshot(mem_elastic_stat_t *out, uint32_t cap);
 uint32_t               mem_ensure(mem_handle_t *h, uint32_t need_bytes);
-uint32_t               mem_hwm_tick(mem_handle_t *h, uint32_t used_bytes, uint16_t decay_frames);
 uint32_t               mem_map_end(void);
 uint32_t               mem_frame_leak_count(void);
 const mem_oom_fault_t *mem_last_oom_fault(void);

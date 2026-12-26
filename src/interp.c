@@ -62,6 +62,7 @@ u32 *ip_pfm;                           /* IP_MAXOBJ x 4 words: nodes seen changi
 u8  *ip_pfd;                           /* IP_MAXOBJ: frames left before that mask is forgotten */
 u32 ip_pffix = 1;                      /* A/B: per-frame nodes follow the blended root (1) / blended as is (0) */
 u32 ip_pf_obj, ip_pf_nodes, ip_w_obj, ip_w_nodes;          /* this frame */
+u32 pp_ip_need_nodes(u32 nodes); /* present_pacing.c (#1359/#1360) */
 u32 ip_pf_obj_pk, ip_pf_nodes_pk, ip_w_obj_pk, ip_w_nodes_pk; /* peaks for the overlay */
 float ip_fmax;                         /* decaying max of frac (constant-lag rule) */
 static u32 ip_fhold;
@@ -226,7 +227,10 @@ void ip_tick(void)
         I3_LAP(I3_TN);
         if (!nd) continue;
         ip_tick_nodes += n;
-        if (used + n * IP_NODEF > ip_pool_n) continue;
+        if (used + n * IP_NODEF > ip_pool_n) {
+            if (!pp_ip_need_nodes(ip_tick_nodes) || used + n * IP_NODEF > ip_pool_n) continue;
+            e = &ip_prev[i]; /* re-latch after mem_copy_reloc() */
+        }
         e->handle = ((u32)*(const u16 *)h << 16) | i;
         e->nodes = (u16)n;
         e->off = used;
@@ -450,16 +454,12 @@ void ip_begin(void)
     ip_big = ip_huge = 0;
     ip_pf_obj = ip_pf_nodes = 0;
     if (!ip_on) { ip_ticked = 0; ip_nticks = 0; ip_cam_have = 0; ip_alpha = 1.0f; ip_alpha1000 = 1000; ip_hvalid = 0; return; }
-    if (ip_aux && !ip_hash) {                             /* carve the aux block once per grant */
+    if (ip_aux && !ip_hash) {                             /* carve variable hash tables only (#1359/#1360) */
         u32 hn = ip_pool_n / IP_NODEF + 1u;
         u8 *q = ip_aux;
         ip_hn = hn;
         ip_hash = (u32 *)q;  q += hn * 4u;
-        ip_bhash = (u32 *)q; q += hn * 4u;
-        ip_pfm = (u32 *)q;   q += IP_MAXOBJ * 16;
-        ip_pfh = (u32 *)q;   q += IP_MAXOBJ * 4;
-        ip_pfd = q;
-        for (i = 0; i < IP_MAXOBJ; i++) { ip_pfm[i * 4] = ip_pfm[i * 4 + 1] = ip_pfm[i * 4 + 2] = ip_pfm[i * 4 + 3] = 0; ip_pfh[i] = 0; ip_pfd[i] = 0; }
+        ip_bhash = (u32 *)q;
     }
     ip_frame++;
     if (ip_unseen > ip_unseen_pk) ip_unseen_pk = ip_unseen;
@@ -470,7 +470,7 @@ void ip_begin(void)
     s291_x[S9X_IPALPHA] = ip_alpha1000;                   /* #291 S0 */
 #endif
     I3_LAP(I3_BP);
-    ip_cams(a);
+    ip_cams(ip_ready ? a : 1.0f);
     I3_LAP(I3_BC);
     ip_nticks = 0;
     cmp = ip_hvalid && !ip_ticked && ip_hash;             /* no tick since the last render: nodes must not have moved */

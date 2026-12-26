@@ -251,6 +251,19 @@ u32 pp_wd_beat_arg_c(void)                /* #763 S2 heartbeat: a loading screen
 #define PP_IP_MIN_BYTES   (160u << 10)
 #define PP_IP_MAX_BYTES   (676u << 10)
 #define PP_IP_MAX_FLOATS  65536u
+
+struct ip_hdr {
+    u8  prev[PP_IP_MAXOBJ * 24u];
+    u8  svl[PP_IP_MAXOBJ * 16u];
+    u8  seen[PP_IP_SEEN_BYTES];
+    u32 pfm[PP_IP_MAXOBJ * 4u];
+    u32 pfh[PP_IP_MAXOBJ];
+    u8  pfd[PP_IP_MAXOBJ];
+};
+_Static_assert(sizeof(struct ip_hdr) == PP_IP_FIXED_B, "ip_hdr exact fixed prefix");
+MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, PP_IP_MIN_BYTES, PP_IP_MIN_BYTES,
+                 PP_IP_MAX_BYTES, 0u, MEM_PRIO_DEFAULT | MEM_FLAG_USAGE_FLOOR, sizeof(struct ip_hdr) + 8u, PQ_IP);
+
 static mem_handle_t pp_h_ip;
 
 /* IP_CONT_BEGIN (compiled directly by tools/hosttest/ip_pools_test.go) */
@@ -271,22 +284,29 @@ static u32 pp_ip_bytes_for_nodes(u32 nodes)
 static void pp_ip_clear(void)
 {
     ip_prev = 0; ip_svl = 0; ip_seen = 0; ip_pool = 0; ip_save = 0; ip_aux = 0;
+    ip_pfm = 0; ip_pfh = 0; ip_pfd = 0;
     ip_hash = 0; ip_hn = 0; ip_ready = 0; ip_nsv = 0; ip_pool_n = 0; ip_save_n = 0;
 }
 
-/* #1351: Rebind ip_* pointers after initial acquire (!ip_prev) or elastic resize.
- * ip_prev (0..48 KB), ip_svl (48..80 KB), ip_seen (80..96 KB), and ip_pool (96 KB..)
- * live at fixed offsets preserved by mem_copy_reloc(), so any resize that still fits
- * live nodes keeps ip_prev/ip_seen/ip_pool/ip_ready intact with ZERO pose snapping. */
-static void pp_ip_apply(void)
+/* #1351/#1359/#1360: IoC on_rebind callback; preserves struct ip_hdr (0..138 KB) across reloc. */
+static void pp_ip_rebind(void *base, uint32_t granted, void *ctx)
 {
-    u32 nf = pp_ip_floats_for_bytes(pp_h_ip.granted_bytes);
-    u32 fresh = (!ip_prev || nf < ip_tick_nodes * 13u);
-    u8 *p = (u8 *)(uintptr_t)pp_h_ip.base_addr;
+    struct ip_hdr *h = (struct ip_hdr *)base;
+    u32 nf, fresh;
+    u8 *p;
+    (void)ctx;
+    if (!base || granted <= PP_IP_FIXED_B + 8u) { pp_ip_clear(); return; }
+    nf = pp_ip_floats_for_bytes(granted);
+    fresh = (!ip_prev || nf < ip_tick_nodes * 13u);
     ip_hash = 0; ip_hn = 0; ip_nsv = 0;
-    ip_prev = (void *)p; if (fresh) { ip_ready = 0; memset(p, 0, PP_IP_MAXOBJ * 24u); } p += PP_IP_MAXOBJ * 24u;
-    ip_svl  = (void *)p; p += PP_IP_MAXOBJ * 16u;
-    ip_seen = (void *)p; if (fresh) memset(p, 0, PP_IP_SEEN_BYTES); p += PP_IP_SEEN_BYTES;
+    ip_prev = h->prev; ip_svl = h->svl; ip_seen = h->seen;
+    ip_pfm = h->pfm;   ip_pfh = h->pfh; ip_pfd  = h->pfd;
+    if (fresh) {
+        ip_ready = 0;
+        memset(h->prev, 0, sizeof h->prev);
+        memset(h->seen, 0, sizeof h->seen + sizeof h->pfm + sizeof h->pfh + sizeof h->pfd);
+    }
+    p = (u8 *)base + sizeof(struct ip_hdr);
     ip_pool = (void *)p; p += nf * 4u;
     ip_save = (void *)p; p += nf * 4u;
     ip_aux  = p;
@@ -294,45 +314,38 @@ static void pp_ip_apply(void)
     ip_save_n = nf;
 }
 
+__attribute__((noinline)) u32 pp_ip_need_nodes(u32 nodes)
+{
+    return (pp_h_ip.id && mem_need(&pp_h_ip, nodes + 32u) != 0) ? 1u : 0u;
+}
+
 void pp_ip_map_teardown(void) /* called from ui_map_load_hook before MAP_LOAD_FUNC (MEM_LIFE_MAP) */
 {
+    if (pp_h_ip.id) mem_release(&pp_h_ip);
     pp_ip_clear();
-    if (pp_h_ip.id) { mem_elastic_unbind(&pp_h_ip); mem_release(&pp_h_ip); }
     ip_alloc_failed = 0;
 }
 
 void pp_ip_render_pre_c(u32 ip_en)
 {
-    u32 prev_b, live_n, live_b;
     ip_low = g_ip_low;
     ip_pffix = g_pffix;
     ip_on = ip_en;
-    if (pp_h_ip.id && mem_pending_shrink(&pp_h_ip) &&
-        mem_ack_shrink(&pp_h_ip, (u16)MEM_REPORT_NONE) <= (u32)MEM_ST_DEGRADED)
-        pp_ip_apply();
     if (!ip_en || ip_alloc_failed) return;
     if (!ip_prev) {
-        mem_contract_t c = {
-            .req = { 0xC114u, 64u, PP_IP_MIN_BYTES, PP_IP_MIN_BYTES, PP_IP_MAX_BYTES,
-                     (u16)(MEM_PRIO_DEFAULT | MEM_FLAG_USAGE_FLOOR),
-                     (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0u },
-            .step_bytes = 0u, .profile = (u8)MEM_PROFILE_CONTINUOUS,
-            .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0u
+        static const mem_client_desc_t d = {
+            .contract = { .req = { 0xC114u, 64u, PP_IP_MIN_BYTES, PP_IP_MIN_BYTES, PP_IP_MAX_BYTES,
+                (u16)(MEM_PRIO_DEFAULT | MEM_FLAG_USAGE_FLOOR), (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU,
+                (u8)MEM_OOM_DEGRADE, 0u }, .step_bytes = 0u,
+                .profile = (u8)MEM_PROFILE_CONTINUOUS, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0u },
+            .fixed_hdr_bytes = sizeof(struct ip_hdr) + 8u, .elem_bytes = 112u, .grow_quantum = 4096u,
+            .disk_max_bytes = 0u, .on_rebind = pp_ip_rebind, .ctx = 0,
+            .client_id = 0xC114u, .pf_stage = PQ_IP, .domain = GOV_DOM_CPU_CACHE, .base_prio = MEM_PRIO_DEFAULT
         };
-        if (mem_acquire(&c, &pp_h_ip) > (u32)MEM_ST_DEGRADED) {
-            ip_alloc_failed = 1;
-            return;
-        }
-        mem_elastic_bind(&pp_h_ip, 0xC114u, 0u, (u8)MEM_PRIO_DEFAULT);
-        pp_ip_apply();
+        if (mem_bind_client(&pp_h_ip, &d) > (u32)MEM_ST_DEGRADED) ip_alloc_failed = 1;
         return;
     }
-    prev_b = pp_h_ip.granted_bytes;
-    live_n = ip_tick_nodes > ip_st.nodes ? ip_tick_nodes : ip_st.nodes;
-    live_b = pp_ip_bytes_for_nodes(live_n);
-    if (ip_st.full || live_b > prev_b) (void)mem_ensure(&pp_h_ip, live_b + (ip_st.full ? 64u * 112u : 0u));
-    (void)mem_hwm_tick(&pp_h_ip, live_b, 15u);
-    if (pp_h_ip.granted_bytes != prev_b) pp_ip_apply();
+    (void)mem_need(&pp_h_ip, ip_tick_nodes > ip_st.nodes ? ip_tick_nodes : ip_st.nodes);
 }
 
 #pragma GCC pop_options

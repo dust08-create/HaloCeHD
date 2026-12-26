@@ -38,8 +38,10 @@ var (
 	bbMemNoDisk        = setOf("FIXED_RT", "FRAME_SCRATCH", "LOW_DMA", "HOT_NO_SPILL")
 	bbMemBindRe        = sxRe(`\bmem_elastic_bind\s*\(`)
 	bbMemUnbindRe      = sxRe(`\bmem_elastic_unbind\s*\(`)
-	bbMemElastRe       = sxRe(`\bmem_(?:ensure|resize)\s*\(`)
-	bbMemLegacyElastRe = sxRe(`\b(?:mem_(?:ensure|resize|ack_shrink|pending_shrink)|gov_cache_register)\s*\(`)
+	bbMemElastRe       = sxRe(`\bmem_(?:ensure|resize|need|bind_client)\s*\(`)
+	bbMemLegacyElastRe = sxRe(`\b(?:mem_(?:ensure|resize|need|bind_client|ack_shrink|pending_shrink)|gov_cache_register)\s*\(`)
+	bbMemBannedIoCRe   = sxRe(`\bmem_(?:resize|hwm_tick)\s*\(`)
+	bbMemZeroStageRe   = sxRe(`\bmem_elastic_bind\s*\([^,]+,[^,]+,\s*0u?\s*,`)
 	bbMemByteTypes = setOf("char", "u8", "uint8_t", "int8_t")
 	bbMemByteRe    = sxRe(`\b(?:char|u8|uint8_t|int8_t)\b`)
 	bbMemConstRe   = sxRe(`\bconst\b`)
@@ -48,10 +50,10 @@ var (
 	bbMemDefRe     = sxRe(`(?m)^[ \t]*#[ \t]*define[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]+(?:\([ \t]*)?(0[xX][0-9a-fA-F]+|\d+)[uUlL]*(?:[ \t]*(\*|<<)[ \t]*(0[xX][0-9a-fA-F]+|\d+)[uUlL]*)?(?:[ \t]*\))?[ \t\r]*$`)
 	bbMemGlobRe    = sxRe(`(?m)^((?:(?:static|extern|typedef|const|volatile|unsigned|signed|long|short|struct|union|enum)[ \t]+)*)([A-Za-z_][A-Za-z0-9_]*)((?:[ \t]+(?:const|volatile))*)(?:[ \t]*(\*)[ \t]*|[ \t]+)([A-Za-z_][A-Za-z0-9_]*)[ \t]*\[[ \t]*(?:(0[xX][0-9a-fA-F]+|\d+)[uUlL]*|([A-Za-z_][A-Za-z0-9_]*))[ \t]*\]`)
 	bbMemDeclRe   = sxRe(`\bmem_contract_t\b[^;]*;`)
-	bbMemReqRe    = sxRe(`\b(?:mem_contract_t|mem_req_t)\b|\bmem_(?:acquire|req)\s*\(`)
+	bbMemReqRe    = sxRe(`\b(?:mem_contract_t|mem_req_t|mem_client_desc_t)\b|\bmem_(?:acquire|req|bind_client)\s*\(`)
 	bbMemProfRe   = sxRe(`\bMEM_(?:PROFILE|PROF)_(FIXED|STEPPED|CONTINUOUS|ARENA)\b`)
 	bbMemLifeRe   = sxRe(`\bMEM_LIFE_(PERM|MAP|FRAME|DEV|TRANSIENT|PERSISTENT)\b`)
-	bbMemAcqRe    = sxRe(`\bmem_(?:acquire|req)\s*\(`)
+	bbMemAcqRe    = sxRe(`\bmem_(?:acquire|req|bind_client)\s*\(`)
 	bbMemRelRe    = sxRe(`\bmem_release\s*\(`)
 	bbMemPermRe   = sxRe(`\bMEM_LIFE_(PERM|PERSISTENT)\b`)
 	bbMemHunkRe   = sxRe(`^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@`)
@@ -781,6 +783,18 @@ func checkBBMemory(ctx xctx, e *Env) (sxFindings, error) {
 	}
 	bad = append(bad, ctBad...)
 	bad = append(bad, declFindings...)
+	for rel, raw := range files {
+		if bbMemSkip(rel) || !strings.HasSuffix(rel, ".c") {
+			continue
+		}
+		m := bbMemMaskC(raw)
+		if bbMemBannedIoCRe.MatchString(m) {
+			bad = append(bad, *hwFail(rel, "bb-memory", "forbidden raw mem_resize()/mem_hwm_tick() outside src/memory.c (#1360 IoC)", "use mem_bind_client()/mem_need()/mem_gov_step() instead"))
+		}
+		if bbMemZeroStageRe.MatchString(m) {
+			bad = append(bad, *hwFail(rel, "bb-memory", "mem_elastic_bind() requires non-zero pf_stage (#1360 IoC)", "pass a non-zero PQ_* stage or migrate to mem_bind_client()"))
+		}
+	}
 	bad = append(bad, judgeBBMemRules(files, headCt, approvals)...)
 	return judgeBBMemory(sites, list, append(bad, judgeBBMemContracts(ctFiles, baseCt, headCt, approvals)...)), nil
 }
