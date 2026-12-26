@@ -114,44 +114,6 @@ static u32 hyb_bbytes;               /* actual granted size of occ_hyb_push (64.
 static u32 hy_z_fence[2];            /* last submitted fence per depth surface k=0,1 (0 = landed/idle) */
 static u32 hy_z_rlin, hy_z_rlin_valid; /* push-buffer linear pos after latest armed slot dummy draw */
 
-static const mem_contract_t hy_depth_contract = {
-	.req = {
-		.owner_id     = MEM_OWN_OCC_HYB_DEPTH,
-		.align        = 0x1000u,
-		.min_bytes    = 2u * HY_BYTES,
-		.target_bytes = 2u * HY_BYTES,
-		.max_bytes    = 2u * HY_BYTES,
-		.flags        = MEM_PRIO_FIXED | MEM_FLAG_LOW_64M,
-		.lifetime     = (u8)MEM_LIFE_MAP,
-		.mem_class    = (u8)MEM_CLASS_GPU_CONTIG,
-		.oom_policy   = (u8)MEM_OOM_REFUSE,
-		.reserved     = 0u
-	},
-	.step_bytes = 0u,
-	.profile    = (u8)MEM_PROFILE_FIXED,
-	.zone       = (u8)MEM_ZONE_GENERAL,
-	.reserved   = 0u
-};
-
-static const mem_contract_t hy_body_contract = {
-	.req = {
-		.owner_id     = MEM_OWN_OCC_HYB_PUSH,
-		.align        = 0x1000u,
-		.min_bytes    = HY_BODY_MIN,
-		.target_bytes = HY_BODY,
-		.max_bytes    = HY_BODY,
-		.flags        = MEM_PRIO_DEFAULT,
-		.lifetime     = (u8)MEM_LIFE_MAP,
-		.mem_class    = (u8)MEM_CLASS_GPU_CONTIG,
-		.oom_policy   = (u8)MEM_OOM_DEGRADE,
-		.reserved     = 0u
-	},
-	.step_bytes = HY_BODY_MIN,
-	.profile    = (u8)MEM_PROFILE_STEPPED,
-	.zone       = (u8)MEM_ZONE_LOW_DMA,
-	.reserved   = 0u
-};
-
 /* ---- #1171 Slice 2: GPU preemption slots delegated to gpu_preempt (64 bit-packed frame-deduped slots, 2.3 KB BSS) ---- */
 #define HS_N            GP_MAX_SLOTS
 #define HYB_SAFE_MARGIN GP_SAFE_MARGIN
@@ -329,15 +291,58 @@ static u32 hy_qready(u32 *out_d)
 	return 1;
 }
 
+MEM_CLIENT_CHECK(MEM_PROFILE_FIXED, MEM_LIFE_MAP, 2u * HY_BYTES, 2u * HY_BYTES, 2u * HY_BYTES,
+		 0u, MEM_PRIO_FIXED | MEM_FLAG_LOW_64M | MEM_FLAG_FENCE_DEFER, 0u, 0u);
+MEM_CLIENT_CHECK(MEM_PROFILE_STEPPED, MEM_LIFE_MAP, HY_BODY_MIN, HY_BODY, HY_BODY,
+		 HY_BODY_MIN, MEM_PRIO_DEFAULT | MEM_FLAG_FENCE_DEFER, 0u, PQ_CULL);
+
+static void hy_depth_rebind(void *base, uint32_t granted, void *ctx)
+{
+	u32 k; (void)ctx;
+	hyb_va = (base && granted >= 2u * HY_BYTES) ? (u32)(uintptr_t)base : 0u;
+	if (hyb_va) {
+		for (k = 0u; k < 2u; k++) gsurf_depth16(&hy_z[k], hyb_va + k * HY_BYTES, HY_W, HY_H);
+		for (k = 0u; k < 2u; k++) { hy_vbh[k].common = 0x100u; hy_vbh[k].lock = 0u; }
+	}
+}
+
+static void hy_body_rebind(void *base, uint32_t granted, void *ctx)
+{
+	(void)ctx;
+	hyb_bva = (base && granted >= HY_BODY_MIN) ? (u32)(uintptr_t)base : 0u;
+	hyb_bbytes = hyb_bva ? granted : 0u;
+}
+
+static const mem_client_desc_t hy_depth_desc = {
+	.contract = {
+		.req = { MEM_OWN_OCC_HYB_DEPTH, 0x1000u, 2u * HY_BYTES, 2u * HY_BYTES, 2u * HY_BYTES,
+		         MEM_PRIO_FIXED | MEM_FLAG_LOW_64M | MEM_FLAG_FENCE_DEFER,
+		         (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_GPU_CONTIG, (u8)MEM_OOM_REFUSE, 0u },
+		.step_bytes = 0u, .profile = (u8)MEM_PROFILE_FIXED, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0u
+	},
+	.fixed_hdr_bytes = 0u, .elem_bytes = 2u * HY_BYTES, .grow_quantum = 0u, .disk_max_bytes = 0u,
+	.on_rebind = hy_depth_rebind, .ctx = 0, .client_id = (u16)MEM_OWN_OCC_HYB_DEPTH,
+	.pf_stage = 0u, .domain = 0u, .base_prio = (u8)MEM_PRIO_FIXED, .reserved = { 0, 0, 0 }
+};
+
+static const mem_client_desc_t hy_body_desc = {
+	.contract = {
+		.req = { MEM_OWN_OCC_HYB_PUSH, 0x1000u, HY_BODY_MIN, HY_BODY, HY_BODY,
+		         MEM_PRIO_DEFAULT | MEM_FLAG_FENCE_DEFER,
+		         (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_GPU_CONTIG, (u8)MEM_OOM_DEGRADE, 0u },
+		.step_bytes = HY_BODY_MIN, .profile = (u8)MEM_PROFILE_STEPPED, .zone = (u8)MEM_ZONE_LOW_DMA, .reserved = 0u
+	},
+	.fixed_hdr_bytes = 0u, .elem_bytes = HY_BODY_MIN, .grow_quantum = HY_BODY_MIN, .disk_max_bytes = 0u,
+	.on_rebind = hy_body_rebind, .ctx = 0, .client_id = (u16)MEM_OWN_OCC_HYB_PUSH,
+	.pf_stage = (u8)PQ_CULL, .domain = GOV_DOM_DMA_STREAM, .base_prio = (u8)MEM_PRIO_DEFAULT, .reserved = { 0, 0, 0 }
+};
+
 static u32 hy_alloc(void)
 {
-	u32 d = 0, k;
+	u32 d = 0;
 	if (!hy_qready(&d)) return 0;
 	if (!hyb_va) {
-		if (mem_acquire(&hy_depth_contract, &hy_depth_h) != (u32)MEM_ST_GRANTED || !hy_depth_h.base_addr) return 0;
-		hyb_va = hy_depth_h.base_addr;
-		for (k = 0; k < 2u; k++) gsurf_depth16(&hy_z[k], hyb_va + k * HY_BYTES, HY_W, HY_H);
-		for (k = 0; k < 2u; k++) { hy_vbh[k].common = 0x100u; hy_vbh[k].lock = 0; }
+		if (mem_bind_client(&hy_depth_h, &hy_depth_desc) != (u32)MEM_ST_GRANTED || !hyb_va) return 0;
 	}
 	if (d != hy_qdata) {
 		hy_qdata = d;
@@ -349,12 +354,8 @@ static u32 hy_alloc(void)
 static u32 hy_body_alloc(void)
 {
 	if (hyb_bva) return 1;
-	if (hyb_on != 3u && mem_pressure_active()) return 0;
-	if (mem_acquire(&hy_body_contract, &hy_body_h) > (u32)MEM_ST_DEGRADED || !hy_body_h.base_addr || hy_body_h.granted_bytes < HY_BODY_MIN)
-		return 0;
-	hyb_bva = hy_body_h.base_addr;
-	hyb_bbytes = hy_body_h.granted_bytes;
-	return 1;
+	if (mem_bind_client(&hy_body_h, &hy_body_desc) > (u32)MEM_ST_DEGRADED || !hyb_bva) return 0;
+	return mem_need(&hy_body_h, 2u) != 0;
 }
 
 /* #1206 P0 + #1171 ping-pong: two 64 KB halves inside 128 KB occ_hyb_push so Frame N+1 can

@@ -8,6 +8,8 @@ Feed visibility information to later draws and edge AA (`occ_publish`, `sem_vis`
 
 ## Owns
 
+All elastic culler caches (`occ_rbc`, `occ_rbc_aux`, `occ_sctri`, `occ_pcache`, `dch_t`, `occ_pbj`) bind via `#1360` `mem_bind_client()` / `mem_need()` with centralized `mem_frame_tick()` decay (`occ_pbj` tagged `MEM_FLAG_FENCE_DEFER`); `dch_t` uses `#1342` LIFO decal-stacking culling.
+
 The `occ*` visibility files, `cv0.c` and the two assembly glue files are listed in the module map.
 `OW=256`, `OH=144`, `zbuf` and camera/object globals are declared in `src/occ.c`.
 Camera position/forward/up are at 0x2FC6C8/0x2FC6D4/0x2FC6E0; object table is at [0x2FC6AC] (`CAM_POS`, `OBJ_TAB`).

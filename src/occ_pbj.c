@@ -189,7 +189,16 @@ PBJ_GR __attribute__((unused)) static void pbj_mem_release(void)
     mem_release(&pbj_h_meta);
     pbc_pool = 0; pbc_pool_sz = 0; pbc_t = 0; pbj_c = 0; pbj_alloc_failed = 0; pbj_shrink_pend = 0;
 }
-/* #1206 Slice D: polled once a frame from occ_mem_prep (it used to run in pbj_init, i.e. on every draw): a pending pool shrink starts the generation flush */
+MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 512u << 10, 1024u << 10, 1536u << 10, 0u, MEM_FLAG_FENCE_DEFER | 130u, 0u, PQ_CULL_PBJ_MISS);
+
+static void pbj_pool_rebind(void *base, uint32_t granted, void *ctx)
+{
+    (void)ctx;
+    if (!base || !granted) { pbc_pool = 0; pbc_pool_sz = 0; return; }
+    pbc_pool = (u32)(uintptr_t)base;
+    if (granted >= pbc_pool_sz) pbc_pool_sz = granted; /* in-place LOW_DMA grow: zero GPU race */
+}
+/* #1206 Slice D: polled once a frame from occ_mem_prep; deferred NV2A fence-retire shrink stays gated by pbj_gen_flush + mem_ack_shrink */
 static void pbj_shrink_poll(void)
 {
     if (pbj_h_pool.id && pbj_c && !pbj_shrink_pend && mem_pending_shrink(&pbj_h_pool)) {
@@ -203,17 +212,18 @@ PBJ_GR static int pbj_init(void)
     if (!pbc_pool || !pbc_t || !pbj_c) {
         if (pbj_alloc_failed) return 0;
         if (!pbc_pool) {
-            mem_contract_t c = {
-                .req = { 0xC108u, 4096u, 512u << 10, 1024u << 10, 1536u << 10, 130u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_GPU_CONTIG, (u8)MEM_OOM_DEGRADE, 0 },
-                .step_bytes = 0u, .profile = (u8)MEM_PROFILE_CONTINUOUS, .zone = (u8)MEM_ZONE_LOW_DMA, .reserved = 0
+            static const mem_client_desc_t d = {
+                .contract = {
+                    .req = { 0xC108u, 4096u, 512u << 10, 1024u << 10, 1536u << 10, MEM_FLAG_FENCE_DEFER | 130u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_GPU_CONTIG, (u8)MEM_OOM_DEGRADE, 0 },
+                    .step_bytes = 0u, .profile = (u8)MEM_PROFILE_CONTINUOUS, .zone = (u8)MEM_ZONE_LOW_DMA, .reserved = 0
+                },
+                .fixed_hdr_bytes = 0u, .elem_bytes = 1u, .grow_quantum = 128u << 10, .disk_max_bytes = 0u,
+                .on_rebind = pbj_pool_rebind, .ctx = 0, .client_id = 0xC108u,
+                .pf_stage = PQ_CULL_PBJ_MISS, .domain = GOV_DOM_DMA_STREAM, .base_prio = 130u, .reserved = { 0, 0, 0 }
             };
-            if (mem_acquire(&c, &pbj_h_pool) > (u32)MEM_ST_DEGRADED || !pbj_h_pool.base_addr) {
+            if (mem_bind_client(&pbj_h_pool, &d) > (u32)MEM_ST_DEGRADED || !pbc_pool) {
                 pbj_alloc_failed = 1u; return 0;
             }
-            pbc_pool = pbj_h_pool.base_addr;
-            pbc_pool_sz = pbj_h_pool.granted_bytes;
-            gov_cache_register(&pbj_h_pool, 0xC108u, GOV_DOM_DMA_STREAM, 130u,
-                               512u << 10, 1536u << 10, 128u << 10, PQ_CULL_PBJ_MISS);
         }
         if (!pbc_t || !pbj_c) {
             u32 sz_t = PBC_N * (u32)sizeof(struct pbc_e), sz_c = PBJ_C * (u32)sizeof(struct pbj_cp);
