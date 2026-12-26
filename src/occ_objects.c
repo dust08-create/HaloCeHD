@@ -226,7 +226,7 @@ static void occ_objects_mem_init(void)
     if (!occ_pcache) {
         mem_contract_t c = {
             .req = { 0xC107u, 64u, 16u << 10, 16u << 10, 64u << 10, MEM_FLAG_BACK_Z_LRU | 100u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
-            .step_bytes = 8u << 10, .profile = (u8)MEM_PROFILE_STEPPED, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
+            .step_bytes = 0u, .profile = (u8)MEM_PROFILE_CONTINUOUS, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
         };
         if (mem_acquire(&c, &occ_h_pcache) <= (u32)MEM_ST_DEGRADED && occ_h_pcache.base_addr) {
             occ_pcache_apply();

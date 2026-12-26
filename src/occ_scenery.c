@@ -503,7 +503,7 @@ OCC_HOT_BEGIN                              /* #1206 Slice D: decals and particle
 #define DEC_VB (*(const u32 *)0x2E3588)
 #define DEC_MAXD 512
 #define DEC_STACK 2                       /* 2 layers (/64: 4) */
-static float dec_c[DEC_MAXD][4] __attribute__((aligned(4)));
+static float (*dec_c)[4];                 /* carved inside sc_h_dch (dch_apply) */
 #define DEC_GB 10u                                 /* governor stacking grid: 1024 buckets, 2-unit cells */
 #define DEC_GS 2.0f                                /* decals up to this size are grid members */
 #define DEC_GQ 1.3333f                             /* ... and up to this size are queried through the grid */
@@ -513,7 +513,8 @@ u32 dec_goff;                                      /* PC poke 1 = linear pass (A
 #define flr floori                            /* (was a second, duplicate x87 floor) */
 static inline u32 dec_ghash(u32 tag, int x, int y, int z)
 { return ((u32)x * 73856093u ^ (u32)y * 19349663u ^ (u32)z * 83492791u ^ tag * 2654435761u) >> (32u - DEC_GB); }
-static u32 dec_tag[DEC_MAXD] __attribute__((aligned(4))), dec_n, dec_win;
+static u32 *dec_tag, dec_n, dec_win;
+#define DCH_AUX_BYTES ((4u << DEC_GB) + (2u << DEC_GB) + 2u * DEC_MAXD + DEC_MAXD * (16u + 4u)) /* 17,408 B */
 static inline u32 dec_match(u32 i, u32 tag, const float *c, float sz)
 {
     float dx, dy, dz, t;
@@ -536,7 +537,7 @@ static const float dec_lod_k[5] __attribute__((aligned(4))) = { 0.0f, 0.004f, 0.
  * A new decal in the slot changes the salt (and almost surely the position), a checkpoint revert restores the
  * old decal (whose cached entry, if any, was keyed on its own salt + position). */
 #define DCH_N 1024u
-struct dch { u32 k[7]; float b[6]; };     /* #1206 Slice D: 52 B. k[6] = count (<= 4096, low 16 bits) | st << 16: st 1 = box valid, 2 = rejected (decrej) */
+struct dch { u32 k[7]; float b[6]; };     /* #1206/#1342: 52 B. k[6] = count | st<<16: 1=valid, 2=rejected, 3=permanently stack-culled */
 #define DCH_ST(c)       ((c)->k[6] >> 16)
 #define DCH_SETST(c, v) ((c)->k[6] = ((c)->k[6] & 0xFFFFu) | ((u32)(v) << 16))
 typedef char dch_size_check[(sizeof(struct dch) == 52) ? 1 : -1];
@@ -546,13 +547,20 @@ u32 dch_hit, dch_miss, dch_off;                    /* dch_off: PC poke 1 = cache
 static void dch_apply(void)                        /* lay the cache out in the granted bytes (cold: every box is rebuilt on its first miss) */
 {
     u8 *p; u32 i, n;
-    n = sc_h_dch.granted_bytes >= DCH_N * (u32)sizeof(struct dch) + (4u << DEC_GB) + (2u << DEC_GB) + 2u * DEC_MAXD ? DCH_N : 512u;
+    u32 avail = sc_h_dch.granted_bytes > DCH_AUX_BYTES ? sc_h_dch.granted_bytes - DCH_AUX_BYTES : 0u;
+    n = avail >= 1024u * (u32)sizeof(struct dch) ? 1024u :
+        (avail >= 512u * (u32)sizeof(struct dch) ? 512u : 256u);
     dch_mask = n - 1u;
     p = (u8 *)(uintptr_t)sc_h_dch.base_addr;
-    dec_gst = (u32 *)(p + n * sizeof(struct dch)); dec_ghead = (u16 *)(dec_gst + (1u << DEC_GB)); dec_gnext = dec_ghead + (1u << DEC_GB);
+    dch_t     = (struct dch *)p;     p += n * (u32)sizeof(struct dch);
+    dec_gst   = (u32 *)p;            p += (4u << DEC_GB);
+    dec_ghead = (u16 *)p;            p += (2u << DEC_GB);
+    dec_gnext = (u16 *)p;            p += 2u * DEC_MAXD;
+    dec_c     = (float (*)[4])p;     p += DEC_MAXD * 16u;
+    dec_tag   = (u32 *)p;
     for (i = 0; i < (1u << DEC_GB); i++) dec_gst[i] = 0;
-    dch_t = (struct dch *)p;
     for (i = 0; i < n; i++) dch_t[i].k[6] = 0;
+    dec_n = 0; dec_gstamp++;
 }
 static void dch_shrink_poll(void)
 {
@@ -565,8 +573,8 @@ static u32 dch_alloc(void)
     if (dch_t) return 1;
     {
         mem_contract_t c = {
-            .req = { 0xC109u, 64u, 34u << 10, 60u << 10, 60u << 10, 120u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
-            .step_bytes = 26u << 10, .profile = (u8)MEM_PROFILE_STEPPED, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
+            .req = { 0xC109u, 64u, 34u << 10, 48u << 10, 76u << 10, 120u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
+            .step_bytes = 0u, .profile = (u8)MEM_PROFILE_CONTINUOUS, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
         };
         if (mem_acquire(&c, &sc_h_dch) > (u32)MEM_ST_DEGRADED || !sc_h_dch.base_addr) return 0;
     }
@@ -594,13 +602,14 @@ u32 occ_decal(const u8 *d, u32 first, u32 count, u32 flags)
     if (!d || !(flags & 3)) return 0;
     if (!occ_valid) flags &= ~1u;
     if (!flags) return 0;
-    key[0] = *(const u32 *)d; key[1] = *(const u32 *)(d + 0x2C); key[2] = *(const u32 *)(d + 0x08);
+    key[0] = (u32)(*(const u16 *)d); key[1] = *(const u32 *)(d + 0x2C); key[2] = *(const u32 *)(d + 0x08);
     key[3] = *(const u32 *)(d + 0x0C); key[4] = *(const u32 *)(d + 0x10); key[5] = first; key[6] = count;
     if (!dch_off) ce = dch_slot(d);
     if (ce && count <= 4096u && DCH_ST(ce) && ce->k[0] == key[0] && ce->k[1] == key[1] && ce->k[2] == key[2]
         && ce->k[3] == key[3] && ce->k[4] == key[4] && ce->k[5] == key[5] && (ce->k[6] & 0xFFFFu) == key[6]) {
         dch_hit++;
         if (DCH_ST(ce) == 2u) { occ_st.decrej++; return 0; }
+        if (DCH_ST(ce) == 3u && (flags & 2u)) { occ_st.decstack++; return 1; }
         for (i = 0; i < 6; i++) b[i] = ce->b[i];
         goto have_box;
     }
@@ -648,6 +657,7 @@ have_box:
         }
     }
     if (!(flags & 2)) return 0;
+    if (!dec_c && !dch_alloc()) return 0;
     /* stacking. governor same-tag neighbours are found through a hash grid (2-unit cells) instead of a pass over every
      * decal drawn so far in this window (O(n^2): ~60% of the remaining occ_decal time with ~475 decals). A decal of
      * size sz only matches decals of size <= 1.5 sz within 0.75 sz, so for sz <= 4/3 all matches are grid members
@@ -655,6 +665,11 @@ have_box:
     if (dec_win != DEC_WIN) { dec_win = DEC_WIN; dec_n = 0; dec_gstamp++; }
     tag = *(const u32 *)(d + 0x2C);
     {
+        /* #1342: RE-verified decal_new (0x00114730 @ 0x1148EC) prepends every new decal to the head of
+         * cluster list [0x276020+c*4] (+0x30 prev/+0x34 next), and decals_render_cluster (0x0007bfe0)
+         * walks head->next (strictly newest-first LIFO). Thus the first `lim` overlapping decals seen
+         * here are always the newest; marking excess older decals DCH_SETST(ce, 3u) permanently culls
+         * them so a culled decal never resurrects. */
         u32 lim = gov_lv[4] ? 1u : (u32)DEC_STACK;
         if (sz <= DEC_GQ && !dec_goff && dec_gst) {
             float tq = 0.75f * sz;
@@ -663,12 +678,18 @@ have_box:
             for (x = x0; x <= x1 && stack < lim; x++) for (y = y0; y <= y1 && stack < lim; y++) for (z = z0; z <= z1 && stack < lim; z++) {
                 u32 h = dec_ghash(tag, x, y, z), j;
                 if (dec_gst[h] != dec_gstamp) continue;
-                for (j = dec_ghead[h]; j && stack < lim; j = dec_gnext[j - 1]) stack += dec_match(j - 1, tag, c, sz);
+                for (j = dec_ghead[h]; j && stack < lim; j = dec_gnext[j - 1])
+                    if (dec_match(j - 1u, tag, c, sz)) stack++;
             }
         } else {
-            for (i = 0; i < dec_n && stack < lim; i++) stack += dec_match(i, tag, c, sz);
+            for (i = 0; i < dec_n && stack < lim; i++)
+                if (dec_match(i, tag, c, sz)) stack++;
         }
-        if (stack >= lim) { occ_st.decstack++; return 1; }   /* governor 1 layer with decal LOD */
+        if (stack >= lim) {
+            if (ce) DCH_SETST(ce, 3u);
+            occ_st.decstack++;
+            return 1;
+        }
     }
     if (dec_n < DEC_MAXD) {
         dec_c[dec_n][0] = c[0]; dec_c[dec_n][1] = c[1]; dec_c[dec_n][2] = c[2]; dec_c[dec_n][3] = sz; dec_tag[dec_n] = tag;
