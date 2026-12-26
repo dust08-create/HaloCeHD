@@ -45,6 +45,9 @@
 #ifndef SV_IMP_H
 #define SV_IMP_H
 #include "sv_scan.h"
+#ifdef SVI_EXT_CRC
+#define svi_fsize(h, out) fx_fsize(h, out)
+#endif
 
 #define SVI_MAXSEL      160u                      /* = SVS_NREC: more than SVI_MAXLIVE is refused anyway */
 #define SVI_MAXLIVE     99u                       /* Halo's limit of saves in U: ([L]: P1 confirms whether game types count too) */
@@ -85,7 +88,10 @@ struct svi_ctx {
     u32 nick;                                    /* NICKNAME.XBN is staged too (the source has it, LIVE has not) */
     u32 nrep;                                    /* of the selected, saves LIVE already has (they are replaced) */
     u32 total;                                   /* bytes to copy */
-    u8 sel[SVI_MAXSEL];
+    u32 vh_src[2];                               /* #1330: CRC32 + FNV-1a of source file during verify pass 0 */
+    u32 vh_dst[2];                               /* #1330: CRC32 + FNV-1a of staged copy during verify pass 1 */
+    u8  vpass;                                   /* #1330: 0 = hashing SRC (hs), 1 = hashing IN (hd) */
+    u8  sel[SVI_MAXSEL];
 };
 
 static const char *svi_leaf(const struct svs_rec *r, u32 f)
@@ -211,6 +217,7 @@ static void svi_begin(struct svi_ctx *c)
 {
     u32 e = svi_start(c);
     c->steps = c->bytes = c->ent = c->file = c->made = c->phase = c->size = c->done = 0;
+    c->vpass = 0;
     if (e) { c->err = e; c->state = SVI_S_FAIL; return; }
     c->err = 0; c->state = SVI_S_CLEAN;
 }
@@ -259,23 +266,61 @@ static u32 svi_copy_step(struct svi_ctx *c)
     return 0u;
 }
 
+/* #1330: streaming CRC32 + FNV-1a dual hash so verify never holds two cross-partition handles open simultaneously */
+static void svi_hash_step(u32 h[2], const u8 *p, u32 n)
+{
+    u32 c = h[0], f = h[1], i, k;
+    for (i = 0; i < n; i++) {
+        u32 b = p[i];
+        c ^= b;
+        for (k = 0; k < 8u; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u)));
+        f = (f ^ b) * 0x01000193u;
+    }
+    h[0] = c; h[1] = f;
+}
+
 static u32 svi_verify_step(struct svi_ctx *c)
 {
-    u32 n;
-    if (!c->hs) {
-        if (!svi_seek(c)) { c->state = c->nick ? SVI_S_NVERIFY : SVI_S_MARK; return 0u; }
-        return svi_open_pair(c, SVI_M_RD);
+    u32 n, sz = 0;
+    const struct svs_rec *r;
+    char nm[13];
+    if (!c->hs && !c->hd) {
+        if (!c->vpass) {
+            if (!svi_seek(c)) { c->state = c->nick ? SVI_S_NVERIFY : SVI_S_MARK; return 0u; }
+            r = &c->rec[c->sel[c->ent]]; svi_nm(r, nm);
+            if (svi_open(SVI_L_SRC, nm, svi_leaf(r, c->file), SVI_M_RD, &c->hs)) { c->hs = 0; return SVI_E_READ; }
+            c->size = svi_fsz(r, c->file); c->done = 0;
+            if (!svi_fsize(c->hs, &sz) || sz != c->size) return SVI_E_VERIFY;
+            c->vh_src[0] = 0xFFFFFFFFu; c->vh_src[1] = 0x811C9DC5u;
+            return 0u;
+        }
+        r = &c->rec[c->sel[c->ent]]; svi_nm(r, nm);
+        if (svi_open(SVI_L_IN, nm, svi_leaf(r, c->file), SVI_M_RD, &c->hd)) { c->hd = 0; return SVI_E_VERIFY; }
+        if (!svi_fsize(c->hd, &sz) || sz != c->size) return SVI_E_VERIFY;
+        c->done = 0;
+        c->vh_dst[0] = 0xFFFFFFFFu; c->vh_dst[1] = 0x811C9DC5u;
+        return 0u;
     }
     n = c->size - c->done;
     if (n > c->chunk) n = c->chunk;
+    if (!c->vpass) {
+        if (n) {
+            if (svi_rd(c->hs, c->a, n) != n) return SVI_E_READ;
+            svi_hash_step(c->vh_src, c->a, n);
+            c->done += n;
+            return 0u;
+        }
+        svi_close(c->hs); c->hs = 0; c->vpass = 1u; c->done = 0;
+        return 0u;
+    }
     if (n) {
-        if (svi_rd(c->hs, c->a, n) != n) return SVI_E_READ;
-        if (svi_rd(c->hd, c->b, n) != n || svi_cmp(c->a, c->b, n)) return SVI_E_VERIFY;
+        if (svi_rd(c->hd, c->a, n) != n) return SVI_E_VERIFY;
+        svi_hash_step(c->vh_dst, c->a, n);
         c->done += n;
         return 0u;
     }
-    if (svi_rd(c->hd, c->b, 1u)) return SVI_E_VERIFY;                           /* the copy must end where the record says */
-    svi_close_files(c);
+    svi_close(c->hd); c->hd = 0; c->vpass = 0u;
+    if (c->vh_dst[0] != c->vh_src[0] || c->vh_dst[1] != c->vh_src[1]) return SVI_E_VERIFY;
     c->file++;
     return 0u;
 }
@@ -315,7 +360,8 @@ static u32 svi_mark_step(struct svi_ctx *c)
     svi_close(h); c->hd = 0;
     if (svi_open(SVI_L_IN, 0, SVI_MARK_LEAF, SVI_M_RD, &h)) return SVI_E_VERIFY;
     c->hs = h;
-    if (svi_rd(h, c->b, n) != n || svi_cmp(c->a, c->b, n) || svi_rd(h, c->b, 1u)) return SVI_E_VERIFY;
+    { u32 sz = 0;
+      if (!svi_fsize(h, &sz) || sz != n || svi_rd(h, c->b, n) != n || svi_cmp(c->a, c->b, n)) return SVI_E_VERIFY; }
     svi_close(h); c->hs = 0;
     return 0u;
 }

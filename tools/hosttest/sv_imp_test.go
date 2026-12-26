@@ -31,6 +31,7 @@ static u32 svi_open(u32 loc, const char *nm, const char *leaf, u32 mode, void **
 static u32 svi_rd(void *h, void *p, u32 n);
 static u32 svi_wr(void *h, const void *p, u32 n);
 static u32 svi_flush(void *h);
+static u32 svi_fsize(void *h, u32 *out);
 static void svi_close(void *h);
 static u32 svi_stat(u32 loc, const char *nm, const char *leaf);
 static u32 svi_move(u32 l1, const char *n1, u32 l2, const char *n2);
@@ -198,6 +199,12 @@ static u32 svi_flush(void *h)
     struct node *f = &N[hof(h)->node];
     if (!mutok(hof(h)->loc)) return 0;
     f->dsize = f->size;
+    return 1;
+}
+static u32 svi_fsize(void *h, u32 *out)
+{
+    if (cutflag || !h || !out) return 0;
+    *out = N[hof(h)->node].size;
     return 1;
 }
 static void svi_close(void *h) { (void)h; }
@@ -546,7 +553,7 @@ static void failures(void)
     build(5, have, 2); ctx_init(0, 5);
     svi_begin(&C);
     for (k = 0; k < 100000u && C.state != SVI_S_DONE && C.state != SVI_S_FAIL; k++) {
-        if (C.state == SVI_S_VERIFY && !C.hs && C.ent == 0 && C.file == 0) { char nm[13]; int f; svi_nm(&R[0], nm); f = resolve(SVI_L_SRC, nm, svi_leaf(&R[0], 1)); N[f].data[5] ^= 0x40; }
+        if (C.state == SVI_S_VERIFY && !C.hs && !C.hd && !C.vpass && C.ent == 0 && C.file == 0) { char nm[13]; int f; svi_nm(&R[0], nm); f = resolve(SVI_L_SRC, nm, svi_leaf(&R[0], 1)); N[f].data[5] ^= 0x40; }
         svi_step(&C);
     }
     expect_fail("source changed", SVI_E_VERIFY, 0, 0);
@@ -834,6 +841,7 @@ static u32 fx_io(void *h, u32 wr, void *buf, u32 n, u32 off) {
     return 1u;
 }
 static u32 fx_flush(void *h) { (void)h; return 1u; }
+static u32 fx_fsize(void *h, u32 *out) { struct fhandle *fh = (struct fhandle *)h; if (!fh || !out) return 0u; *out = N[fh->idx].len; return 1u; }
 static void fx_close(void *h) { free(h); }
 static s32 fx_rename(void *h, const char *p, u32 n, u32 replace) {
     struct fhandle *fh = (struct fhandle *)h; (void)replace;

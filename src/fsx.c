@@ -55,6 +55,7 @@ typedef s32 (FX_KS *fx_close_t)(void *);
 typedef s32 (FX_KS *fx_rw_t)(void *, void *, void *, void *, struct fx_iosb *, void *, u32, void *);
 typedef s32 (FX_KS *fx_qdir_t)(void *, void *, void *, void *, struct fx_iosb *, void *, u32, u32, void *, u32);
 typedef s32 (FX_KS *fx_qvol_t)(void *, struct fx_iosb *, void *, u32, u32);
+typedef s32 (FX_KS *fx_qinfo_t)(void *, struct fx_iosb *, void *, u32, u32);
 typedef s32 (FX_KS *fx_setinfo_t)(void *, struct fx_iosb *, void *, u32, u32);
 typedef s32 (FX_KS *fx_flush_t)(void *, struct fx_iosb *);
 
@@ -205,6 +206,16 @@ static u32 fx_flush(void *h)
     struct fx_iosb io; s32 r;
     fx_busy++; r = ((fx_flush_t)kx_export(198))(h, &io); fx_busy--;
     fx_note(r); return r >= 0;
+}
+/* exact file size via NtQueryInformationFile(FileStandardInformation=5, ordinal 211): 1 and *out, or 0 on error / >=4 GiB (#1330) */
+static u32 fx_fsize(void *h, u32 *out)
+{
+    struct fx_iosb io; u32 info[6]; s32 r;
+    io.status = 0; io.info = 0;
+    fx_busy++; r = ((fx_qinfo_t)kx_export(211))(h, &io, info, sizeof(info), 5u); fx_busy--;
+    fx_note(r);
+    *out = info[2];
+    return (u32)((r >= 0) & (info[3] == 0u));
 }
 /* rename the open file h to the full path p (n chars) over an existing file (replace) or not; the status */
 static s32 fx_rename(void *h, const char *p, u32 n, u32 replace)
@@ -616,7 +627,8 @@ u32 fx_ini_load(u8 *buf, u32 cap)
     fx_dmap();                                                            /* D: usable before anything reads it */
     fx_ini_status = (u32)fx_open(fx_ini_path, sizeof fx_ini_path - 1u, &h, 0x80100000u, 1, 0x60, 0x80);
     if ((s32)fx_ini_status < 0) { SV_BOOT(); return 0; }
-    n = fx_ini_text(buf, fx_rd(h, buf, cap - 1u));            /* fx_rd: at most cap - 1 bytes, 0 on an error: buf[n] stays in the buffer */
+    { u32 sz = 0, lim = cap - 1u, m = (u32)(fx_fsize(h, &sz) & (u32)(sz < lim));
+      n = fx_ini_text(buf, fx_rd(h, buf, lim + ((sz - lim) & (0u - m)))); }            /* fx_fsize + fx_rd: exact file size bounded by cap - 1 */
     fx_close(h);
 #ifdef TELEM
     fx_disk_slow = fx_ini_key(buf, "disk_slow=", 3u);                         /* #258: read once here (dev builds only: the key's feature is) */

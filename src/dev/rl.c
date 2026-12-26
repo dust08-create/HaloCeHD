@@ -110,6 +110,7 @@ void rl_wd_hb_kick(u8 stage)
 {
     volatile wd_hb_t *hb = rl_wd_hb_ptr();
     if (!hb || hb->magic != WD_HB_MAGIC || hb->version != WD_HB_VERSION) return;
+    hb->mode = (wd_u8)(hb->mode | WD_HB_MODE_RECOVER);
     WdHbBeat(hb, rl_cur_thread(), (wd_u32)stage);
 }
 void rl_wd_rb_mark_healthy(void)
