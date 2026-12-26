@@ -12,7 +12,6 @@
     "src/occ_hyb.c",
     "src/occ_level.c",
     "src/occ_objects.c",
-    "src/occ_raster.c",
     "src/occ_scenery.c",
     "src/occ_tests.c",
     "src/dev/cv0.c",

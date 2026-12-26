@@ -739,7 +739,7 @@ occ_dump_write:
     pushad
     cmp     dword [OCC_occ_rec_on], 0
     je      .x
-    cmp     dword [OCC_occ_zb], 0
+    cmp     dword [OCC_occ_valid], 0
     je      .x
     call    occ_xsave
     call    OCC_occ_dump_prep
@@ -759,9 +759,6 @@ occ_dump_write:
     mov     dword [g_fw_err], 0
     mov     esi, OCC_occ_dumphdr
     mov     ecx, 200
-    call    f_write
-    mov     esi, [OCC_occ_zb]
-    mov     ecx, OCC_ZB_BYTES
     call    f_write
     mov     ecx, [OCC_occ_rec_n]
     imul    ecx, ecx, 24

@@ -1,9 +1,8 @@
-; CPU OCCLUSION BUFFER (measurement; FULL stats + BACK+R3): src/occ.c.
-; BSP1 opaque draws (CALL 0x7A2F0 @0x78654) are rasterized into a 256x144 depth
-; buffer; the later env passes (other 0x7A2F0 sites) and the object spheres are
-; tested against it. Nothing is culled yet.
+; GPU OCCLUSION BUFFER (src/occ.c + src/occ_hyb.c, #1232):
+; BSP1 opaque draws and cached scenery render into the GPU 256x144 depth target
+; and stream directly into hi-Z tiles; later env passes and object spheres test
+; against hi-Z.
 ; ---------------------------------------------------------------------------
-OCC_ZB_BYTES equ 256 * 144 * 2
 occ_active:                                   ; -> ZF=0 when culling may run this window
     cmp     byte [0x2D2B80], 0                ; BSP1 enabled this window (ZF=1, EAX kept, when not)
     jne     .pre
@@ -132,32 +131,17 @@ occ_collect:                                  ; -> ZF = 0 when this window has a
     call    occ_xrest
 .x: cmp     dword [OCC_occ_valid], 0          ; (ZF = 1: nothing to fill)
     ret
-occ_depth:                                    ; governor M0: the depth source (OCC_gov_occ_path, src/gov.c; append-only values)
-    cmp     dword [OCC_gov_occ_path], 1       ; OCC_PATH_GPU
-    jne     occ_src_cpu                       ; CPU (M0: always - nothing selects the GPU path yet)
+occ_depth:                                    ; #1232: GPU-only hi-Z collect + BSP1 range walk (CPU raster retired)
 %ifdef OCC_HYB
-    call    occ_xsave                         ; the deadline - the GPU depth into occ_zb if its fence passed (never a
-    call    OCC_hyb_collect                   ; wait); then the walk always (SEAM's ranges, the env cull's input), the BSP raster
-    call    occ_xrest                         ; only if the depth was not ready (occ_draw mode 0 tests hyb_used), scenery + hi-Z
-    call    occ_src_cpu
+    call    occ_xsave
+    call    OCC_hyb_collect                   ; streams GPU depth directly into hiz[]/hizx[]
+    call    occ_xrest
+%endif
+occ_walk_ranges:                              ; walk BSP1 surfaces via 0x54010 to record SEAM/cull ranges (occ_draw mode 0 is a no-op)
 %ifdef TELEM
-    DETONLY call occ_xsave                    ; (the VERIFY mode is a --det-ctr build's, #796)
-    DETONLY call OCC_hyb_verify               ; VERIFY mode (hyb_on 1): GPU vs CPU per texel
-    DETONLY call occ_xrest
+    CV0_CALL1 OCC_cv0_walk, dword 1
 %endif
-    ret
-%endif
-    call    occ_src_gpu
-    jz      occ_src_cpu                       ; GPU depth not ready: the CPU raster now, same window (r1 §4.5)
-    ret
-occ_src_gpu:                                  ; GPU depth source (micro-frame collect + readback): no producer before M1
-    xor     eax, eax                          ; ZF = 1: not ready
-    ret
-occ_src_cpu:                                  ; CPU depth source: this window's BSP1 surfaces via 0x54010 (our callbacks
-%ifdef TELEM
-    CV0_CALL1 OCC_cv0_walk, dword 1                 ; the range walk's own time (src/dev/cv0.c CV_WALK)
-%endif
-    mov     ecx, 0x38BE14                     ; rasterize, nothing is drawn), as 0x54740: surfaces, count, list
+    mov     ecx, 0x38BE14
     mov     eax, [0x38BE10]
     push    0
     push    occ_nop
@@ -168,9 +152,6 @@ occ_src_cpu:                                  ; CPU depth source: this window's 
 %ifdef TELEM
     CV0_CALL1 OCC_cv0_walk, dword 0
 %endif
-    call    occ_xsave                         ; + the scenery drawn last frame, then the hi-Z
-    call    OCC_occ_scen_raster
-    call    occ_xrest
     ret
 occ_finish:                                   ; env triangles culled NOW (BSP1 included), unless last
     cmp     dword [g_occ_mm_l], 0             ; frame's BSP1 drew other ranges (governor M0: never shed by the governor -
