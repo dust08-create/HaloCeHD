@@ -210,6 +210,14 @@ static void occ_pcache_apply(void)
 #endif
     memset(occ_pcache, 0, sizeof(struct pinfo) << occ_pc_bits);
 }
+MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 16u << 10, 16u << 10, 64u << 10, 0u, MEM_FLAG_BACK_Z_LRU | 100u, 0u, PQ_CULL_PC_MISS);
+
+static void occ_pcache_rebind(void *base, uint32_t granted, void *ctx)
+{
+    (void)ctx;
+    if (!base || !granted) { occ_pcache = 0; occ_pc_bytes = 0; return; }
+    occ_pcache_apply();
+}
 static __attribute__((unused)) void occ_objects_mem_release(void)
 {
     mem_release(&occ_h_pcache);
@@ -217,23 +225,18 @@ static __attribute__((unused)) void occ_objects_mem_release(void)
 }
 static void occ_objects_mem_init(void)
 {
-    if (occ_h_pcache.id && mem_pending_shrink(&occ_h_pcache)) {
-        if (mem_ack_shrink(&occ_h_pcache, (u16)MEM_REPORT_NONE) == (u32)MEM_ST_DEGRADED) occ_pcache_apply();
-    }
-    if (occ_pcache && ((u32)(uintptr_t)occ_pcache != occ_h_pcache.base_addr || occ_pc_bytes != occ_h_pcache.granted_bytes)) {
-        occ_pcache_apply();
-    }
     if (!occ_pcache) {
-        mem_contract_t c = {
-            .req = { 0xC107u, 64u, 16u << 10, 16u << 10, 64u << 10, MEM_FLAG_BACK_Z_LRU | 100u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
-            .step_bytes = 0u, .profile = (u8)MEM_PROFILE_CONTINUOUS, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
+        static const mem_client_desc_t d = {
+            .contract = {
+                .req = { 0xC107u, 64u, 16u << 10, 16u << 10, 64u << 10, MEM_FLAG_BACK_Z_LRU | 100u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
+                .step_bytes = 0u, .profile = (u8)MEM_PROFILE_CONTINUOUS, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
+            },
+            .fixed_hdr_bytes = 0u, .elem_bytes = 1u, .grow_quantum = 8u << 10, .disk_max_bytes = 64u << 10,
+            .on_rebind = occ_pcache_rebind, .ctx = 0, .client_id = 0xC107u,
+            .pf_stage = PQ_CULL_PC_MISS, .domain = GOV_DOM_CPU_CACHE, .base_prio = 100u, .reserved = { 0, 0, 0 }
         };
-        if (mem_acquire(&c, &occ_h_pcache) <= (u32)MEM_ST_DEGRADED && occ_h_pcache.base_addr) {
-            occ_pcache_apply();
-            gov_cache_register(&occ_h_pcache, 0xC107u, GOV_DOM_CPU_CACHE, 100u,
-                               16u << 10, 64u << 10, 8u << 10, PQ_CULL_PC_MISS);
-        }
-    }
+        (void)mem_bind_client(&occ_h_pcache, &d);
+    } else (void)mem_need(&occ_h_pcache, occ_pc_bytes);
 }
 OCC_HOT_BEGIN                              /* #1206 Slice D: per-part tests at -O2 (also strength-reduces the u8 / 3 and % 3 node-index divides) */
 static struct pinfo *part_info(const u8 *part, u32 nn)

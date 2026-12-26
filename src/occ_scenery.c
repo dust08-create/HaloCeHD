@@ -50,7 +50,6 @@ static u32 sh_cnt;
 static void sh_clear(void) { u32 i, *m = SH_MAP; for (i = 0; i < SH_N; i++) m[i] = 0xFFFFFFFFu; sh_cnt = 0; }
 
 static int sc_same(const struct scen *e, const float *d);
-static void dch_shrink_poll(void);
 static void sc_calc_layout(u32 bytes, u32 *out_tmax, u32 *out_voff, u32 *out_vmax)
 {
     u32 tmax = ((bytes * 2u) / 5u) / 6u;
@@ -129,40 +128,37 @@ static __attribute__((unused)) void occ_scenery_mem_release(void)
     mem_release(&sc_h_dch);
     occ_sctri = 0; occ_sc_scr = 0; sc_trimax = 0; sc_vmax = 0; sc_ovmax = 0; sc_used = 0; sv_used = 0;
 }
+MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 64u << 10, 240u << 10, 384u << 10, 0u, MEM_FLAG_BACK_Z_LRU | 115u, 0u, PQ_CULL_SC_MISS);
+
+static void sc_tri_rebind(void *base, uint32_t granted, void *ctx)
+{
+    u32 i;
+    (void)ctx;
+    if (!base || !granted) {
+        occ_sctri = 0; sc_tri_bytes = 0; sc_trimax = 0; sc_vmax = 0; sc_used = 0; sv_used = 0;
+        return;
+    }
+    occ_sctri = (float *)base;
+    sc_tri_bytes = granted;
+    sc_calc_layout(sc_tri_bytes, &sc_trimax, &sc_vert_off, &sc_vmax);
+    for (i = 0; i < SC_N; i++) { sc[i].ntri = 0; sc[i].nv = 0; sc[i].state = SC_ST_EMPTY; if (sc[i].datum) sc[i].need = 1; }
+    sc_used = 0; sv_used = 0;
+}
 static void occ_scenery_mem_init(void)
 {
-    dch_shrink_poll();                  /* #1206 Slice D: the decal box cache follows a pending shrink (defined with the decals) */
-    if (sc_h_tri.id && mem_pending_shrink(&sc_h_tri)) {
-        u32 want = mem_pending_shrink(&sc_h_tri), nt, nvoff, nv;
-        sc_calc_layout(want, &nt, &nvoff, &nv);
-        sc_lru_compact(nt, nv, nvoff);
-        if (mem_ack_shrink(&sc_h_tri, (u16)MEM_REPORT_NONE) == (u32)MEM_ST_DEGRADED) {
-            sc_calc_layout(sc_h_tri.granted_bytes, &sc_trimax, &sc_vert_off, &sc_vmax);
-            sc_tri_bytes = sc_h_tri.granted_bytes;
-        }
-    }
-    if (occ_sctri && ((u32)(uintptr_t)occ_sctri != sc_h_tri.base_addr || sc_tri_bytes != sc_h_tri.granted_bytes)) {
-        u32 i;
-        occ_sctri = (float *)(uintptr_t)sc_h_tri.base_addr;
-        sc_tri_bytes = sc_h_tri.granted_bytes;
-        sc_calc_layout(sc_tri_bytes, &sc_trimax, &sc_vert_off, &sc_vmax);
-        for (i = 0; i < SC_N; i++) { sc[i].ntri = 0; sc[i].nv = 0; sc[i].state = SC_ST_EMPTY; if (sc[i].datum) sc[i].need = 1; }
-        sc_used = 0; sv_used = 0;
-    }
     if (!occ_sctri) {
-        mem_contract_t c = {
-            .req = { 0xC104u, 64u, 64u << 10, 240u << 10, 384u << 10, MEM_FLAG_BACK_Z_LRU | 115u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
-            .step_bytes = 0u, .profile = (u8)MEM_PROFILE_CONTINUOUS, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
+        static const mem_client_desc_t d = {
+            .contract = {
+                .req = { 0xC104u, 64u, 64u << 10, 240u << 10, 384u << 10, MEM_FLAG_BACK_Z_LRU | 115u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
+                .step_bytes = 0u, .profile = (u8)MEM_PROFILE_CONTINUOUS, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
+            },
+            .fixed_hdr_bytes = 0u, .elem_bytes = 1u, .grow_quantum = 32u << 10, .disk_max_bytes = 768u << 10,
+            .on_rebind = sc_tri_rebind, .ctx = 0, .client_id = 0xC104u,
+            .pf_stage = PQ_CULL_SC_MISS, .domain = GOV_DOM_CPU_CACHE, .base_prio = 115u, .reserved = { 0, 0, 0 }
         };
-        if (mem_acquire(&c, &sc_h_tri) <= (u32)MEM_ST_DEGRADED && sc_h_tri.base_addr) {
-            occ_sctri = (float *)(uintptr_t)sc_h_tri.base_addr;
-            sc_tri_bytes = sc_h_tri.granted_bytes;
-            sc_calc_layout(sc_tri_bytes, &sc_trimax, &sc_vert_off, &sc_vmax);
-            sc_used = 0; sv_used = 0;
-            gov_cache_register(&sc_h_tri, 0xC104u, GOV_DOM_CPU_CACHE, 115u,
-                               64u << 10, 384u << 10, 32u << 10, PQ_CULL_SC_MISS);
-        }
-    }
+        (void)mem_bind_client(&sc_h_tri, &d);
+    } else (void)mem_need(&sc_h_tri, sc_used * 6u + sv_used * 12u);
+    if (sc_h_dch.id) (void)mem_need(&sc_h_dch, sc_h_dch.granted_bytes);
     /* occ_sc_scr (frame scratch) is NOT acquired here any more (#1206 Slice C): sc_scr_ensure() takes it lazily, only on a cache-build miss or a CPU raster */
 }
 /* #1206 Slice C: lazy per-frame scratch (16/48/64 KB MEM_LIFE_FRAME ARENA, same contract as before). Steady-state GPU frames (0 misses, raster skipped) never call it = 0 B. */
@@ -562,23 +558,29 @@ static void dch_apply(void)                        /* lay the cache out in the g
     for (i = 0; i < n; i++) dch_t[i].k[6] = 0;
     dec_n = 0; dec_gstamp++;
 }
-static void dch_shrink_poll(void)
+MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 34u << 10, 48u << 10, 76u << 10, 0u, 120u, 0u, PQ_CULL_SC_MISS);
+
+static void dch_rebind(void *base, uint32_t granted, void *ctx)
 {
-    if (sc_h_dch.id && dch_t && mem_pending_shrink(&sc_h_dch)) {          /* the decal box cache is only a cache: take the smaller grant, rebuild cold */
-        if (mem_ack_shrink(&sc_h_dch, (u16)MEM_REPORT_NONE) == (u32)MEM_ST_DEGRADED) dch_apply();
-    }
+    (void)ctx;
+    if (!base || !granted) { dch_t = 0; dec_n = 0; return; }
+    dch_apply();
 }
 static u32 dch_alloc(void)
 {
     if (dch_t) return 1;
     {
-        mem_contract_t c = {
-            .req = { 0xC109u, 64u, 34u << 10, 48u << 10, 76u << 10, 120u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
-            .step_bytes = 0u, .profile = (u8)MEM_PROFILE_CONTINUOUS, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
+        static const mem_client_desc_t d = {
+            .contract = {
+                .req = { 0xC109u, 64u, 34u << 10, 48u << 10, 76u << 10, 120u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
+                .step_bytes = 0u, .profile = (u8)MEM_PROFILE_CONTINUOUS, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
+            },
+            .fixed_hdr_bytes = 0u, .elem_bytes = 1u, .grow_quantum = 16u << 10, .disk_max_bytes = 0u,
+            .on_rebind = dch_rebind, .ctx = 0, .client_id = 0xC109u,
+            .pf_stage = PQ_CULL_SC_MISS, .domain = GOV_DOM_CPU_CACHE, .base_prio = 120u, .reserved = { 0, 0, 0 }
         };
-        if (mem_acquire(&c, &sc_h_dch) > (u32)MEM_ST_DEGRADED || !sc_h_dch.base_addr) return 0;
+        if (mem_bind_client(&sc_h_dch, &d) > (u32)MEM_ST_DEGRADED || !dch_t) return 0;
     }
-    dch_apply();
     return 1;
 }
 static struct dch *dch_slot(const u8 *d)

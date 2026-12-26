@@ -102,6 +102,17 @@ int main(void)
     eq("map_end_null", cb_base == 0 && cb_bytes == 0u, 1u);
     eq("map_end_hid0", h.id, 0u);
 
+    /* 6. MEM_FLAG_FENCE_DEFER prevents synchronous decay in mem_frame_tick() */
+    d.contract.req.flags = (u16)(MEM_PRIO_DEFAULT | MEM_FLAG_FENCE_DEFER);
+    d.contract.req.target_bytes = 16384u;
+    cb_calls = 0u;
+    eq("fd_bind", mem_bind_client(&h, &d), MEM_ST_GRANTED);
+    eq("fd_sz0", h.granted_bytes, 16384u);
+    for (i = 0u; i < 125u; i++) mem_frame_tick();
+    eq("fd_kept", h.granted_bytes, 16384u);
+    eq("fd_nocb", cb_calls, 1u);
+    mem_release(&h);
+
     if (fails) return 1;
     printf("OK mem_ioc_hosttest\n");
     return 0;

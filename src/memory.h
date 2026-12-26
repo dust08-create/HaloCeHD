@@ -31,6 +31,7 @@ typedef enum mem_zone_e {
 #define MEM_FLAG_BACK_Z_LRU    0x100u /* req.flags bit 8: Z: LRU disk-backed elastic cache */
 #define MEM_FLAG_LOW_64M       0x200u /* req.flags bit 9: FIXED cached GENERAL < 64 MiB (NV2A DMA_ZETA) */
 #define MEM_FLAG_USAGE_FLOOR   0x400u /* req.flags bit 10: CONTINUOUS reclaim floor = live used_bytes (#1344) */
+#define MEM_FLAG_FENCE_DEFER   0x800u /* req.flags bit 11: defer IoC shrink/reloc until NV2A fence retires (#1360 S7) */
 #define MEM_REPORT_BASE        0x480u /* managed dynamic NV2A report-slot pool (0x480..0x4FF) */
 #define MEM_REPORT_COUNT       128u   /* never 0x000..0x3FF (flares) or >= 0x1000 (dev+0x4CC) */
 #define MEM_REPORT_NONE        0xFFFFu
