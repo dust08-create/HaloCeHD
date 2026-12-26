@@ -467,7 +467,7 @@ gm_lmap:
     jmp     gm_common
 GM_THUNK gm_p2,    GM_P2,    0x075780
 GM_THUNK gm_p3,    GM_P3,    0x054010
-GM_THUNK gm_p4,    GM_P4,    0x054010
+GM_THUNK gm_p4,    GM_P4,    OCC_wldn_p4_pass
 GM_THUNK gm_trs,   GM_TRS,   0x054010
 GM_THUNK gm_p6,    GM_P6,    0x074D10
 GM_THUNK gm_bspe,  GM_FXP,   0x10C300

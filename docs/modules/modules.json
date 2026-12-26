@@ -39,6 +39,7 @@
     "src/gpu_push.c",
     "src/gpu_quad.c",
     "src/gpu_rs.c",
+    "src/wldn_p4.c",
     "src/gpu_span.c",
     "src/gpu_res.c",
     "src/gpu_resolve.c",
