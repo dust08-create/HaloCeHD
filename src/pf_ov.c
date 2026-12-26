@@ -204,7 +204,9 @@ static u16 *ov_line2(u16 *d)                            /* size, AA by name, dyn
         } else {
             d = pf_put(d, g_tfl_cur.tri ? "  TRI" : "  BIL");
         }
-        if (g_tfl_cur.bias_idx) d = pf_put(d, g_tfl_cur.bias_idx == 1u ? " +0.5" : " +1.0");
+        /* #1349: always show mip bias and WLDN step cleanly without hiding at 0 */
+        d = pf_put(d, g_tfl_cur.bias_idx == 2u ? " +1.0" : g_tfl_cur.bias_idx == 1u ? " +0.5" : " +0.0");
+        d = ov_sl(d, " WLDN", gov_lv[7]);
     }
     return d;                                               /* the caller adds the rest and ends the line */
 }
@@ -298,7 +300,7 @@ static u16 *ov_n_l2(u16 *d)                               /* CPU: total, work bu
     d = ov_lab(d, "CPU ", OV_W(FRAME_CPU)); d = pf_put(d, " =");
     d = ov_buckets(d, " TICK ");
     d = ov_lab(d, " | WAIT GPU ", OV_W(GPU_WAITED));
-    if (OV_W(FLARE_WAIT) >= 50u) { d = ov_lab(d, " (FLARE ", OV_W(FLARE_WAIT)); *d++ = ')'; }
+    d = ov_lab(d, " (FLARE ", OV_W(FLARE_WAIT)); *d++ = ')';
     d = ov_wms(pf_put(d, " IDLE "), OV_W(PACE_WAIT) + OV_W(VBL_WAIT));
     *d++ = 0;
     return d;
@@ -325,35 +327,32 @@ static u16 *ov_starve_tag(u16 *d)
     }
     return d;
 }
-static u16 *ov_n_l3(u16 *d)                               /* GPU line 1: busy total + main phases (#1225/#1206: split across L3+L4 to never clip at 720p) */
+/* #1349: inline subcategories under owning parent phases (wrapped by ov_wrap), rename SHD -> LMAP,
+ * and never hide zero-value stats (always show LGT/LMAP/ENVM/DEC, MIRR, CULL, TFILT). */
+static u16 *ov_n_l3(u16 *d)
 {
     const u32 *a = pf_wph_us;
     d = pf_put(d, OV_EST ? "GPU EST " : "GPU "); d = ov_gms(d, OV_W(GPU_BUSY)); d = pf_put(d, " =");
     d = ov_ph(d, a, " PRE ", 0, 3); d = ov_ph(d, a, " OBJ ", 3, 1); d = ov_ph(d, a, " WLD1 ", 4, 1);
     d = ov_ph(d, a, " LIT ", 5, 6);
-    d = ov_ph(d, a, " WLDN ", 11, 6); d = ov_ph(d, a, " FX ", 17, 5); d = ov_ph(d, a, " GLOW ", 22, 2);
+    d = pf_put(d, " (LGT "); d = ov_gms(d, a[6] + a[10]);
+    d = pf_put(d, " LMAP "); d = ov_gms(d, a[5]);
+    d = pf_put(d, " ENVM "); d = ov_gms(d, a[8]);
+    d = pf_put(d, " DEC "); d = ov_gms(d, a[7] + a[9]); *d++ = ')';
+    d = ov_ph(d, a, " WLDN ", 11, 6);
+    d = pf_put(d, " (MIRR "); d = ov_gms(d, pf_mean[PQ_GPU_MIRR]); *d++ = ')';
+    d = ov_ph(d, a, " FX ", 17, 5); d = ov_ph(d, a, " GLOW ", 22, 2);
     d = ov_ph(d, a, " HUD ", 24, 1);
     d = pf_put(d, " PRES "); d = ov_gms(d, a[OV_PH] + pf_gpp);
-    *d++ = 0;
-    return d;
-}
-static u16 *ov_n_l4(u16 *d)                               /* GPU line 2: LIT sub-passes + MIRR/CULL/TFILT + STARVE/PACE/FLIP */
-{
-    const u32 *a = pf_wph_us;
-    d = pf_put(d, "GPU SUB: LGT "); d = ov_gms(d, a[6] + a[10]);
-    d = pf_put(d, " SHD "); d = ov_gms(d, a[5]);
-    d = pf_put(d, " ENVM "); d = ov_gms(d, a[8]);
-    d = pf_put(d, " DEC "); d = ov_gms(d, a[7] + a[9]);
-    if (pf_mean[PQ_GPU_MIRR] >= 50u) { d = pf_put(d, " MIRR "); d = ov_gms(d, pf_mean[PQ_GPU_MIRR]); }
-    if (pf_mean[PQ_CULL_GPU]) { d = pf_put(d, " CULL "); d = ov_gms(d, pf_mean[PQ_CULL_GPU]); }
-    if (pf_mean[PQ_TFILT_GPU]) { d = pf_put(d, " TFILT "); d = ov_gms(d, pf_mean[PQ_TFILT_GPU]); }
+    d = pf_put(d, " CULL "); d = ov_gms(d, pf_mean[PQ_CULL_GPU]);
+    d = pf_put(d, " TFILT "); d = ov_gms(d, pf_mean[PQ_TFILT_GPU]);
     d = ov_glab(d, " | STARVE ", OV_W(GPU_STARVE)); d = ov_starve_tag(d);
     d = ov_glab(d, " PACE ", OV_W(GPU_PACE)); d = ov_glab(d, " FLIP ", OV_W(GPU_FLIP));
     *d++ = 0;
     return d;
 }
 #ifdef PFDBG
-static u16 *ov_tag_tears(u16 *d) { return OV_U32(OVS_TEARS) ? ov_sl(d, " TEARS ", OV_U32(OVS_TEARS)) : d; }   /* FRAME tag: late frames flipped at once, per s */
+static u16 *ov_tag_tears(u16 *d) { return ov_sl(d, " TEARS ", OV_U32(OVS_TEARS)); }   /* #1349: always show TEARS */
 static u16 *ov_d_state(u16 *d)                            /* --dbg-stats: FRAME, TEARS, free memory, IPK */
 {
     const u32 *mm = OV_A32(OVS_MMSTATS);
@@ -371,7 +370,7 @@ static u16 *ov_d_load(u16 *d)                               /* CPU and GPU again
     d = pf_put(d, "CPU "); d = ov_wms(d, OV_W(FRAME_CPU)); *d++ = ' '; d = ov_pct(d, OV_W(FRAME_CPU), fr, 1u);
     d = pf_put(d, OV_EST ? "  GPU EST " : "  GPU "); d = ov_gms(d, OV_W(GPU_BUSY)); *d++ = ' '; d = ov_pct(d, OV_W(GPU_BUSY), fr, pf_gnw);
     d = ov_lab(d, "  WAIT GPU ", OV_W(GPU_WAITED));
-    if (OV_W(FLARE_WAIT) >= 50u) { d = ov_lab(d, " (FLARE ", OV_W(FLARE_WAIT)); *d++ = ')'; }
+    d = ov_lab(d, " (FLARE ", OV_W(FLARE_WAIT)); *d++ = ')';
     d = ov_lab(d, "  PACE ", OV_W(PACE_WAIT));
     d = pf_put(d, gov_last_bn == 2u ? "  BOUND GPU" : "  BOUND CPU");
     *d++ = 0;
@@ -631,7 +630,7 @@ static u16 *ov_build_new(u16 *d)
 #endif
     if (lv) {
         d = ov_n_l1(d, lv);                                 /* FPS: that alone (D-arch-150) */
-        if (lv >= 2u) { d = ov_n_l2(d); d = ov_n_l3(d); d = ov_n_l4(d); }   /* DETAILED: top line, CPU line, and 2-line GPU breakdown */
+        if (lv >= 2u) { d = ov_n_l2(d); d = ov_n_l3(d); }   /* DETAILED: top line, CPU line, and wrapped GPU breakdown */
 #ifdef OV_DEVLINES
         if (lv >= OV_TOP) {                                 /* the top level of a dev (or --dbg-stats) build */
             d = ov_dev_mem(d); d = ov_dev_tag(d);
