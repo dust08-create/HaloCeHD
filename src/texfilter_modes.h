@@ -35,6 +35,12 @@ static const tfl_u32 g_tfl_bias_bits[3] = {
 
 static const tfl_u8 g_tfl_tap_label[5] = { 1u, 1u, 2u, 4u, 8u }; /* d[18] 1..4 -> 1X/2X/4X/8X */
 
+/* Relative textured-phase GPU cost in Q8 (floor = rung 9, #1341).
+ * Gives ~7% tex-phase delta per AF/TRI rung (0..6) and per +0.5 mip bias (7..9). */
+static const tfl_u8 g_tfl_cost_q8[TFL_RUNG_COUNT] = {
+    142u, 124u, 106u, 88u, 70u, 58u, 46u, 36u, 18u, 0u
+};
+
 /* Owner-ratified 10-rung asymmetric ladder (highest quality rung 0 -> floor rung 9): */
 static const tfl_rung_t g_tfl_rungs[TFL_RUNG_COUNT] = {
     { 4u, 4u, 1u, 0u }, /* 0: 8X/8X TRI +0.0 */
