@@ -80,6 +80,22 @@ Depth compression prevents treating the stock depth surface as an ordinary sampl
 
 Convex/concave edge classification and quantized-length LOD are implemented by `sem_cvx` and `sem_lod` in `src/seam_model.c`: concave plain edges cannot be visible silhouettes and are omitted, while concave creases remain interior edges. Open, inconsistent and deforming edges retain their conservative treatment. The four current screen-radius thresholds include a no-draw smallest tier; that remains a gap against the coverage contract.
 
+### Planned GEAA Evolution: Temporal AA, Adaptive Tile Shedding & GPU/Skinning Offload (`#1261`, `#216`, `#1067`, `#218`)
+
+Per owner direction (`2026-12-26`), GEAA evolves into a unified multi-path anti-aliasing subsystem fed by the `32×18` `{luma_max, contrast, velocity}` GPU Hi-Z tile pyramid (see [PERCEPTUAL_TILE_RENDERING.md](../PERCEPTUAL_TILE_RENDERING.md) for the full cross-module spec):
+
+1. **Folded-In 2× Non-Recursive FIR Temporal AA (Still + Slow Pans):**
+   - Owned directly by `geaa` (one unified user `GEAA` feature, not a separate AA toggle).
+   - Uses alternating 2-frame sub-pixel jitter `(-0.25,-0.25) <-> (+0.25,+0.25)` and `0.5 * Raw(N) + 0.5 * Reproj(Raw(N-1))` via bilinear camera reprojection (`M_prev * inv(M_curr)`) reading the untouched triple-buffer `BB[(n-1)%3]` (`0 B` extra RAM, zero flip stalls, strictly 1-frame age cap -> zero cumulative drift).
+   - Strict 4-condition zero-ghosting gate (slow-pan parallax band, tight `psadbw` temporal color delta, zero prev/curr dynamic object or FP weapon overlap + 1-tile guard band, zero Hi-Z depth discontinuity); any failing tile falls back cleanly to `100% Raw(N)` + edge-extrusion GEAA.
+   - High-contrast static / slow-pan tiles passing the temporal gate **skip CPU silhouette selection & GPU edge extrusion completely**.
+2. **Adaptive Low-Contrast & High-Velocity Shedding (`#216`):**
+   - Low-contrast tiles (`contrast < T_c`) and fast-panning / high-velocity tiles (`vel > T_v`) skip both temporal AA and edge extrusion — confining edge-extrusion GEAA strictly to dynamic/moving/disoccluded high-contrast edges.
+3. **GPU Preempt-Queue Offload, Distant Silhouette-Only & Unified Skinning (`#1067`, `#218`):**
+   - Offload GEAA edge/silhouette work onto the NV2A GPU preemption queue (`gpu_preempt`, mirroring `occ_hyb.c`) to relieve CPU hot loops (`sem_record`, `sems_draw`, `sem_select`).
+   - Drop internal crease edges on distant characters (silhouette-only tier; keep full silhouette + creases on near characters).
+   - Consume `#218` unified pre-skinning / shared node-matrix output in `seam_skin.c` (shared with `render_model`, `interp`, `culler`, and `shadows`) to eliminate redundant CPU vertex skinning.
+
 ## Open questions
 
 The current code still has table-miss and LOD coverage gaps; cache wait/eviction thresholds remain informational (`geaa_accept_thresholds.json`, archived in #634 S9 with the acceptance job).
