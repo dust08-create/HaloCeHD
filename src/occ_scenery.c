@@ -1,4 +1,4 @@
-/* occ_scenery.c - scenery occluder cache + raster, debug dump header, decals, particles.
+/* occ_scenery.c - scenery occluder cache, debug dump header, decals, particles.
  * Part of the C module: #included by src/occ.c (one translation unit; the shared types, globals and
  * helpers are declared there and in the files included before this one). */
 #include "helpers.h"
@@ -400,79 +400,7 @@ void occ_scen_end(void)
     else DBG(15);
 }
 
-OCC_HOT_BEGIN                              /* #1206 Slice D: the per-frame scenery raster at -O2 */
-/* occ_fhook, after the BSP walk: rasterize the cached scenery drawn last frame, nearest first */
-void occ_scen_raster(void)
-{
-    CV_SCOPE(CV_SCN);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
-    u32 t0 = PF_R0(CULL), i, k, order[SC_N], m = 0, budget = SC_BUDGET, ts_save;
-    float key[SC_N];
-    T0D_EV(3);
-    DET_WORK(t0d_scn = 0);
-    if (!occ_valid) return;
-#ifdef OCC_HYB
-    if (hyb_used && hyb_scn_used) { if (!hiz_ok) occ_hiz_build(); return; }   /* #1206 Slice B: the GPU pass already drew these occluders (same set, same camera); Slice D: hyb_collect built the hi-Z with the buffer */
-#endif
-    if (!occ_sctri) { if (!hiz_ok) occ_hiz_build(); return; }   /* (always enabled; independent of governor pressure) */
-    for (i = 0; i < SC_N; i++) {
-        struct scen *e = &sc[i];
-        float v[3], z;
-        if (!e->datum || !e->ntri || e->need) continue;
-        if (e->drawn + 1 != occ_frame_no) continue;                         /* drawn last frame only */
-        if (!sc_same(e, e->datum) || ((((const u8 *)e->datum)[0x64]) & 0x1F) != 6) { e->datum = 0; e->ntri = 0; continue; }
-        view(e->sph, v);
-        z = v[2] + e->sph[3];
-        if (z < ZN) continue;                                               /* behind the camera */
-        if (v[2] - e->sph[3] > ZN && e->sph[3] * sxk < SC_MINPX * (v[2] - e->sph[3])) { occ_st.scsmall++; continue; }
-                                                                            /* < SC_MINPX texels radius on screen */
-        key[m] = v[2] - e->sph[3]; order[m++] = i;
-    }
-    for (i = 1; i < m; i++) {                                               /* nearest first */
-        float kk = key[i]; u32 oo = order[i]; int j = (int)i - 1;
-        while (j >= 0 && key[j] > kk) { key[j + 1] = key[j]; order[j + 1] = order[j]; j--; }
-        key[j + 1] = kk; order[j + 1] = oo;
-    }
-    if (m) { sc_scr_ensure(); if (!occ_sc_scr) { if (!hiz_ok) occ_hiz_build(); return; } }   /* #1206 Slice C: CPU raster needs the scratch; GPU-drawn frames returned above with 0 B */
-    if (m) ZB_NEED();                                 /* #1206 Slice D: the buffer clear is lazy */
-    ts_save = occ_twosided; occ_twosided = 1;        /* back faces culled here in world space (cached
-                                                      * order follows the vertex normal), tris < 1 texel skipped */
-    occ_tiny_min = 2.0f;
-    for (k = 0; k < m; k++) {
-        struct scen *e = &sc[order[k]];
-        const u16 *t = SC_IDX + 3u * e->tri0;
-        const float *wv = SC_VERT + 3u * e->v0;
-        float *sv = SC_SCR;
-        if (e->nv > sc_ovmax) continue;                  /* built when a larger scratch was granted */
-        if (e->ntri > budget) break;
-        budget -= e->ntri;
-        occ_st.sc_obj++; occ_st.sc_tris += e->ntri;
-        DET_WORK(t0d_sco[t0d_scn++] = (u8)order[k]);             /* this window's scenery occluders (k < SC_N) */
-        for (i = 0; i < e->nv; i++, wv += 3, sv += 6) {    /* every vertex once: view xyz, screen xyz */
-            v4f x = { wv[0], wv[0], wv[0], wv[0] }, y = { wv[1], wv[1], wv[1], wv[1] }, z = { wv[2], wv[2], wv[2], wv[2] };
-            v4f v = pv_c0 * x + pv_c1 * y + pv_c2 * z + pv_t;   /* SSE */
-            sv[0] = v[0]; sv[1] = v[1]; sv[2] = v[2];
-            if (v[2] >= ZN) {
-                float iz = 1.0f / v[2];
-                v4f vi = { iz, iz, iz, iz }, p = (v * pv_k + pv_kq) * vi + pv_o;
-                sv[3] = p[0]; sv[4] = p[1]; sv[5] = p[2];
-            }
-        }
-        sv = SC_SCR;
-        for (i = 0; i < e->ntri; i++, t += 3) {
-            const float *a = sv + 6u * t[0], *b = sv + 6u * t[1], *c = sv + 6u * t[2];
-            /* facing: world (b-a)x(c-a).(cam-a) > 0  <=>  det[a b c] of the view-space vertices > 0 (view rows
-             * R = F x U, U, F: determinant -|F x U|^2 < 0, and det[a-cam b-cam c-cam] = -(that world value)) */
-            if (a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0]) <= 0.0f) { occ_bf_skip++; continue; }
-            if (a[2] < ZN || b[2] < ZN || c[2] < ZN) { raster_clip(a, b, c); continue; }
-            raster(a + 3, b + 3, c + 3);
-        }
-    }
-    occ_twosided = ts_save; occ_tiny_min = occ_tiny_bsp;
-    {   u32 dt = PF_CLOSE(CULL, t0); occ_st.c_scn += dt; OCS(17, dt); }
-    if (!hiz_ok) occ_hiz_build();                     /* all occluders are in (#1206 Slice D: unless nothing wrote and the GPU readback already built the tiles) */
-}
-
-OCC_HOT_END
+/* #1232: CPU scenery fallback deleted; GPU occ_hyb pass (hy_scn_pack / hy_scn_body) owns scenery depth + hi-Z. */
 /* debug dump image: header + depth buffer + hi-Z + test records (asm writes it) */
 struct odump { u32 magic, ow, oh, nrec, frame, front; float tx0, ty1, sxk, syk; u32 stats[40]; };
 struct odump occ_dumphdr __attribute__((aligned(4)));

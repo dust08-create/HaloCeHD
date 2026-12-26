@@ -1389,7 +1389,7 @@ SE_NI void se_zpe(u32 slot)
 }
 SE_NI float se_occq(const struct se_fr *f, float x, float y)
 {
-    return (float)occ_zb[clampi((int)(y * OH / (float)f->H), 0, OH - 1) * OW + clampi((int)(x * OW / (float)f->W), 0, OW - 1)];
+    return (float)hiz[clampi((int)(y * TH / (float)f->H), 0, TH - 1) * TW + clampi((int)(x * TW / (float)f->W), 0, TW - 1)];
 }
 /* calibration silhouettes (seam2 design 3.2): long, wholly on screen, both opposite vertices on the same minor-axis side (the face
  * side), the far side >= 1.2x deeper and nothing nearer on the face side in occ_zb (flags 8 skips that), the np longest kept as
@@ -1414,7 +1414,7 @@ SE_NI void se_cand_probe(const struct se_set *s, const struct se_fr *f, u32 id, 
     if ((cr[0] > 0.0f) != (cr[1] > 0.0f) || fabsf_(cr[0]) < 0.5f * mj * mj) return;
     seam_st[SM_PRCAND]++;
     mx = 0.5f * (sa[0] + sb[0]); my = 0.5f * (sa[1] + sb[1]); g = cr[0] > 0.0f ? -6.0f : 6.0f;
-    if (!(SE_FLAGS & 8u) && occ_zb) {
+    if (!(SE_FLAGS & 8u) && hiz_ok) {
         float zm = 0.5f * (ca[3] + cb[3]);
         if (se_occq(f, mx + (ax ? g : 0.0f), my + (ax ? 0.0f : g)) * 1.2f * zm > QK || se_occq(f, mx - (ax ? g : 0.0f), my - (ax ? 0.0f : g)) * 0.8f * zm > QK) return;
     }

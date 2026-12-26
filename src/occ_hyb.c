@@ -947,7 +947,6 @@ void hyb_present(u32 res_pending)
 #define HY_TW (HY_W / 8u)                                 /* 8x8 hi-Z tiles in a row of the buffer */
 #define HY_MMX "mm0", "mm1", "mm2", "mm3", "mm4", "mm5", "mm6", "mm7"
 #define HY_EMMS() __asm__ volatile("emms" ::: "memory")
-static u16 hr_h[3][OW] __attribute__((aligned(16)));    /* horizontally eroded rows y-1, y, y+1 (XOR 0x8000) */
 static u32 hy_F; /* q = ((65535 - d) * F) >> 16 */
 static u16 hy_fv[4] __attribute__((aligned(8)));         /* hy_F in the four lanes (rebuilt only when hy_F changed) */
 static u32 hy_fv_f = 0xFFFFFFFFu;
@@ -958,236 +957,9 @@ static inline void hy_fv_set(void)
 	if (hy_fv_f != hy_F) { hy_fv[0] = hy_fv[1] = hy_fv[2] = hy_fv[3] = (u16)hy_F; hy_fv_f = hy_F; }
 }
 
-/* one 256-texel source row -> dst, q (no erode); returns the OR of all results (non-zero test of the row) */
-__attribute__((optimize("O2"))) static u32 hy_rb_fetch(const u32 *src, u16 *dst)
-{
-	u32 any, n = HY_W / 16u;
-	__asm__ volatile(
-		"movq   %[f], %%mm5\n\t"
-		"pcmpeqw %%mm4, %%mm4\n\t"
-		"pxor   %%mm6, %%mm6\n\t"
-		"1:\n\t"
-		"prefetchnta 512(%[s])\n\t"                 /* the next source row */
-		"movq   (%[s]), %%mm0\n\t"
-		"movq   8(%[s]), %%mm1\n\t"
-		"movq   16(%[s]), %%mm2\n\t"
-		"movq   24(%[s]), %%mm3\n\t"
-		"pxor   %%mm4, %%mm0\n\t"                   /* 65535 - d */
-		"pxor   %%mm4, %%mm1\n\t"
-		"pxor   %%mm4, %%mm2\n\t"
-		"pxor   %%mm4, %%mm3\n\t"
-		"pmulhuw %%mm5, %%mm0\n\t"                  /* * F >> 16 */
-		"pmulhuw %%mm5, %%mm1\n\t"
-		"pmulhuw %%mm5, %%mm2\n\t"
-		"pmulhuw %%mm5, %%mm3\n\t"
-		"movq   %%mm0, (%[d])\n\t"
-		"movq   %%mm1, 8(%[d])\n\t"
-		"movq   %%mm2, 16(%[d])\n\t"
-		"movq   %%mm3, 24(%[d])\n\t"
-		"por    %%mm0, %%mm6\n\t"
-		"por    %%mm1, %%mm6\n\t"
-		"por    %%mm2, %%mm6\n\t"
-		"por    %%mm3, %%mm6\n\t"
-		"add    $32, %[s]\n\t"
-		"add    $32, %[d]\n\t"
-		"dec    %[n]\n\t"
-		"jnz    1b\n\t"
-		"movq   %%mm6, %%mm0\n\t"
-		"psrlq  $32, %%mm0\n\t"
-		"por    %%mm0, %%mm6\n\t"
-		"movd   %%mm6, %[any]\n\t"
-		: [s] "+r"(src), [d] "+r"(dst), [n] "+r"(n), [any] "=m"(any)
-		: [f] "m"(hy_fv)
-		: "memory", "cc", HY_MMX);
-	return any;
-}
-
-/* source row y -> hr_h[y % 3]: q ^ 0x8000, then h[x] = min(s[x-1], s[x], s[x+1]) (edges replicated) in the same pass. Aligned qword loads only:
- * lane x-1 / x+1 come from shifting the current qword and OR-ing the neighbour's edge lane (psllq 16 | psrlq 48 on the previous qword, psrlq 16 |
- * psllq 48 on the next one). Texel 0 / 255 replicate through the pad (prev = cur << 48, next = cur's top lane kept in place). */
-__attribute__((optimize("O2"))) static void hy_rb_hrow(const u32 *base, u32 y)
-{
-	const u32 *src = base + y * (HY_W / 2u);
-	u16 *dst = hr_h[y % 3u];
-	u32 n = HY_W / 4u - 1u;                              /* qwords 0..62 in the loop (each reads its successor), 63 after it */
-	__asm__ volatile(
-		"movq   %[f], %%mm5\n\t"
-		"movq   %[k], %%mm7\n\t"
-		"pcmpeqw %%mm4, %%mm4\n\t"
-		"movq   (%[s]), %%mm0\n\t"                  /* cur = q(0) */
-		"pxor   %%mm4, %%mm0\n\t"
-		"pmulhuw %%mm5, %%mm0\n\t"
-		"pxor   %%mm7, %%mm0\n\t"
-		"movq   %%mm0, %%mm6\n\t"
-		"psllq  $48, %%mm6\n\t"                     /* prev of qword 0: texel 0 in the top lane (psrlq 48 -> lane 0 = texel 0) */
-		"1:\n\t"
-		"prefetchnta 128(%[s])\n\t"
-		"movq   8(%[s]), %%mm1\n\t"                 /* next qword */
-		"pxor   %%mm4, %%mm1\n\t"
-		"pmulhuw %%mm5, %%mm1\n\t"
-		"pxor   %%mm7, %%mm1\n\t"
-		"movq   %%mm0, %%mm2\n\t"
-		"psllq  $16, %%mm2\n\t"
-		"movq   %%mm6, %%mm3\n\t"
-		"psrlq  $48, %%mm3\n\t"
-		"por    %%mm3, %%mm2\n\t"                   /* x - 1 */
-		"pminsw %%mm0, %%mm2\n\t"
-		"movq   %%mm0, %%mm3\n\t"
-		"psrlq  $16, %%mm3\n\t"
-		"movq   %%mm1, %%mm6\n\t"
-		"psllq  $48, %%mm6\n\t"
-		"por    %%mm6, %%mm3\n\t"                   /* x + 1 */
-		"pminsw %%mm3, %%mm2\n\t"
-		"movq   %%mm2, (%[d])\n\t"
-		"movq   %%mm0, %%mm6\n\t"                   /* prev = cur */
-		"movq   %%mm1, %%mm0\n\t"                   /* cur = next */
-		"add    $8, %[s]\n\t"
-		"add    $8, %[d]\n\t"
-		"dec    %[n]\n\t"
-		"jnz    1b\n\t"
-		"movq   %%mm0, %%mm2\n\t"                   /* qword 63: x + 1 of its last lane is texel 255 itself */
-		"psllq  $16, %%mm2\n\t"
-		"psrlq  $48, %%mm6\n\t"
-		"por    %%mm6, %%mm2\n\t"
-		"pminsw %%mm0, %%mm2\n\t"
-		"movq   %%mm0, %%mm3\n\t"
-		"psrlq  $16, %%mm3\n\t"
-		"movq   %%mm0, %%mm1\n\t"
-		"psrlq  $48, %%mm1\n\t"
-		"psllq  $48, %%mm1\n\t"
-		"por    %%mm1, %%mm3\n\t"
-		"pminsw %%mm3, %%mm2\n\t"
-		"movq   %%mm2, (%[d])\n\t"
-		: [s] "+r"(src), [d] "+r"(dst), [n] "+r"(n)
-		: [f] "m"(hy_fv), [k] "m"(hy_kx)
-		: "memory", "cc", HY_MMX);
-}
-
-/* d[x] = (min(a[x], b[x], c[x])) ^ 0x8000; returns the OR of the results */
-__attribute__((optimize("O2"))) static u32 hy_rb_vmin(const u16 *a, const u16 *b, const u16 *c, u16 *d)
-{
-	__INTPTR_TYPE__ i = -(__INTPTR_TYPE__)(OW * 2u); /* pointer-sized: the hosttest also builds this on a 64-bit host */
-	u32 any;
-	a += OW; b += OW; c += OW; d += OW;
-	__asm__ volatile(
-		"movq   %[k], %%mm7\n\t"
-		"pxor   %%mm6, %%mm6\n\t"
-		"1:\n\t"
-		"movq   (%[a],%[i]), %%mm0\n\t"
-		"movq   (%[b],%[i]), %%mm1\n\t"
-		"movq   (%[c],%[i]), %%mm2\n\t"
-		"movq   8(%[a],%[i]), %%mm3\n\t"
-		"movq   8(%[b],%[i]), %%mm4\n\t"
-		"movq   8(%[c],%[i]), %%mm5\n\t"
-		"pminsw %%mm1, %%mm0\n\t"
-		"pminsw %%mm4, %%mm3\n\t"
-		"pminsw %%mm2, %%mm0\n\t"
-		"pminsw %%mm5, %%mm3\n\t"
-		"pxor   %%mm7, %%mm0\n\t"
-		"pxor   %%mm7, %%mm3\n\t"
-		"movq   %%mm0, (%[d],%[i])\n\t"
-		"movq   %%mm3, 8(%[d],%[i])\n\t"
-		"por    %%mm0, %%mm6\n\t"
-		"por    %%mm3, %%mm6\n\t"
-		"add    $16, %[i]\n\t"
-		"jnz    1b\n\t"
-		"movq   %%mm6, %%mm0\n\t"
-		"psrlq  $32, %%mm0\n\t"
-		"por    %%mm0, %%mm6\n\t"
-		"movd   %%mm6, %[any]\n\t"
-		: [i] "+r"(i), [any] "=m"(any)
-		: [a] "r"(a), [b] "r"(b), [c] "r"(c), [d] "r"(d), [k] "m"(hy_kx)
-		: "memory", "cc", HY_MMX);
-	return any;
-}
-
-/* GPU depth surface k row y -> dst[OW] (q, HF_ERODE: 3x3 min with replicated edges); returns non-zero when the row has any q. No emms: see above */
-__attribute__((optimize("O2"))) static u32 hy_rowto_ne(u32 k, u32 y, u16 *dst)
-{
-	const u32 *base = (const u32 *)(hyb_va + k * HY_BYTES);
-	hy_fv_set();
-	if (!(hyb_fl & HF_ERODE)) return hy_rb_fetch(base + y * (HY_W / 2u), dst);
-	if (y == 0) hy_rb_hrow(base, 0);
-	if (y + 1u < OH) hy_rb_hrow(base, y + 1u);
-	return hy_rb_vmin(hr_h[(y ? y - 1u : 0u) % 3u], hr_h[y % 3u], hr_h[(y + 1u < OH ? y + 1u : y) % 3u], dst);
-}
-
-__attribute__((unused, optimize("O2"))) static u32 hy_rowto(u32 k, u32 y, u16 *dst)
-{
-	u32 any = hy_rowto_ne(k, y, dst);
-	HY_EMMS();
-	return any;
-}
-
-/* the 8 buffer rows at r (OW texels apart) -> the min (hz) and max (hx) q of each of the 32 8x8 tiles = occ_hiz_build's hiz / hizx for one tile
- * band, from rows still in L1 (unsigned min / max as pminsw / pmaxsw on q ^ 0x8000) */
-#define HY_TR(o) \
-		"movq   " #o "(%[r]), %%mm3\n\t" \
-		"movq   " #o "+8(%[r]), %%mm4\n\t" \
-		"pxor   %%mm7, %%mm3\n\t" \
-		"pxor   %%mm7, %%mm4\n\t" \
-		"pminsw %%mm3, %%mm0\n\t" \
-		"pminsw %%mm4, %%mm0\n\t" \
-		"pmaxsw %%mm3, %%mm2\n\t" \
-		"pmaxsw %%mm4, %%mm2\n\t"
-__attribute__((optimize("O2"))) static void hy_rb_tiles(const u16 *r, u16 *hz, u16 *hx)
-{
-	u32 n = HY_TW, t;
-	__asm__ volatile(
-		"movq   %[k], %%mm7\n\t"
-		"1:\n\t"
-		"movq   (%[r]), %%mm0\n\t"
-		"movq   8(%[r]), %%mm1\n\t"
-		"pxor   %%mm7, %%mm0\n\t"
-		"pxor   %%mm7, %%mm1\n\t"
-		"movq   %%mm0, %%mm2\n\t"
-		"pminsw %%mm1, %%mm0\n\t"
-		"pmaxsw %%mm1, %%mm2\n\t"
-		HY_TR(512) HY_TR(1024) HY_TR(1536) HY_TR(2048) HY_TR(2560) HY_TR(3072) HY_TR(3584)
-		"pshufw $0x4E, %%mm0, %%mm3\n\t"
-		"pshufw $0x4E, %%mm2, %%mm4\n\t"
-		"pminsw %%mm3, %%mm0\n\t"
-		"pmaxsw %%mm4, %%mm2\n\t"
-		"pshufw $0xB1, %%mm0, %%mm3\n\t"
-		"pshufw $0xB1, %%mm2, %%mm4\n\t"
-		"pminsw %%mm3, %%mm0\n\t"
-		"pmaxsw %%mm4, %%mm2\n\t"
-		"pxor   %%mm7, %%mm0\n\t"
-		"pxor   %%mm7, %%mm2\n\t"
-		"movd   %%mm0, %[t]\n\t"
-		"movw   %w[t], (%[hz])\n\t"
-		"movd   %%mm2, %[t]\n\t"
-		"movw   %w[t], (%[hx])\n\t"
-		"add    $16, %[r]\n\t"
-		"add    $2, %[hz]\n\t"
-		"add    $2, %[hx]\n\t"
-		"dec    %[n]\n\t"
-		"jnz    1b\n\t"
-		: [r] "+r"(r), [hz] "+r"(hz), [hx] "+r"(hx), [n] "+r"(n), [t] "=&r"(t)
-		: [k] "m"(hy_kx)
-		: "memory", "cc", HY_MMX);
-}
-
-/* The whole GPU depth surface k -> zb (q, eroded when HF_ERODE) + its tile hi-Z (hz = min, hx = max q per 8x8 tile; the same values occ_hiz_build
- * computes) + the written span per row (a row with any q: the full width, else untouched = empty), in 8-row bands with one emms each: the buffer is
- * read once, while the band is still in L1, instead of again in a separate 72 KB pass. */
-__attribute__((optimize("O2"))) static void hy_collect_zb(u32 k, u16 *zb, u16 *hz, u16 *hx, u8 *x0, u8 *x1)
-{
-	u32 ty, y;
-	for (ty = 0; ty < OH / 8u; ty++) {
-		for (y = ty * 8u; y < ty * 8u + 8u; y++) {
-			if (hy_rowto_ne(k, y, zb + y * OW)) { x0[y] = 0; x1[y] = (u8)(OW - 1u); }
-			else { x0[y] = 0xFFu; x1[y] = 0; }
-		}
-		hy_rb_tiles(zb + ty * 8u * OW, hz + ty * HY_TW, hx + ty * HY_TW);
-		HY_EMMS();
-	}
-}
-
-/* #1282 (#1261 S1): single-pass fused PIII MMX/SSE1 (pxor/pmulhuw/pminsw/pmaxsw/pshufw/prefetchnta, NO SSE2).
+/* #1232 / #1282: single-pass PIII MMX/SSE1 (pxor/pmulhuw/pminsw/pmaxsw/pshufw/prefetchnta, NO SSE2).
  * Streams 8 rows of cached WB LIN_D16 hy_z[k] (512 B/row) per tile band -> converts q = ((65535 - d) * hy_F) >> 16,
- * writes exact occ_zb once, and computes REAL min_q (hz) and max_q (hx) per 8x8 tile in registers.
- * Eliminates the 3-pass 3x3 erode (hr_h) and the second 72 KB occ_zb read in hy_rb_tiles while keeping 100% exact per-texel culling. */
+ * and computes REAL min_q (hz) and max_q (hx) per 8x8 tile in registers with ZERO 72 KB occ_zb writes. */
 #define HY_FR(o) \
 		"movq    " #o "(%[s]), %%mm2\n\t" \
 		"movq    " #o "+8(%[s]), %%mm3\n\t" \
@@ -1195,15 +967,13 @@ __attribute__((optimize("O2"))) static void hy_collect_zb(u32 k, u16 *zb, u16 *h
 		"pxor    %%mm4, %%mm3\n\t" \
 		"pmulhuw %%mm5, %%mm2\n\t" \
 		"pmulhuw %%mm5, %%mm3\n\t" \
-		"movntq  %%mm2, " #o "(%[d])\n\t" \
-		"movntq  %%mm3, " #o "+8(%[d])\n\t" \
 		"pxor    %%mm7, %%mm2\n\t" \
 		"pxor    %%mm7, %%mm3\n\t" \
 		"pminsw  %%mm2, %%mm0\n\t" \
 		"pminsw  %%mm3, %%mm0\n\t" \
 		"pmaxsw  %%mm2, %%mm6\n\t" \
 		"pmaxsw  %%mm3, %%mm6\n\t"
-__attribute__((optimize("O2"))) static void hy_collect_zb_fused_strip(const u16 *s, u16 *d, u16 *hz, u16 *hx)
+__attribute__((optimize("O2"))) static void hy_collect_hiz_strip(const u16 *s, u16 *hz, u16 *hx)
 {
 	u32 n = HY_TW, t;
 	__asm__ volatile(
@@ -1218,8 +988,6 @@ __attribute__((optimize("O2"))) static void hy_collect_zb_fused_strip(const u16 
 		"pxor    %%mm4, %%mm1\n\t"
 		"pmulhuw %%mm5, %%mm0\n\t"
 		"pmulhuw %%mm5, %%mm1\n\t"
-		"movntq  %%mm0, (%[d])\n\t"
-		"movntq  %%mm1, 8(%[d])\n\t"
 		"pxor    %%mm7, %%mm0\n\t"
 		"pxor    %%mm7, %%mm1\n\t"
 		"movq    %%mm0, %%mm6\n\t"
@@ -1241,33 +1009,26 @@ __attribute__((optimize("O2"))) static void hy_collect_zb_fused_strip(const u16 
 		"movd    %%mm6, %[t]\n\t"
 		"movw    %w[t], (%[hx])\n\t"
 		"add     $16, %[s]\n\t"
-		"add     $16, %[d]\n\t"
 		"add     $2, %[hz]\n\t"
 		"add     $2, %[hx]\n\t"
 		"dec     %[n]\n\t"
 		"jnz     1b\n\t"
-		: [s] "+r"(s), [d] "+r"(d), [hz] "+r"(hz), [hx] "+r"(hx), [n] "+r"(n), [t] "=&r"(t)
+		: [s] "+r"(s), [hz] "+r"(hz), [hx] "+r"(hx), [n] "+r"(n), [t] "=&r"(t)
 		: [k] "m"(hy_kx), [f] "m"(hy_fv)
 		: "memory", "cc", HY_MMX);
 }
 
-__attribute__((optimize("O2"))) static void hy_collect_zb_fused(u32 k, u16 *zb, u16 *hz, u16 *hx, u8 *x0, u8 *x1)
+__attribute__((optimize("O2"))) static void hy_collect_hiz(u32 k, u16 *hz, u16 *hx, u8 *x0, u8 *x1)
 {
 	const u16 *base = (const u16 *)(hyb_va + k * HY_BYTES);
 	u32 ty, y;
 	hy_fv_set();
 	for (ty = 0u; ty < OH / 8u; ty++) {
-		hy_collect_zb_fused_strip(base + ty * 8u * HY_W, zb + ty * 8u * OW, hz + ty * HY_TW, hx + ty * HY_TW);
+		hy_collect_hiz_strip(base + ty * 8u * HY_W, hz + ty * HY_TW, hx + ty * HY_TW);
 		HY_EMMS();
 	}
-	__asm__ volatile("sfence" ::: "memory");
 	for (y = 0u; y < OH; y++) { x0[y] = 0u; x1[y] = (u8)(OW - 1u); }
 }
-
-#ifdef DETCTR
-static u16 hr_out[OW] __attribute__((aligned(16)));
-__attribute__((optimize("O2"))) static const u16 *hy_row(u32 k, u32 y) { hy_rowto(k, y, hr_out); return hr_out; }
-#endif
 /* HY_RB_END */
 #ifdef TELEM
 static void hy_lat(u32 e)
@@ -1325,16 +1086,11 @@ u32 hyb_collect(void)
 #endif
 	t0 = PF_R0(CULL_HYB);
 	hy_F = (u32)(0.995f * 0.02f / hy_ecam.nearc * 65536.0f);
-	if (hy_hiz_fast) {
-		/* #1282 (#1261 S1): single-pass fused PIII MMX hy_z -> occ_zb + real hiz/hizx (drops 3-pass erode & second 72 KB read) */
-		hy_collect_zb_fused(hp.k, occ_zb, hiz, hizx, zx0, zx1);
-	} else {
-		/* #1206 Slice D: depth -> occ_zb AND the tile hi-Z in one banded pass; every texel of occ_zb is rewritten, so the lazy clear is void */
-		hy_collect_zb(hp.k, occ_zb, hiz, hizx, zx0, zx1);
-	}
-	zb_clr = occ_zb; occ_zb_dirty = 0; hiz_ok = 1;
+	/* #1232: GPU-only hi-Z readback (zero 72 KB occ_zb writes) */
+	hy_collect_hiz(hp.k, hiz, hizx, zx0, zx1);
+	hiz_ok = 1;
 	hyb_used = 1; HY_ST_INC(H_USED); hy_code(HC_USED);
-	if (hp.scn_ok) { hyb_scn_used = 1; HY_ST_INC(H_SCN_USED); }   /* #1206 Slice B: occ_scen_raster only builds the hi-Z */
+	if (hp.scn_ok) { hyb_scn_used = 1; HY_ST_INC(H_SCN_USED); }
 	hy_rb_cyc = PF_CLOSE(CULL_HYB, t0);
 	HY_ST_ADD(H_RB_US, hy_us(hy_rb_cyc));
 	HY_ST_INC(H_RB_N);
@@ -1342,33 +1098,8 @@ u32 hyb_collect(void)
 }
 
 #ifdef DETCTR
-/* VERIFY (hyb_on 1), after CPU raster + scenery + hi-Z: per-texel GPU q vs CPU q */
-void hyb_verify(void)
-{
-	CV_SCOPE(CV_HYB);
-	DEV_SCOPE();
-	u32 y, x, un = 0, ag = 0, lo = 0, tex = 0, mx = 0, t0 = rdtsc32();
-	static u8 ut[(OH / 8u) * (OW / 8u)];
-	if (!hp.on || !hp.verify || !(hp.code & HC_READY) || hp.fno != occ_frame_no || !occ_valid || !hyb_va) return;
-	hp.verify = 2;
-	for (x = 0; x < sizeof ut; x++) ut[x] = 0;
-	hy_F = (u32)(0.995f * 0.02f / hy_ecam.nearc * 65536.0f);
-	for (y = 0; y < OH; y++) {
-		const u16 *q = hy_row(hp.k, y), *c = occ_zb + y * OW;
-		for (x = 0; x < OW; x++) {
-			u32 g = q[x], v = c[x], tol = 1u + v / 64u;
-			if (!g && !v) continue;
-			tex++;
-			if (g > v + tol) { un++; ut[(y >> 3) * (OW / 8u) + (x >> 3)] = 1; if (g - v > mx) mx = g - v; }
-			else if (g + tol < v) lo++;
-			else ag++;
-		}
-	}
-	for (x = 0; x < sizeof ut; x++) hyb_st[H_V_UTILE] += ut[x];
-	hyb_st[H_V_FR]++; hyb_st[H_V_TEX] += tex; hyb_st[H_V_UNSAFE] += un; hyb_st[H_V_LOST] += lo; hyb_st[H_V_AGREE] += ag;
-	if (mx > hyb_st[H_V_MAXDQ]) hyb_st[H_V_MAXDQ] = mx;
-	hyb_st[H_RB_US] += hy_us(rdtsc32() - t0); hyb_st[H_RB_N]++;
-}
+/* #1232: legacy CPU rasterizer retired; keep no-op DETCTR stub for link compatibility */
+void hyb_verify(void) {}
 #endif
 
 /* occ_cull_ranges (after BSP1): check if a late fence landed by now */

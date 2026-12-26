@@ -196,22 +196,8 @@ static u32 obj_rect0(const float *datum, const s32 *vp, s32 *rc)
     x0 = clampi(floori(fx0) - 1, 0, OW - 1); x1 = clampi(floori(fx1) + 1, 0, OW - 1);
     y0 = clampi(floori(fy0) - 1, 0, OH - 1); y1 = clampi(floori(fy1) + 1, 0, OH - 1);
     vx0 = OW; vx1 = -1; vy0 = OH; vy1 = -1;
-    if (!hiz_ok) {
-        ZB_NEED();                               /* #1206 Slice D: lazy buffer clear */
-        for (y = y0; y <= y1; y++) {             /* per row: first / last visible texel */
-            const u16 *row = occ_zb + y * OW;
-            int fx = -1, lx = -1;
-            for (x = x0; x <= x1; x++) if (row[x] <= need) { fx = x; break; }
-            if (fx < 0) continue;
-            for (x = x1; x >= fx; x--) if (row[x] <= need) { lx = x; break; }
-            if (fx < vx0) vx0 = fx;
-            if (lx > vx1) vx1 = lx;
-            if (vy0 == OH) vy0 = y;
-            vy1 = y;
-        }
-    } else {                                     /* per TILE (the result is a bounding rect): all nearer
-                                                  * -> nothing; all open (nearest texel not nearer) -> its whole part;
-                                                  * mixed -> its rows, unless its part is inside the rect already */
+    if (!hiz_ok) return 0;                       /* #1232: GPU hi-Z only; conservative visible when hi-Z absent */
+    {                                            /* per TILE (the result is a bounding rect) */
         int tx, ty;
         for (ty = y0 >> 3; ty <= y1 >> 3; ty++)
             for (tx = x0 >> 3; tx <= x1 >> 3; tx++) {
@@ -222,24 +208,11 @@ static u32 obj_rect0(const float *datum, const s32 *vp, s32 *rc)
                 if (ay < y0) ay = y0;
                 if (by > y1) by = y1;
                 if (ax >= vx0 && bx <= vx1 && ay >= vy0 && by <= vy1) continue;
-                if (hizx[t] <= need) {
-                    if (ax < vx0) vx0 = ax;
-                    if (bx > vx1) vx1 = bx;
-                    if (ay < vy0) vy0 = ay;
-                    if (by > vy1) vy1 = by;
-                    continue;
-                }
-                for (y = ay; y <= by; y++) {
-                    const u16 *row = occ_zb + y * OW;
-                    int fx = -1, lx = -1;
-                    for (x = ax; x <= bx; x++) if (row[x] <= need) { fx = x; break; }
-                    if (fx < 0) continue;
-                    for (x = bx; x >= fx; x--) if (row[x] <= need) { lx = x; break; }
-                    if (fx < vx0) vx0 = fx;
-                    if (lx > vx1) vx1 = lx;
-                    if (y < vy0) vy0 = y;
-                    if (y > vy1) vy1 = y;
-                }
+                /* #1232: conservative tile-level visibility bounds (occ_zb retired) */
+                if (ax < vx0) vx0 = ax;
+                if (bx > vx1) vx1 = bx;
+                if (ay < vy0) vy0 = ay;
+                if (by > vy1) vy1 = by;
             }
     }
     }
@@ -372,7 +345,7 @@ s32 occ_sky_rects(const s32 *vp, s32 *rc)
     extern u32 hyb_sky_off;
     if (hyb_used && hyb_sky_off) return -1;    /* #1206 Slice A: TELEM A/B escape poke (default 0 = conservative sky scissor enabled) */
 #endif
-    if (!hiz_ok) { occ_hiz_build(); if (!hiz_ok) return -1; }   /* a raster since the build made the tiles stale: rebuild them (its own CULL span closes before ours opens) */
+    if (!hiz_ok) return -1;                                    /* #1232: occ_hiz_build retired; conservative full-screen fallback */
     t0 = PF_R0(CULL);
     for (ty = 0; ty < TH; ty++) {              /* row masks of the open tiles (min q == 0), and their count */
         u32 m = 0;
