@@ -1120,7 +1120,11 @@ uint32_t mem_bind_client(mem_handle_t *h, const mem_client_desc_t *d)
         if (sl->profile == (u8)MEM_PROFILE_STEPPED || sl->profile == (u8)MEM_PROFILE_CONTINUOUS) {
             (void)mem_elastic_bind(h, d->client_id, d->pf_stage, d->base_prio);
 #if !defined(H7_MEMORY_HOSTTEST) && !defined(H7_GOV_ARBITER_HOSTTEST)
-            if (d->grow_quantum && d->contract.req.max_bytes > d->contract.req.min_bytes)
+            if (
+#ifdef TELEM
+                !mem_in_drill &&
+#endif
+                d->grow_quantum && d->contract.req.max_bytes > d->contract.req.min_bytes)
                 gov_cache_register(h, d->client_id, d->domain, d->base_prio,
                                    d->contract.req.min_bytes, d->contract.req.max_bytes, d->grow_quantum, d->pf_stage);
 #endif
