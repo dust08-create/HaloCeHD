@@ -157,9 +157,7 @@ static uint32_t wkdm_dbuf[1024] __attribute__((aligned(16)));
 
 static inline uint32_t wkdm_rdtsc_lo(void)
 {
-    uint32_t lo, hi;
-    __asm__ __volatile__("rdtsc" : "=a"(lo), "=d"(hi));
-    return lo;
+    return pf_now();
 }
 
 static void dev_wkdm_run(void)
