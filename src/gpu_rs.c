@@ -200,3 +200,5 @@ __asm__(".text\n"
         "    movl 12(%esp), %ebx\n"
         "    jmp  0x181956\n");
 
+#include "wldn_p4.c"                    /* #1297/#1337: BSP Pass 4 (0x75C10) lossless sub-1-LSB reflection skip + live-pokable step */
+
