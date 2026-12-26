@@ -420,6 +420,16 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
             g_1080_field_inv = res_field_inv_for_enc(enc);
         }
         c->set_video_mode(pp, c->surfhelp());
+        /* #1339: shift NV2A PRAMDAC FP_VSYNC_START/END +4 frame lines (+2 field lines, preserving
+         * interlace parity) on Focus/Xcalibur 1080i so line 1079 doesn't wrap to top scanline 0. */
+        if (pp[0x04 / 4] >= 1080u) {
+            volatile u32 *fp_vs = (volatile u32 *)0xFD68080Cu;
+            volatile u32 *fp_ve = (volatile u32 *)0xFD680810u;
+            u32 vs = *fp_vs, ve = *fp_ve;
+            u32 adj = (u32)(g_1080_field_inv == 1u) & (u32)(vs == 1083u) & (u32)(ve == 1093u);
+            *fp_vs = vs + (adj << 2);
+            *fp_ve = ve + (adj << 2);
+        }
 
         /* --- render target = new back buffer + depth */
         depth = (RES_SW_U32P(c->d3d_dev + 0x2198)[0] != 0)
