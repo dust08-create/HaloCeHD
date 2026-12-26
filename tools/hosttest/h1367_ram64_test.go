@@ -28,9 +28,11 @@ static void detect_ram(uint32_t tot_pg)
 	g_ram64 = (uint32_t)(tot_pg <= 16384u);
 }
 
-static void sim64_sample(uint32_t tot_pg, uint32_t avail_pg, uint32_t dv_mem, uint32_t dv_img)
+static void sim64_sample(uint32_t tot_pg, uint32_t avail_pg, uint32_t arena_free_b, uint32_t dv_mem, uint32_t dv_img)
 {
-	uint32_t raw_kb = (tot_pg > avail_pg) ? ((tot_pg - avail_pg) << 2) : 0u;
+	uint32_t krnl_kb = (tot_pg > avail_pg) ? ((tot_pg - avail_pg) << 2) : 0u;
+	uint32_t arena_kb = arena_free_b >> 10;
+	uint32_t raw_kb = krnl_kb > arena_kb ? (krnl_kb - arena_kb) : 0u;
 	uint32_t dv_kb = (dv_mem + dv_img + OXOS_WD_DELTA_B) >> 10;
 	uint32_t est_kb = raw_kb > dv_kb ? (raw_kb - dv_kb) : 0u;
 	g_sim64_raw_kb = raw_kb; g_sim64_dv_kb = dv_kb; g_sim64_est_rel_kb = est_kb;
@@ -47,23 +49,22 @@ int main(void)
 	detect_ram(32768u);
 	assert(g_ram_mb == 128u && g_ram64 == 0u);
 
-	/* Release-equivalent RAM subtraction: dv_mem (4 MiB) + dv_img (256 KiB) + 16 KiB = 4368 KiB */
+	/* Release-equivalent RAM subtraction: kernel 77380 KiB - 22000 KiB idle arena - 1633 KiB dv = 53747 KiB <= 65536 (main menu clean!) */
 	set_sim64 = 1u;
-	/* Raw used = 68000 KiB -> est_release = 68000 - 4368 = 63632 KiB <= 65536 KiB (NO OOM!) */
-	sim64_sample(32768u, 32768u - (68000u >> 2), 4u << 20, 256u << 10);
-	assert(g_sim64_dv_kb == 4368u);
-	assert(g_sim64_est_rel_kb == 63632u);
+	sim64_sample(32768u, 32768u - (77380u >> 2), 22000u << 10, 1400u << 10, 217u << 10);
+	assert(g_sim64_raw_kb == 55380u);
 	assert(g_sim64_oom_hit == 0u);
 
-	/* Raw used = 72000 KiB -> est_release = 72000 - 4368 = 67632 KiB > 65536 KiB (OOM LATCHED!) */
-	sim64_sample(32768u, 32768u - (72000u >> 2), 4u << 20, 256u << 10);
-	assert(g_sim64_est_rel_kb == 67632u);
+	/* In-level 720p: kernel 80000 KiB - 6000 KiB idle arena - 4368 KiB dv = 69632 KiB > 65536 (OOM LATCHED!) */
+	sim64_sample(32768u, 32768u - (80000u >> 2), 6000u << 10, 4u << 20, 256u << 10);
+	assert(g_sim64_dv_kb == 4368u);
+	assert(g_sim64_est_rel_kb == 69632u);
 	assert(g_sim64_oom_hit == 1u);
-	assert(g_sim64_peak_kb == 67632u);
+	assert(g_sim64_peak_kb == 69632u);
 
 	/* Toggling 64MB SIM off clears latch cleanly */
 	set_sim64 = 0u;
-	sim64_sample(32768u, 32768u - (72000u >> 2), 4u << 20, 256u << 10);
+	sim64_sample(32768u, 32768u - (80000u >> 2), 6000u << 10, 4u << 20, 256u << 10);
 	assert(g_sim64_oom_hit == 0u);
 
 	puts("OK h1367_ram64");
