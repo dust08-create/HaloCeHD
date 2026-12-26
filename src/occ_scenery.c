@@ -698,9 +698,10 @@ have_box:
         if (stack >= lim) {
             /* #1342: keep newest overlapping decal; permanently cull older so culled decals never resurrect */
             if (old_i < DEC_MAXD && (s16)(salt - dec_salt[old_i]) > 0) {
-                if (dec_ce[old_i]) DCH_SETST(dec_ce[old_i], 3u);
+                if (dec_ce[old_i] && (u16)dec_ce[old_i]->k[0] == dec_salt[old_i] && dec_ce[old_i]->k[1] == tag)
+                    DCH_SETST(dec_ce[old_i], 3u);
                 dec_c[old_i][0] = c[0]; dec_c[old_i][1] = c[1]; dec_c[old_i][2] = c[2]; dec_c[old_i][3] = sz;
-                dec_salt[old_i] = salt; dec_ce[old_i] = ce;
+                dec_salt[old_i] = salt; dec_ce[old_i] = ce; /* stays in old_i's grid cell (|c - old_c| < 0.75*sz <= 1.0) */
                 occ_st.decstack++;
                 return 0;
             }
