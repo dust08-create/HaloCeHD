@@ -75,6 +75,9 @@ static u8  lsky_saved_1f99cf;
 static u8  lsky_saved_2e352a;
 static u8  lsky_z_pushed;
 static u32 lsky_saved_vsm[32];
+#ifndef H7_LATE_SKY_HOSTTEST
+static struct gpu_ctx lsky_ctx;
+#endif
 
 static inline u32 late_sky_gate_eval(u8 enable, u8 sky_on, u16 is_mirror, u32 bink_handle)
 {
@@ -136,6 +139,7 @@ u32 late_sky_begin_late(void)
     LSKY_LIGHT_COUNT   = LSKY_LIGHT_CAP;  /* 0x091BE0 early-returns when count >= 8 (no dup lights) */
     g_late_sky_mode    = LSKY_DRAW;
 #ifndef H7_LATE_SKY_HOSTTEST
+    gpu_ctx_save(&lsky_ctx);              /* #1287: isolate 0x17FCC0 sky PS/VS/combiner/RS mutations from 0x05E270 */
     if (g_lsky_seam_clear && !(*(const volatile u8 *)0x002E4068u)) {
         static const u32 s_mark[8][2] = {
             { TF_RS_SEN, 1u }, { 0x7Du, 0x1E00u }, { 68u, 0x1E00u }, { 69u, 0x1E01u },
@@ -157,11 +161,18 @@ void late_sky_end_late(void)
     LSKY_FLAG_1F99CF   = lsky_saved_1f99cf;
     LSKY_FLAG_2E352A   = lsky_saved_2e352a;
 #ifndef H7_LATE_SKY_HOSTTEST
+    gpu_ctx_restore(&lsky_ctx);
+    GC_SETTEXTURE(1u, 0u);
+    GC_SETTEXTURE(2u, 0u);
+    GC_SETTEXTURE(3u, 0u);
+    GC_SETRS(TF_RS_ZWRITE, 1u);
+    GC_SETRS(TF_RS_ZFUNC, 0x203u);
     if (g_lsky_seam_clear && !(*(const volatile u8 *)0x002E4068u)) {
         GC_SETRS(TF_RS_SEN, 0u);
-        GC_SETRS(73u, 0xFFu);
-        *(volatile u16 *)0x001FB608u = 0xFFFFu; /* force next stock stencil mode change to re-emit cleanly */
     }
+    GC_SETRS(73u, 0xFFu);
+    *(volatile u16 *)0x001FB608u = 0xFFFFu; /* force next stock stencil/RS mode change to re-emit cleanly */
+    ((void (LSKY_STD *)(u32, u32))0x0007E2F0u)(0u, 0u); /* re-upload clean VS view constants c-96..-89 */
 #endif
 #if defined(TELEM) || defined(H7_LATE_SKY_HOSTTEST)
     g_lsky_drawn++;
