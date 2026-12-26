@@ -1548,8 +1548,7 @@ static void mem_drill_run(void)
             (void)mem_gov_step(&h_im, 4096u, 0xD5u, 140u);
             mem_inj_mode = 0u;
             slim = mem_slot_find(h_im.id);
-            if (slim) slim->dwell_until = mem_frame_seq;
-            (void)mem_reclaim_for((u8)MEM_ZONE_GENERAL, 4096u, 200u, 0u);
+            if (slim) { slim->dwell_until = mem_frame_seq; slim->flags |= MEM_FL_SHRINK; slim->want_size = 4096u; }
         }
         d_ioc.contract.req.min_bytes = 2048u; d_ioc.contract.req.target_bytes = 4096u; d_ioc.contract.req.max_bytes = 8192u;
         d_ioc.contract.req.flags = 0u; d_ioc.contract.req.lifetime = (u8)MEM_LIFE_FRAME;
