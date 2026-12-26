@@ -638,6 +638,13 @@ PF_CO static u32 lr_own_ok(u32 id, u32 r)          /* #1225: true only when lr_o
     if (lr_tab[id].q_gpu) return lr_tab[id].q_gpu == PQ_GPU_BUSY ? (pf_gi_n != 0u) : (pf_gnw != 0u);
     return gph_fresh != 0u;
 }
+static inline u32 tfl_cur_q8(void)
+{
+    static const u8 an_q8[5] = { 36u, 36u, 58u, 88u, 124u };
+    u32 q = (((u32)an_q8[g_tfl_cur.s0] + (u32)an_q8[g_tfl_cur.s1]) >> 1) + (g_tfl_cur.tri ? 18u : 0u);
+    u32 sub = (u32)g_tfl_cur.bias_idx * 18u;
+    return q > sub ? q - sub : 0u;
+}
 PF_CO static u32 lr_own(u32 id, u32 r, u32 *jit)   /* the lever's own measure on resource r (us; 3-frame median pf_med3 / gph_med3, #1252) */
 {
     u32 i, s = 0, j = 0, m = lr_tab[id].ph, q = lr_tab[id].q, qg = lr_tab[id].q_gpu;
@@ -648,6 +655,16 @@ PF_CO static u32 lr_own(u32 id, u32 r, u32 *jit)   /* the lever's own measure on
                 if (m & 1u) s += pf_wph_cpu[i];
         }
         *jit = s / 6u;
+        return s;
+    }
+    if (qg == PQ_TFILT_GPU) {
+        u32 ph = 0u;
+        if (gph_r3_n || gph_have) {
+            for (i = 0u; m; i++, m >>= 1)
+                if (m & 1u) ph += gph_r3_n ? gph_med3[i] : gph_avg[i];
+        }
+        s = (ph * tfl_cur_q8()) >> 8;
+        *jit = s >> 3;
         return s;
     }
     if (qg) {
@@ -733,8 +750,9 @@ static void gov_wins(u32 *hold) { *hold *= 2u; if (*hold > 3000000u) *hold = 300
  * correction (glr: observed / estimated GPU gain of judged probes; drifts back to 1 so a changed scene is retried) */
 static float glr[GL_N] __attribute__((aligned(4))) = { 1, 1, 1, 1, 1, 1, 1, 1 };
 static u32 gp_est0;
-#define GL_SVN   4u                       /* remembered steps per lever (max 4; GL_SEAM's 7 are gone) */
+#define GL_SVN   10u                      /* #1341: covers GL_TFILT max==9 without truncating saved gains */
 static u32 gl_svd[GL_N][GL_SVN];          /* remembered gain of each kept GPU-lever step (its cost to restore) */
+static u8  gv_tfl_k;                      /* #1341: planned multi-rung jump size (1..4) for GL_TFILT probes */
 static u32 gl_svd_last(u32 i)             /* the remembered gain of lever i's last kept step (gov_lv[i] >= 1) */
 {
     u32 k = gov_lv[i] - 1u;
@@ -764,12 +782,36 @@ static float gl_radf(u32 lv)              /* the share of the omni light cost th
     float a = (8.0f - (float)lv) / 8.0f, b = (7.0f - (float)lv) / 8.0f;
     return a > 0.0f ? 1.0f - (b * b) / (a * a) : 0.0f;
 }
+static u32 gl_tfilt_est(u32 lv, u32 k)
+{
+    u32 nxt = lv + k;
+    u32 ph, dcost;
+    if (nxt >= TFL_RUNG_COUNT) nxt = TFL_RUNG_COUNT - 1u;
+    ph = gov_phase_us(&gl[GL_TFILT]);
+    dcost = (u32)(g_tfl_cost_q8[lv] - g_tfl_cost_q8[nxt]);
+    return (u32)((float)((ph * dcost) >> 8) * glr[GL_TFILT]);
+}
+static u8 gl_tfilt_pick_k(u32 lv, u32 mx, u32 need_us, u32 sig_us)
+{
+    u32 rem = mx > lv ? mx - lv : 0u;
+    u32 cap = rem < 4u ? rem : 4u;
+    u32 k;
+    for (k = 1u; k < cap; k++) {
+        u32 est = gl_tfilt_est(lv, k);
+        if (est >= sig_us && est >= need_us) return (u8)k;
+    }
+    return (u8)cap;
+}
 static u32 gov_gpu_est(u32 i)
 {
     const struct glever *L = &gl[i];
     u32 ph, lv = gov_lv[i];
     float f;
     if (lv >= L->max) return 0;
+    if (i == GL_TFILT) {
+        u32 k = gv_tfl_k ? (u32)gv_tfl_k : 1u;
+        return gl_tfilt_est(lv, k);
+    }
     if (i == GL_RAD) {
         if (!gw_omni && !gov_omni) return 0u;   /* #1252: no omni lights drawn -> 0 saving (never blame spot lights) */
         ph = gov_omni_us(i);
@@ -1006,16 +1048,22 @@ static float gov_sqrt(float x)
 static void gov_start(s32 i, u32 shed, u32 rmode, u32 lim, u32 cpu, u32 gpu, u32 state)
 {
     struct glever *L = &gl[i];
+    u32 k = 1u;
     gp_start = gov_lv[i];
-    if (shed) { gov_lv[i]++; L->since_up = 0; }
-    else {
+    if (shed) {
+        if (i == GL_TFILT && gv_tfl_k > 1u) {
+            u32 rem = L->max > gov_lv[i] ? L->max - gov_lv[i] : 1u;
+            k = (u32)gv_tfl_k < rem ? (u32)gv_tfl_k : rem;
+        }
+        gov_lv[i] += k; L->since_up = 0;
+    } else {
         gov_lv[i]--; L->since_dn = 0;
         if (L->kind == GK_CPU) L->cpu_sv = gov_lv[i] ? L->cpu_sv - L->cpu_sv / (gov_lv[i] + 1u) : 0;   /* one step's share back */
     }
     gw_last_lim = 0xFFFFFFFFu;
     gp_lever = i; gp_shed = shed; gp_rmode = rmode; gp_base = lim; gp_cpu0 = cpu; gp_gpu0 = gpu; gp_se = gw_se;
     gov_probes++; gov_last_state = state; gov_last_lever = (u32)i;
-    if (shed) lr_start(lr_gl[i], cpu, gpu, 1);
+    if (shed) lr_start(lr_gl[i], cpu, gpu, k);
 }
 
 /* ---- LEVER ORDER, RESOURCE-AWARE SELECTION, REACHABILITY (docs/modules/governor.md) -----
@@ -1083,6 +1131,8 @@ PF_CO static u32 lr_can(u32 id, u32 bn, u32 lim, u32 cpu, u32 gpu, u32 tgt)
         } else if (L->kind == GK_GPU) {
             if (bn != GR_GPU || !gov_can_shed(i) || !gph_have) return 0;
             gv_any = 1;
+            if (i == GL_TFILT)
+                gv_tfl_k = gl_tfilt_pick_k(gov_lv[i], L->max, gov_sub(lim, tgt * 88u / 100u), gov_sig(lim, tgt));
             if (!(e = lr_eff(gl_pred(i), bn, lim, cpu, gpu, tgt))) return 0;
         } else if (L->kind == GK_RES) {
             u32 lv = gov_lv[GL_RES], n, gm = gpu;
@@ -1210,13 +1260,13 @@ PF_CO static u32 gf_step(u32 id, u32 gpu, u32 cpu, u32 tgt, u32 *k)
         return e;
     }
     if (gl[i].kind != GK_GPU) return 0;
-    {   /* #1252: proportional velocity step sizing: probe +1 when unmeasured, then accelerate/decelerate to close remaining deficit within rem_steps. */
+    {   /* #1252/#1341: proportional velocity step sizing; GL_TFILT uses gv_tfl_k on initial probe so single-rung noise doesn't stall it. */
         u32 lv0 = gov_lv[i], rem = gl[i].max > lv0 ? gl[i].max - lv0 : 0u;
-        u32 want = gov_vel_steps(need, p, rem);
+        u32 want = (i == GL_TFILT && !p && gv_tfl_k > 1u) ? ((u32)gv_tfl_k < rem ? (u32)gv_tfl_k : rem) : gov_vel_steps(need, p, rem);
         if (!want) return 0;
         gov_lv[i] = lv0 + want;
         *k = want;
-        e = (p ? p : gov_gpu_est(i)) * want;
+        e = p ? (p * want) : (i == GL_TFILT ? gl_tfilt_est(lv0, want) : gov_gpu_est(i) * want);
     }
     return e ? e : 1u;
 }
@@ -1561,11 +1611,13 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
         if (gr_since < 0xFFFFu) gr_since++;
     }
     gov_last_cpu = cpu; gov_last_gpu = gpu; gov_last_lim = lim; gov_last_target = target_us; gov_last_bn = bn;
-    {   /* #1286: real-time GPU cost meter for active texture filtering (manual or adaptive) */
-        static const u8 tfl_an_q8[5] = { 0u, 0u, 24u, 60u, 96u };
+    {   /* #1286/#1341: real-time GPU cost meter for active texture filtering (manual or adaptive) */
         u32 tex_us = pf_wph_us[3] + pf_wph_us[4] + pf_wph_us[8] + pf_wph_us[12] + pf_wph_us[14];
-        u32 q8 = (((u32)tfl_an_q8[g_tfl_cur.s0] + (u32)tfl_an_q8[g_tfl_cur.s1]) >> 1) + (g_tfl_cur.tri ? 10u : 0u);
-        pf_mean[PQ_TFILT_GPU] = g_tfl_eff ? ((tex_us * q8) >> 8) : 0u;
+        u32 q = tfl_cur_q8();
+        u32 base = (0u - (u32)(set_tfilt_adapt == 0u)) & 36u;
+        u32 eff = 0u - (u32)((g_tfl_eff | set_tfilt_adapt) != 0u);
+        u32 d = (q > base ? q - base : 0u) & eff;
+        pf_mean[PQ_TFILT_GPU] = (tex_us * d) >> 8;
     }
     {
         u32 mp = mem_pressure_active();
