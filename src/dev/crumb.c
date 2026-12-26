@@ -425,6 +425,11 @@ void h7_wd_oom_recover(u16 stage, u16 client_id, u32 req_bytes, u32 free_kb)
     __builtin_trap();
 }
 
+void h7_wd_oom_recover_gated(u32 in_drill, u16 stage, u16 client_id, u32 req_bytes, u32 free_kb)
+{
+    if (!in_drill) h7_wd_oom_recover(stage, client_id, req_bytes, free_kb);
+}
+
 void h7_wd_oom_check_ptr(u32 ptr, u16 client_id, u32 req_bytes)
 {
     if (!ptr) h7_wd_oom_recover(4u, client_id, req_bytes, mem_arena_free_bytes() >> 10);

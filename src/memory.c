@@ -124,7 +124,7 @@ void mem_tex_tick(u32 avail_pg);
 #if defined(TELEM) || defined(PLAYTEST)
 extern u8 set_sim64;
 u32 g_sim64_oom_hit, g_sim64_raw_kb, g_sim64_dv_kb, g_sim64_est_rel_kb, g_sim64_peak_kb;
-void h7_wd_oom_recover(u16 stage, u16 client_id, u32 req_bytes, u32 free_kb);
+void h7_wd_oom_recover_gated(u32 in_drill, u16 stage, u16 client_id, u32 req_bytes, u32 free_kb);
 #endif
 #endif
 
@@ -1075,9 +1075,9 @@ static void mem_record_oom(u32 need_b, u32 max_b, u16 cid, u16 fl)
     mem_oom_last.flags      = fl;
 #if (defined(TELEM) || defined(PLAYTEST)) && !defined(H7_MEMORY_HOSTTEST)
 #ifdef TELEM
-    if (!mem_in_drill) h7_wd_oom_recover(4u, cid, need_b, mem_arena_free_bytes() >> 10);
+    h7_wd_oom_recover_gated(mem_in_drill, 4u, cid, need_b, mem_arena_free_bytes() >> 10);
 #else
-    h7_wd_oom_recover(4u, cid, need_b, mem_arena_free_bytes() >> 10);
+    h7_wd_oom_recover_gated(0u, 4u, cid, need_b, mem_arena_free_bytes() >> 10);
 #endif
 #endif
 }
@@ -1614,6 +1614,16 @@ static void mem_drill_run(void)
         d_ioc.client_id = 0xD6u;
         (void)mem_bind_client(&h_ia, &d_ioc);
         ok += (u32)(cb_cnt >= 2u);
+        /* 12. #1367 64MB kernel-fallback fb_pool_alloc/free + mem_record_oom drill */
+        {
+            u32 sv = g_fbpool_base, fb_p;
+            g_fbpool_base = 0u;
+            fb_p = fb_pool_alloc(4096u, 0u, 0x07FFAFFFu, 4096u, 0x404u);
+            g_fbpool_base = sv;
+            if (fb_p) fb_pool_free(fb_p);
+            mem_record_oom(4096u, 4096u, 0xD7u, 0u);
+            ok += (u32)(fb_p != 0u);
+        }
     }
     /* Exercise mem_frame_tick() arena leak sweep & mem_map_end() on drill-owned slots only */
     mem_inj_mode = 1u;
