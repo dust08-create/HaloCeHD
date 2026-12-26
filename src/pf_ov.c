@@ -200,9 +200,8 @@ static u16 *ov_line2(u16 *d)                            /* size, AA by name, dyn
         } else {
             d = pf_put(d, g_tfl_cur.tri ? "  TRI" : "  BIL");
         }
-        /* #1349: always show mip bias and WLDN step cleanly without hiding at 0 */
+        /* #1349/#1374: always show mip bias cleanly without hiding at 0; WLDN0 dropped from top bar */
         d = pf_put(d, g_tfl_cur.bias_idx == 2u ? " +1.0" : g_tfl_cur.bias_idx == 1u ? " +0.5" : " +0.0");
-        d = ov_sl(d, " WLDN", gov_lv[7]);
     }
     return d;                                               /* the caller adds the rest and ends the line */
 }
