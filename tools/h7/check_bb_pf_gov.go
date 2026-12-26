@@ -81,23 +81,25 @@ func bbPfGovScan(files sxStrMap) (sxIntMap, sxFindings) {
 				if !hp(rel, "src/playtest/") && bbGovLvWrRe.MatchString(m) {
 					findings = append(findings, *hwFail(rel, "bb-pf-gov", "direct write to gov_lv[] outside src/gov.c", "route all lever state changes through src/gov.c lr_tab[]"))
 				}
-				if rel != "src/memory.c" && rel != "src/memory.h" && bbMemGovStRe.MatchString(m) {
-					findings = append(findings, *hwFail(rel, "bb-pf-gov", "raw mem_gov_step() call outside src/gov.c", "delegate elastic memory stepping to src/gov.c gov_mem_arbiter_tick()"))
-				}
-				for _, cm := range bbGovCacheRe.FindAllStringSubmatch(m, -1) {
-					args := cm[1]
-					if sxContains(args, "mem_handle_t") {
-						continue
+				if rel != "src/memory.c" && rel != "src/memory.h" {
+					if bbMemGovStRe.MatchString(m) {
+						findings = append(findings, *hwFail(rel, "bb-pf-gov", "raw mem_gov_step() call outside src/gov.c", "delegate elastic memory stepping to src/gov.c gov_mem_arbiter_tick()"))
 					}
-					pqs := bbPqRe.FindAllStringSubmatch(args, -1)
-					if len(pqs) == 0 || pqs[len(pqs)-1][1] == "PQ_NONE" || pqs[len(pqs)-1][1] == "PQ_REST" {
-						findings = append(findings, *hwFail(rel, "bb-pf-gov", "gov_cache_register missing dedicated non-NONE/non-REST PQ_* meter", "pass a dedicated single-writer PQ_* cache-miss meter"))
-					} else {
-						q := pqs[len(pqs)-1][1]
-						if prev, dup := cacheMeters[q]; dup && prev != rel {
-							findings = append(findings, *hwFail(rel, "bb-pf-gov", xsp("gov_cache_register duplicate meter %s also used by %s", q, prev), "assign a distinct PQ_* meter per elastic cache client"))
+					for _, cm := range bbGovCacheRe.FindAllStringSubmatch(m, -1) {
+						args := cm[1]
+						if sxContains(args, "mem_handle_t") {
+							continue
 						}
-						cacheMeters[q] = rel
+						pqs := bbPqRe.FindAllStringSubmatch(args, -1)
+						if len(pqs) == 0 || pqs[len(pqs)-1][1] == "PQ_NONE" || pqs[len(pqs)-1][1] == "PQ_REST" {
+							findings = append(findings, *hwFail(rel, "bb-pf-gov", "gov_cache_register missing dedicated non-NONE/non-REST PQ_* meter", "pass a dedicated single-writer PQ_* cache-miss meter"))
+						} else {
+							q := pqs[len(pqs)-1][1]
+							if prev, dup := cacheMeters[q]; dup && prev != rel {
+								findings = append(findings, *hwFail(rel, "bb-pf-gov", xsp("gov_cache_register duplicate meter %s also used by %s", q, prev), "assign a distinct PQ_* meter per elastic cache client"))
+							}
+							cacheMeters[q] = rel
+						}
 					}
 				}
 			}

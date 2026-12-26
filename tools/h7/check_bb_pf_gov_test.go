@@ -54,6 +54,8 @@ static const struct lr lr_tab[] = {
 void gov_tick(void) { gov_lv[0] = 1; mem_gov_step(0, 0, 0, 0); }`,
 			"src/fx.c": `
 void fx_draw(void) { PF_SPAN(PQ_DEC); if (gov_lv[GOV_LEV_DEC] == 1) return; }`,
+			"src/memory.c": `
+void mem_bind_client(void) { gov_cache_register(h, 1, 0, 100, 1, 2, 1, d->pf_stage); }`,
 			"src/playtest/pt_rate.c": `void rate_apply(void) { gov_lv[0] = 1; }`,
 		}
 		_, fs := bbPfGovScan(files)
