@@ -94,8 +94,12 @@ struct mem_retire_ent {
 };
 struct mem_elast_ent {
     u32 peak_b, used_b, win_cur, win_prev;
-    u16 client_id, hwm_low, grows, deg_fr, ooms;
-    u8  pf_stage, bound, win_fr;
+    u32 frame_used, fixed_hdr_b, elem_b, grow_q, disk_max_b;
+    mem_rebind_fn on_rebind;
+    void *ctx;
+    mem_handle_t *hptr;
+    u16 client_id, hwm_low, grows, deg_fr, ooms, misses;
+    u8  pf_stage, bound, win_fr, domain;
 };
 
 static struct mem_chunk mem_ch[MEM_CH_SLOTS]   __attribute__((aligned(4)));
@@ -751,7 +755,7 @@ uint32_t mem_safe_tick(void)
     return retired;
 }
 
-uint32_t mem_resize(mem_handle_t *h, uint32_t new_target_bytes)
+static uint32_t mem_resize(mem_handle_t *h, uint32_t new_target_bytes)
 {
     u32 want;
     struct mem_slot *sl;
@@ -899,6 +903,24 @@ static void mem_temp_bump_restore(void)
     }
 }
 
+static uint32_t mem_hwm_tick(mem_handle_t *h, uint32_t used_bytes, uint16_t decay_frames);
+
+static void mem_ioc_decay_all(void)
+{
+    u32 i;
+    for (i = 0u; i < MEM_MAX_SLOTS; i++) {
+        struct mem_elast_ent *el = &mem_el[i];
+        if (!mem_sl[i].id || !el->bound || !el->hptr) continue;
+        if (mem_pending_shrink(el->hptr) && mem_ack_shrink(el->hptr, (u16)MEM_REPORT_NONE) <= (u32)MEM_ST_DEGRADED) {
+            if (el->on_rebind) el->on_rebind((void *)(uintptr_t)el->hptr->base_addr, el->hptr->granted_bytes, el->ctx);
+        }
+        if (mem_hwm_tick(el->hptr, el->frame_used, 15u) && el->on_rebind)
+            el->on_rebind((void *)(uintptr_t)el->hptr->base_addr, el->hptr->granted_bytes, el->ctx);
+        el->frame_used = el->fixed_hdr_b;
+        if (el->misses) el->misses >>= 1;
+    }
+}
+
 void mem_frame_tick(void)
 {
     u32 i;
@@ -906,13 +928,19 @@ void mem_frame_tick(void)
     mem_frame_seq++;
     mem_temp_bump_restore();
     mem_safe_tick();
+    mem_ioc_decay_all();
     if (mem_frame_live && mem_frame_chunk < MEM_MAX_CHUNKS && mem_ch[mem_frame_chunk].in_use) {
         for (i = 0; i < MEM_MAX_SLOTS; i++) {
             if (mem_sl[i].id && mem_sl[i].profile == (u8)MEM_PROFILE_ARENA) {
+                mem_rebind_fn cb = mem_el[i].on_rebind;
+                void *c = mem_el[i].ctx;
+                mem_handle_t *hp = mem_el[i].hptr;
                 mem_frame_leaks++;
                 mem_charge(mem_sl[i].size, 0u);
                 memset(&mem_sl[i], 0, sizeof mem_sl[i]);
                 memset(&mem_el[i], 0, sizeof mem_el[i]);
+                if (hp) memset(hp, 0, sizeof *hp);
+                if (cb) cb(0, 0u, c);
             }
         }
         mem_ch[mem_frame_chunk].frame_top = mem_ch[mem_frame_chunk].size;
@@ -1062,10 +1090,71 @@ uint32_t mem_elastic_snapshot(mem_elastic_stat_t *out, uint32_t cap)
         out[n].flags           = (uint8_t)(((mem_sl[i].flags & MEM_FL_Z_LRU) ? MEM_ELAST_FL_Z_LRU : 0u)
                                | ((mem_sl[i].flags & MEM_FL_SHRINK) ? MEM_ELAST_FL_SHRINK : 0u)
                                | ((mem_sl[i].size < mem_sl[i].max_b && mem_el[i].deg_fr) ? MEM_ELAST_FL_DEGRADED : 0u));
-        out[n].reserved        = 0u;
+        out[n].miss_count      = mem_el[i].misses;
         n++;
     }
     return n;
+}
+
+/* #1360 IoC client API: mem_bind_client / mem_need / mem_miss / mem_gov_step */
+uint32_t mem_bind_client(mem_handle_t *h, const mem_client_desc_t *d)
+{
+    struct mem_slot *sl;
+    struct mem_elast_ent *el;
+    u32 st;
+    if (!h || !d || !d->client_id || (d->fixed_hdr_bytes & 3u)) return (u32)MEM_ST_REFUSED;
+    st = mem_acquire(&d->contract, h);
+    if (st > (u32)MEM_ST_DEGRADED) return st;
+    sl = mem_slot_find(h->id);
+    if (sl) {
+        if (sl->profile == (u8)MEM_PROFILE_STEPPED || sl->profile == (u8)MEM_PROFILE_CONTINUOUS)
+            (void)mem_elastic_bind(h, d->client_id, d->pf_stage, d->base_prio);
+        el = &mem_el[sl - mem_sl];
+        el->hptr = h; el->on_rebind = d->on_rebind; el->ctx = d->ctx;
+        el->fixed_hdr_b = d->fixed_hdr_bytes; el->elem_b = d->elem_bytes;
+        el->grow_q = d->grow_quantum; el->disk_max_b = d->disk_max_bytes;
+        el->domain = d->domain; el->frame_used = d->fixed_hdr_bytes;
+    }
+    if (d->on_rebind) d->on_rebind((void *)(uintptr_t)h->base_addr, h->granted_bytes, d->ctx);
+    return st;
+}
+
+void *mem_need(mem_handle_t *h, uint32_t need_elems)
+{
+    struct mem_slot *sl = (h && h->id) ? mem_slot_find(h->id) : 0;
+    struct mem_elast_ent *el;
+    u32 need_b, prev_b, prev_va;
+    if (!sl) return 0;
+    el = &mem_el[sl - mem_sl];
+    need_b = el->fixed_hdr_b + need_elems * el->elem_b;
+    if (need_b > el->frame_used) el->frame_used = need_b;
+    if (need_b > sl->size) {
+        u32 req_b = el->grow_q ? mem_up(need_b, el->grow_q) : need_b;
+        prev_b = h->granted_bytes; prev_va = h->base_addr;
+        if (mem_ensure(h, req_b) > (u32)MEM_ST_DEGRADED) return 0;
+        if (el->on_rebind && (h->granted_bytes != prev_b || h->base_addr != prev_va))
+            el->on_rebind((void *)(uintptr_t)h->base_addr, h->granted_bytes, el->ctx);
+    }
+    return (void *)(uintptr_t)h->base_addr;
+}
+
+void mem_miss(mem_handle_t *h)
+{
+    struct mem_slot *sl = (h && h->id) ? mem_slot_find(h->id) : 0;
+    if (sl && mem_el[sl - mem_sl].misses < 0xFFFFu) mem_el[sl - mem_sl].misses++;
+}
+
+uint32_t mem_gov_step(mem_handle_t *h, uint32_t delta_bytes)
+{
+    struct mem_slot *sl = (h && h->id) ? mem_slot_find(h->id) : 0;
+    struct mem_elast_ent *el;
+    u32 st;
+    if (!sl) return (u32)MEM_ST_REFUSED;
+    st = mem_resize(h, h->granted_bytes + delta_bytes);
+    el = &mem_el[sl - mem_sl];
+    if (st == (u32)MEM_ST_GRANTED && el->on_rebind)
+        el->on_rebind((void *)(uintptr_t)h->base_addr, h->granted_bytes, el->ctx);
+    return st;
 }
 
 uint32_t mem_ensure(mem_handle_t *h, uint32_t need_bytes)
@@ -1113,7 +1202,7 @@ uint32_t mem_ensure(mem_handle_t *h, uint32_t need_bytes)
     return st;
 }
 
-uint32_t mem_hwm_tick(mem_handle_t *h, uint32_t used_bytes, uint16_t decay_frames)
+static uint32_t mem_hwm_tick(mem_handle_t *h, uint32_t used_bytes, uint16_t decay_frames)
 {
     struct mem_slot *sl;
     struct mem_elast_ent *el;
@@ -1177,10 +1266,16 @@ uint32_t mem_map_end(void)
     u32 i, swept = 0u;
     for (i = 0u; i < MEM_MAX_SLOTS; i++) {
         mem_handle_t tmp;
+        mem_rebind_fn cb;
+        void *c;
+        mem_handle_t *hp;
         if (!mem_sl[i].id || mem_sl[i].rsv0 != (u8)MEM_LIFE_MAP) continue;
+        cb = mem_el[i].on_rebind; c = mem_el[i].ctx; hp = mem_el[i].hptr;
         memset(&tmp, 0, sizeof tmp);
         tmp.id = mem_sl[i].id;
         mem_release(&tmp);
+        if (hp) memset(hp, 0, sizeof *hp);
+        if (cb) cb(0, 0u, c);
         swept++;
     }
     return swept;

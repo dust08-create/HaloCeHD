@@ -248,6 +248,7 @@ PF_CO uint32_t gov_mem_arbiter_tick(uint32_t bn, uint32_t mem_press)
         if (s->degraded_frames) boost += 24u;
         if (s->oom_count) boost += 32u;
         if (s->grow_count > 2u) boost += 12u;
+        if (s->miss_count) boost += (s->miss_count >= 4u) ? 32u : ((u32)s->miss_count * 8u);
         if (s->flags & MEM_ELAST_FL_Z_LRU) pen += mem_press ? 28u : 14u;
         if (s->hwm_low_frames >= GOV_MEM_LOW_FRAMES || (s->granted_bytes && s->peak_bytes * 2u < s->granted_bytes))
             pen += mem_press ? 24u : 12u;
@@ -282,11 +283,11 @@ PF_CO static void gov_cache_tick(u32 bn, u32 mem_press)
         w_us = gov_dom_match(bn, e->domain) ? cost_us : (cost_us >> 2);
         if (e->dwell) { e->dwell--; continue; }
         if (w_us >= 150u && !mem_press && e->h->granted_bytes + e->step_b <= e->max_b) {
-            u32 st = mem_resize(e->h, e->h->granted_bytes + e->step_b);
+            u32 st = mem_gov_step(e->h, e->step_b);
             if (st == (u32)MEM_ST_REFUSED && w_us >= 300u) {
                 u32 bp = (u32)e->eff_prio + 20u;
                 if (mem_temp_bump(e->h, e->owner_id, (u8)(bp > MEM_PRIO_ELASTIC_MAX ? MEM_PRIO_ELASTIC_MAX : bp)))
-                    st = mem_resize(e->h, e->h->granted_bytes + e->step_b);
+                    st = mem_gov_step(e->h, e->step_b);
             }
             if (st == (u32)MEM_ST_GRANTED) { e->dwell = 3u; e->grow_reqs++; gov_cache_grows++; }
             else if (st == (u32)MEM_ST_BLOCKED || st == (u32)MEM_ST_REFUSED) e->dwell = 4u;
