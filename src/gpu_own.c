@@ -305,7 +305,7 @@ u32 gown_clrfix(void)
     s32 n = -1;
     if (!gown_clr_pend) return 0;
     gown_clr_pend = 0;
-    if (g_late_sky_drawn) return 0; /* #1287 B2: deferred late skybox paints all uncovered Z=1.0 pixels */
+    if (g_late_sky_drawn && !(*(const volatile u8 *)0x002E4068u)) return 0; /* #1287 B2 / #1319: ui.map ring skybox is non-enclosing */
     if (occ_valid) {
         const s32 *tc;                                           /* the window's cached tiles (occ_clear_tiles): copied, the clamp edits */
         n = occ_clear_tiles(&tc);
