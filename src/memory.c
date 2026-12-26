@@ -843,6 +843,8 @@ static uint32_t mem_resize(mem_handle_t *h, uint32_t new_target_bytes)
 void mem_release(mem_handle_t *h)
 {
     u32 i;
+    mem_rebind_fn cb = 0;
+    void *c = 0;
     if (!h || !h->id) return;
     for (i = 0; i < MEM_MAX_SLOTS; i++) {
         if (mem_sl[i].id != h->id) continue;
@@ -855,6 +857,7 @@ void mem_release(mem_handle_t *h)
                 mem_ch[mem_frame_chunk].frame_top = mem_ch[mem_frame_chunk].size;
             }
         }
+        cb = mem_el[i].on_rebind; c = mem_el[i].ctx;
         mem_charge(mem_sl[i].size, 0u);
         mem_sync_free();
         memset(&mem_sl[i], 0, sizeof mem_sl[i]);
@@ -862,6 +865,7 @@ void mem_release(mem_handle_t *h)
         break;
     }
     memset(h, 0, sizeof *h);
+    if (cb) cb(0, 0u, c);
 }
 
 #define MEM_MAX_TEMP_BUMPS 4u
