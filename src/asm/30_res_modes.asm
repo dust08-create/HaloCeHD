@@ -87,6 +87,10 @@ RES_MODE_COUNT equ ($ - res_modes) / RM_SIZE
     ; exactly like 480P WIDE (hybrid), HUD/UI at 720p.
 res_mode_dyn:
     dd 1280,  720, 0x51, 1, 6, 1280,  720, 1, 0x20000, 0   ; 6 DYNAMIC
+    ; 7 = 1080I FIELD (#1189): 1920x540 @ 60 Hz field-rendered into standard SMPTE 274M 1080i signal
+    ; (ana=2 -> 2:1 vertical stretch, 0x1EE700=0.25f 16:9 FOV, 1x CRTC stride, 60 FPS + VSYNC ON locked)
+res_mode_1080f:
+    dd 1920,  540, 0x31, 1, 7, 1920,  540, 0, 0x40000, 2   ; 7 1080I FIELD
 %define ANA_MODE    1
 %define RES_FALLBACK_MODE 3
 %define D3D_GETDISPCAPS 0x189F80
@@ -222,7 +226,7 @@ res_site_table:
     ;   cutscene letterbox constant 0x1F0C20 -> 0x1F0D54.
     RSITE_ANA 0x10E32B, {0x00, 0xE7, 0x1E}, {0xA0, 0xA0, 0x1F}
     RSITE_ANA 0x10E337, {0x00, 0xE7, 0x1E}, {0xA0, 0xA0, 0x1F}
-    RSITE_ANA 0x1EE700, {0x00, 0x00, 0x00}, {0xAA, 0xAA, 0x2A}
+    RSITE_ANA 0x1EE700, {0x00, 0x00, 0x00, 0x3F}, {0xAA, 0xAA, 0x2A, 0x3F}
     RSITE_ANA 0x05C651, {0xA0, 0x0A, 0x1F}, {0x00, 0xE7, 0x1E}
     ; (Nemesis' 0x11A463 letterbox 0.125 -> ~0 dropped: cinematic bars wanted)
     dd  0

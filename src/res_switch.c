@@ -148,6 +148,7 @@ static u8 res_idle_retries;
 
 u32 tb_on = 1u;                 /* #1171/#1189: 1 = free-running triple buffer (non-AA, 3-buf, incl. 1080i); 0 = stock A/B */
 u8  g_1080_field_inv = 0u;      /* #16/#1189: 0=stock 0x80C0 bit5 (Conexant), 1=invert bit5 (Focus/Xcalibur), 2=force 0 */
+static u8 g_1080_enc_inv;       /* #1189: cached encoder default for full 1080I */
 static u8 g_1080_enc_probed;    /* #16: 1 once AvSendTVEncoderOption(0x10) has initialized g_1080_field_inv */
 static u32 tb_applied = 0xFFFFFFFFu;
 u32 tb_reprogs;
@@ -720,19 +721,38 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
             u32 enc = 0u;
             g_1080_enc_probed = 1u;
             TB_AV_ENC_OPT(RES_SW_U32P(c->d3d_dev + 0x2308u)[0], 0x10u, 0u, &enc);
-            g_1080_field_inv = res_field_inv_for_enc(enc);
+            g_1080_enc_inv = res_field_inv_for_enc(enc);
         }
 #if defined(__i386__)
         res_install_field_hooks();
 #endif
-        c->set_video_mode(pp, c->surfhelp());
+        /* #1189: 1080I FIELD renders 1920x540 buffers into standard SMPTE 274M 1920x1080i signal,
+         * suppresses Odd-field +pitch (g_1080_field_inv = 2), and halves CRTC stride (CR13/CR19) to 1x pitch. */
+        if (saved_h == 540u) {
+            volatile u8 *const cr_idx = (volatile u8 *)0xFD6013D4u;
+            volatile u8 *const cr_dat = (volatile u8 *)0xFD6013D5u;
+            u32 stride;
+            u8 cr19;
+            g_1080_field_inv = 2u;
+            pp[0x04 / 4] = 1080u;
+            c->set_video_mode(pp, c->surfhelp());
+            pp[0x04 / 4] = 540u;
+            *cr_idx = 0x13u; stride = (u32)*cr_dat;
+            *cr_idx = 0x19u; cr19 = *cr_dat;
+            stride = (stride | (((u32)cr19 & 0xE0u) << 3)) >> 1;
+            *cr_idx = 0x13u; *cr_dat = (u8)(stride & 0xFFu);
+            *cr_idx = 0x19u; *cr_dat = (u8)((cr19 & 0x1Fu) | ((stride >> 3) & 0xE0u));
+        } else {
+            g_1080_field_inv = g_1080_enc_inv;
+            c->set_video_mode(pp, c->surfhelp());
+        }
         vbl_pll_valid = 0u;
 #ifdef TELEM
         vbl_raw_last = 2u;
 #endif
         /* #1339: shift NV2A PRAMDAC FP_VSYNC_START/END +4 frame lines (+2 field lines, preserving
-         * interlace parity) on Focus/Xcalibur 1080i so line 1079 doesn't wrap to top scanline 0. */
-        if (pp[0x04 / 4] >= 1080u) {
+         * interlace parity) on Focus/Xcalibur 1080i / 1080i field so line 1079 doesn't wrap to top scanline 0. */
+        if (pp[0x04 / 4] >= 1080u || mode == 7u) {
             volatile u32 *fp_vs = (volatile u32 *)0xFD68080Cu;
             volatile u32 *fp_ve = (volatile u32 *)0xFD680810u;
             u32 vs = *fp_vs, ve = *fp_ve;

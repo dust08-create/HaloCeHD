@@ -161,14 +161,14 @@ void pp_vsync_apply_c(u32 phys_h, u32 boot_interval, u8 *tl_late)
 {
     u32 mode = set_vsync, late = 0, tear = 0, interval, soft_lim;
     if (mode > 2) mode = 0;               /* 0 on, 1 soft, 2 adaptive */
-    if (phys_h >= 1080) {                 /* #1189/#1339/#1381: 60i vs 30i follows set_fps; immediate-flip field parity fixed at 0x18A461 */
-        *(volatile u32 *)(0x18F800u + 0x230Cu) = (set_fps == 1u) ? 1u : 2u;
+    if (phys_h >= 1080 || g_res_cur == 7u) { /* #1189/#1339/#1381: 60i vs 30i follows set_fps (1080i field locks 60i); immediate-flip parity fixed at 0x18A461 */
+        *(volatile u32 *)(0x18F800u + 0x230Cu) = (g_res_cur == 7u || set_fps == 1u) ? 1u : 2u;
     }
     if (g_loading_seen || (*(volatile const u8 *)0x2E3190 && *(volatile const u32 *)0x2E3198))
         mode = 0;                         /* loading / Bink: not a game frame */
     else if ((s32)(*(volatile const u32 *)0x1F8C80 - *(volatile const u32 *)0x2E3660) >= 0)
         late = 1;
-    *(volatile u16 *)0x1F8C98 = set_fps ? 60 : 0;   /* Halo's next-frame throttle target (0 = stock 30 FPS) */
+    *(volatile u16 *)0x1F8C98 = (g_res_cur == 7u || set_fps) ? 60 : 0;   /* Halo's next-frame throttle target (1080i field locks 60 FPS) */
     g_pw_wait = 0;                        /* limiter/vblank measurement boundary */
     if (tl_late) *tl_late = (u8)late;
     if (late) {

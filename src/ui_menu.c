@@ -165,7 +165,7 @@ static u32 ui_aa_ok(u32 ini, u32 eff, const u32 *rm, const u8 *ss)
 {
     if (ini == 0) return 1;                         /* (callers pass aa_p2i[position < UI_AA_N]: ini is always < UI_AA_N) */
     if (ini == UI_AA_SEAM) return 1;                /* every mode, 1080I included */
-    if (rm[eff * UI_RM_STRIDE + UI_RM_H] >= 1080) return 0;
+    if (rm[eff * UI_RM_STRIDE + UI_RM_H] >= 1080 || eff == 7u) return 0;
     if (ss[ini] == 0) return 1;
     return rm[eff * UI_RM_STRIDE + UI_RM_IR] == 0;
 }
@@ -178,9 +178,9 @@ static __attribute__((noinline)) void ui_aa_skip(u32 r, u32 sp, const u32 *rm, c
 {
     u32 a = r - O_MSAA_MENU, res, eff, cur, prev, n;
     s32 dir;
+    static const u8 ui_res_l2m[4] = { 2u, 3u, 4u, 7u };
     if (a >= UI_AA_ROWS) return;                    /* (a row below the first AA row wraps to a huge number) */
-    res = (u32)*aa_row_res[a] + 2u;                 /* that map type's RESOLUTION setting (0..2 -> res_modes 2..4) -> effective mode */
-    if (res >= UI_RES_MODES) res = RES_BOOT_MODE;
+    res = ui_res_l2m[*aa_row_res[a] & 3u];          /* list_res 0..3 -> res_modes 2,3,4,7 (1080I FIELD) */
     eff = rm[res * UI_RM_STRIDE + UI_RM_EFF];
     if (*aa_row_dyn[a]) eff = UI_DYN_MODE;         /* (every row has one, #514) */   /* DYNAMIC RESOLUTION on for this map type -> mode 6 */
     cur = W16(sp, 0x3C);                            /* value now */
@@ -188,7 +188,7 @@ static __attribute__((noinline)) void ui_aa_skip(u32 r, u32 sp, const u32 *rm, c
     prev = aa_prev[a];                              /* value last frame (0xFF = first focus since the page opened) */
     if (prev == 0xFFu) {                            /* first focus, nobody turned it yet: an invalid stored value goes to res_compute's own */
         if (!ui_aa_ok(aa_p2i[cur], eff, rm, ss)) {  /* clamp target, so what is shown, saved and played agree */
-            if (rm[eff * UI_RM_STRIDE + UI_RM_H] >= 1080) cur = 0;   /* 1080-class: no AA (OFF, position 0) */
+            if (rm[eff * UI_RM_STRIDE + UI_RM_H] >= 1080 || eff == 7u) cur = 0;   /* 1080-class: no AA (OFF, position 0) */
             else cur = aa_i2p[1];                   /* supersample in an IR mode: res_compute plays 2X multisample */
         }
     } else {
