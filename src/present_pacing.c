@@ -11,6 +11,7 @@
  * by pointer or value (g_ir, g_pp, g_boot_pp, g_cur_physH, g_ovl_fr, g_wait_run, g_tl_late, the IP_EN_SRC byte:
  * a rating build points that define at a different byte, so the stub reads it, not this file). */
 extern u32 gov_cyc_ip;                    /* gov.c: TSC of the interpolation work since the last frame */
+extern u32 gov_pf_gpu, gov_pf_cpu;        /* gov.c: un-paced active GPU / CPU time (us) for 1080i 60fps pair-lock hysteresis */
 void ip_tick(void);                       /* interp.c */
 void ip_begin(void);
 void ip_end(void);
@@ -57,6 +58,17 @@ u8  g_ip_low = 1;                         /* constant-lag interpolation (always 
 u8  g_pffix = 1;                          /* per-frame nodes follow the blended root */
 u32 pp_flip_arg;                          /* the AA/copy flip argument vsync_apply chose (0x300 immediate / 0x304 on vblank); the stub patches it into stock code */
 u8  ip_alloc_failed;                      /* an interpolation pool allocation failed once: never retry */
+u8  g_1080_pair_lock;                     /* #1189/#1381: 1 = lock 1080i to 2-field pairs (dev+0x230C=2), 0 = 60i single-field */
+
+/* PP_1080_LOCK_BEGIN (tools/hosttest/tb_flip_test.go compiles this block as is) */
+static u8 pp_1080_pair_lock_step(u8 cur, u32 fps60, u32 work_us)
+{
+    if (!fps60) return 1u;                /* 30 FPS: always field-pair locked (dev+0x230C=2) */
+    if (work_us > 21500u) return 1u;      /* <46.5 FPS potential: engage field-pair lock to stop 1-vs-2-field bounce */
+    if (work_us && work_us < 18500u) return 0u; /* >54 FPS potential (un-paced!): smoothly return to 60i */
+    return cur;
+}
+/* PP_1080_LOCK_END */
 
 /* defined by later includes of this TU */
 extern u32 g_res_cur, g_res_pending;      /* gpu_res.c */
@@ -161,9 +173,11 @@ void pp_vsync_apply_c(u32 phys_h, u32 boot_interval, u8 *tl_late)
 {
     u32 mode = set_vsync, late = 0, tear = 0, interval, soft_lim;
     if (mode > 2) mode = 0;               /* 0 on, 1 soft, 2 adaptive */
-    if (phys_h >= 1080) {                 /* #1189/#1339/#1350: lock out SOFT & ADAPTIVE at 1080i; force VSYNC ON */
+    if (phys_h >= 1080) {                 /* #1189/#1339/#1350/#1381: lock out SOFT/ADAPTIVE; dynamic field-pair hysteresis in 60 FPS */
+        u32 work_us = gov_pf_gpu > gov_pf_cpu ? gov_pf_gpu : gov_pf_cpu;
         mode = 0;
-        *(volatile u32 *)(0x18F800u + 0x230Cu) = 2u - (u32)(set_fps == 1u);
+        g_1080_pair_lock = pp_1080_pair_lock_step(g_1080_pair_lock, set_fps == 1u, work_us);
+        *(volatile u32 *)(0x18F800u + 0x230Cu) = 1u + (u32)g_1080_pair_lock;
     }
     if (g_loading_seen || (*(volatile const u8 *)0x2E3190 && *(volatile const u32 *)0x2E3198))
         mode = 0;                         /* loading / Bink: not a game frame */

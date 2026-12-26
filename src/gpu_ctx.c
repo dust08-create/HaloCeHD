@@ -110,6 +110,26 @@ struct gpu_vsk { s32 halo_vs; u32 vsc[8]; };  /* at D3D save / restore sites: Ha
  * the mirror pass (window begin 0x801C2); g_vsm_inf = {z0, z1 (float bits) of the last call, window words 0x2FC6C0, calls}. */
 u32 g_vsm[8][4], g_vsm_win[8][4], g_vsm_inf[4];
 
+/* #1382: Single authorized SetVertexShaderConstant wrapper so g_vsm[0..7] (hw c0..c7 = D3D -96..-89)
+ * stays bit-identical to NV2A hardware across gpu_preempt and gpu_ctx save/restore. */
+__attribute__((target("general-regs-only"))) void gpu_vsc_set(s32 reg, const void *data, u32 count)
+{
+    const u32 *src = (const u32 *)data;
+    u32 i;
+    if (src && count) {
+        for (i = 0u; i < count; i++) {
+            s32 hw = reg + 96 + (s32)i;
+            if (hw >= 0 && hw < 8) {
+                g_vsm[hw][0] = src[i * 4u + 0u];
+                g_vsm[hw][1] = src[i * 4u + 1u];
+                g_vsm[hw][2] = src[i * 4u + 2u];
+                g_vsm[hw][3] = src[i * 4u + 3u];
+            }
+        }
+    }
+    GC_SETVSCONST(reg, data, count);
+}
+
 static __attribute__((noinline)) void gc_ref_all(const struct gpu_ctx *c, u32 (GC_STD *fn)(u32))
 {
     u32 s;

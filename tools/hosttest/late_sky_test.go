@@ -56,7 +56,7 @@ static void host_set_vsc(const u32 *rows)
 #define LSKY_LIGHT_COUNT          host_light_count
 #define LSKY_FLAG_1F99CF          host_flag_1f99cf
 #define LSKY_FLAG_2E352A          host_flag_2e352a
-#define LSKY_VSM_SRC              host_vsm
+#define LSKY_VSM_DST              host_vsm
 #define LSKY_SET_VSC(rows)        host_set_vsc(rows)
 
 #include "late_sky.c"
@@ -162,11 +162,16 @@ int main(void)
     late_sky_vp_push();
     eq("vsc_push_calls", host_set_vsc_calls, 1u);
     eq("vsc_push_r0", host_vsc_history[0][0], host_vsm[0]);
-    eq("vsc_push_r2_0", host_vsc_history[0][8], host_vsm[12]);
-    eq("vsc_push_r2_1", host_vsc_history[0][9], host_vsm[13]);
-    eq("vsc_push_r2_2", host_vsc_history[0][10], host_vsm[14]);
-    eq("vsc_push_r2_3", host_vsc_history[0][11], host_vsm[15]);
-    eq("vsc_push_r3_3", host_vsc_history[0][15], host_vsm[15]);
+    eq("vsc_push_r2_0", host_vsc_history[0][8], 0x3D690D36u);
+    eq("vsc_push_r2_1", host_vsc_history[0][9], 0x3F7E5ECBu);
+    eq("vsc_push_r2_2", host_vsc_history[0][10], 0x3DC7224Bu);
+    eq("vsc_push_r2_3", host_vsc_history[0][11], 0x42B2BC74u);
+    eq("vsc_push_r3_3", host_vsc_history[0][15], 0x42B2BC74u);
+    /* #1381: g_vsm CPU shadow itself must mirror the clamped sky matrix so gpu_preempt restores Z==W */
+    eq("vsm_shadow_clamped_0", host_vsm[8], 0x3D690D36u);
+    eq("vsm_shadow_clamped_1", host_vsm[9], 0x3F7E5ECBu);
+    eq("vsm_shadow_clamped_2", host_vsm[10], 0x3DC7224Bu);
+    eq("vsm_shadow_clamped_3", host_vsm[11], 0x42B2BC74u);
 
     /* Double push is a no-op */
     late_sky_vp_push();
@@ -174,10 +179,14 @@ int main(void)
 
     late_sky_vp_pop();
     eq("vsc_pop_calls", host_set_vsc_calls, 2u);
-    eq("vsc_pop_r2_0", host_vsc_history[1][8], host_vsm[8]);
-    eq("vsc_pop_r2_1", host_vsc_history[1][9], host_vsm[9]);
-    eq("vsc_pop_r2_2", host_vsc_history[1][10], host_vsm[10]);
-    eq("vsc_pop_r2_3", host_vsc_history[1][11], host_vsm[11]);
+    eq("vsc_pop_r2_0", host_vsc_history[1][8], 0x3D6910DAu);
+    eq("vsc_pop_r2_1", host_vsc_history[1][9], 0x3F7E62C4u);
+    eq("vsc_pop_r2_2", host_vsc_history[1][10], 0x3DC72568u);
+    eq("vsc_pop_r2_3", host_vsc_history[1][11], 0x42B29F3Eu);
+    eq("vsm_shadow_restored_0", host_vsm[8], 0x3D6910DAu);
+    eq("vsm_shadow_restored_1", host_vsm[9], 0x3F7E62C4u);
+    eq("vsm_shadow_restored_2", host_vsm[10], 0x3DC72568u);
+    eq("vsm_shadow_restored_3", host_vsm[11], 0x42B29F3Eu);
 
     /* Double pop is a safe no-op */
     late_sky_vp_pop();

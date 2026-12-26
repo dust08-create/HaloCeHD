@@ -253,6 +253,21 @@ static u32 gp_can_fill_at(u32 sid, u32 margin, u32 put_lin, u32 glin, u32 ring, 
     return gp_margin_ok(s->lin, put_lin, glin, ring, margin, gap, gok);
 }
 
+/* GP_ARM_GUARD_BEGIN (tools/hosttest/pbj_gpos_test.go compiles this block as is) */
+/* #1381/#1382: branchless gp_arm() state & viewport-bounds guards (zero dead cov branches on Xbox). */
+static inline u32 gp_arm_state_ok(u32 d8, u32 dc, s32 cur_vs, u32 vs_cached, u32 stride)
+{
+    return (u32)((d8 & 0x47Fu) == 0u) & (u32)((dc & 0x900u) == 0u)
+         & (u32)(cur_vs >= 0) & (u32)(vs_cached != 0u) & (u32)(stride >= 12u);
+}
+
+static inline u32 gp_arm_vp_ok(u32 vx, u32 vy, u32 vw, u32 vh, u32 cw, u32 ch, u32 zw, u32 zh)
+{
+    return (u32)(vx + vw <= cw) & (u32)(vy + vh <= ch)
+         & (u32)(vx + vw <= zw) & (u32)(vy + vh <= zh);
+}
+/* GP_ARM_GUARD_END */
+
 u32 gp_arm(u32 tag)
 {
     volatile u32 *dev = (volatile u32 *)PBJ_DEV;
@@ -268,22 +283,27 @@ u32 gp_arm(u32 tag)
     if (gp_last_fno == occ_frame_no && va >= gp_last_va && va - gp_last_va < 256u) return GP_SID_NONE;
     if (va < dev[4] || va + 8u > dev[1] || va + 8u > dev[5]) { GP_SF(11); return GP_SID_NONE; }
     if (!rt || !z || !obj) { GP_SF(0); return GP_SID_NONE; }
-    if (GC_D(0xC) & 0x100u) { GP_SF(1); return GP_SID_NONE; }
     if (!(*(volatile const u32 *)(obj + 4u) & 4u)) { GP_SF(2); return GP_SID_NONE; }
     if (*(volatile const u32 *)(obj + 0x10u) > gp_vs_ceil) { GP_SF(3); return GP_SID_NONE; }
 
     raw.vs_start = 0u;
-    for (k = 0u; k < 3u; k++) {
-        u32 slot = *(volatile const u32 *)(GC_HALO_CACHE + 4u + 8u * k);
-        u8  ld   = *(volatile const u8  *)(GC_HALO_CACHE + 2u + 8u * k);
-        if (ld && slot >= gp_vs_ceil) { GP_SF(4); return GP_SID_NONE; }
-        if (cur_vs >= 0 && *(volatile const s16 *)(GC_HALO_CACHE + 8u * k) == (s16)cur_vs) {
-            if (!ld) { GP_SF(5); return GP_SID_NONE; }
-            raw.vs_start = slot;
+    {
+        u32 found_vs = 0u;
+        for (k = 0u; k < 3u; k++) {
+            u32 slot = *(volatile const u32 *)(GC_HALO_CACHE + 4u + 8u * k);
+            u8  ld   = *(volatile const u8  *)(GC_HALO_CACHE + 2u + 8u * k);
+            if (ld && slot >= gp_vs_ceil) { GP_SF(4); return GP_SID_NONE; }
+            if (cur_vs >= 0 && *(volatile const s16 *)(GC_HALO_CACHE + 8u * k) == (s16)cur_vs) {
+                if (!ld) { GP_SF(5); return GP_SID_NONE; }
+                raw.vs_start = slot;
+                found_vs = 1u;
+            }
+        }
+        strm0_vb = GC_STRM[2];
+        if (!strm0_vb || !gp_arm_state_ok(GC_D(8), GC_D(0xC), cur_vs, found_vs, GC_STRM[0])) {
+            GP_SF(5); return GP_SID_NONE;
         }
     }
-    strm0_vb = GC_STRM[2];
-    if (!strm0_vb) { GP_SF(8); return GP_SID_NONE; }
     {
         u32 vx = GC_D(0xB00), vy = GC_D(0xB04), vw = GC_D(0xB08), vh = GC_D(0xB0C);
         u32 coff = *(volatile const u32 *)(rt + 4u) & 0x0FFFFFFFu;
@@ -302,8 +322,11 @@ u32 gp_arm(u32 tag)
             float zscale = 16777215.0f;
             u32 csz = *(volatile const u32 *)(rt + 0x10u);
             u32 zsz = *(volatile const u32 *)(z  + 0x10u);
-            u32 cfmt, zfmt, cpitch, zpitch;
+            u32 cfmt, zfmt, cpitch, zpitch, cw, ch, zw, zh;
             if (!csz || !zsz) { GP_SF(6); return GP_SID_NONE; }
+            cw = (csz & 0xFFFu) + 1u; ch = ((csz >> 12) & 0xFFFu) + 1u;
+            zw = (zsz & 0xFFFu) + 1u; zh = ((zsz >> 12) & 0xFFFu) + 1u;
+            if (!gp_arm_vp_ok(vx, vy, vw, vh, cw, ch, zw, zh)) { GP_SF(9); return GP_SID_NONE; }
             cfmt = gp_nv_col_fmt(*(volatile const u32 *)(rt + 0x0Cu) >> 8);
             zfmt = gp_nv_z_fmt(*(volatile const u32 *)(z + 0x0Cu) >> 8, &zscale);
             if (!cfmt || !zfmt) { GP_SF(7); return GP_SID_NONE; }

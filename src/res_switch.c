@@ -154,6 +154,69 @@ u32 tb_reprogs;
 u32 tb_pgraph_surf_last;
 u32 tb_inflight_max;
 
+/* #16/#1189/#1339: DIRQL-safe 1080i field-parity hooks at ALL THREE stock 0x80C0 reads
+ * (0x00185B00 d3d_set_crtc_start, 0x0018A1FE q_d3d_miniport_isr, 0x0018A2AF d3d_service_pcrtc_vblank),
+ * migrated from src/asm/32_res_switch.asm into owning res_switch.c. */
+extern void crtc_field_hook(void);
+extern void crtc_field_isr_hook(void);
+extern void crtc_field_dpc_hook(void);
+#if defined(__i386__)
+__asm__(".text\n"
+        "crtc_field_hook:\n"
+        "    movw $0x80C0, %dx\n"
+        "    inb  %dx, %al\n"
+        "    cmpb $1, g_1080_field_inv\n"
+        "    je   1f\n"
+        "    ja   2f\n"
+        "    jmp  0x00185B05\n"
+        "1:  xorb $0x20, %al\n"
+        "    jmp  0x00185B05\n"
+        "2:  andb $0xDF, %al\n"
+        "    jmp  0x00185B05\n"
+        "crtc_field_isr_hook:\n"
+        "    movw $0x80C0, %dx\n"
+        "    inb  %dx, %al\n"
+        "    cmpb $1, g_1080_field_inv\n"
+        "    je   3f\n"
+        "    ja   4f\n"
+        "    jmp  0x0018A203\n"
+        "3:  xorb $0x20, %al\n"
+        "    jmp  0x0018A203\n"
+        "4:  andb $0xDF, %al\n"
+        "    jmp  0x0018A203\n"
+        "crtc_field_dpc_hook:\n"
+        "    movw $0x80C0, %dx\n"
+        "    inb  %dx, %al\n"
+        "    cmpb $1, g_1080_field_inv\n"
+        "    je   5f\n"
+        "    ja   6f\n"
+        "    jmp  0x0018A2B4\n"
+        "5:  xorb $0x20, %al\n"
+        "    jmp  0x0018A2B4\n"
+        "6:  andb $0xDF, %al\n"
+        "    jmp  0x0018A2B4\n");
+
+static void RES_SW_ATTR res_patch_jmp5(u32 site, const void *target)
+{
+    volatile u8 *p = (volatile u8 *)(uintptr_t)site;
+    u32 rel = (u32)(uintptr_t)target - (site + 5u);
+    p[0] = 0xE9u;
+    *(volatile u32 *)(uintptr_t)(site + 1u) = rel;
+}
+
+static void RES_SW_ATTR res_install_field_hooks(void)
+{
+    u32 cr0, tmp;
+    if (*(volatile const u8 *)0x00185B00u == 0xE9u) return;
+    __asm__ volatile("pushfl\n\tcli\n\tmovl %%cr0, %0\n\tmovl %0, %1\n\tandl $0xFFFEFFFF, %1\n\tmovl %1, %%cr0"
+                     : "=&r"(cr0), "=&r"(tmp) :: "memory");
+    res_patch_jmp5(0x00185B00u, (const void *)crtc_field_hook);
+    res_patch_jmp5(0x0018A1FEu, (const void *)crtc_field_isr_hook);
+    res_patch_jmp5(0x0018A2AFu, (const void *)crtc_field_dpc_hook);
+    __asm__ volatile("movl %0, %%cr0\n\tpopfl" :: "r"(cr0) : "memory");
+}
+#endif
+
 /* TB_RING_BEGIN (tools/hosttest/tb_flip_test.go compiles this block as is) */
 static u8 RES_SW_ATTR res_field_inv_for_enc(u32 enc)
 {
@@ -432,6 +495,9 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
             TB_AV_ENC_OPT(RES_SW_U32P(c->d3d_dev + 0x2308u)[0], 0x10u, 0u, &enc);
             g_1080_field_inv = res_field_inv_for_enc(enc);
         }
+#if defined(__i386__)
+        res_install_field_hooks();
+#endif
         c->set_video_mode(pp, c->surfhelp());
         /* #1339: shift NV2A PRAMDAC FP_VSYNC_START/END +4 frame lines (+2 field lines, preserving
          * interlace parity) on Focus/Xcalibur 1080i so line 1079 doesn't wrap to top scanline 0. */

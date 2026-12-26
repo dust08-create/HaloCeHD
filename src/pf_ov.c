@@ -531,8 +531,15 @@ static u16 *ov_dev_mem(u16 *d)                            /* DEV level: MEM ALL 
     *d++ = 0;
     return d;
 }
+#if defined(PLAYTEST) && !defined(OWNERTEST)
+extern const char *ab_pt_cur_label(void);
+#endif
 static u16 *ov_dev_tag(u16 *d)                          /* DEV level: the A/B slots and the build tag (was the tail of ov_d_state) */
 {
+#if defined(PLAYTEST) && !defined(OWNERTEST)
+    d = pf_put(d, "BACK+L/R ");
+    d = pf_put(d, ab_pt_cur_label());
+#else
     const u32 *ab = OV_A32(OVS_AB);
     u32 i;
     for (i = 0; i < 2u; i++) {
@@ -540,6 +547,7 @@ static u16 *ov_dev_tag(u16 *d)                          /* DEV level: the A/B sl
         d = pf_put(d, i ? "  L:" : "  R:"); d = pf_put(d, (const char *)ab[2u * i + 1u]);
         d = pf_put(d, *(const u8 *)ab[2u * i] ? " ON" : " OFF");
     }
+#endif
     d = pf_put(d, (const char *)ov_s[OVS_BLD]);
     *d++ = 0;
     return d;

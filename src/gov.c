@@ -90,6 +90,7 @@ static __attribute__((noinline)) u32 gov_sub(u32 a, u32 b) { return a > b ? a - 
 #define GW_US    500000u
 #define GPH_N    25                       /* = GM_PH (asm) */
 #define PHB(m)   (1u << (m))
+#define GM_SKY_  1
 #define GM_FLR_  5
 #define GM_LGT_  6
 #define GM_DC1_  7
@@ -112,7 +113,7 @@ static struct glever gl[GL_N] __attribute__((aligned(4))) = {
     { GK_NONE, 0,              0, 0, 0,                       2000000u, 2000000u, 0, 0, 0, 0 },  /* GL_OCC: reserved (governor M0) */
     { GK_CPU, GR_CPU,          0, 2, 0,                       2000000u, 2000000u, 0, 0, 300, 0 },
     { GK_GPU, GR_CPU | GR_GPU, 5, 4, PHB(GM_LGT_) | PHB(GM_SPL_), 150000u, 1500000u, 0, 0, 0, 0 },   /* #1252: v=3, g=2 -> impact 5 */
-    { GK_GPU, GR_GPU,          4, (TFL_RUNG_COUNT - 1u), PHB(GM_OBJ_) | PHB(GM_BSP1_) | PHB(GM_SHD_) | PHB(GM_P2_) | PHB(GM_P4_), 150000u, 2000000u, 0, 0, 0, 0 },  /* #1286/#1353/#1374 GL_TFILT: v=4, g=0 -> impact 4 (6-rung seam-free TRI diffuse ladder) */
+    { GK_GPU, GR_GPU,          4, (TFL_RUNG_COUNT - 1u), PHB(GM_SKY_) | PHB(GM_OBJ_) | PHB(GM_BSP1_) | PHB(GM_FLR_) | PHB(GM_SHD_) | PHB(GM_P2_) | PHB(GM_P4_), 150000u, 2000000u, 0, 0, 0, 0 },  /* #1286/#1353/#1374/#1381 GL_TFILT: incl. GM_SKY|GM_FLR so ui.map ring scales down */
     { GK_GPU, GR_CPU | GR_GPU, 1, 4, PHB(GM_DC1_) | PHB(GM_DC2_), 150000u, 1500000u, 0, 0, 0, 0 },   /* v=1, g=0 -> impact 1 */
     { GK_RES, GR_GPU,          7, 0, 0,                       0, 0, 0, 0, 0, 0 },           /* v=5, g=2 -> impact 7; max = gov_res_steps */
     { GK_GPU, GR_CPU | GR_GPU, 3, 4, PHB(GM_OBJ_) | PHB(GM_FLR_), 150000u, 1500000u, 0, 0, 0, 0 },   /* v=2, g=1 -> impact 3 */
@@ -591,7 +592,7 @@ const struct lreg lr_tab[LR_N] __attribute__((aligned(4))) = {
     { LR_FCL,   CL_AI,   LR_CPU,          0,      LV_LOD,  PQ_AI,    PQ_NONE,     0, 0 },                           /* AI perception detail */
     { LR_FPATH, 0,       LR_CPU,          LR_GPU | LR_MEM, LV_NONE, PQ_SEAM, PQ_SEAM_GPU, 0, 0 },                   /* GEAA S-CPU -> S-HYB */
     { LR_FPATH, 1,       LR_CPU,          LR_GPU, LV_NONE, PQ_CULL,  PQ_CULL_GPU, 0, 0 },                           /* culler CPU -> GPU depth (LR_OPATH) */
-    { LR_FGL,   GL_TFILT, LR_GPU,         0,      LV_LOD,  PQ_NONE,  PQ_TFILT_GPU, 0, PHB(GM_OBJ_) | PHB(GM_BSP1_) | PHB(GM_SHD_) | PHB(GM_P2_) | PHB(GM_P4_) }, /* #1286 adaptive texturing */
+    { LR_FGL,   GL_TFILT, LR_GPU,         0,      LV_LOD,  PQ_NONE,  PQ_TFILT_GPU, 0, PHB(GM_SKY_) | PHB(GM_OBJ_) | PHB(GM_BSP1_) | PHB(GM_FLR_) | PHB(GM_SHD_) | PHB(GM_P2_) | PHB(GM_P4_) }, /* #1286/#1381 adaptive texturing */
 };
 /* v[2] / e[2] = the relief of the lever's OWN measure on the resource it was shed for (lr_own: CPU = its fa buckets, GPU = its
  * phases), PER STEP (a lossy jump of k steps / k); with no own measure, the relief of that resource's total. rsv = that resource (GR_CPU /

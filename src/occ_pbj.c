@@ -89,8 +89,10 @@ PBJ_GR static void pbj_track(const u32 *dev)
 PBJ_GR static void pbj_seen(const u32 *dev, u32 g)
 {
     u32 off = g - dev[4];
+    u32 put_lin = pbj_lap + (dev[0] - dev[4]);
     u32 lp = pbj_lapprev + off;
     u32 l = (g <= dev[0] && (s32)(lp - pbj_plast) < 0) ? (pbj_lap + off) : lp;
+    if ((s32)(l - put_lin) > 0) l = put_lin;
     if ((s32)(l - pbj_plast) > 0) pbj_plast = l;
 }
 /* the GPU's push-buffer read position (ring VA) for a GET value (| 0x80000000) - D3D's 'GET outside the ring' readers
@@ -150,12 +152,18 @@ PBJ_GR static u32 pbj_glin(const u32 *dev)
     if (t - pbj_tlast >= pbj_tint) { pbj_tlast = t; pbj_reads++; pbj_gpos(); }
     return pbj_plast;
 }
+/* PBJ_FREE_BEGIN (tools/hosttest/pbj_gpos_test.go compiles this block as is) */
 PBJ_GR static u32 pbj_free(const u32 *dev, u32 ci)
 {
     struct pbj_cp *c = &pbj_c[ci];
-    if (!c->rva || (s32)(pbj_plast - c->rlin) >= 0) return 1;
-    return (s32)(pbj_glin(dev) - c->rlin) >= 0;
+    if (!c->rva || (s32)(pbj_plast - c->rlin) >= 16) return 1;
+    return (s32)(pbj_glin(dev) - c->rlin) >= 16;
 }
+PBJ_GR static inline u32 pbj_commit_rlin(const u32 *dev, u32 rva)
+{
+    return (rva <= dev[0] || (rva - dev[0]) <= 64u) ? (pbj_lap + (rva - dev[4])) : (pbj_lapprev + (rva - dev[4]));
+}
+/* PBJ_FREE_END */
 u32 pbj_flush_req, pbj_flush_lin, pbj_flushes;
 PBJ_GR void pbj_gen_flush(void);
 PBJ_GR static u32 pbj_new(u32 dw)
@@ -380,7 +388,8 @@ PBJ_GR void pbj_commit(u32 rva)
     pbj_track(dev);
     *(volatile u32 *)(c->end - 4u) = (rva & 0x0FFFFFFFu) | 1u;
     __asm__ __volatile__("sfence" ::: "memory");        /* #1205: order WC return-JUMP write before PFIFO fetches copy */
-    c->rva = rva; c->rlin = rva <= dev[0] ? pbj_lap + (rva - dev[4]) : pbj_lapprev + (rva - dev[4]);
+    c->rva = rva;
+    c->rlin = pbj_commit_rlin(dev, rva);
 }
 OCC_HOT_END
 

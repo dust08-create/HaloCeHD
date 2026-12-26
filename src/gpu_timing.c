@@ -81,20 +81,20 @@ struct vsm_blk { u32 w[32]; };          /* one block copy = the asm rep movsd (D
 GT_GR void vsm_hook_c(u32 *rows, u32 z0, u32 z1)
 {
     u32 win;
-    *(struct vsm_blk *)&g_vsm[0][0] = *(const struct vsm_blk *)rows;
     win = *(volatile const u32 *)0x2FC6C0;
     g_vsm_inf[0] = z0;
     g_vsm_inf[1] = z1;
     g_vsm_inf[2] = win;
     g_vsm_inf[3]++;
-    if (!win && z0 == 0xBF800000u && z1 == z0)   /* (-1.0f, -1.0f): window begin's upload */
-        *(struct vsm_blk *)&g_vsm_win[0][0] = *(const struct vsm_blk *)&g_vsm[0][0];
-    if (g_late_sky_mode == 2u) {                 /* #1192: programmable-VS sky depth = exact Z_ndc 1.0f */
+    if (!win && z0 == 0xBF800000u && z1 == z0)   /* (-1.0f, -1.0f): window begin's upload (always unclamped) */
+        *(struct vsm_blk *)&g_vsm_win[0][0] = *(const struct vsm_blk *)rows;
+    if (g_late_sky_mode == 2u) {                 /* #1192/#1381: clamp Z_clip == W_clip BEFORE mirroring g_vsm */
         rows[8]  = rows[12];
         rows[9]  = rows[13];
         rows[10] = rows[14];
         rows[11] = rows[15];
     }
+    *(struct vsm_blk *)&g_vsm[0][0] = *(const struct vsm_blk *)rows;
 }
 
 /* ---- nup_hook stamp (every flavour) ---------------------------------------------------------

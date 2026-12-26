@@ -90,6 +90,21 @@ dbg_draw_overlay:
 .nocap:
 %ifdef PLAYTEST
     call    pt_draw                       ; snapshot notice, build tag in the pause menu
+%ifndef SHB_DEV
+    cmp     word [OCC_ab_osd_text], 0     ; #1382: live BACK+D-Pad L/R A/B badge (always visible when active)
+    je      .nab
+    pushad
+    pushfd
+    mov     dword [st_draw_text], OCC_ab_osd_text
+    mov     dword [st_draw_bounds], st_ab_bounds
+    cmp     dword [g_st_x1], 632
+    je      .ab4
+    mov     dword [st_draw_bounds], st_ab_bounds_w
+.ab4:call   .draw
+    popfd
+    popad
+.nab:
+%endif
 %endif
 %ifdef SHB_DEV
     cmp     dword [OCC_shb_padon], 0      ; task 215: the owner's shadow-batch switch label, always visible (src/shd_batch.c)
@@ -219,6 +234,10 @@ st_cap_bounds_w: dw 293, 303, 347, 985    ; same, 1138x640 layout
 %ifdef PLAYTEST
 st_crash_bounds:   dw 216, 40, 264, 600   ; #987 PR 3c: dead-center 4:3 (640x480)
 st_crash_bounds_w: dw 296, 169, 344, 969  ; same, 1138x640 widescreen layout
+%ifndef SHB_DEV
+st_ab_bounds:      dw 428, 100, 450, 632  ; #1382: live BACK+D-Pad L/R A/B cycle badge
+st_ab_bounds_w:    dw 580, 200, 606, 985  ; same, 1138x640 widescreen layout
+%endif
 %elifdef DEVFLAV
 st_crash_bounds:   dw 216, 40, 264, 600   ; #987 PR 3c: dead-center 4:3 (640x480)
 st_crash_bounds_w: dw 296, 169, 344, 969  ; same, 1138x640 widescreen layout
