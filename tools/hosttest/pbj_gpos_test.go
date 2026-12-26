@@ -167,6 +167,14 @@ int main(void) {
     }
 
     /* 5. Normal in-ring GET progress in previous lap (> PUT) and current lap (<= PUT). */
+    /* 5a. #1323 (#1206): 1080i lagging GPU still on previous lap behind wrapped PUT (g <= PUT, lp >= pbj_plast).
+     * PUT wrapped to 0x3000 (lap 1); pbj_plast = 0x2400 (lap 0); GPU GET advances to 0x2800 (still lap 0).
+     * Must NOT jump pbj_plast by +1 full ring lap to 0x12800! */
+    fake_mmio_get = (RING + 0x2800u) & 0x0FFFFFFFu;
+    {
+        u32 gl = gp_glin();
+        if (gl != 0x2800u) fail("#1323 lagging previous-lap GET jumped +1 lap", gl, 0x2800u);
+    }
     fake_mmio_get = (RING + 0x8000u) & 0x0FFFFFFFu; /* > PUT (0x3000) -> previous lap 0x8000 */
     {
         u32 gl = gp_glin();
