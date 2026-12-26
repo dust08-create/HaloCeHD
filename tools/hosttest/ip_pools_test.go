@@ -50,6 +50,20 @@ static void chk(const char *name, int cond)
     if (!cond) { printf("FAIL %%s\n", name); fails++; }
 }
 
+static u8 g_refill_slab[2u * 1024u * 1024u];
+static u32 g_refill_calls, g_refill_off;
+static u32 mock_chunk_refill(u8 zone, u32 need_bytes, u32 low64)
+{
+    u32 sz = need_bytes < (512u << 10) ? (512u << 10) : ((need_bytes + 4095u) & ~4095u);
+    (void)low64;
+    if (g_refill_calls++ > 0u || g_refill_off + sz > sizeof g_refill_slab) return 0u;
+    {
+        u32 va = (u32)(uintptr_t)(g_refill_slab + g_refill_off);
+        g_refill_off += sz;
+        return (mem_chunk_add(va, sz, zone) >= 0) ? 1u : 0u;
+    }
+}
+
 int main(void)
 {
     u32 g, k;
@@ -113,6 +127,27 @@ int main(void)
     c.req.min_bytes = PP_IP_MIN_BYTES; c.req.target_bytes = PP_IP_MIN_BYTES; c.req.max_bytes = PP_IP_MAX_BYTES;
     chk("big_acquire", mem_acquire(&c, &hbig) == (u32)MEM_ST_GRANTED);
     chk("big_grow_4kb", mem_ensure(&hbig, 200000u) == (u32)MEM_ST_GRANTED && (hbig.granted_bytes & 4095u) == 0u && hbig.granted_bytes <= 212992u);
+
+    /* 5. #1351: on-demand mem_chunk_refill recovers mem_ensure() and MEM_PROFILE_ARENA after trim */
+    mem_host_refill_cb = mock_chunk_refill;
+    {
+        mem_contract_t cf = c, ca = c;
+        mem_handle_t hfill, ha;
+        cf.req.min_bytes = 700u << 10; cf.req.target_bytes = 700u << 10; cf.req.max_bytes = 700u << 10;
+        cf.profile = (u8)MEM_PROFILE_FIXED; cf.req.flags = (u16)MEM_PRIO_FIXED;
+        chk("fill_chunk0", mem_acquire(&cf, &hfill) == (u32)MEM_ST_GRANTED);
+        chk("refill_on_ensure", mem_ensure(&hbig, 320000u) == (u32)MEM_ST_GRANTED && g_refill_calls == 1u);
+        mem_release(&hfill);
+        /* Simulate mem_trim_all_idle() clearing mem_frame_chunk -> ARENA refills cleanly */
+        g_refill_calls = 0u;
+        mem_frame_chunk = 0xFFu;
+        ca.req.min_bytes = 64u << 10; ca.req.target_bytes = 128u << 10; ca.req.max_bytes = 384u << 10;
+        ca.req.lifetime = (u8)MEM_LIFE_FRAME; ca.req.mem_class = (u8)MEM_CLASS_ARENA;
+        ca.req.flags = 0u; ca.profile = (u8)MEM_PROFILE_ARENA;
+        chk("refill_on_arena", mem_acquire(&ca, &ha) == (u32)MEM_ST_GRANTED && g_refill_calls == 1u);
+        mem_release(&ha);
+    }
+    mem_host_refill_cb = 0;
     mem_release(&hbig);
 
     if (fails) return 1;

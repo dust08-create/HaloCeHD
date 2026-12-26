@@ -234,7 +234,7 @@ static int mem_chunk_add(u32 base, u32 size, u8 zone)
     /* Keep mm[2] + mem_free_win_min invariant as kernel pages transfer into arena chunks. */
     __atomic_fetch_add(&mem_free_win_min, size, __ATOMIC_RELAXED);
     if (zone == (u8)MEM_ZONE_GENERAL &&
-        (mem_frame_chunk >= MEM_MAX_CHUNKS || size > mem_ch[mem_frame_chunk].size))
+        (mem_frame_chunk >= MEM_MAX_CHUNKS || size >= mem_ch[mem_frame_chunk].size))
         mem_frame_chunk = (u8)c;
     mem_sync_free();
     return (int)c;
@@ -272,6 +272,38 @@ static void mem_chunk_trim_idle(u32 need_pg)
 }
 
 void mem_trim_all_idle(void) { mem_chunk_trim_idle(0xFFFFFFFFu); }
+
+/* #1351: On-demand chunk refill after mem_trim_all_idle() frees chunks during mode switches.
+ * Respects kernel headroom (rsv_pg), MEM_LOW_DMA_CAP, and MEM_MAX_CHUNKS. */
+static u32 mem_chunk_refill(u8 zone, u32 need_bytes, u32 low64)
+{
+    u32 tot_pg, avail_pg, rsv_pg, avail_b, sz, va, cur_low = 0u, c, lo, hi, prot;
+    if (!mem_krnl_query(&tot_pg, &avail_pg)) return 0u;
+    rsv_pg = tot_pg > 20480u ? MEM_KRNL_RSV_128_PG : MEM_KRNL_RSV_64_PG;
+#if defined(TELEM) || defined(PLAYTEST)
+    {
+        u32 dv_used = dv_mem + dv_img;
+        u32 dv_rem = dv_used < (u32)DV_CAP ? ((u32)DV_CAP - dv_used + 0xFFFu) >> 12 : 0u;
+        rsv_pg += dv_rem;
+    }
+#endif
+    avail_b = avail_pg > rsv_pg ? ((avail_pg - rsv_pg) << 12) : 0u;
+    sz = mem_up(need_bytes, 0x1000u);
+    if (sz > MEM_MAX_CHUNK) return 0u;
+    if (zone == (u8)MEM_ZONE_GENERAL && !low64 && sz < (2u << 20) && avail_b >= (4u << 20)) sz = 2u << 20;
+    if (sz < MEM_MIN_CHUNK) sz = MEM_MIN_CHUNK;
+    for (c = 0u; c < MEM_MAX_CHUNKS; c++)
+        cur_low += (mem_ch[c].in_use && mem_ch[c].zone == (u8)MEM_ZONE_LOW_DMA) ? mem_ch[c].size : 0u;
+    if (sz > avail_b || (zone == (u8)MEM_ZONE_LOW_DMA && cur_low + sz > MEM_LOW_DMA_CAP)) return 0u;
+    lo = (zone == (u8)MEM_ZONE_LOW_DMA || low64) ? 0u : MEM_GEN_LO;
+    hi = (zone == (u8)MEM_ZONE_LOW_DMA || low64) ? MEM_LOW_MAX : MEM_GEN_HI;
+    prot = (zone == (u8)MEM_ZONE_LOW_DMA) ? MEM_PROT_WC : MEM_PROT_CACHED;
+    va = MEM_KALLOC(sz, lo, hi, 0x1000u, prot);
+    if (!va) return 0u;
+    if (mem_chunk_add(va, sz, zone) < 0) { MEM_KFREE(va); return 0u; }
+    mem_sync_free();
+    return 1u;
+}
 
 void mem_arena_sweep(void)
 {
@@ -326,6 +358,13 @@ void mem_arena_sweep(void)
     /* Re-baseline win_min after initial harvest so dv_avail_sample never pairs post-sweep mm[2] with pre-sweep 0. */
     __atomic_store_n(&mem_free_win_min, __atomic_load_n(&mem_free_now, __ATOMIC_RELAXED), __ATOMIC_RELAXED);
 }
+#else
+typedef u32 (*mem_host_refill_fn)(u8 zone, u32 need_bytes, u32 low64);
+static mem_host_refill_fn mem_host_refill_cb;
+static u32 mem_chunk_refill(u8 zone, u32 need_bytes, u32 low64)
+{
+    return mem_host_refill_cb ? mem_host_refill_cb(zone, need_bytes, low64) : 0u;
+}
 #endif
 
 /* ---- Centralized NV2A visibility report-slot pool (0x480..0x4FF; #477 B3b, #1206 Slice 2) ---- */
@@ -377,7 +416,7 @@ static u32 mem_span_alloc(u8 zone, u32 bytes, u32 align, u32 low64, u32 map_only
             if (mem_ch[ch].zone != zone) continue;
             if (ch == (u8)MEM_TAG_TAIL_CH && !map_only_ok) continue;
             if (low64 && ((mem_ch[ch].base & 0x7FFFFFFFu) + mem_ch[ch].size - 1u) > MEM_LOW_MAX) continue;
-            if (!low64 && pass == 0u && ch == mem_low_wb_chunk) continue; /* keep <64 MiB WB chunk free for MEM_FLAG_LOW_64M */
+            if (!low64 && ch == mem_low_wb_chunk) continue; /* keep <64 MiB WB chunk strictly reserved for MEM_FLAG_LOW_64M */
             b = mem_sp[i].base; e = b + mem_sp[i].size; lim = mem_chunk_limit(ch);
             if (e > lim) e = lim;
             ab = mem_up(b, align);
@@ -406,6 +445,16 @@ static u32 mem_span_alloc(u8 zone, u32 bytes, u32 align, u32 low64, u32 map_only
         *out_chunk = (u8)c;
         return ab;
     }
+}
+
+static u32 mem_span_alloc_or_refill(u8 zone, u32 bytes, u32 align, u32 low64, u32 map_only_ok, u8 *allow_refill, u8 *out_chunk)
+{
+    u32 va = mem_span_alloc(zone, bytes, align, low64, map_only_ok, out_chunk);
+    if (!va && *allow_refill && mem_chunk_refill(zone, bytes + align, low64)) {
+        *allow_refill = 0u;
+        va = mem_span_alloc(zone, bytes, align, low64, map_only_ok, out_chunk);
+    }
+    return va;
 }
 
 static void mem_span_coalesce(u8 chunk)
@@ -499,14 +548,17 @@ uint32_t mem_acquire(const mem_contract_t *c, mem_handle_t *out)
     if (i >= MEM_MAX_SLOTS) return mem_fail(out, (u8)MEM_ST_REFUSED);
     if (c->profile == (u8)MEM_PROFILE_ARENA) {
         va = mem_frame_bump(want, al, &chunk);
+        if (!va && mem_chunk_refill((u8)MEM_ZONE_GENERAL, want + al < (1u << 20) ? (1u << 20) : want + al, 0u))
+            va = mem_frame_bump(want, al, &chunk);
         if (va) { got = want; mem_frame_live++; }
     } else {
         u32 try_b = want, min_b = mem_clamp_step(c->req.min_bytes, c->req.min_bytes, c->req.max_bytes, c->step_bytes, c->profile, al);
         u32 low64 = (c->req.flags & MEM_FLAG_LOW_64M) ? 1u : 0u;
         u32 frame_ok = (u32)(c->req.lifetime == (u8)MEM_LIFE_FRAME);
+        u8 allow_refill = 1u;
         for (;;) {
             u32 next;
-            va = mem_span_alloc(c->zone, try_b, al, low64, frame_ok, &chunk);
+            va = mem_span_alloc_or_refill(c->zone, try_b, al, low64, frame_ok, &allow_refill, &chunk);
             if (va) { got = try_b; break; }
             if (c->profile == (u8)MEM_PROFILE_FIXED || c->req.oom_policy == (u8)MEM_OOM_REFUSE || try_b <= min_b)
                 break;
@@ -729,8 +781,8 @@ uint32_t mem_resize(mem_handle_t *h, uint32_t new_target_bytes)
             sl->size = want;
             mem_charge(add, 1u);
         } else if (mem_ch[sl->chunk].zone == (u8)MEM_ZONE_GENERAL) {
-            u8 nc = 0xFFu;
-            u32 nva = mem_span_alloc((u8)MEM_ZONE_GENERAL, want, MEM_DEF_ALIGN, 0u, 0u, &nc);
+            u8 nc = 0xFFu, allow_refill = 1u;
+            u32 nva = mem_span_alloc_or_refill((u8)MEM_ZONE_GENERAL, want, MEM_DEF_ALIGN, 0u, 0u, &allow_refill, &nc);
             if (nva) {
                 mem_copy_reloc(nva, sl->base, sl->size);
                 sp->used = 0;
@@ -882,9 +934,14 @@ void mem_frame_tick(void)
     {
         u32 tot_pg, avail_pg;
         if ((mem_frame_seq & 31u) == 0u && mem_krnl_query(&tot_pg, &avail_pg)) {
+            u32 cache_pg = avail_pg;
+#ifdef TELEM
+            if (mem_press_force) cache_pg = 0u;
+#endif
             if (avail_pg < MEM_TRIM_FLOOR_PG) mem_chunk_trim_idle(MEM_TRIM_FLOOR_PG - avail_pg);
-            mem_sound_tick(mem_press_latch ? 0u : avail_pg);
-            mem_tex_tick(mem_press_latch ? 0u : avail_pg);
+            /* #1351: pass real kernel avail_pg (never 0u from internal mem_press_latch). */
+            mem_sound_tick(cache_pg);
+            mem_tex_tick(cache_pg);
         }
     }
 #endif

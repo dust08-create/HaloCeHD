@@ -29,7 +29,8 @@ typedef uint32_t u32;
 #endif
 
 #define TEX_CAP_MAX_PAGES  0x480u /* 18.0 MiB ceiling (1152 * 16 KB) */
-#define TEX_CAP_MIN_PAGES  0x200u /* 8.0 MiB emergency pressure floor (512 * 16 KB) */
+#define TEX_CAP_MIN_PAGES  0x300u /* #1351: 12.0 MiB emergency floor (768 * 16 KB) */
+#define TEX_EVICT_MIN_AGE  2u     /* #1351: never evict textures touched within last 2 frames */
 #define TEX_LOW_WM_PAGES   2048u  /* 8.0 MiB free kernel RAM pressure threshold */
 
 TEX_LINK u32 tex_calc_target_pages(u32 free_pages, u32 cur_pages, u8 borrowed)
@@ -82,7 +83,8 @@ void mem_tex_tick(u32 avail_pg)
     if (tgt < cur) {
         const u32 *blocks_hdr = (const u32 *)lru[15]; /* +0x3C: blocks data_array* */
         const snd_lruv_blk_t *blks = (const snd_lruv_blk_t *)blocks_hdr[13]; /* +0x34: data ptr */
-        next_cap = snd_trim_tail_blocks(blks, lru[14], tgt, tex_xbox_locked, tex_xbox_delete, (void *)lru);
+        next_cap = snd_trim_tail_blocks(blks, lru[14], tgt, lru[12], TEX_EVICT_MIN_AGE,
+                                        tex_xbox_locked, tex_xbox_delete, (void *)lru);
     } else if (tgt > cur) {
         next_cap = tgt;
     }
