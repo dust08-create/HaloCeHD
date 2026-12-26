@@ -49,8 +49,12 @@ res_sw_surfhelp:
     call    D3D_SURFHELP
     ret
 
-; #16/#1189: DIRQL-safe 1080i field-parity hook at q_d3d_set_crtc_start (0x185B00).
-; Touches only DX/AL/EFLAGS (zero SSE/MMX/x87/stack); OCC_g_1080_field_inv: 0=stock, 1=invert bit5, 2=clear bit5.
+; #16/#1189/#1328: DIRQL-safe 1080i field-parity & Even-field base-restore hooks at
+; d3d_set_crtc_start (0x185B00 / 0x185B78) and d3d_service_pcrtc_vblank (0x18A2AF / 0x18A350).
+; Zero SSE/MMX/x87/stack use; OCC_g_1080_field_inv: 0=stock, 1=invert bit5, 2=clear bit5.
+g_1080_odd_base:  dd 0                    ; un-offset base (base+0) when last Odd-field flip added +pitch
+g_1080_even_fix:  dd 0                    ; count of non-flipping Even VBlanks restored to base+0
+
 crtc_field_hook:
     mov     dx, 0x80C0
     in      al, dx
@@ -65,6 +69,61 @@ crtc_field_hook:
     and     al, 0xDF
     jmp     0x00185B05
 
+; #1328: hook 0x18A2AF (5B: 66 ba c0 80 ec) so 30 Hz Field-0 lock uses OCC_g_1080_field_inv.
+vbl_field_hook:
+    mov     dx, 0x80C0
+    in      al, dx
+    cmp     byte [OCC_g_1080_field_inv], 1
+    je      .inv
+    ja      .zero
+    jmp     0x0018A2B4
+.inv:
+    xor     al, 0x20
+    jmp     0x0018A2B4
+.zero:
+    and     al, 0xDF
+    jmp     0x0018A2B4
+
+; #1328: hook 0x185B78 (6B: mov [ebx+0x600800], eax) — record base+0 whenever Odd field wrote base+pitch.
+crtc_start_write_hook:
+    mov     [ebx + 0x600800], eax
+    test    esi, 0x200000                 ; AV_FLAGS_INTERLACED?
+    jz      .clr
+    test    edi, edi                      ; Odd field (+pitch applied at 0x185B6F)?
+    jz      .clr
+    mov     edx, [esp + 0x10]             ; un-offset frontbuffer base (base+0)
+    mov     [g_1080_odd_base], edx
+    jmp     0x00185B7E
+.clr:
+    mov     dword [g_1080_odd_base], 0
+    jmp     0x00185B7E
+
+; #1328: hook 0x18A350 (6B: mov [edi+0x600100], ebx) — restore base+0 on non-flipping Even VBlank.
+; Entry regs: EDI=0xFD000000, EBX=1, ESI=miniport; EAX/EDX dead.
+vbl_noflip_even_fix:
+    mov     eax, [g_1080_odd_base]
+    test    eax, eax
+    jz      .done
+    mov     dx, 0x80C0
+    in      al, dx
+    cmp     byte [OCC_g_1080_field_inv], 1
+    je      .inv
+    ja      .even
+    jmp     .chk
+.inv:
+    xor     al, 0x20
+.chk:
+    test    al, 0x20                      ; bit5 == 0 -> Even field?
+    jnz     .done
+.even:
+    mov     eax, [g_1080_odd_base]
+    mov     [edi + 0x600800], eax         ; NV_PCRTC_START = base+0 for Even field
+    mov     dword [g_1080_odd_base], 0
+    inc     dword [g_1080_even_fix]
+.done:
+    mov     [edi + 0x600100], ebx         ; displaced 6B instruction at 0x18A350
+    jmp     0x0018A356
+
 res_sw_set_video_mode:
     cmp     byte [0x00185B00], 0xE9       ; idempotent install under CLI + CR0.WP=0 (0 waivers)
     je      .hook_ok
@@ -76,6 +135,14 @@ res_sw_set_video_mode:
     mov     cr0, eax
     mov     byte [0x00185B00], 0xE9
     mov     dword [0x00185B01], crtc_field_hook - 0x00185B05
+    mov     byte [0x0018A2AF], 0xE9
+    mov     dword [0x0018A2B0], vbl_field_hook - 0x0018A2B4
+    mov     byte [0x00185B78], 0xE9
+    mov     dword [0x00185B79], crtc_start_write_hook - 0x00185B7D
+    mov     byte [0x00185B7D], 0x90
+    mov     byte [0x0018A350], 0xE9
+    mov     dword [0x0018A351], vbl_noflip_even_fix - 0x0018A355
+    mov     byte [0x0018A355], 0x90
     pop     eax
     mov     cr0, eax
     popfd
