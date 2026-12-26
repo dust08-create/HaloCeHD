@@ -602,6 +602,14 @@ static void ov_crash_banner_update(void)
     }
     g_h7_shell_banner_ready = 0u;
 #endif
+    if (set_sim64 && g_sim64_oom_hit) {
+        static const char sim_msg[] = "64MB OOM! PRESS SCREENSHOT FOR BUG PACKET";
+        g_h7_crash_ui.pending = 1u;
+        for (i = 0u; i + 1u < (u32)sizeof(sim_msg) && i < 127u; i++)
+            g_h7_crash_banner_wstr[i] = (u16)(u8)sim_msg[i];
+        g_h7_crash_banner_wstr[i] = 0u;
+        return;
+    }
     if (!g_h7_crash_ui.pending) {
         ov_crash_ticks = 0u;
         g_h7_crash_banner_wstr[0] = 0u;

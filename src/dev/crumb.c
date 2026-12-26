@@ -408,4 +408,30 @@ int h7_crash_pkt_handoff_take(void *page, struct h7_crash_packet *out)
     __asm__ volatile("" ::: "memory");
     return h7_crash_packet_valid(out);
 }
+
+#ifndef WD_RB_ORDINAL
+#define WD_RB_ORDINAL 448u
+#endif
+/* #1367: stamp OOM stage/client/req/free into H7CR crumb ring + H7RB and trigger clean OXOS warm recovery */
+void h7_wd_oom_recover(u16 stage, u16 client_id, u32 req_bytes, u32 free_kb)
+{
+    u32 tag_id = ((u32)stage << 16) | (u32)client_id;
+    h7_crumb_push(0u, stage, (u16)WD_CRUMB_OOM, ((u32)client_id << 16) | (free_kb & 0xFFFFu), req_bytes);
+    if (g_oxos && kx_has(WD_RB_ORDINAL)) {
+        wd_rb_t *rb = (wd_rb_t *)kx_export(WD_RB_ORDINAL);
+        if (rb) wd_rb_record_fault(rb, (wd_u8)WD_CAUSE_OOM, tag_id, 0u, 0u, req_bytes, free_kb);
+        if (kx_has(49u)) ((void (__attribute__((stdcall)) *)(u32))kx_export(49u))(2u); /* HalReturnToFirmware(2) */
+    }
+    __builtin_trap();
+}
+
+void h7_wd_oom_recover_gated(u32 in_drill, u16 stage, u16 client_id, u32 req_bytes, u32 free_kb)
+{
+    if (!in_drill) h7_wd_oom_recover(stage, client_id, req_bytes, free_kb);
+}
+
+void h7_wd_oom_check_ptr(u32 ptr, u16 client_id, u32 req_bytes)
+{
+    if (!ptr) h7_wd_oom_recover(4u, client_id, req_bytes, mem_arena_free_bytes() >> 10);
+}
 #endif /* TELEM || PLAYTEST */
