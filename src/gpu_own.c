@@ -298,14 +298,14 @@ u32 gown_clr_hook(u32 color)
     gown_clr_pend = 1;
     return 0x03u;
 }
+extern u8 g_late_sky_drawn, g_lsky_seam_clear; /* late_sky.c (#1287 Option B) */
 static s32 gown_rc[16 * 4] __attribute__((aligned(4)));
 u32 gown_clrfix(void)
 {
     s32 n = -1;
     if (!gown_clr_pend) return 0;
     gown_clr_pend = 0;
-    /* #1339: keep occ_clear_tiles() early color clear even when late skybox is active so
-     * tiny stock skybox seams/gaps never smear previous frames. */
+    if (g_late_sky_drawn && g_lsky_seam_clear && !(*(const volatile u8 *)0x002E4068u)) return 0; /* #1287 Option B: seam-only Z==1.0 triangle fills uncovered seams */
     if (occ_valid) {
         const s32 *tc;                                           /* the window's cached tiles (occ_clear_tiles): copied, the clamp edits */
         n = occ_clear_tiles(&tc);
