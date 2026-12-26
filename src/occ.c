@@ -418,26 +418,40 @@ static u32 occ_frame_t0;
 /* #1206 Slice D: culler-owned adaptive working buffers. occ_log starts at 128 KB and occ_cbuf starts at 64 KB; the culler itself
  * grows them (64 KB steps, max 384 KB) the frame after one came within 1/8 of full (unless under memory pressure) - BEFORE a triangle is dropped -
  * and decays them back toward their defaults after 120 frames below half full (or at once under memory pressure). */
-#define OCC_AB_MIN  (64u << 10)
-#define OCC_AB_DEF  (128u << 10)
-#define OCC_AB_MAX  (384u << 10)
-#define OCC_AB_STEP (64u << 10)
-#define OCC_AB_DECAY 120u
-static u32 occ_log_want = OCC_AB_DEF, occ_cbuf_want = OCC_AB_MIN, occ_log_lo, occ_cbuf_lo;
-static __attribute__((target("no-sse,no-mmx"))) u32 occ_ab_adapt(u32 want, u32 def, u32 peak, u32 cap, u32 *lo)   /* peak / cap in the same unit (entries); integer only */
+#define OCC_AB_MIN   (64u << 10)
+#define OCC_AB_DEF   (128u << 10)
+#define OCC_AB_MAX   (384u << 10)
+#define OCC_AB_GRAN  (4u << 10)
+#define OCC_AB_STEP  (64u << 10)
+#define OCC_AB_WIN   15u
+struct occ_ab_win { u32 cur, prev; u8 fr; };
+static u32 occ_log_want = OCC_AB_DEF, occ_cbuf_want = OCC_AB_MIN;
+static struct occ_ab_win occ_log_w, occ_cbuf_w;
+static __attribute__((target("no-sse,no-mmx"))) u32 occ_ab_up4k(u32 b)
+{ return (b + OCC_AB_GRAN - 1u) & ~(OCC_AB_GRAN - 1u); }
+static __attribute__((target("no-sse,no-mmx"))) u32 occ_ab_adapt(u32 want, u32 min_b, u32 peak, u32 cap, struct occ_ab_win *w)   /* peak / cap in the same unit (entries); integer only */
 {
-    if (!cap) { *lo = 0u; return want; }
-    if (peak >= cap - (cap >> 3) && !mem_pressure_active()) { /* >= 7/8 full: grow now, for the next frame */
-        *lo = 0u;
+    u32 used_b;
+    if (!cap) { w->fr = 0u; return want; }
+    used_b = (((want >> 10) * peak) / cap) << 10;
+    if (used_b > w->cur) w->cur = used_b;
+    if (mem_pressure_active()) {
+        u32 tgt = occ_ab_up4k(used_b);
+        if (tgt < min_b) tgt = min_b;
+        return tgt < want ? tgt : want;                  /* 0% idle margin under pressure */
+    }
+    if (peak >= cap - (cap >> 3)) {                      /* >= 7/8 full: grow now, for the next frame */
+        w->fr = 0u;
         return want + OCC_AB_STEP <= OCC_AB_MAX ? want + OCC_AB_STEP : OCC_AB_MAX;
     }
-    if (want > def) {
-        if (mem_pressure_active() || (peak * 2u < cap && ++*lo >= OCC_AB_DECAY)) {
-            *lo = 0u;
-            return want - OCC_AB_STEP >= def ? want - OCC_AB_STEP : def;
-        }
-        if (peak * 2u >= cap) *lo = 0u;                  /* (not consecutive) */
-    } else *lo = 0u;
+    if (++w->fr >= OCC_AB_WIN) {
+        u32 rmax = w->cur > w->prev ? w->cur : w->prev;
+        u32 tight = occ_ab_up4k(rmax + OCC_AB_GRAN);
+        w->prev = w->cur; w->cur = used_b; w->fr = 0u;
+        if (tight < min_b) tight = min_b;
+        if (tight > OCC_AB_MAX) tight = OCC_AB_MAX;
+        if (want > tight) return tight;
+    }
     return want;
 }
 u32 g_oc_sum[4], g_oc_n, g_occ_mm_l;      /* culler stats-second TSC sums & mismatch latch (61_stats.asm reads via equ) */
@@ -503,8 +517,8 @@ void occ_arena_end_frame(void)
     u32 dur_us = occ_frame_t0 ? pf_to_us(pf_now() - occ_frame_t0) : 0u;
     if (occ_log_n) occ_restore();
     /* #1206 Slice D: adapt the two working buffers from this frame's peaks (the undo log's peak is saturated at its cap by a full log, so a drop counts as full) */
-    occ_log_want = occ_ab_adapt(occ_log_want, OCC_AB_DEF, occ_log_peak, occ_log_cap, &occ_log_lo);
-    occ_cbuf_want = occ_ab_adapt(occ_cbuf_want, OCC_AB_MIN, occ_cbuf_peak, occ_cbuf_max, &occ_cbuf_lo);
+    occ_log_want = occ_ab_adapt(occ_log_want, OCC_AB_MIN, occ_log_peak, occ_log_cap, &occ_log_w);
+    occ_cbuf_want = occ_ab_adapt(occ_cbuf_want, OCC_AB_MIN, occ_cbuf_peak, occ_cbuf_max, &occ_cbuf_w);
 #ifdef OCC_HYB
     hyb_snap_flush();     /* #1206 Slice D (P0): the hybrid snapshot must not keep pointers into occ_cbuf past this frame (see occ_hyb.c) */
 #endif

@@ -503,7 +503,7 @@ OCC_HOT_BEGIN                              /* #1206 Slice D: decals and particle
 #define DEC_VB (*(const u32 *)0x2E3588)
 #define DEC_MAXD 512
 #define DEC_STACK 2                       /* 2 layers (/64: 4) */
-static float dec_c[DEC_MAXD][4] __attribute__((aligned(4)));
+static float (*dec_c)[4];                 /* carved inside sc_h_dch (dch_apply) */
 #define DEC_GB 10u                                 /* governor stacking grid: 1024 buckets, 2-unit cells */
 #define DEC_GS 2.0f                                /* decals up to this size are grid members */
 #define DEC_GQ 1.3333f                             /* ... and up to this size are queried through the grid */
@@ -513,9 +513,10 @@ u32 dec_goff;                                      /* PC poke 1 = linear pass (A
 #define flr floori                            /* (was a second, duplicate x87 floor) */
 static inline u32 dec_ghash(u32 tag, int x, int y, int z)
 { return ((u32)x * 73856093u ^ (u32)y * 19349663u ^ (u32)z * 83492791u ^ tag * 2654435761u) >> (32u - DEC_GB); }
-static u32 dec_tag[DEC_MAXD] __attribute__((aligned(4))), dec_n, dec_win;
-static u16 dec_salt[DEC_MAXD];
-static struct dch *dec_ce[DEC_MAXD];
+static u32 *dec_tag, dec_n, dec_win;
+static u16 *dec_salt;
+static struct dch **dec_ce;
+#define DCH_AUX_BYTES ((4u << DEC_GB) + (2u << DEC_GB) + 2u * DEC_MAXD + DEC_MAXD * (16u + 4u + 2u + 4u)) /* 20,480 B */
 static inline u32 dec_match(u32 i, u32 tag, const float *c, float sz)
 {
     float dx, dy, dz, t;
@@ -548,12 +549,20 @@ u32 dch_hit, dch_miss, dch_off;                    /* dch_off: PC poke 1 = cache
 static void dch_apply(void)                        /* lay the cache out in the granted bytes (cold: every box is rebuilt on its first miss) */
 {
     u8 *p; u32 i, n;
-    n = sc_h_dch.granted_bytes >= DCH_N * (u32)sizeof(struct dch) + (4u << DEC_GB) + (2u << DEC_GB) + 2u * DEC_MAXD ? DCH_N : 512u;
+    u32 avail = sc_h_dch.granted_bytes > DCH_AUX_BYTES ? sc_h_dch.granted_bytes - DCH_AUX_BYTES : 0u;
+    n = avail >= 1024u * (u32)sizeof(struct dch) ? 1024u :
+        (avail >= 512u * (u32)sizeof(struct dch) ? 512u : 256u);
     dch_mask = n - 1u;
     p = (u8 *)(uintptr_t)sc_h_dch.base_addr;
-    dec_gst = (u32 *)(p + n * sizeof(struct dch)); dec_ghead = (u16 *)(dec_gst + (1u << DEC_GB)); dec_gnext = dec_ghead + (1u << DEC_GB);
+    dch_t     = (struct dch *)p;     p += n * (u32)sizeof(struct dch);
+    dec_gst   = (u32 *)p;            p += (4u << DEC_GB);
+    dec_ghead = (u16 *)p;            p += (2u << DEC_GB);
+    dec_gnext = (u16 *)p;            p += 2u * DEC_MAXD;
+    dec_c     = (float (*)[4])p;     p += DEC_MAXD * 16u;
+    dec_tag   = (u32 *)p;            p += DEC_MAXD * 4u;
+    dec_ce    = (struct dch **)p;    p += DEC_MAXD * 4u;
+    dec_salt  = (u16 *)p;
     for (i = 0; i < (1u << DEC_GB); i++) dec_gst[i] = 0;
-    dch_t = (struct dch *)p;
     for (i = 0; i < n; i++) dch_t[i].k[6] = 0;
     dec_n = 0; dec_gstamp++; /* #1342: drop any dec_ce[] pointers to prior layout */
 }
@@ -568,8 +577,8 @@ static u32 dch_alloc(void)
     if (dch_t) return 1;
     {
         mem_contract_t c = {
-            .req = { 0xC109u, 64u, 34u << 10, 60u << 10, 60u << 10, 120u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
-            .step_bytes = 26u << 10, .profile = (u8)MEM_PROFILE_STEPPED, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
+            .req = { 0xC109u, 64u, 34u << 10, 48u << 10, 76u << 10, 120u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
+            .step_bytes = 0u, .profile = (u8)MEM_PROFILE_CONTINUOUS, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
         };
         if (mem_acquire(&c, &sc_h_dch) > (u32)MEM_ST_DEGRADED || !sc_h_dch.base_addr) return 0;
     }
@@ -652,6 +661,7 @@ have_box:
         }
     }
     if (!(flags & 2)) return 0;
+    if (!dec_c && !dch_alloc()) return 0;
     /* stacking. governor same-tag neighbours are found through a hash grid (2-unit cells) instead of a pass over every
      * decal drawn so far in this window (O(n^2): ~60% of the remaining occ_decal time with ~475 decals). A decal of
      * size sz only matches decals of size <= 1.5 sz within 0.75 sz, so for sz <= 4/3 all matches are grid members

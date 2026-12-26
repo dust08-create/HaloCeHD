@@ -109,7 +109,7 @@ static void occ_level_mem_init(void)
     if (!occ_rbc) {
         mem_contract_t c = {
             .req = { 0xC105u, 64u, 92u << 10, 152u << 10, 152u << 10, 140u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
-            .step_bytes = 60u << 10, .profile = (u8)MEM_PROFILE_STEPPED, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
+            .step_bytes = 0u, .profile = (u8)MEM_PROFILE_CONTINUOUS, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
         };
         if (mem_acquire(&c, &occ_h_rbc) <= (u32)MEM_ST_DEGRADED && occ_h_rbc.base_addr) occ_level_apply_rbc();
     }
