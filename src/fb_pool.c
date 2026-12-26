@@ -26,6 +26,11 @@
 #define MEM_KFREE  (*(void (GC_STD **)(u32))0x1D66DC)
 
 void mem_trim_all_idle(void);           /* memory.c: return idle arena chunks before resizing fb_pool */
+extern u32 g_ram_mb, g_ram64;           /* memory.c: detected via MmQueryStatistics (#1367) */
+void mem_ram_detect(void);
+#if defined(TELEM) || defined(PLAYTEST)
+void h7_wd_oom_check_ptr(u32 ptr, u16 client_id, u32 req_bytes);
+#endif
 
 u32 g_fbpool_base, g_fbpool_bump, g_fbpool_end;   /* the reserved block; 0 = no pool (every request goes to the kernel) */
 u32 g_fbpool_live;                                /* blocks handed out and not yet freed */
@@ -69,16 +74,20 @@ static void kern_probe_game_memory(void)
 
 void fb_pool_init(void)
 {
-    u32 size = FB_POOL_HUGE, base;
-    base = MEM_KALLOC(size, g_oxos ? FB_POOL_UPPER : 0, FB_POOL_HIGH, FB_POOL_ALIGN, FB_POOL_PROT);   /* OXOS: hold 42.5 MiB at boot so permanent D3D/Halo/dev allocs park below; fb_pool_resize shrinks on first 720p switch */
-    if (g_oxos && (!base || base - 0x80000000u < FB_POOL_UPPER)) {
+    u32 size, lo, base;
+    mem_ram_detect();
+    /* #1367: 64 MB console skips 42.5 MiB reservation so Halo's 51.3 MiB init fits; fb_pool_alloc uses kernel directly */
+    size = FB_POOL_HUGE & (0u - (u32)!g_ram64);
+    lo = (0u - (u32)(g_oxos != 0u && !g_ram64)) & FB_POOL_UPPER;
+    base = size ? MEM_KALLOC(size, lo, FB_POOL_HIGH, FB_POOL_ALIGN, FB_POOL_PROT) : 0u;
+    if (g_oxos && size && (!base || base - 0x80000000u < FB_POOL_UPPER)) {
         /* #770, OXOS only: the kernel's contiguous ceiling is 64 MB, so the pool is absent. Stop here with a screen (bug check 0x72000001: P1 size,
          * P2 base or 0, P3 its physical address or 0). */
         u32 pa = base ? base - 0x80000000u : 0;
         if (base) MEM_KFREE(base);
         kern_stop("GRAPHICS MEMORY MISSING", "No 42.5 MB block above 64 MB: OXOS limit", 0x72000001u, size, base, pa, 0);
     }
-    if (g_oxos) kern_probe_game_memory();
+    if (g_oxos && size) kern_probe_game_memory();
     if (!base) return;
     g_fbpool_base = g_fbpool_bump = base;
     g_fbpool_end = base + size;
@@ -90,7 +99,7 @@ void fb_pool_resize(u32 phys_h, u32 ms)
     u32 want = fb_pool_bytes_for_mode(phys_h, ms);
     u32 lo = (0u - (u32)(g_oxos != 0u)) & FB_POOL_UPPER;
     u32 base;
-    if (g_fbpool_live | (u32)((g_fbpool_end - g_fbpool_base) == want)) return;
+    if (g_ram64 | g_fbpool_live | (u32)((g_fbpool_end - g_fbpool_base) == want)) return;
     if (g_fbpool_base) {
         MEM_KFREE(g_fbpool_base);
         g_fbpool_base = g_fbpool_bump = g_fbpool_end = g_fbpool_last = 0u;
@@ -116,7 +125,11 @@ u32 GC_STD fb_pool_alloc(u32 size, u32 lowest, u32 highest, u32 align, u32 prot)
         }
     }
     g_fbpool_kernel++;
-    return MEM_KALLOC(size, lowest, g_oxos ? FB_POOL_HIGH : highest, align, prot);
+    at = MEM_KALLOC(size, lowest, g_oxos ? FB_POOL_HIGH : highest, align, prot);
+#if defined(TELEM) || defined(PLAYTEST)
+    h7_wd_oom_check_ptr(at, 0xFB00u, size);
+#endif
+    return at;
 }
 
 /* stdcall(ptr) like MmFreeContiguousMemory: a pool block, else the kernel's */

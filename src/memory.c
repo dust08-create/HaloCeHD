@@ -116,10 +116,16 @@ static u32              mem_next_id = 1u, mem_frame_seq;
 static u32              mem_free_now, mem_free_win_min;
 static u32              mem_ga_ref_prev, mem_ga_deg_prev;
 uint32_t                mem_frame_leaks; /* #1206 Slice 5: frame-arena handles swept by safety net (0 = clean requester releases) */
+u32                     g_ram_mb = 128u, g_ram64 = 0u; /* #1367: physical RAM detection via MmQueryStatistics */
 static u8               mem_swept, mem_frame_chunk = 0xFFu, mem_low_wb_chunk = 0xFFu, mem_press_latch, mem_frame_live;
 #ifndef H7_MEMORY_HOSTTEST
 void mem_sound_tick(u32 avail_pg);
 void mem_tex_tick(u32 avail_pg);
+#if defined(TELEM) || defined(PLAYTEST)
+extern u8 set_sim64;
+u32 g_sim64_oom_hit, g_sim64_raw_kb, g_sim64_dv_kb, g_sim64_est_rel_kb, g_sim64_peak_kb;
+void h7_wd_oom_recover(u16 stage, u16 client_id, u32 req_bytes, u32 free_kb);
+#endif
 #endif
 
 #ifdef TELEM
@@ -932,6 +938,29 @@ static void mem_ioc_decay_all(void)
     }
 }
 
+#ifndef H7_MEMORY_HOSTTEST
+void mem_ram_detect(void)
+{
+    u32 tot_pg, avail_pg;
+    if (mem_krnl_query(&tot_pg, &avail_pg) && tot_pg) {
+        g_ram_mb = tot_pg >> 8;
+        g_ram64  = (u32)(tot_pg <= 16384u);
+    }
+}
+#if defined(TELEM) || defined(PLAYTEST)
+static void mem_sim64_sample(u32 tot_pg, u32 avail_pg)
+{
+    u32 raw_kb = (tot_pg > avail_pg) ? ((tot_pg - avail_pg) << 2) : 0u;
+    u32 dv_kb  = (dv_mem + dv_img + 16384u) >> 10; /* #1367: dv_mem + dv_img + 16 KiB split-OXOS watchdog delta */
+    u32 est_kb = raw_kb > dv_kb ? (raw_kb - dv_kb) : 0u;
+    g_sim64_raw_kb = raw_kb; g_sim64_dv_kb = dv_kb; g_sim64_est_rel_kb = est_kb;
+    if (est_kb > g_sim64_peak_kb) g_sim64_peak_kb = est_kb;
+    if (set_sim64 && !g_ram64 && est_kb > 65536u) g_sim64_oom_hit = 1u;
+    if (!set_sim64) g_sim64_oom_hit = 0u;
+}
+#endif
+#endif
+
 void mem_frame_tick(void)
 {
     u32 i;
@@ -974,6 +1003,9 @@ void mem_frame_tick(void)
         u32 tot_pg, avail_pg;
         if ((mem_frame_seq & 31u) == 0u && mem_krnl_query(&tot_pg, &avail_pg)) {
             u32 cache_pg = avail_pg;
+#if defined(TELEM) || defined(PLAYTEST)
+            mem_sim64_sample(tot_pg, avail_pg);
+#endif
 #ifdef TELEM
             if (mem_press_force) cache_pg = 0u;
 #endif
@@ -1041,9 +1073,9 @@ static void mem_record_oom(u32 need_b, u32 max_b, u16 cid, u16 fl)
     mem_oom_last.flags      = fl;
 #if (defined(TELEM) || defined(PLAYTEST)) && !defined(H7_MEMORY_HOSTTEST)
 #ifdef TELEM
-    if (!mem_in_drill) __builtin_trap();
+    if (!mem_in_drill) h7_wd_oom_recover(4u, cid, need_b, mem_arena_free_bytes() >> 10);
 #else
-    __builtin_trap();
+    h7_wd_oom_recover(4u, cid, need_b, mem_arena_free_bytes() >> 10);
 #endif
 #endif
 }

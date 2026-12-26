@@ -135,7 +135,14 @@ dbg_draw_overlay:
     cmp     dword [g_st_x1], 632
     je      .cr4
     mov     dword [st_draw_bounds], st_crash_bounds_w
-.cr4:call   .draw
+.cr4:
+    cmp     dword [OCC_g_sim64_oom_hit], 0
+    je      .cr4_y
+    call    .draw_red
+    jmp     .cr4_d
+.cr4_y:
+    call    .draw
+.cr4_d:
     popfd
     popad
 .ncrash:
@@ -151,7 +158,14 @@ dbg_draw_overlay:
     cmp     dword [g_st_x1], 632
     je      .cr4
     mov     dword [st_draw_bounds], st_crash_bounds_w
-.cr4:call   .draw
+.cr4:
+    cmp     dword [OCC_g_sim64_oom_hit], 0
+    je      .cr4_y
+    call    .draw_red
+    jmp     .cr4_d
+.cr4_y:
+    call    .draw
+.cr4_d:
     popfd
     popad
 .ncrash:
@@ -198,15 +212,29 @@ dbg_draw_overlay:
     popad
 .r: ret
 .draw:
+    mov     edx, st_color
+    jmp     .draw_col
+%ifdef PLAYTEST
+.draw_red:
+    mov     edx, st_color_red
+    jmp     .draw_col
+%elifdef DEVFLAV
+.draw_red:
+    mov     edx, st_color_red
+    jmp     .draw_col
+%endif
+.draw_col:
     ; font tag for the current map (tag array changes on every map load)
     mov     eax, [G_TAG_ARRAY]
     cmp     eax, [st_font_map]
     je      .havefont
+    push    edx
     mov     [st_font_map], eax
     push    s_font_name
     mov     edi, 0x666F6E74               ; 'font'
     call    HALO_TAG_LOADED
     mov     [st_font], eax
+    pop     edx
 .havefont:
     mov     ecx, [st_font]
     cmp     ecx, -1
@@ -214,7 +242,7 @@ dbg_draw_overlay:
     push    0                             ; flags
     push    0                             ; justification left
     push    -1                            ; style
-    mov     eax, st_color
+    mov     eax, edx
     call    HALO_SET_DRAW_MODE
     push    dword [st_draw_text]
     push    0
@@ -232,6 +260,7 @@ st_bounds:    dw 6, 8, 40, 632            ; y0, x0, y1, x1 (UI space)
 st_cap_bounds: dw 220, 120, 260, 632      ; capture prompt
 st_cap_bounds_w: dw 293, 303, 347, 985    ; same, 1138x640 layout
 %ifdef PLAYTEST
+st_color_red:      dd 1.0, 1.0, 0.12, 0.12 ; #1367: bright red 64MB SIM OOM alert
 st_crash_bounds:   dw 216, 40, 264, 600   ; #987 PR 3c: dead-center 4:3 (640x480)
 st_crash_bounds_w: dw 296, 169, 344, 969  ; same, 1138x640 widescreen layout
 %ifndef SHB_DEV
@@ -239,6 +268,7 @@ st_ab_bounds:      dw 428, 100, 450, 632  ; #1382: live BACK+D-Pad L/R A/B cycle
 st_ab_bounds_w:    dw 580, 200, 606, 985  ; same, 1138x640 widescreen layout
 %endif
 %elifdef DEVFLAV
+st_color_red:      dd 1.0, 1.0, 0.12, 0.12 ; #1367: bright red 64MB SIM OOM alert
 st_crash_bounds:   dw 216, 40, 264, 600   ; #987 PR 3c: dead-center 4:3 (640x480)
 st_crash_bounds_w: dw 296, 169, 344, 969  ; same, 1138x640 widescreen layout
 %endif
