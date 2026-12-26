@@ -73,7 +73,7 @@ func evalLeverSweep(res *LeverSweepResult) []string {
 			return r.MedianMS, res.BaselineMS
 		}
 	}
-	haveDeg, prevDeg, deepestDeg, baseRef := false, 0.0, 0.0, 0.0
+	haveBase, haveDeg, prevDeg, deepestDeg, baseRef := false, false, 0.0, 0.0, 0.0
 	for i := range res.Rungs {
 		r := &res.Rungs[i]
 		r.DeltaMS = r.MedianMS - res.BaselineMS
@@ -83,6 +83,7 @@ func evalLeverSweep(res *LeverSweepResult) []string {
 		baseRef = b
 		switch r.Role {
 		case "baseline":
+			haveBase = true
 			if v-b > tolBase {
 				fails = append(fails, fmt.Sprintf("%s baseline parity +%.2fms > %.2fms", r.Label, v-b, tolBase))
 			}
@@ -107,8 +108,13 @@ func evalLeverSweep(res *LeverSweepResult) []string {
 			}
 		}
 	}
-	if haveDeg && deepestDeg > baseRef+0.05 {
-		fails = append(fails, fmt.Sprintf("deepest degrade %.2fms > baseline %.2fms+0.05ms", deepestDeg, baseRef))
+	if !haveBase {
+		fails = append(fails, "missing required baseline rung")
+	}
+	if !haveDeg {
+		fails = append(fails, "missing required degrade rung")
+	} else if deepestDeg >= baseRef {
+		fails = append(fails, fmt.Sprintf("deepest degrade %.2fms >= baseline %.2fms (no-op)", deepestDeg, baseRef))
 	}
 	res.Failures = fails
 	res.OK = len(fails) == 0 && res.BaselineMS > 0 && len(res.Rungs) >= 2
@@ -133,6 +139,7 @@ func runLeverSweeps(names xss, sceneName string, sample func() (benchMetrics, er
 		}
 		if key == "GL_TFILT" {
 			_ = poke("set_tfilt", 0)
+			_ = poke("set_aniso", 0)
 		}
 		base, err := sample()
 		if err != nil {

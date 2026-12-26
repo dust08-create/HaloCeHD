@@ -514,4 +514,20 @@ func TestJudgeLeverSweeps(t *testing.T) {
 	if !reApproveLine.MatchString("lever-waive GL_TFILT") || !reApproveLine.MatchString("lever-waive *") {
 		t.Fatal("reApproveLine must recognize lever-waive")
 	}
+	// Adversarial falsification tests (#1375): enhance-only receipt and 0.00ms no-op degrade stub must FAIL
+	enhOnly := good
+	enhOnly.Rungs = []hwLeverRung{
+		{Rung: 0, Label: "AF8X", Role: "enhance", CPUMS: 10.0, GPUMS: 31.2, MedianMS: 31.5},
+		{Rung: 1, Label: "AF4X", Role: "enhance", CPUMS: 10.0, GPUMS: 30.2, MedianMS: 30.5},
+	}
+	if got := judgeLeverSweeps([]*hwProofReceipt{{LeverSweeps: []hwLeverSweep{enhOnly}}}, sxStrs{"GL_TFILT"}, nil); len(got) < 2 {
+		t.Fatalf("enhance-only receipt must fail missing baseline & degrade rungs, got %+v", got)
+	}
+	noopDeg := good
+	noopDeg.Rungs = append([]hwLeverRung(nil), good.Rungs...)
+	noopDeg.Rungs[2].GPUMS = 28.0
+	noopDeg.Rungs[3].GPUMS = 28.0
+	if got := judgeLeverSweeps([]*hwProofReceipt{{LeverSweeps: []hwLeverSweep{noopDeg}}}, sxStrs{"GL_TFILT"}, nil); len(got) == 0 {
+		t.Fatal("0.00ms no-op degrade stub must fail")
+	}
 }

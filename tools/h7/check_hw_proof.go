@@ -444,13 +444,14 @@ func judgeLeverSweepOne(s hwLeverSweep) sxFindings {
 	}
 	tolBase, tolDeg, tolMono := max(s.NoiseMS, 0.25), max(s.NoiseMS, 0.15), max(s.NoiseMS, 0.25)
 	var out sxFindings
-	haveDeg, prevDeg, deepestDeg, baseRef := false, 0.0, 0.0, 0.0
+	haveBase, haveDeg, prevDeg, deepestDeg, baseRef := false, false, 0.0, 0.0, 0.0
 	for _, r := range s.Rungs {
 		v, b := axisVal(r)
 		baseRef = b
 		role := xlo(xtr(r.Role))
 		switch role {
 		case "baseline":
+			haveBase = true
 			if v-b > tolBase {
 				out = append(out, *hwFail("", rule, xsp("%s baseline rung %s regressed (+%.2fms > %.2fms)", s.Lever, r.Label, v-b, tolBase), fix))
 			}
@@ -475,8 +476,13 @@ func judgeLeverSweepOne(s hwLeverSweep) sxFindings {
 			}
 		}
 	}
-	if haveDeg && deepestDeg > baseRef+0.05 {
-		out = append(out, *hwFail("", rule, xsp("%s deepest degrade rung regressed vs baseline (%.2fms > %.2fms + 0.05ms)", s.Lever, deepestDeg, baseRef), fix))
+	if !haveBase {
+		out = append(out, *hwFail("", rule, xsp("%s sweep missing required baseline rung", s.Lever), fix))
+	}
+	if !haveDeg {
+		out = append(out, *hwFail("", rule, xsp("%s sweep missing required degrade rung", s.Lever), fix))
+	} else if deepestDeg >= baseRef {
+		out = append(out, *hwFail("", rule, xsp("%s deepest degrade rung did not improve over baseline (%.2fms >= %.2fms; catches no-op stubs)", s.Lever, deepestDeg, baseRef), fix))
 	}
 	return out
 }

@@ -163,6 +163,8 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 					return usage(xsp("--frames must be >= %d when --motion is enabled (or pass --motion=false)", len(benchMotionSticks)))
 				case (*baseXBE == "") != (*headXBE == ""):
 					return usage("give both --base and --head for A/B mode, or neither")
+				case xtrim(*leverSweep) != "" && *baseXBE != "":
+					return usage("--lever-sweep runs in single-build mode (omit --base/--head)")
 				case *covDiff != "" && *covElf == "":
 					return usage("--cov-branch-diff needs --cov-branch-elf (the dev occ.elf that maps PCs to lines)")
 				case resErr != nil && !*allowRes:
@@ -455,7 +457,7 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 								return err
 							}
 							var d xbs
-							if sym == "gov_sweep_lever" || sym == "gov_sweep_rung" || sym == "set_tfilt" {
+							if sym == "gov_sweep_lever" || sym == "gov_sweep_rung" || sym == "set_tfilt" || sym == "set_aniso" {
 								d = xbs{byte(v)}
 							} else {
 								d = appendU32(nil, v)

@@ -31,4 +31,32 @@ func TestEvalLeverSweep(t *testing.T) {
 	if fails := evalLeverSweep(&badCPU); badCPU.OK || len(fails) == 0 {
 		t.Fatal("expected cross-axis CPU regression to FAIL")
 	}
+	noop := mk(28.0, 28.0, 28.0, 10.0)
+	if fails := evalLeverSweep(&noop); noop.OK || len(fails) == 0 {
+		t.Fatal("expected 0.00ms no-op degrade stub to FAIL")
+	}
+}
+
+func TestRunLeverSweepsPokeSequenceAndRestore(t *testing.T) {
+	var pokes []string
+	poke := func(sym string, v uint32) error {
+		pokes = append(pokes, sym)
+		return nil
+	}
+	vals := []float64{28.0, 31.0, 29.5, 28.0, 27.2, 26.8, 26.5}
+	idx := 0
+	sample := func() (benchMetrics, error) {
+		g := vals[idx]
+		idx++
+		return benchMetrics{MedianMS: g + 2.0, CPUMedianMS: 10.0, GPUMedianMS: g, NoiseMS: 0.1}, nil
+	}
+	res, okAll, err := runLeverSweeps(xss{"GL_TFILT"}, "b30_warthog", sample, poke, 1)
+	if err != nil || !okAll || len(res) != 1 || !res[0].OK {
+		t.Fatalf("runLeverSweeps failed: err=%v okAll=%v res=%+v", err, okAll, res)
+	}
+	// Verify baseline reset pokes both set_tfilt & set_aniso, and defer restored gov_sweep_lever & g_gov_en
+	if len(pokes) < 10 || pokes[0] != "g_gov_en" || pokes[2] != "set_tfilt" || pokes[3] != "set_aniso" ||
+		pokes[len(pokes)-2] != "gov_sweep_lever" || pokes[len(pokes)-1] != "g_gov_en" {
+		t.Fatalf("unexpected poke sequence: %v", pokes)
+	}
 }
