@@ -36,7 +36,7 @@ func TestJudgeHWProof_NonRuntimeNoClose(t *testing.T) {
 	}
 }
 
-const testMotionJSON = `"motion_profile":"walk_strafe_pan_v1","motion_phases":["fwd","back","strafe_l","strafe_r","pan_slow","pan_fast"]`
+const testMotionJSON = `"motion_profile":"walk_strafe_pan_v1","motion_phases":["fwd","back","strafe_l","strafe_r","pan_slow","pan_fast"],"scenes":["a10_owner1","b30_warthog","dropship_shadow"]`
 
 func TestJudgeHWProof_RuntimePass(t *testing.T) {
 	in := hwProofInput{
@@ -389,7 +389,7 @@ func TestCheckHWProof_DiskFallback(t *testing.T) {
 func TestJudgeHWProof_MotionProof(t *testing.T) {
 	paths := []string{"src/occ_hyb.c"}
 	const msg = "Closes #1237\nCaller: src/occ_hyb.c:hyb_e\nHW-Receipt: receipts/a.json\nVisual-Shot: https://example.invalid/s.png\n"
-	const cov = `"hit_blocks":["src/occ_hyb.c:10"],"missed_blocks":[]`
+	const cov = `"hit_blocks":["src/occ_hyb.c:10"],"missed_blocks":[],"scenes":["a10_owner1","b30_warthog","dropship_shadow"]`
 
 	okJSON := `{"verdict":"PASS","commit":"662084aa",` + cov + `,"motion_profile":"walk_strafe_pan_v1","motion_phases":[" FWD ","back","strafe_l","strafe_r","pan_slow","PAN_FAST"]}`
 	if fs := judgeHWProof(branchCovInput(msg, paths, nil, map[string]string{"receipts/a.json": okJSON})); len(fs) != 0 {
@@ -437,5 +437,32 @@ func TestJudgeHWProof_MotionProof(t *testing.T) {
 	nonClose := branchCovInput("Parent: #1237\nCaller: src/occ_hyb.c:f\nHW-Receipt: receipts/a.json\nVisual-Shot: https://example.invalid/s.png\n", paths, nil, map[string]string{"receipts/a.json": staticJSON})
 	if fs = judgeHWProof(nonClose); hasRule(fs, "hw-proof/motion") {
 		t.Fatalf("non-closeout PR must not require motion proof, got %+v", fs)
+	}
+}
+
+func TestJudgeHWProof_MinScenes(t *testing.T) {
+	paths := []string{"src/occ_hyb.c"}
+	const base = `"verdict":"PASS","commit":"662084aa","hit_blocks":["src/occ_hyb.c:10"],"missed_blocks":[],"motion_profile":"walk_strafe_pan_v1","motion_phases":["fwd","back","strafe_l","strafe_r","pan_slow","pan_fast"]`
+	const msg1 = "Closes #1354\nCaller: src/occ_hyb.c:hyb_e\nHW-Receipt: receipts/a.json\nVisual-Shot: https://example.invalid/s.png\n"
+
+	if fs := judgeHWProof(branchCovInput(msg1, paths, nil, map[string]string{"receipts/a.json": `{` + base + `}`})); !hasRule(fs, "hw-proof/min-scenes") {
+		t.Fatalf("0 scenes must fail hw-proof/min-scenes, got %+v", fs)
+	}
+	one := `{` + base + `,"head":{"scenes":[{"scene":"b30_warthog"}]}}`
+	if fs := judgeHWProof(branchCovInput(msg1, paths, nil, map[string]string{"receipts/a.json": one})); !hasRule(fs, "hw-proof/min-scenes") {
+		t.Fatalf("1 scene must fail hw-proof/min-scenes, got %+v", fs)
+	}
+	twoA := `{` + base + `,"head":{"scenes":[{"scene":"a10_owner1"},{"scene":"b30_warthog"}]}}`
+	twoB := `{"verdict":"PASS","commit":"662084aa","head":{"scenes":[{"scene":"b30_warthog"}]}}`
+	if fs := judgeHWProof(branchCovInput(branchCovMsg, paths, nil, map[string]string{"receipts/a.json": twoA, "receipts/b.json": twoB})); !hasRule(fs, "hw-proof/min-scenes") {
+		t.Fatalf("2 distinct scenes must fail hw-proof/min-scenes, got %+v", fs)
+	}
+	three := `{` + base + `,"head":{"scenes":[{"scene":"a10_owner1"},{"scene":"b30_warthog"},{"scene":"dropship_shadow"}]}}`
+	if fs := judgeHWProof(branchCovInput(msg1, paths, nil, map[string]string{"receipts/a.json": three})); len(fs) != 0 {
+		t.Fatalf("3 distinct scenes must pass, got %+v", fs)
+	}
+	uB := `{"verdict":"PASS","commit":"662084aa","head":{"scenes":[{"scene":"dropship_shadow"}]}}`
+	if fs := judgeHWProof(branchCovInput(branchCovMsg, paths, nil, map[string]string{"receipts/a.json": twoA, "receipts/b.json": uB})); len(fs) != 0 {
+		t.Fatalf("3 distinct scenes across receipt union must pass, got %+v", fs)
 	}
 }
