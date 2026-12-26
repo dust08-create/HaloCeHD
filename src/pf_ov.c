@@ -323,8 +323,8 @@ static u16 *ov_starve_tag(u16 *d)
     }
     return d;
 }
-/* #1349: inline subcategories under owning parent phases (wrapped by ov_wrap), rename SHD -> LMAP,
- * and never hide zero-value stats (always show LGT/LMAP/ENVM/DEC, MIRR, CULL, TFILT). */
+/* #1349/#1286: inline subcategories under owning parent phases (wrapped by ov_wrap), label phase 5 FLR and phase 8 DIFF,
+ * and never hide zero-value stats (always show LGT/FLR/DIFF/DEC, MIRR, CULL, TFILT). */
 static u16 *ov_n_l3(u16 *d)
 {
     const u32 *a = pf_wph_us;
@@ -332,8 +332,8 @@ static u16 *ov_n_l3(u16 *d)
     d = ov_ph(d, a, " PRE ", 0, 3); d = ov_ph(d, a, " OBJ ", 3, 1); d = ov_ph(d, a, " WLD1 ", 4, 1);
     d = ov_ph(d, a, " LIT ", 5, 6);
     d = pf_put(d, " (LGT "); d = ov_gms(d, a[6] + a[10]);
-    d = pf_put(d, " LMAP "); d = ov_gms(d, a[5]);
-    d = pf_put(d, " ENVM "); d = ov_gms(d, a[8]);
+    d = pf_put(d, " FLR "); d = ov_gms(d, a[5]);
+    d = pf_put(d, " DIFF "); d = ov_gms(d, a[8]);
     d = pf_put(d, " DEC "); d = ov_gms(d, a[7] + a[9]); *d++ = ')';
     d = ov_ph(d, a, " WLDN ", 11, 6);
     d = pf_put(d, " (MIRR "); d = ov_gms(d, pf_mean[PQ_GPU_MIRR]); *d++ = ')';
@@ -453,9 +453,9 @@ static u16 *ov_n_detail(u16 *d)                           /* dev detail lines: t
     d = pf_put(d, "LIT "); { u32 i; for (i = 0; i < 6u; i++) d = ov_gms(pf_put(d, ov_fine[i]), pf_wph_us[5u + i]); } *d++ = 0;
     d = pf_put(d, "WLDN "); { u32 i; for (i = 0; i < 6u; i++) d = ov_gms(pf_put(d, ov_fine[6u + i]), pf_wph_us[11u + i]); } *d++ = 0;
     d = pf_put(d, "FX "); { u32 i; for (i = 0; i < 5u; i++) d = ov_gms(pf_put(d, ov_fine[12u + i]), pf_wph_us[17u + i]); } *d++ = 0;
-    /* #6/#1225 shadow pass visibility: phase 5 OBJSHD (render_object_shadows 0x5B710 + flare tests) vs phase 8 LMAP (environment_shadows_begin) */
-    d = pf_put(d, "SHD OBJ "); d = ov_gms(d, pf_wph_us[5u]);
-    d = pf_put(d, "  ENVM "); d = ov_gms(d, pf_wph_us[8u]);
+    /* #6/#1225/#1286 LIT pass visibility: phase 5 FLR (GM_FLR 0x60560 flare queries + render_object_shadows 0x5B710) vs phase 8 DIFF (GM_SHD 0x758E0 diffuse+detail pass) */
+    d = pf_put(d, "LIT FLR "); d = ov_gms(d, pf_wph_us[5u]);
+    d = pf_put(d, "  DIFF "); d = ov_gms(d, pf_wph_us[8u]);
     d = ov_sl(d, "  CUL ", occ_last.shdocc);
     d = ov_sl(d, "  LOD ", occ_last.shdlod);
     *d++ = 0;
