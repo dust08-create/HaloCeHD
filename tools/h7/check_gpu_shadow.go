@@ -1,27 +1,13 @@
 package main
 
 import (
-	"context"
 	"path"
 	"regexp"
 	"strings"
 )
 
-// gpu-shadow (#1382): fail-closed ban on bypassing the unified D3D8 / g_vsm CPU shadow state
-// outside the whitelisted GPU HAL files. Mod code must call GC_SETRS, gpu_vsc_set, and
-// gown_begin/gown_end instead of raw SetVertexShaderConstant (0x183F90), raw inline RS push
-// (0x1820A0), or raw NV2A shadowed state method headers.
-
-func init() {
-	registerCheck(&Check{
-		ID:     "gpu-shadow",
-		Short:  "no raw NV2A/D3D shadow bypasses outside whitelisted GPU HAL files (#1382)",
-		Rule:   "#1382",
-		Core:   true,
-		Inputs: []string{"src/**/*.c", "src/**/*.h", "src/**/*.asm"},
-		Run:    checkGPUShadow,
-	})
-}
+// gpu-shadow (#1382, executed inside the consolidated Core check "no-stencil"): fail-closed ban on
+// bypassing unified D3D8 / g_vsm CPU shadow state outside whitelisted GPU HAL files.
 
 var gpuShadowWhitelist = map[string]bool{
 	"src/gpu_ctx.c":               true,
@@ -92,19 +78,4 @@ func judgeGPUShadowFile(file, content string) []Finding {
 		}
 	}
 	return out
-}
-
-func checkGPUShadow(ctx context.Context, e *Env) ([]Finding, error) {
-	var out []Finding
-	for _, c := range e.Changes {
-		if c.Status == 'D' || !isGPUShadowSource(c.Path) {
-			continue
-		}
-		raw, err := e.Read(ctx, c.Path)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, judgeGPUShadowFile(c.Path, string(raw))...)
-	}
-	return out, nil
 }

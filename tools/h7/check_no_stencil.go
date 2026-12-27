@@ -15,7 +15,7 @@ import (
 func init() {
 	registerCheck(&Check{
 		ID:     "no-stencil",
-		Short:  "no mod code under src/ enables or writes NV2A/D3D8 stencil states (#1382)",
+		Short:  "ban NV2A/D3D8 stencil writes and raw GPU shadow bypasses under src/ (#1382)",
 		Rule:   "#1382",
 		Core:   true,
 		Inputs: []string{"src/**/*.c", "src/**/*.h", "src/**/*.asm"},
@@ -221,7 +221,9 @@ func checkNoStencil(ctx context.Context, e *Env) ([]Finding, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, judgeNoStencilFile(c.Path, string(raw))...)
+		s := string(raw)
+		out = append(out, judgeNoStencilFile(c.Path, s)...)
+		out = append(out, judgeGPUShadowFile(c.Path, s)...)
 	}
 	return out, nil
 }
