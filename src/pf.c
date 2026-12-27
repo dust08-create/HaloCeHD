@@ -402,6 +402,7 @@ static u32 pf_wdelta(const u32 *sum, u32 *prev)       /* the cycles added since 
 }
 static void pf_close_row(u32 i, u32 k) { pf_us[i] = pf_cyc[i] / k; pf_cyc[i] = 0; }   /* one row: frame cycles -> us, cleared */
 static void pf_close_ps(u32 i, u32 k) { pf_us[i] = pf_cyc[i] / k; pf_ps[i] += pf_cyc[i]; pf_cyc[i] = 0; }   /* + the page's period sum (raw cycles) */
+PF_CO static void pf_intra_close(void);
 /* the frame close (gov_frame_core, first thing; frame_us / cpu_us / gw_us as the governor gets them) */
 PF_CO static void pf_frame(u32 frame_us, u32 cpu_us, u32 gw_us, u32 active)
 {
@@ -493,6 +494,7 @@ PF_CO static void pf_frame(u32 frame_us, u32 cpu_us, u32 gw_us, u32 active)
             pf_gb += gov_gpu_busy_last; pf_gp += gov_busy_pp; pf_gn++;
         }
     }
+    pf_intra_close();
     if (!active || frame_us > 250000u || !cpu_us) { pf_clear(); return; }
     for (i = 1; i < PF_WROWS; i++) { pf_r3_push(i, pf_us[i]); pf_ws[i] += pf_us[i]; if (pf_us[i] > pf_wm[i]) pf_wm[i] = pf_us[i]; }
     pf_wn++;
@@ -573,9 +575,57 @@ _Static_assert((PF_STALL_RING_N & (PF_STALL_RING_N - 1u)) == 0u, "pf.c: PF_STALL
 u32 pf_wait_cyc[PF_WAIT_LOCK + 1u] __attribute__((aligned(4)));
 pf_lifetime_sample_t pf_life_ring[PF_LIFE_RING_N] __attribute__((aligned(4)));
 pf_pass_stall_t pf_stall_ring[PF_STALL_RING_N] __attribute__((aligned(4)));
+pf_intra_t pf_intra_state __attribute__((aligned(4)));
+u32 pf_frame_t0;
 u8 pf_life_head, pf_stall_head;
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")
+
+/* #1390: Snapshot live intra-frame elapsed CPU cursor + exact N-1 pass breakdown + N+1 lead. */
+PF_CO void pf_intra_snap(pf_intra_t *out)
+{
+    u32 el = pf_frame_t0 ? pf_to_us(pf_now() - pf_frame_t0) : 0u;
+    pf_intra_state.elapsed_cpu_us = el;
+    *out = pf_intra_state;
+}
+
+/* #1390: Latch exact N-1 per-pass CPU/GPU timings at frame close and reset frame_t0 cursor. */
+PF_CO static void pf_intra_close(void)
+{
+    pf_intra_t snap;
+    u32 now;
+    pf_intra_snap(&snap);
+    now = pf_now();
+    pf_intra_state.frame_id++;
+    pf_intra_state.n1_cpu_total_us = pf_us[PQ_FRAME_CPU];
+    pf_intra_state.n1_gpu_total_us = pf_us[PQ_GPU_BUSY]; /* #1390: live per-sample GPU busy us */
+    pf_intra_state.n1_tick_us      = pf_us[PQ_TICK];
+    pf_intra_state.n1_cull_us      = pf_us[PQ_CULL];
+    pf_intra_state.n1_obj_us       = pf_us[PQ_OBJ];
+    pf_intra_state.n1_bsp_us       = pf_us[PQ_REST];
+    pf_intra_state.n1_lgt_us       = pf_us[PQ_LCLIP];
+    pf_intra_state.n1_seam_us      = pf_us[PQ_SEAM];
+    pf_intra_state.n1_fx_us        = pf_us[PQ_FXF];
+    pf_intra_state.n1_ai_us        = pf_us[PQ_AI];
+    pf_intra_state.n1_cull_gpu_us  = pf_us[PQ_CULL_GPU];
+    pf_intra_state.n1_seam_gpu_us  = pf_us[PQ_SEAM_GPU];
+    pf_intra_state.n1_ptl_gpu_us   = pf_us[PQ_PTL_GPU];
+    pf_intra_state.n1_trs_gpu_us   = pf_us[PQ_TRS_GPU];
+    pf_intra_state.n1_mirr_gpu_us  = pf_us[PQ_GPU_MIRR];
+    pf_intra_state.n1_gpu_end_tsc  = now;
+    pf_frame_t0                    = now;
+    pf_intra_state.frame_t0_tsc    = now;
+}
+
+/* #1390: Record Queue N+1 CPU submit timestamp and signed submit lead (us). */
+PF_CO void pf_intra_mark_submit(u32 gpu_n1_end_us, u32 q_n1_preempt_us)
+{
+    u32 now = pf_now();
+    u32 cpu_sub_us = pf_to_us(now - pf_frame_t0);
+    pf_intra_state.n1_submit_tsc    = now;
+    pf_intra_state.q_n1_preempt_us  = q_n1_preempt_us;
+    pf_intra_state.n_plus_1_lead_us = pf_calc_n1_lead(gpu_n1_end_us, cpu_sub_us, q_n1_preempt_us);
+}
 
 PF_CO void pf_wait_add(u8 kind, u32 cycles)
 {

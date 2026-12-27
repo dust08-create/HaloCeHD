@@ -500,6 +500,7 @@ u32 gp_commit(u32 sid, u32 bva, u32 bend, u32 confirm_min)
     *(volatile u32 *)s->va = GP_JMP(bva);
     __asm__ volatile ("sfence" ::: "memory"); /* flush WC line for patched word */
     s->meta |= GP_META_USED_BIT;
+    pf_intra_mark_submit(pf_us[PQ_GPU_BUSY], pf_us[PQ_CULL_GPU]); /* #1390: live GPU busy + cull us */
     {
         u32 g2ok = pbj_gpos_checked() != 0u, g2 = pbj_plast;
         u32 gap = ((s32)(s->lin - pbj_lap) >= 0 && (s32)(g2 - pbj_lap) < 0) ? pbj_wrap_gap : 0u;
