@@ -42,15 +42,22 @@ func TestH1382PlaytestGateConsoleVsTooling(t *testing.T) {
 		t.Fatal("owner playtest-ok at HEAD must pass")
 	}
 	// Fail-closed checkPlaytestGate on git diff error
-	if why := checkPlaytestGate(context.Background(), t.TempDir(), "1392", "deadbeef", head.Format(time.RFC3339)); !strings.Contains(why, "failed closed") {
+	failGit := func(string, ...string) (string, error) { return "", errors.New("git boom") }
+	if why := checkPlaytestGate(context.Background(), failGit, t.TempDir(), "1392", "deadbeef", head.Format(time.RFC3339)); !strings.Contains(why, "failed closed") {
 		t.Fatalf("expected fail-closed on git diff error, got %q", why)
 	}
-	// Fail-closed checkPlaytestGate on ghOwnerComments error
+	// Fail-closed checkPlaytestGate on ghOwnerComments error when touching src/
+	srcGit := func(string, ...string) (string, error) { return "src/gov.c\n", nil }
 	origGh := ghOwnerComments
 	ghOwnerComments = func(context.Context, string, string) ([]ghComment, error) { return nil, errors.New("gh down") }
 	defer func() { ghOwnerComments = origGh }()
-	if prPlaytestOK(nil, head) {
-		t.Fatal("nil comments must not pass")
+	if why := checkPlaytestGate(context.Background(), srcGit, t.TempDir(), "1392", "deadbeef", head.Format(time.RFC3339)); !strings.Contains(why, "failed closed") {
+		t.Fatalf("expected fail-closed on gh error, got %q", why)
+	}
+	// Zero-XBE tooling PR passes without playtest-ok
+	docGit := func(string, ...string) (string, error) { return "tools/h7/cmd_merge.go\nPM.md\n", nil }
+	if why := checkPlaytestGate(context.Background(), docGit, t.TempDir(), "1392", "deadbeef", head.Format(time.RFC3339)); why != "" {
+		t.Fatalf("tooling PR should not require playtest-ok, got %q", why)
 	}
 }
 

@@ -788,7 +788,7 @@ func (m *merger) do(ctx context.Context) int {
 		}
 		return refuse("no independent review on the PR for #%s at or after the head's commit time (%s)%s: an APPROVED PR review, or a PR review or comment with a standalone REVIEW: OK line, comes first", T, since, detail)
 	}
-	if why := checkPlaytestGate(ctx, repo, T, G, since); why != "" {
+	if why := checkPlaytestGate(ctx, git, repo, T, G, since); why != "" {
 		return refuse("%s", why)
 	}
 	if os.Getenv("H7_PR_BODY") == "" {
@@ -897,12 +897,12 @@ func touchesConsoleCode(files []string) bool {
 	return false
 }
 
-func checkPlaytestGate(ctx context.Context, repo, ticket, headSHA, since string) string {
-	changed, err := gitIn(ctx, repo, "diff", "--name-only", "origin/main..."+headSHA)
+func checkPlaytestGate(ctx context.Context, runGit func(string, ...string) (string, error), repo, ticket, headSHA, since string) string {
+	changed, err := runGit(repo, "diff", "--name-only", "origin/main..."+headSHA)
 	if err != nil {
 		return xsp("playtest-ok gate failed closed: git diff error (%v)", err)
 	}
-	if !touchesConsoleCode(S.Split(S.TrimSpace(string(changed)), "\n")) {
+	if !touchesConsoleCode(S.Split(S.TrimSpace(changed), "\n")) {
 		return ""
 	}
 	sinceT, err := time.Parse(time.RFC3339, S.TrimSpace(since))
