@@ -217,20 +217,28 @@ RM_NO_SSE void rm_compute_c(const struct rm_ctx *c, u32 mode_idx) {
     *c->g_res_xoff = (u32)xoff;
 
     c->viewport_scaled[0]  = (u32)xoff;
+    c->viewport_scaled[1]  = 0u;
     c->viewport_scaled[2]  = uiw;
     c->viewport_scaled[3]  = H;
     c->viewport_loading[0] = (u32)xoff;
+    c->viewport_loading[1] = 0u;
     c->viewport_loading[2] = uiw;
     c->viewport_loading[3] = H;
+    c->viewport_full[0]    = 0u;
+    c->viewport_full[1]    = 0u;
     c->viewport_full[2]    = W;
     c->viewport_full[3]    = H;
+    c->viewport_phys[0]    = 0u;
+    c->viewport_phys[1]    = 0u;
     c->viewport_phys[2]    = physW;
     c->viewport_phys[3]    = physH;
 
     eff_h = rm_eff_disp_h(H, ana);
     sw = (uiw * (640u * 3u)) / (eff_h * 4u);
     c->viewport_sniper[2]         = sw;
+    c->viewport_sniper[3]         = 480u; /* #1394: reset height idempotently so hybrid_hud_720 never compounds physH/720 */
     c->viewport_sniper_numbers[2] = sw;
+    c->viewport_sniper_numbers[3] = 480u;
 
     sx = (((s32)(W - sw)) >> 1) - ((((s32)W - 640) * 3) / 40);
     c->viewport_sniper[0]         = (u32)sx;
