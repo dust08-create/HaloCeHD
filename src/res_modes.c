@@ -401,7 +401,7 @@ RM_NO_SSE void rm_apply_sites_c(const struct rm_ctx *c, u32 verify) {
             (*c->g_res_site_mismatch)++;
         } else if (kind == RM_RK_FIXANA) {
             if (addr == 0x1EE700u && *c->g_ana == 2u) {
-                rm_put_u32(dst, 0x3E800000u); /* 0.25f -> 1920*0.25 / (540*0.5) = 16:9 FOV */
+                rm_put_u32(dst, 0x40000000u); /* #1189: 2.0f -> 2.0 / (1920/540) = 9/16 (exact 16:9 + exact portal shear) */
             } else {
                 rm_copy_bytes(dst, (*c->g_ana != 0u) ? (stock + len) : stock, len);
             }

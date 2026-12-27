@@ -223,14 +223,13 @@ res_site_table:
     RSITE 0x02CE44, RK_CODE2CE, {0x74, 0x23, 0xA1, 0x5C, 0x8C, 0x1F, 0x00, 0x89, 0x44, 0x24, 0x18, 0x8B, 0x5C, 0x24, 0x18, 0x66, 0x8B, 0x6C, 0x24}
     ; split screen divider skip (JLE -> JMP) only in HD
     RSITE_FIX SPLITSCREEN_DIVIDER_PATCH, {0x7E}, {0xEB}
-    ; anamorphic aspect (Widescreen patch by Nemesis2000, JMP in project dir):
-    ;   0x1EE700 0.5 -> 0.6667 (0.5*4/3); its 2 original readers re-pointed to
-    ;   0x1FA0A0; projection fmul @0x5C64E uses 0x1EE700 instead of 0x1F0AA0;
-    ;   cutscene letterbox constant 0x1F0C20 -> 0x1F0D54.
+    ; anamorphic aspect (#1189: patch 0x05C69F fdivr [0x1f0a78] -> [0x1ee700] instead of 0x05C651
+    ; so portal hx & shear [esp+0x10] at 0x05C666 stay exact while proj_x scales by g_ana_k:
+    ; ana==1 480P ANA -> 0.75f, ana==2 1080I FIELD -> 2.0f, ana==0 -> stock 0x1F0A78 = 1.0f).
     RSITE_ANA 0x10E32B, {0x00, 0xE7, 0x1E}, {0xA0, 0xA0, 0x1F}
     RSITE_ANA 0x10E337, {0x00, 0xE7, 0x1E}, {0xA0, 0xA0, 0x1F}
-    RSITE_ANA 0x1EE700, {0x00, 0x00, 0x00, 0x3F}, {0xAA, 0xAA, 0x2A, 0x3F}
-    RSITE_ANA 0x05C651, {0xA0, 0x0A, 0x1F}, {0x00, 0xE7, 0x1E}
+    RSITE_ANA 0x1EE700, {0x00, 0x00, 0x00, 0x3F}, {0x00, 0x00, 0x40, 0x3F}
+    RSITE_ANA 0x05C69F, {0x78, 0x0A, 0x1F}, {0x00, 0xE7, 0x1E}
     ; (Nemesis' 0x11A463 letterbox 0.125 -> ~0 dropped: cinematic bars wanted)
     dd  0
 
@@ -445,5 +444,14 @@ OVL_SLOT0   equ 0x700  ; report slot registry: 40_gpu_timing.asm
 g_ovl_w0:    dd 0
 g_ovl_fr    equ OCC_g_ovl_fr
 aa_copy_p1:  dd 0
+
+; #1189: q_check_view_frustum_culling (0x05C03A) portal X-aspect hook — multiply (H/W)/tan_y by g_ana_k
+; (1.0 normal, 0.75 480P ANA, 2.0 1080I FIELD) so portal NDC X bounds match 0x05C69F 16:9 PROJ_X.
+ana_portal_rect_hook:
+    fmul    st0, st1
+    fmul    dword [OCC_g_ana_k]
+    fld     st0
+    fmul    dword [edx]
+    ret
 
 ; CreateDevice call hook (0x7FB7A): capture Halo's present parameters

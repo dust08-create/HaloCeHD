@@ -93,6 +93,7 @@ typedef u32 tfl_ptr_t;
 #define TFL_GRO
 #define TFL_REG
 #endif
+extern s32 g_res_H;                                           /* #1189: 540 in 1080I FIELD */
 tfl_rung_t g_tfl_cur = { 1u, 1u, 1u, 0u };                    /* active target descriptor (pf_ov.c reads; stock = 1X TRI) */
 u8         g_tfl_eff;                                         /* 0 = stock bypass; 1 = apply g_tfl_cur */
 u8         g_tfl_need_settex;                                 /* #1374: 1 only when AF>1X (0 on BIL/BIL+bias -> 0 flush thrash) */
@@ -109,8 +110,8 @@ void tfl_sync_manual(u8 aniso_idx)
     g_tfl_cur.s1 = 1u;                                        /* #1353: Stage 1 (detail) always stock 1X */
     g_tfl_cur.tri = 1u;                                       /* #1374: always Trilinear (global BIL retired) */
     g_tfl_cur.bias_idx = 0u;
-    g_tfl_eff = (u8)((a > 1u) ? 1u : 0u);                     /* #1374: stock is 1X TRI; hook only when AF>1X */
-    g_tfl_need_settex = g_tfl_eff;
+    g_tfl_eff = (u8)((a > 1u || g_res_H == 540) ? 1u : 0u);   /* #1189: keep hook active at 540 for -1.0f LOD bias */
+    g_tfl_need_settex = (u8)((a > 1u) ? 1u : 0u);
 }
 
 /* Sync g_tfl_cur / g_tfl_eff from governor GL_TFILT rung 0..5. */
@@ -118,7 +119,7 @@ void tfl_sync_rung(u8 rung)
 {
     if (rung >= TFL_RUNG_COUNT) rung = TFL_RUNG_STOCK;
     g_tfl_cur = g_tfl_rungs[rung];
-    g_tfl_eff = (u8)((rung == TFL_RUNG_STOCK) ? 0u : 1u);
+    g_tfl_eff = (u8)((rung != TFL_RUNG_STOCK || g_res_H == 540) ? 1u : 0u);
     g_tfl_need_settex = (u8)((g_tfl_cur.s0 > 1u) ? 1u : 0u);  /* #1374: skip settex_hook on TRI+bias rungs (4..5) */
 }
 
@@ -165,10 +166,14 @@ TFL_GRO TFL_REG void tfl_flush(u32 mode)
                 if (d[15]) d[15] = 2u;                        /* preserve/upgrade Trilinear; never downgrade to BIL */
                 tfl_mod_mask = 1u;
             }
-            if (g_tfl_cur.bias_idx) {
-                tfl_dev_bias_save = TFL_DEV_LODBIAS;
-                TFL_DEV_LODBIAS = g_tfl_bias_bits[g_tfl_cur.bias_idx];
-                tfl_mod_mask |= 2u;
+            {
+                u32 bi = g_tfl_cur.bias_idx < 3u ? (u32)g_tfl_cur.bias_idx : 0u;
+                u32 bits = (g_res_H == 540) ? g_tfl_bias_bits_540[bi] : g_tfl_bias_bits[bi];
+                if (bits) {
+                    tfl_dev_bias_save = TFL_DEV_LODBIAS;
+                    TFL_DEV_LODBIAS = bits;
+                    tfl_mod_mask |= 2u;
+                }
             }
         }
     }
