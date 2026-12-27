@@ -2168,7 +2168,7 @@ void seam_post(u32 W, u32 H, u32 gcal, u32 vis)
     rw = (h[4] & 0xFFFu) + 1u; rh = ((h[4] >> 12) & 0xFFFu) + 1u; pitch = ((h[4] >> 24) + 1u) * 64u;
     if (!W || W > rw) W = rw;
     if (!H || H > rh) H = rh;
-    if (W > 1280u || H > 720u || W < 64u || H < 64u) { se_inc(&seam_st[SM_SKBIND]); return; }   /* (1080I: owner O5, only once its cost is measured) */
+    if (W > 1920u || H > 1088u || W < 64u || H < 64u) { se_inc(&seam_st[SM_SKBIND]); return; }   /* #1189: 1080i enabled (1920x1088, pitch 0x2800) */
     {   /* Halo's own depth, whatever the output mode (480P 640x480 / pitch 0xA00, 720P / 480P WIDE / DYN 1280x720 / 0x1400):
          * dev+0x219C, D24S8, the colour target's pitch (same pixel addressing), covering the colour surface's Size (the NV2A clip
          * of our draws) */
