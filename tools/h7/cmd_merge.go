@@ -788,14 +788,8 @@ func (m *merger) do(ctx context.Context) int {
 		}
 		return refuse("no independent review on the PR for #%s at or after the head's commit time (%s)%s: an APPROVED PR review, or a PR review or comment with a standalone REVIEW: OK line, comes first", T, since, detail)
 	}
-	if changed, err := git(repo, "diff", "--name-only", "origin/main..."+G); err == nil {
-		if touchesConsoleCode(S.Split(S.TrimSpace(changed), "\n")) {
-			sinceT, _ := time.Parse(time.RFC3339, since)
-			cs, _ := ghOwnerComments(ctx, repo, T)
-			if !prPlaytestOK(cs, sinceT) {
-				return refuse("console PR #%s touches src/ or oxos/ without owner playtest-ok at or after HEAD (%s)", T, since)
-			}
-		}
+	if why := checkPlaytestGate(ctx, repo, T, G, since); why != "" {
+		return refuse("%s", why)
 	}
 	if os.Getenv("H7_PR_BODY") == "" {
 		if prBody, err := gh("pr", "view", B, "--json", "body", "-q", ".body"); err == nil && S.TrimSpace(prBody) != "" {
@@ -903,12 +897,37 @@ func touchesConsoleCode(files []string) bool {
 	return false
 }
 
+func checkPlaytestGate(ctx context.Context, repo, ticket, headSHA, since string) string {
+	changed, err := gitIn(ctx, repo, "diff", "--name-only", "origin/main..."+headSHA)
+	if err != nil {
+		return xsp("playtest-ok gate failed closed: git diff error (%v)", err)
+	}
+	if !touchesConsoleCode(S.Split(S.TrimSpace(string(changed)), "\n")) {
+		return ""
+	}
+	sinceT, err := time.Parse(time.RFC3339, S.TrimSpace(since))
+	if err != nil || sinceT.IsZero() {
+		return xsp("playtest-ok gate failed closed: unparseable HEAD commit time %q (%v)", since, err)
+	}
+	cs, err := ghOwnerComments(ctx, repo, ticket)
+	if err != nil {
+		return xsp("playtest-ok gate failed closed: cannot fetch owner comments for #%s (%v)", ticket, err)
+	}
+	if !prPlaytestOK(cs, sinceT) {
+		return xsp("console PR #%s touches src/ or oxos/ without owner playtest-ok at or after HEAD (%s)", ticket, since)
+	}
+	return ""
+}
+
 func prPlaytestOK(cs []ghComment, since time.Time) bool {
+	if since.IsZero() {
+		return false
+	}
 	for _, c := range cs {
 		if !S.EqualFold(c.Login, repoOwner) {
 			continue
 		}
-		if !since.IsZero() && c.CreatedAt.Before(since) {
+		if c.CreatedAt.Before(since) {
 			continue
 		}
 		if rePlaytestOK.MatchString(normNL(c.Body)) {

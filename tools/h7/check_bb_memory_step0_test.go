@@ -24,7 +24,7 @@ func TestBBMemoryStep0Rules(t *testing.T) {
 		t.Fatalf("src/memory.c must be allowed raw alloc, got %+v", ok)
 	}
 
-	// 3. Optimality Ladder validation (class, floor<=ceil, disk iff Z_LRU, PINNED/FIXED justification)
+	// 3. Optimality Ladder validation wired through parseBBMemContracts AND directly
 	if msg := validateOptimalityLadderRow("fb_scan", "PINNED_DMA", "", 4096, 4096, 0); !strings.Contains(msg, "ladder-just") {
 		t.Fatalf("expected missing justification fail, got %q", msg)
 	}
@@ -33,6 +33,15 @@ func TestBBMemoryStep0Rules(t *testing.T) {
 	}
 	if msg := validateOptimalityLadderRow("occ_z", "Z_LRU", "-", 64, 512, 768); msg != "" {
 		t.Fatalf("valid Z_LRU row failed: %q", msg)
+	}
+	// End-to-end parseBBMemContracts check (proves validateOptimalityLadderRow is live, not unwired)
+	goodRow := "occ_z\tsrc/occ.c\tSTEPPED\tMAP\t64\t256\t512\t64\tZ_LRU\t768\t-\tPQ_CULL\t80\t128KB HW\tok\n"
+	if ct, bad := parseBBMemContracts(goodRow); len(bad) != 0 || ct["occ_z"].diskMaxKB != 768 {
+		t.Fatalf("expected valid Z_LRU row via parseBBMemContracts, got ct=%+v bad=%+v", ct, bad)
+	}
+	badRow := "occ_z\tsrc/occ.c\tSTEPPED\tMAP\t64\t256\t512\t64\tZ_LRU\t0\t-\tPQ_CULL\t80\t128KB HW\tok\n"
+	if _, bad := parseBBMemContracts(badRow); len(bad) == 0 {
+		t.Fatalf("expected invalid Z_LRU disk_max_kb=0 rejection via parseBBMemContracts")
 	}
 
 	// 4. Static .bss/.data > 4 KiB guard on non-contracted files

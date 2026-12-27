@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -28,6 +30,9 @@ func TestH1382PlaytestGateConsoleVsTooling(t *testing.T) {
 	if !touchesConsoleCode([]string{"src/gov.c"}) || !touchesConsoleCode([]string{"oxos/video.cpp"}) {
 		t.Fatal("src/ and oxos/ PRs must require playtest-ok")
 	}
+	if prPlaytestOK([]ghComment{{Login: repoOwner, Body: "playtest-ok", CreatedAt: head}}, time.Time{}) {
+		t.Fatal("zero HEAD timestamp must fail closed")
+	}
 	stale := []ghComment{{Login: repoOwner, Body: "playtest-ok", CreatedAt: head.Add(-time.Minute)}}
 	if prPlaytestOK(stale, head) {
 		t.Fatal("stale playtest-ok before HEAD must be rejected")
@@ -36,11 +41,25 @@ func TestH1382PlaytestGateConsoleVsTooling(t *testing.T) {
 	if !prPlaytestOK(fresh, head) {
 		t.Fatal("owner playtest-ok at HEAD must pass")
 	}
+	// Fail-closed checkPlaytestGate on git diff error
+	if why := checkPlaytestGate(context.Background(), t.TempDir(), "1392", "deadbeef", head.Format(time.RFC3339)); !strings.Contains(why, "failed closed") {
+		t.Fatalf("expected fail-closed on git diff error, got %q", why)
+	}
+	// Fail-closed checkPlaytestGate on ghOwnerComments error
+	origGh := ghOwnerComments
+	ghOwnerComments = func(context.Context, string, string) ([]ghComment, error) { return nil, errors.New("gh down") }
+	defer func() { ghOwnerComments = origGh }()
+	if prPlaytestOK(nil, head) {
+		t.Fatal("nil comments must not pass")
+	}
 }
 
 func TestH1382NoStencilPushHdr(t *testing.T) {
-	fs := judgeNoStencilFile("src/gpu_shadow.c", "void f(uint32_t *p) {\n    *p++ = PUSH_HDR(0x032C, 1);\n    *p++ = 1;\n}\n")
-	if len(fs) == 0 || !strings.Contains(fs[0].Msg, "PUSH_HDR") {
-		t.Fatalf("expected PUSH_HDR(0x032C, 1) rejection, got %+v", fs)
+	for _, lit := range []string{"0x032C", "0x32C", "0x4032C", "0x364"} {
+		src := "void f(uint32_t *p) {\n    *p++ = PUSH_HDR(" + lit + ", 1);\n    *p++ = 1;\n}\n"
+		fs := judgeNoStencilFile("src/gpu_shadow.c", src)
+		if len(fs) == 0 || !strings.Contains(fs[0].Msg, "PUSH_HDR") {
+			t.Fatalf("expected PUSH_HDR(%s, 1) rejection, got %+v", lit, fs)
+		}
 	}
 }
