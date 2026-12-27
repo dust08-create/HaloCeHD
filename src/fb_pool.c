@@ -130,4 +130,24 @@ void GC_STD fb_pool_free(u32 ptr)
     if (!--g_fbpool_live) g_fbpool_bump = g_fbpool_base;
 }
 
+/* #1335/#1381: permanent & arena contiguous allocations stay below top 48 MiB
+ * (0x05000000..0x07FE0000) reserved for elastic fb_pool so mode switches never fragment it. */
+#define GS_HIGHEST        0x04FFFFFFu
+#define GS_KALLOC         MEM_KALLOC
+#define GS_KFREE          MEM_KFREE
+
+u32 gsurf_perm_bytes, gsurf_perm_fail;    /* permanent bytes allocated / allocations refused */
+
+u32 gsurf_perm_alloc(u32 bytes, u32 protect)
+{
+    u32 va;
+    bytes = (bytes + 0xFFFu) & ~0xFFFu;
+    if (!bytes) return 0;
+    va = GS_KALLOC(bytes, 0, GS_HIGHEST, 0x1000, protect);
+    if (!va) { gsurf_perm_fail++; return 0; }
+    if ((va & 0x0FFFFFFFu) + bytes > GS_HIGHEST + 1u) { GS_KFREE(va); gsurf_perm_fail++; return 0; }
+    gsurf_perm_bytes += bytes;
+    return va;
+}
+
 #pragma GCC pop_options

@@ -5,7 +5,6 @@
 src/asm/10_core_hooks.asm	alloc	1
 src/asm/60_debug_tools.asm	alloc	3
 src/asm/80_data.asm	alloc	1
-src/gpu_surf.c	alloc	3
 src/occ.c	alloc	3
 src/occ_cull.c	bss	1
 src/occ_objects.c	bss	1
