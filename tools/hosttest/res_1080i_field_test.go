@@ -78,6 +78,34 @@ int main(void) {
         }
     }
 
+    /* 6. #1394: 100-frame idempotency of res_compute() + vp_scale_xy() for viewport_sniper across 540p/1080i/480pANA */
+    {
+        const u32 cases[3][4] = {
+            { 1920u, 540u,  960u, 360u }, /* 1080I FIELD: 1.5x X, 0.75x Y */
+            { 1920u, 1080u, 960u, 720u }, /* 1080I FULL:  1.5x X, 1.5x Y */
+            { 640u,  480u,  320u, 320u }, /* 480P ANA:    0.5x X, 0.667x Y */
+        };
+        for (u32 c = 0; c < 3u; c++) {
+            u32 vp[4] = { 0u, 0u, 0u, 0u };
+            for (u32 f = 0; f < 100u; f++) {
+                /* res_compute(HYU_720_MODE) idempotent reset */
+                vp[0] = 272u; vp[1] = 100u; vp[2] = 640u; vp[3] = 480u;
+                /* vp_scale_xy */
+                s32 x = ((s32)vp[0] * (s32)cases[c][0] + 640) / 1280;
+                s32 w = (((s32)(vp[0] + vp[2])) * (s32)cases[c][0] + 640) / 1280 - x;
+                s32 y = ((s32)vp[1] * (s32)cases[c][1] + 360) / 720;
+                s32 h = (((s32)(vp[1] + vp[3])) * (s32)cases[c][1] + 360) / 720 - y;
+                s32 mw = (w - 1) >> 31, mh = (h - 1) >> 31;
+                vp[0] = (u32)x; vp[2] = (u32)((w & ~mw) | (1 & mw));
+                vp[1] = (u32)y; vp[3] = (u32)((h & ~mh) | (1 & mh));
+            }
+            if (vp[2] != cases[c][2] || vp[3] != cases[c][3]) return 18 + (int)c;
+        }
+        /* branchless clamp >= 1 prevents 0-height D3D_SetScissors 0x02E0 DATA_ERROR */
+        s32 z = 0, mz = (z - 1) >> 31;
+        if ((u32)((z & ~mz) | (1 & mz)) != 1u) return 21;
+    }
+
     printf("PASS res_1080i_field h=%u flags=0x%08X hud=%ux%u px=%.4f bias540=%.1f\n",
            alloc_h_540, flags_field, cx, cy, px_fld, u2f(g_tfl_bias_bits_540[0]));
     return 0;

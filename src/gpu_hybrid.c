@@ -114,7 +114,14 @@ static void hy_apply(const u32 *src)          /* 6 dwords -> bounds + window / s
     for (i = 0; i < 6u; i++) *(volatile u32 *)hy_pair(i) = src[i];
 }
 
-/* #1189/#1190: Map canonical 1280x720 HUD viewport {X, Y, W, H, ..} -> physical (physW x physH). */
+/* Branchless clamp >= 1 so rounded viewport W/H never collapse to 0 and underflow D3D_SetScissors (0x02E0) */
+static inline u32 vp_clamp_pos(s32 v)
+{
+    s32 m = (v - 1) >> 31;
+    return (u32)((v & ~m) | (1 & m));
+}
+
+/* #1189/#1190/#1394: Map canonical 1280x720 HUD viewport {X, Y, W, H, ..} -> physical (physW x physH). */
 static void vp_scale_xy(volatile u32 *vp)
 {
     s32 xnum = (s32)hyu.vp_num,  xden = (s32)hyu.vp_den,  xh = (s32)(hyu.vp_den >> 1);
@@ -123,11 +130,11 @@ static void vp_scale_xy(volatile u32 *vp)
     s32 y = (s32)vp[1], bot   = y + (s32)vp[3];
     x = (x * xnum + xh) / xden;
     vp[0] = (u32)x;
-    vp[2] = (u32)((right * xnum + xh) / xden - x);
+    vp[2] = vp_clamp_pos((right * xnum + xh) / xden - x);
     if (ynum != yden) {
         y = (y * ynum + yh) / yden;
         vp[1] = (u32)y;
-        vp[3] = (u32)((bot * ynum + yh) / yden - y);
+        vp[3] = vp_clamp_pos((bot * ynum + yh) / yden - y);
     }
 }
 
