@@ -36,7 +36,7 @@ struct gsurf { u32 common, data, lock, format, size, parent; };   /* D3DSurface 
 #define GS_LIN_D24S8      0x2Eu
 #define GS_LIN_D16        0x30u
 #define GS_FMT(code)      (0x00010029u | ((code) << 8))
-#define GS_HIGHEST        0x07FFAFFFu                                   /* as fb_pool_init / hybrid_alloc */
+#define GS_HIGHEST        0x04FFFFFFu                                   /* #1335/#1381: stay below top 48 MiB (0x05000000..0x07FE0000) reserved for elastic fb_pool */
 #define GS_KALLOC         MEM_KALLOC                                    /* MmAllocateContiguousMemoryEx (fb_pool.c) */
 #define GS_KFREE          MEM_KFREE                                     /* MmFreeContiguousMemory */
 

@@ -1898,6 +1898,8 @@ u32 g_dyn_force;                          /* PC-forced dynamic-resolution height
 u32 gov_t;                                /* last frame's TSC stamp */
 u32 gov_cpu_tsc;                          /* this frame's CPU busy (TSC) */
 u32 gov_gw_prev;                          /* g_gw_gpu at the last frame */
+static u32 gov_w3_prev;                   /* #1381: g_gw_w3 at the last frame (tb_on VSync pacing) */
+extern u32 g_gw_w3, tb_on;                /* gov_waits.c / res_switch.c */
 u32 g_gw_gpu;                             /* CPU wait on the GPU, cumulative (TSC) */
 u32 g_gpu_fr_us;                          /* GPU span, last measured frame (us; 0 = none) */
 u32 gov_wl;                               /* g_wait_all at the last frame */
@@ -1980,6 +1982,14 @@ static s32 gg_step(u32 frame_tsc)
     g_gpu_fr_us = 0;
     gw_us = (g_gw_gpu - gov_gw_prev) / pf_tsc_us;
     gov_gw_prev = g_gw_gpu;
+    {   /* #1381: under tb_on=1 (limiter skipped), 60 FPS VSync idle pacing lands in WL_W3 (g_gw_w3).
+         * When measured GPU time is already below target, strip that VSync pacing from gw_us so
+         * gov_frame_eval/gov_gpu_evidence do not mistake 60 FPS VSync idle for GPU overload. */
+        u32 w3_us = (g_gw_w3 - gov_w3_prev) / pf_tsc_us;
+        gov_w3_prev = g_gw_w3;
+        if (tb_on && gpu_us && gpu_us * 100u <= cap * 95u)
+            gw_us = gov_sub(gw_us, w3_us);
+    }
     gov_frame(frame_us, busy_tsc / pf_tsc_us, gw_us, gpu_us, cap,
               g_loading_override ? 0u : 1u);
     g_lgt_mr = gov_lv[1] < 1u ? 1u : 0u;

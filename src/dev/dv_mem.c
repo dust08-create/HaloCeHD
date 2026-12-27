@@ -80,6 +80,7 @@ u32 WS_STDCALL dv_contig_alloc(u32 n, u32 lo, u32 hi, u32 align, u32 prot)
     u32 sz = DV_PG(n), va;
     if (sz < n) { __atomic_fetch_add(&dv_refused, 1u, __ATOMIC_RELAXED); return 0; }
     if (!dv_take(sz)) return 0;
+    if (hi > 0x04FFFFFFu) hi = 0x04FFFFFFu;                        /* #1335/#1381: keep top 48 MiB unfragmented for elastic fb_pool */
     va = dv_kmem(0, n, lo, hi, align, prot);
     if (!va) dv_book(-(s32)sz);                                    /* (rolled back: the same brief over-booking as dv_pool_alloc) */
     return va;
