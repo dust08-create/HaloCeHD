@@ -579,8 +579,8 @@ u32 ui_map_pick(void)
     static const u8 res_l2m[4] = { 2u, 3u, 4u, 7u };
     u32 res = res_l2m[*map_pick[0][i] & 3u];   /* list_res 0..3 -> res_modes[] 2=480P WIDE, 3=720P, 4=1080I, 7=1080I FIELD */
     set_vsync = *map_pick[2][i];
-    set_fps = *map_pick[3][i];
     set_dyn = i == 2u ? set_dyn_menu : i ? set_dyn_mp : set_dyn_sp;
+    set_fps = (res == 7u && !set_dyn) ? 1u : *map_pick[3][i]; /* #1189: 1080I FIELD locks 60 FPS */
     return res | (u32)*map_pick[1][i] << 8;
 }
 #pragma GCC pop_options

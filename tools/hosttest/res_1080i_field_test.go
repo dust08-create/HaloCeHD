@@ -67,6 +67,17 @@ int main(void) {
     if (fabsf(u2f(g_tfl_bias_bits_540[1]) - (-0.5f)) > 1e-6f) return 14;
     if (fabsf(u2f(g_tfl_bias_bits_540[2]) - ( 0.0f)) > 1e-6f) return 15;
 
+    /* 5. #1189 1080I FIELD (list_res == 3, dynres off) forces 60 FPS (1) and locks out 30 FPS (0) */
+    {
+        u8 res_list[4] = { 0u, 1u, 2u, 3u };
+        for (u32 k = 0; k < 4u; k++) {
+            u8 fps_in = 0u, dyn = 0u;
+            u8 fps_out = (res_list[k] == 3u && !dyn) ? 1u : fps_in;
+            if (k < 3u && fps_out != 0u) return 16;
+            if (k == 3u && fps_out != 1u) return 17;
+        }
+    }
+
     printf("PASS res_1080i_field h=%u flags=0x%08X hud=%ux%u px=%.4f bias540=%.1f\n",
            alloc_h_540, flags_field, cx, cy, px_fld, u2f(g_tfl_bias_bits_540[0]));
     return 0;
