@@ -32,6 +32,7 @@ var (
 	reStencilHaloCache    = regexp.MustCompile(`\b0[xX]0*(?:1[fF][bB]608|7[fF]210)[uUlL]*\b`)
 	reStencilNV2AMethod   = regexp.MustCompile(`\b0[xX][0-9a-fA-F]{0,4}03(?:2[cC]|6[048cC]|7[048])[uUlL]*\b`)
 	reStencilNV2ADisable  = regexp.MustCompile(`^\s*\*?[A-Za-z_][A-Za-z0-9_]*\+\+\s*=\s*0[xX]0*4032[cC][uUlL]*\s*;\s*\*?[A-Za-z_][A-Za-z0-9_]*\+\+\s*=\s*0[uUlL]*\s*;\s*$`)
+	reStencilPushHdr      = regexp.MustCompile(`\bPUSH_HDR\s*\(\s*0[xX]0*(?:40)?3(?:2[cC]|6[048cC]|7[048])[uUlL]*\s*,`)
 	reStencilRSIndex      = regexp.MustCompile(`^(?:0[xX]0*(?:7[cCdD]|8[012])|12[45]|12[89]|130|6[89]|7[0-3])[uUlL]*$`)
 	reStencilRS7CDefine   = regexp.MustCompile(`^\s*#\s*define\s+TF_RS_SEN\b`)
 )
@@ -171,6 +172,10 @@ func judgeNoStencilFile(file, content string) []Finding {
 		}
 		if m := reStencilHaloCache.FindString(line); m != "" {
 			add(ln, "forbidden Halo stencil state/helper address "+m)
+			continue
+		}
+		if m := reStencilPushHdr.FindString(line); m != "" {
+			add(ln, "forbidden raw NV2A stencil PUSH_HDR "+m)
 			continue
 		}
 		if m := reStencilNV2AMethod.FindString(line); m != "" {
