@@ -29,11 +29,13 @@ var (
 	bbMemModule = setOf(
 		"src/memory.c", "src/memory.h", "src/mem_contract.h",
 		"src/fb_pool.c", "src/gpu_arena.c",
+		"oxos/kernel/modules/mm_v2/oxos_mm_v2.h", "oxos/kernel/modules/mm_v2/oxos_mm_v2_core.c",
 		"src/dev/dv_mem.c", "src/dev/dv_mem.h",
 	)
-	bbMemAllocRe  = sxRe(`(?i)\b(?:MmAllocateContiguousMemory(?:Ex)?|ExAllocatePool(?:WithTag)?|malloc|calloc|realloc|alloca|EXALLOC_OCC|MEM_KALLOC|WL_KALLOC|GS_KALLOC|se_kalloc|KIMP_EXALLOCATEPOOL|ptr_MmAllocateContiguous|0x(?:1d6728|1d66d4|1d66a0|1d67dc|1d6704|1d6688|1923a0)[uUlL]*)\b`)
+	bbMemAllocRe       = sxRe(`(?i)\b(?:MmAllocateContiguousMemory(?:Ex)?|MmAllocateSystemMemory|ExAllocatePool(?:WithTag)?|malloc|calloc|realloc|alloca|EXALLOC_OCC|MEM_KALLOC|WL_KALLOC|GS_KALLOC|se_kalloc|KIMP_EXALLOCATEPOOL|ptr_MmAllocateContiguous|0x(?:1d6728|1d66d4|1d66a0|1d67dc|1d6704|1d6688|1923a0)[uUlL]*)\b`)
 	bbMemClasses       = setOf("alloc", "bss", "pair")
 	bbMemProfiles      = setOf("FIXED", "STEPPED", "CONTINUOUS", "ARENA")
+	bbMemLadderClasses = setOf("Z_LRU", "ELASTIC", "RELOCATABLE_CPU", "TLSF", "PINNED_DMA", "FIXED")
 	bbMemLives         = setOf("PERM", "MAP", "FRAME")
 	bbMemNoDisk        = setOf("FIXED_RT", "FRAME_SCRATCH", "LOW_DMA", "HOT_NO_SPILL")
 	bbMemBindRe        = sxRe(`\bmem_elastic_bind\s*\(`)
@@ -42,6 +44,9 @@ var (
 	bbMemLegacyElastRe = sxRe(`\b(?:mem_(?:ensure|resize|need|bind_client|ack_shrink|pending_shrink)|gov_cache_register)\s*\(`)
 	bbMemBannedIoCRe   = sxRe(`\bmem_(?:resize|hwm_tick)\s*\(`)
 	bbMemZeroStageRe   = sxRe(`\bmem_elastic_bind\s*\([^,]+,[^,]+,\s*0u?\s*,`)
+	bbMemFakeNeedRe    = sxRe(`\bmem_need\s*\([^,]+,\s*[^)]*\b(?:granted(?:_bytes|_b)?|cur_bytes|alloc_bytes)\b`)
+	bbMemRawAllocRe    = sxRe(`(?i)\b(?:ExAllocatePool(?:WithTag)?|MmAllocateContiguousMemory(?:Ex)?|MmAllocateSystemMemory|malloc|calloc|realloc)\s*\(`)
+	bbMemStaticArrRe   = sxRe(`\bstatic\b[^;=\n]*\b(u8|uint8_t|char|u16|uint16_t|u32|uint32_t|int|float)\s+[A-Za-z_][A-Za-z0-9_]*\s*\[\s*(\d+)[uUlL]*\s*\]`)
 	bbMemByteTypes = setOf("char", "u8", "uint8_t", "int8_t")
 	bbMemByteRe    = sxRe(`\b(?:char|u8|uint8_t|int8_t)\b`)
 	bbMemConstRe   = sxRe(`\bconst\b`)
@@ -229,6 +234,18 @@ func parseBBMemContracts(text string) (map[string]bbMemContract, sxFindings) {
 			case bbMemBadEvRe.MatchString(c.evidence) || !bbMemDigitRe.MatchString(c.evidence) || bbMemBadEvRe.MatchString(c.approval):
 				msg, fix = "missing HW evidence/approval: "+c.client, "record measured HW numbers and owner approval"
 			default:
+				cls := "ELASTIC"
+				if c.backing == "Z_LRU" {
+					cls = "Z_LRU"
+				} else if c.profile == "FIXED" {
+					cls = "FIXED"
+				} else if c.profile == "ARENA" {
+					cls = "TLSF"
+				}
+				if lerr := validateOptimalityLadderRow(c.client, cls, c.noneReason, mn, mx, dk); lerr != "" {
+					msg, fix = lerr, "fix Optimality Ladder class, bounds, disk_max_kb, or justification"
+					break
+				}
 				out[c.client] = c
 				continue
 			}
@@ -795,6 +812,66 @@ func checkBBMemory(ctx xctx, e *Env) (sxFindings, error) {
 			bad = append(bad, *hwFail(rel, "bb-memory", "mem_elastic_bind() requires non-zero pf_stage (#1360 IoC)", "pass a non-zero PQ_* stage or migrate to mem_bind_client()"))
 		}
 	}
+	for _, ch := range e.Changes {
+		if ch.Status == 'D' {
+			continue
+		}
+		if raw, ok := files[ch.Path]; ok {
+			bad = append(bad, judgeBBMemStrictC(ch.Path, raw, ctFiles[ch.Path])...)
+		}
+	}
 	bad = append(bad, judgeBBMemRules(files, headCt, approvals)...)
 	return judgeBBMemory(sites, list, append(bad, judgeBBMemContracts(ctFiles, baseCt, headCt, approvals)...)), nil
+}
+
+// validateOptimalityLadderRow enforces Step 0 (#1153/#1378) Optimality Ladder invariants:
+// class in {Z_LRU, ELASTIC, RELOCATABLE_CPU, TLSF, PINNED_DMA, FIXED}, floor_b <= ceil_b,
+// disk_max_b > 0 iff Z_LRU, and non-empty justification for PINNED_DMA / FIXED.
+func validateOptimalityLadderRow(client, cls, just string, floorB, ceilB, diskMaxB int) string {
+	if !bbMemLadderClasses[cls] {
+		return "bb-memory/ladder-class: invalid ladder class " + cls + " for " + client
+	}
+	if floorB < 0 || floorB > ceilB || ceilB <= 0 {
+		return "bb-memory/ladder-bounds: floor_b > ceil_b for " + client
+	}
+	if (cls == "Z_LRU" && diskMaxB <= 0) || (cls != "Z_LRU" && diskMaxB != 0) {
+		return "bb-memory/ladder-disk: disk_max_b > 0 required iff class==Z_LRU for " + client
+	}
+	if (cls == "PINNED_DMA" || cls == "FIXED") && bbMemBadEvRe.MatchString(xtr(just)) {
+		return "bb-memory/ladder-just: " + cls + " row " + client + " requires non-empty justification"
+	}
+	return ""
+}
+
+// judgeBBMemStrictC checks Step 0 rules on changed C source files outside src/memory.c & oxos_mm_v2:
+// (1) fake mem_need(h, granted/cur_bytes/alloc_bytes), (2) raw allocators, (3) static .bss/.data > 4 KiB.
+func judgeBBMemStrictC(rel, raw string, contracted bool) (out sxFindings) {
+	if bbMemSkip(rel) || !strings.HasSuffix(rel, ".c") {
+		return nil
+	}
+	m := bbMemMaskC(raw)
+	if bbMemFakeNeedRe.MatchString(m) {
+		out = append(out, *hwFail(rel, "bb-memory/fake-need", "mem_need() must pass live element demand, never granted/cur_bytes/alloc_bytes (#1153)", "compute actual live used/needed elements before calling mem_need()"))
+	}
+	if bbMemRawAllocRe.MatchString(m) {
+		out = append(out, *hwFail(rel, "bb-memory/raw-alloc", "raw kernel/libc allocator banned outside src/memory.c and oxos/kernel/modules/mm_v2/ (#1378)", "route through mem_bind_client() / oxos_mm_v2"))
+	}
+	if !contracted {
+		for _, sm := range bbMemStaticArrRe.FindAllStringSubmatch(m, -1) {
+			if bbMemConstRe.MatchString(sm[0]) {
+				continue
+			}
+			n, _ := strconv.Atoi(sm[2])
+			elem := 4
+			if bbMemByteTypes[sm[1]] {
+				elem = 1
+			} else if sm[1] == "u16" || sm[1] == "uint16_t" {
+				elem = 2
+			}
+			if n*elem > 4096 {
+				out = append(out, *hwFail(rel, "bb-memory/static-bss", "static .bss/.data array > 4 KiB outside contracted buffers (#1378)", "bind buffer via oxos_mm_v2 / mem_bind_client()"))
+			}
+		}
+	}
+	return out
 }

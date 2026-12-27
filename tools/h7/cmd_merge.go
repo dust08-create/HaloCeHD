@@ -788,6 +788,15 @@ func (m *merger) do(ctx context.Context) int {
 		}
 		return refuse("no independent review on the PR for #%s at or after the head's commit time (%s)%s: an APPROVED PR review, or a PR review or comment with a standalone REVIEW: OK line, comes first", T, since, detail)
 	}
+	if changed, err := git(repo, "diff", "--name-only", "origin/main..."+G); err == nil {
+		if touchesConsoleCode(S.Split(S.TrimSpace(changed), "\n")) {
+			sinceT, _ := time.Parse(time.RFC3339, since)
+			cs, _ := ghOwnerComments(ctx, repo, T)
+			if !prPlaytestOK(cs, sinceT) {
+				return refuse("console PR #%s touches src/ or oxos/ without owner playtest-ok at or after HEAD (%s)", T, since)
+			}
+		}
+	}
 	if os.Getenv("H7_PR_BODY") == "" {
 		if prBody, err := gh("pr", "view", B, "--json", "body", "-q", ".body"); err == nil && S.TrimSpace(prBody) != "" {
 			os.Setenv("H7_PR_BODY", prBody)
@@ -880,4 +889,31 @@ func (m *merger) do(ctx context.Context) int {
 		}
 	}
 	return ExitPass
+}
+
+var rePlaytestOK = regexp.MustCompile(`(?mi)^[ \t]*playtest-ok(?:\s+\S+)?[ \t]*$`)
+
+func touchesConsoleCode(files []string) bool {
+	for _, f := range files {
+		f = S.TrimSpace(S.ReplaceAll(f, "\\", "/"))
+		if S.HasPrefix(f, "src/") || S.HasPrefix(f, "oxos/") {
+			return true
+		}
+	}
+	return false
+}
+
+func prPlaytestOK(cs []ghComment, since time.Time) bool {
+	for _, c := range cs {
+		if !S.EqualFold(c.Login, repoOwner) {
+			continue
+		}
+		if !since.IsZero() && c.CreatedAt.Before(since) {
+			continue
+		}
+		if rePlaytestOK.MatchString(normNL(c.Body)) {
+			return true
+		}
+	}
+	return false
 }
