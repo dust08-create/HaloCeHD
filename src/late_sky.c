@@ -43,8 +43,8 @@
 #define LSKY_LIGHT_COUNT          (*(volatile s16 *)0x2FC66Cu)
 #define LSKY_FLAG_1F99CF          (*(volatile u8 *)0x1F99CFu)
 #define LSKY_FLAG_2E352A          (*(volatile u8 *)0x2E352Au)
-#define LSKY_VSM_SRC              ((const u32 *)&g_vsm[0][0])
-#define LSKY_SET_VSC(rows)        ((void (LSKY_STD *)(s32, const u32 *, u32))0x183F90u)(-96, (rows), 8u)
+#define LSKY_VSM_DST              ((u32 *)&g_vsm[0][0])
+#define LSKY_SET_VSC(rows)        gpu_vsc_set(-96, (rows), 8u)
 #endif
 
 enum {
@@ -55,12 +55,13 @@ enum {
 
 #define LSKY_LIGHT_CAP      ((s16)8)
 
-/* Runtime A/B toggle: 1 = late skybox w/ NV2A Early-Z (default), 0 = stock early skybox. */
+/* Runtime A/B toggle: 1 = late skybox w/ NV2A Early-Z (default), 0 = stock early skybox.
+ * #1381: Option B stencil seam-clear permanently removed (stencil is banned in mod code;
+ * gown_clrfix() clears only culler open tiles cleanly with zero stencil). */
 u8  g_late_sky = 1u;
-u8  g_lsky_seam_clear = 1u; /* #1287 Option B: stencil bit 0x80 sky mark + Z==1.0 & stencil==0 seam-only clear */
 u8  g_late_sky_mode;
 u8  g_late_sky_pend;
-u8  g_late_sky_drawn; /* #1287 B2: 1 iff Phase 1 actually deferred a 0xA26B0 skybox draw */
+u8  g_late_sky_drawn; /* 1 iff Phase 1 actually deferred a 0xA26B0 skybox draw */
 
 /* Lightweight telemetry counters (readable via xbx peek / hosttest). */
 #if defined(TELEM) || defined(H7_LATE_SKY_HOSTTEST)
@@ -140,15 +141,9 @@ u32 late_sky_begin_late(void)
     g_late_sky_mode    = LSKY_DRAW;
 #ifndef H7_LATE_SKY_HOSTTEST
     gpu_ctx_save(&lsky_ctx);              /* #1287: isolate 0x17FCC0 sky PS/VS/combiner/RS mutations from 0x05E270 */
-    if (g_lsky_seam_clear && !(*(const volatile u8 *)0x002E4068u)) {
-        static const u32 s_mark[8][2] = {
-            { TF_RS_SEN, 1u }, { 0x7Du, 0x1E00u }, { 68u, 0x1E00u }, { 69u, 0x1E01u },
-            { 70u, 0x207u },   { 71u, 0x80u },     { 72u, 0x80u },   { 73u, 0x80u }
-        };
-        u32 k;
-        *(volatile u16 *)0x001FB608u = 0u; /* keep stock rasterizer_set_stencil_mode(0) a no-op during sky */
-        for (k = 0u; k < 8u; k++) GC_SETRS(s_mark[k][0], s_mark[k][1]);
-    }
+    GC_SETRS(TF_RS_ZEN, 1u);              /* #1381: arm Early-Z LESSEQUAL (0x203; NV2A RCP can land 1 LSB below 0xFFFFFF) */
+    GC_SETRS(TF_RS_ZWRITE, 0u);
+    GC_SETRS(TF_RS_ZFUNC, 0x203u);
 #endif
     return 1u;
 }
@@ -167,11 +162,6 @@ void late_sky_end_late(void)
     GC_SETTEXTURE(3u, 0u);
     GC_SETRS(TF_RS_ZWRITE, 1u);
     GC_SETRS(TF_RS_ZFUNC, 0x203u);
-    if (g_lsky_seam_clear && !(*(const volatile u8 *)0x002E4068u)) {
-        GC_SETRS(TF_RS_SEN, 0u);
-    }
-    GC_SETRS(73u, 0xFFu);
-    *(volatile u16 *)0x001FB608u = 0xFFFFu; /* force next stock stencil/RS mode change to re-emit cleanly */
     ((void (LSKY_STD *)(u32, u32))0x0007E2F0u)(0u, 0u); /* re-upload clean VS view constants c-96..-89 */
 #endif
 #if defined(TELEM) || defined(H7_LATE_SKY_HOSTTEST)
@@ -181,62 +171,24 @@ void late_sky_end_late(void)
 
 void late_sky_vp_push(void)
 {
-    u32 sky_vsm[32];
     u32 i;
     if (lsky_z_pushed) return;
-    for (i = 0u; i < 32u; i++) {
-        u32 w = LSKY_VSM_SRC[i];
-        lsky_saved_vsm[i] = w;
-        sky_vsm[i] = w;
-    }
-    late_sky_clamp_vsm(sky_vsm);
+    for (i = 0u; i < 32u; i++) lsky_saved_vsm[i] = LSKY_VSM_DST[i];
+    late_sky_clamp_vsm(LSKY_VSM_DST);
     lsky_z_pushed = 1u;
-    LSKY_SET_VSC(sky_vsm);
+    LSKY_SET_VSC(LSKY_VSM_DST);
 }
 
 void late_sky_vp_pop(void)
 {
+    u32 i;
     if (!lsky_z_pushed) return;
     lsky_z_pushed = 0u;
-    LSKY_SET_VSC(lsky_saved_vsm);
+    for (i = 0u; i < 32u; i++) LSKY_VSM_DST[i] = lsky_saved_vsm[i];
+    LSKY_SET_VSC(LSKY_VSM_DST);
 }
 
 #ifndef H7_LATE_SKY_HOSTTEST
-/* #1287 Option B: single oversized screen-space triangle at Z=1.0f with ZFUNC=EQUAL
- * and STENCILFUNC=EQUAL(0, mask 0x80). NV2A Early-Z rejects terrain (Z<1.0) and
- * Early-Stencil rejects drawn skybox (stencil&0x80==0x80), shading only uncovered
- * ~0.01% skybox seam pixels with Halo's clear color (gown_clr_color). */
-void late_sky_seam_clear(void)
-{
-    static struct tfps ps;
-    static const u32 rs[17][2] = {
-        { TF_RS_FOG, 0u }, { TF_RS_CULL, 0u }, { TF_RS_SCULL, 0u },
-        { TF_RS_ABLEND, 0u }, { TF_RS_ATEST, 0u }, { TF_RS_ZEN, 1u }, { TF_RS_ZWRITE, 0u },
-        { TF_RS_ZFUNC, 0x202u }, { TF_RS_CWRITE, TF_CW_RGB },
-        { TF_RS_SEN, 1u }, { 0x7Du, 0x1E00u }, { 68u, 0x1E00u }, { 69u, 0x1E00u },
-        { 70u, 0x202u }, { 71u, 0u }, { 72u, 0x80u }, { 73u, 0u }
-    };
-    u32 k;
-    if (!g_lsky_seam_clear || !GC_D(0x40C) || (*(const volatile u8 *)0x002E4068u)) return;
-    gown_begin(GOR_CLRFIX);
-    gpu_ctx_save(&tf_ctx);
-    ps.cnt = TF_CNT(1u);
-    ps.fabcd = TF_IN(TF_ZERO, TF_ZERO, TF_ZERO, TF_C0);
-    ps.fefg = TF_IN(TF_ZERO, TF_ZERO, TF_ONE, 0u);
-    ps.fc0 = gown_clr_color;
-    gpu_ps_program((u32 *)&ps);
-    for (k = 0u; k < 17u; k++) GC_SETRS(rs[k][0], rs[k][1]);
-    GC_SETVS(0x004u);                                             /* D3DFVF_XYZRHW */
-    ((void (LSKY_STD *)(u32))0x1846C0u)(5u);                      /* Begin(D3DPT_TRIANGLELIST) */
-    ((void (LSKY_STD *)(s32, u32, u32, u32, u32))0x184580u)(-1, 0u, 0u, 0x3F800000u, 0x3F800000u);
-    ((void (LSKY_STD *)(s32, u32, u32, u32, u32))0x184580u)(-1, 0x45800000u, 0u, 0x3F800000u, 0x3F800000u);
-    ((void (LSKY_STD *)(s32, u32, u32, u32, u32))0x184580u)(-1, 0u, 0x45800000u, 0x3F800000u, 0x3F800000u);
-    ((void (LSKY_STD *)(void))0x184700u)();                       /* End() */
-    gpu_ctx_restore(&tf_ctx);
-    GC_SETRS(73u, 0xFFu);
-    gown_end(GOR_CLRFIX, GO_PS | GO_VS | GO_RS | GO_KEEPRT);
-}
-
 /* #55 Wave 2A: retired src/asm/46_sky.asm trampolines into owning late_sky.c. */
 __asm__(".text\n"
         ".globl sky_draw_hook\n"
@@ -269,7 +221,6 @@ __asm__(".text\n"
         "    jz   4f\n"
         "    call 0x17FCC0\n"
         "    call late_sky_end_late\n"
-        "    call late_sky_seam_clear\n"
         "4:  popal\n"
         "5:  ret\n"
         ".globl sky_zenable_hook\n"

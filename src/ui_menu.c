@@ -45,20 +45,18 @@ _Static_assert(UI_RES_MODES == 5 && RES_BOOT_MODE == 3, "RES_MODE_COUNT / RES_BO
  * (root_live_apply) never ran and is gone. Anything but links in the root page's rows must bring it back. */
 _Static_assert(UI_ROOT_ALL_LINKS, "root page rows are all links: root_live_apply (deleted, #413) would be needed");
 
-/* per AA / VSYNC row: the RESOLUTION, DYNAMIC RES, MSAA and VSYNC settings of that map type (MENU / SP / MP) */
+/* per AA row: the RESOLUTION, DYNAMIC RES and MSAA settings of that map type (MENU / SP / MP) */
 static u8 *const aa_row_res[UI_AA_ROWS] = { &set_res_menu, &set_res_sp, &set_res_mp };
 static u8 *const aa_row_dyn[UI_AA_ROWS] = { &set_dyn_menu, &set_dyn_sp, &set_dyn_mp };
 static u8 *const aa_row_msaa[UI_AA_ROWS] = { &set_msaa_menu, &set_msaa_sp, &set_msaa_mp };
-static u8 *const aa_row_vsync[UI_AA_ROWS] = { &set_vsync_menu, &set_vsync_sp, &set_vsync_mp };
 
-/* #1350: clamp mode-locked dependent options whenever resolution/dynres changes or a page opens/saves.
- * At 1080i (list_res index 2, dynres off): VSYNC forces ON (0) and MSAA forces OFF (0) unless GEAA (9). */
+/* #1350/#1381: clamp mode-locked dependent options whenever resolution/dynres changes or a page opens/saves.
+ * At 1080i (list_res index 2, dynres off): MSAA forces OFF (0) unless GEAA (9); VSYNC SOFT/ADAPTIVE now work (#1381). */
 static void ui_clamp_res_deps(void)
 {
     u32 i;
     for (i = 0; i < UI_AA_ROWS; i++) {
         if (*aa_row_res[i] == 2u && !*aa_row_dyn[i]) {
-            *aa_row_vsync[i] = 0u;
             if (*aa_row_msaa[i] != 0u && *aa_row_msaa[i] != UI_AA_SEAM) *aa_row_msaa[i] = 0u;
         }
     }
@@ -210,18 +208,6 @@ done:
     W16(sp, 0x3C) = (u16)cur;
 }
 
-/* #1350: VSYNC rows lock out SOFT(1) & ADAPTIVE(2) at 1080i (phys_h >= 1080), leaving only ON(0). */
-static __attribute__((noinline)) void ui_vsync_skip(u32 r, u32 sp, const u32 *rm)
-{
-    u32 v = r - O_VSYNC_MENU, res, eff;
-    if (v >= UI_AA_ROWS) return;
-    res = (u32)*aa_row_res[v] + 2u;
-    if (res >= UI_RES_MODES) res = RES_BOOT_MODE;
-    eff = rm[res * UI_RM_STRIDE + UI_RM_EFF];
-    if (*aa_row_dyn[v]) eff = UI_DYN_MODE;
-    if (rm[eff * UI_RM_STRIDE + UI_RM_H] >= 1080u) W16(sp, 0x3C) = 0;
-}
-
 /* #1374: ANISO & TEX FILTER lock to OFF(0) whenever ADAPTIVE QUALITY (set_popts) is ON. */
 static __attribute__((noinline)) void ui_tfilt_skip(u32 r, u32 sp)
 {
@@ -298,7 +284,6 @@ static void ui_help(u32 w, const u32 *rm, const u8 *ss)
             help += ud_help_off(v);
         } else {
             ui_aa_skip(r, sp, rm, ss);              /* AA rows skip entries the mode can't use (a link / action row is no AA row: it returns) */
-            ui_vsync_skip(r, sp, rm);               /* #1350: VSYNC rows lock out SOFT & ADAPTIVE at 1080i */
             ui_tfilt_skip(r, sp);                   /* #1374: ANISO/TEX FILTER lock out when ADAPTIVE QUALITY is ON */
             help += W16(sp, 0x3C);
         }

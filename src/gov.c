@@ -90,6 +90,7 @@ static __attribute__((noinline)) u32 gov_sub(u32 a, u32 b) { return a > b ? a - 
 #define GW_US    500000u
 #define GPH_N    25                       /* = GM_PH (asm) */
 #define PHB(m)   (1u << (m))
+#define GM_SKY_  1
 #define GM_FLR_  5
 #define GM_LGT_  6
 #define GM_DC1_  7
@@ -112,7 +113,7 @@ static struct glever gl[GL_N] __attribute__((aligned(4))) = {
     { GK_NONE, 0,              0, 0, 0,                       2000000u, 2000000u, 0, 0, 0, 0 },  /* GL_OCC: reserved (governor M0) */
     { GK_CPU, GR_CPU,          0, 2, 0,                       2000000u, 2000000u, 0, 0, 300, 0 },
     { GK_GPU, GR_CPU | GR_GPU, 5, 4, PHB(GM_LGT_) | PHB(GM_SPL_), 150000u, 1500000u, 0, 0, 0, 0 },   /* #1252: v=3, g=2 -> impact 5 */
-    { GK_GPU, GR_GPU,          4, (TFL_RUNG_COUNT - 1u), PHB(GM_OBJ_) | PHB(GM_BSP1_) | PHB(GM_SHD_) | PHB(GM_P2_) | PHB(GM_P4_), 150000u, 2000000u, 0, 0, 0, 0 },  /* #1286/#1353/#1374 GL_TFILT: v=4, g=0 -> impact 4 (6-rung seam-free TRI diffuse ladder) */
+    { GK_GPU, GR_GPU,          4, (TFL_RUNG_COUNT - 1u), PHB(GM_SKY_) | PHB(GM_OBJ_) | PHB(GM_BSP1_) | PHB(GM_FLR_) | PHB(GM_SHD_) | PHB(GM_P2_) | PHB(GM_P4_), 150000u, 2000000u, 0, 0, 0, 0 },  /* #1286/#1353/#1374/#1381 GL_TFILT: incl. GM_SKY|GM_FLR so ui.map ring scales down */
     { GK_GPU, GR_CPU | GR_GPU, 1, 4, PHB(GM_DC1_) | PHB(GM_DC2_), 150000u, 1500000u, 0, 0, 0, 0 },   /* v=1, g=0 -> impact 1 */
     { GK_RES, GR_GPU,          7, 0, 0,                       0, 0, 0, 0, 0, 0 },           /* v=5, g=2 -> impact 7; max = gov_res_steps */
     { GK_GPU, GR_CPU | GR_GPU, 3, 4, PHB(GM_OBJ_) | PHB(GM_FLR_), 150000u, 1500000u, 0, 0, 0, 0 },   /* v=2, g=1 -> impact 3 */
@@ -591,7 +592,7 @@ const struct lreg lr_tab[LR_N] __attribute__((aligned(4))) = {
     { LR_FCL,   CL_AI,   LR_CPU,          0,      LV_LOD,  PQ_AI,    PQ_NONE,     0, 0 },                           /* AI perception detail */
     { LR_FPATH, 0,       LR_CPU,          LR_GPU | LR_MEM, LV_NONE, PQ_SEAM, PQ_SEAM_GPU, 0, 0 },                   /* GEAA S-CPU -> S-HYB */
     { LR_FPATH, 1,       LR_CPU,          LR_GPU, LV_NONE, PQ_CULL,  PQ_CULL_GPU, 0, 0 },                           /* culler CPU -> GPU depth (LR_OPATH) */
-    { LR_FGL,   GL_TFILT, LR_GPU,         0,      LV_LOD,  PQ_NONE,  PQ_TFILT_GPU, 0, PHB(GM_OBJ_) | PHB(GM_BSP1_) | PHB(GM_SHD_) | PHB(GM_P2_) | PHB(GM_P4_) }, /* #1286 adaptive texturing */
+    { LR_FGL,   GL_TFILT, LR_GPU,         0,      LV_LOD,  PQ_NONE,  PQ_TFILT_GPU, 0, PHB(GM_SKY_) | PHB(GM_OBJ_) | PHB(GM_BSP1_) | PHB(GM_FLR_) | PHB(GM_SHD_) | PHB(GM_P2_) | PHB(GM_P4_) }, /* #1286/#1381 adaptive texturing */
 };
 /* v[2] / e[2] = the relief of the lever's OWN measure on the resource it was shed for (lr_own: CPU = its fa buckets, GPU = its
  * phases), PER STEP (a lossy jump of k steps / k); with no own measure, the relief of that resource's total. rsv = that resource (GR_CPU /
@@ -1897,6 +1898,8 @@ u32 g_dyn_force;                          /* PC-forced dynamic-resolution height
 u32 gov_t;                                /* last frame's TSC stamp */
 u32 gov_cpu_tsc;                          /* this frame's CPU busy (TSC) */
 u32 gov_gw_prev;                          /* g_gw_gpu at the last frame */
+static u32 gov_w3_prev;                   /* #1381: g_gw_w3 at the last frame (tb_on VSync pacing) */
+extern u32 g_gw_w3, tb_on;                /* gov_waits.c / res_switch.c */
 u32 g_gw_gpu;                             /* CPU wait on the GPU, cumulative (TSC) */
 u32 g_gpu_fr_us;                          /* GPU span, last measured frame (us; 0 = none) */
 u32 gov_wl;                               /* g_wait_all at the last frame */
@@ -1979,6 +1982,14 @@ static s32 gg_step(u32 frame_tsc)
     g_gpu_fr_us = 0;
     gw_us = (g_gw_gpu - gov_gw_prev) / pf_tsc_us;
     gov_gw_prev = g_gw_gpu;
+    {   /* #1381: under tb_on=1 (limiter skipped), 60 FPS VSync idle pacing lands in WL_W3 (g_gw_w3).
+         * When measured GPU time is already below target, strip that VSync pacing from gw_us so
+         * gov_frame_eval/gov_gpu_evidence do not mistake 60 FPS VSync idle for GPU overload. */
+        u32 w3_us = (g_gw_w3 - gov_w3_prev) / pf_tsc_us;
+        gov_w3_prev = g_gw_w3;
+        if (tb_on && gpu_us && gpu_us * 100u <= cap * 95u)
+            gw_us = gov_sub(gw_us, w3_us);
+    }
     gov_frame(frame_us, busy_tsc / pf_tsc_us, gw_us, gpu_us, cap,
               g_loading_override ? 0u : 1u);
     g_lgt_mr = gov_lv[1] < 1u ? 1u : 0u;

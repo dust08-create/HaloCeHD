@@ -36,11 +36,6 @@ struct gsurf { u32 common, data, lock, format, size, parent; };   /* D3DSurface 
 #define GS_LIN_D24S8      0x2Eu
 #define GS_LIN_D16        0x30u
 #define GS_FMT(code)      (0x00010029u | ((code) << 8))
-#define GS_HIGHEST        0x07FFAFFFu                                   /* as fb_pool_init / hybrid_alloc */
-#define GS_KALLOC         MEM_KALLOC                                    /* MmAllocateContiguousMemoryEx (fb_pool.c) */
-#define GS_KFREE          MEM_KFREE                                     /* MmFreeContiguousMemory */
-
-u32 gsurf_perm_bytes, gsurf_perm_fail;    /* permanent bytes allocated / allocations refused */
 
 static u32 gs_bpp(u32 code)
 {
@@ -49,18 +44,6 @@ static u32 gs_bpp(u32 code)
     case GS_LIN_R5G6B5: case GS_LIN_D16: return 2;
     }
     return 0;
-}
-
-u32 gsurf_perm_alloc(u32 bytes, u32 protect)
-{
-    u32 va;
-    bytes = (bytes + 0xFFFu) & ~0xFFFu;
-    if (!bytes) return 0;
-    va = GS_KALLOC(bytes, 0, GS_HIGHEST, 0x1000, protect);
-    if (!va) { gsurf_perm_fail++; return 0; }
-    if ((va & 0x0FFFFFFFu) + bytes > GS_HIGHEST + 1u) { GS_KFREE(va); gsurf_perm_fail++; return 0; }
-    gsurf_perm_bytes += bytes;
-    return va;
 }
 
 /* res_switch (reset path, GPU idle, before FreeFB): no per-mode allocations exist (#844) */

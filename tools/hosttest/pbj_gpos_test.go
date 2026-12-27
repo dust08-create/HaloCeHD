@@ -28,8 +28,10 @@ func TestPBJGposCheckedAndLapProgress(t *testing.T) {
 		t.Skip("gcc not on PATH")
 	}
 	pbjBlock := extractMarkedBlock(t, filepath.Join("src", "occ_pbj.c"), "/* PBJ_GPOS_BEGIN", "/* PBJ_GPOS_END */")
+	pbjFreeBlock := extractMarkedBlock(t, filepath.Join("src", "occ_pbj.c"), "/* PBJ_FREE_BEGIN", "/* PBJ_FREE_END */")
 	glinBlock := extractMarkedBlock(t, filepath.Join("src", "gpu_preempt.c"), "/* GP_GLIN_BEGIN", "/* GP_GLIN_END */")
 	gmapBlock := extractMarkedBlock(t, filepath.Join("src", "gpu_preempt.c"), "/* GP_GMAP_BEGIN", "/* GP_GMAP_END */")
+	armGuardBlock := extractMarkedBlock(t, filepath.Join("src", "gpu_preempt.c"), "/* GP_ARM_GUARD_BEGIN", "/* GP_ARM_GUARD_END */")
 
 	harness := `
 #include <stdint.h>
@@ -64,8 +66,12 @@ static u32 gp_rgn_lin[GP_MAX_ACTIVE];
 #define PBJ_MMIO_SUB(dev) ((void)(dev), fake_mmio_sub)
 
 ` + pbjBlock + `
+static u32 fake_glin_val;
+static u32 pbj_glin(const u32 *dev) { (void)dev; return fake_glin_val; }
+` + pbjFreeBlock + `
 ` + gmapBlock + `
 ` + glinBlock + `
+` + armGuardBlock + `
 
 static void reset_state(u32 ring_base, u32 ring_sz, u32 put) {
     memset(fake_dev, 0, sizeof fake_dev);
@@ -205,6 +211,69 @@ int main(void) {
         if (gp_margin_ok(0xFFFF8000u, 0x00007000u, 0xFFFF0000u, RSZ, M8K, 0u, 1u) != 0u)
             fail("4GB wrap ring-full guard must fail", 1u, 0u);
     }
+
+    /* 7. #1381: pbj_seen() must never advance pbj_plast past put_lin under heavy wraps (GET > PUT). */
+    reset_state(RING, RSZ, RING + 0x2000u);
+    for (u32 w = 0; w < 5u; w++) {
+        fake_dev[0] = RING + 0xF000u; pbj_track(PBJ_DEV);
+        fake_dev[0] = RING + 0x1000u; pbj_track(PBJ_DEV);
+    }
+    {
+        u32 put_lin = pbj_lap + (fake_dev[0] - fake_dev[4]);
+        pbj_plast = put_lin - 0x400u;
+        pbj_seen(PBJ_DEV, RING + 0xF800u);
+        if ((s32)(pbj_plast - put_lin) > 0)
+            fail("#1381 pbj_seen advanced pbj_plast past put_lin (GET > PUT)", pbj_plast, put_lin);
+        pbj_seen(PBJ_DEV, RING + 0x1400u);
+        if ((s32)(pbj_plast - put_lin) > 0)
+            fail("#1381 pbj_seen overshot put_lin on wrapped ring", pbj_plast, put_lin);
+    }
+
+    /* 8. #1381: pbj_free() enforces >= 16-byte safety margin past c->rlin (0 for 0..15, 1 for >= 16). */
+    reset_state(RING, RSZ, RING + 0x4000u);
+    pbj_c[0].rva  = RING + 0x2000u;
+    pbj_c[0].rlin = 0x00002000u;
+    for (u32 d = 0u; d < 16u; d++) {
+        pbj_plast = pbj_c[0].rlin + d;
+        fake_glin_val = pbj_plast;
+        if (pbj_free(PBJ_DEV, 0u) != 0u)
+            fail("#1381 pbj_free allowed reuse with delta < 16", d, 0u);
+    }
+    pbj_plast = pbj_c[0].rlin + 16u;
+    fake_glin_val = pbj_plast;
+    if (pbj_free(PBJ_DEV, 0u) != 1u)
+        fail("#1381 pbj_free rejected reuse at delta == 16", 0u, 1u);
+
+    /* 9. #1381: pbj_commit_rlin() assigns pbj_lap when rva is within 64 B ahead of dev[0]. */
+    reset_state(RING, RSZ, RING + 0xF000u);
+    fake_dev[0] = RING + 0x1000u; pbj_track(PBJ_DEV);
+    for (u32 ahead = 4u; ahead <= 64u; ahead += 4u) {
+        u32 rva = fake_dev[0] + ahead;
+        u32 got = pbj_commit_rlin(PBJ_DEV, rva);
+        u32 want = pbj_lap + (rva - fake_dev[4]);
+        if (got != want)
+            fail("#1381 pbj_commit_rlin wrong lap for rva ahead of dev[0]", got, want);
+    }
+    {
+        u32 far_rva = fake_dev[0] + 0x2000u;
+        u32 got = pbj_commit_rlin(PBJ_DEV, far_rva);
+        u32 want = pbj_lapprev + (far_rva - fake_dev[4]);
+        if (got != want)
+            fail("#1381 pbj_commit_rlin should use pbj_lapprev for far >dev[0] rva", got, want);
+    }
+
+    /* 10. #1382: branchless gp_arm_state_ok() & gp_arm_vp_ok() reject dirty/in-draw/bad-VS/stride/OOB viewport. */
+    if (gp_arm_state_ok(0u, 0u, 2, 1u, 12u) != 1u) fail("#1382 valid state rejected", 0u, 1u);
+    if (gp_arm_state_ok(0x47Fu, 0u, 2, 1u, 12u) != 0u) fail("#1382 dirty D8 not rejected", 1u, 0u);
+    if (gp_arm_state_ok(0u, 0x800u, 2, 1u, 12u) != 0u) fail("#1382 in-draw DC not rejected", 1u, 0u);
+    if (gp_arm_state_ok(0u, 0u, -1, 1u, 12u) != 0u) fail("#1382 cur_vs<0 not rejected", 1u, 0u);
+    if (gp_arm_state_ok(0u, 0u, 2, 0u, 12u) != 0u) fail("#1382 uncached VS not rejected", 1u, 0u);
+    if (gp_arm_state_ok(0u, 0u, 2, 1u, 8u) != 0u) fail("#1382 stride<12 not rejected", 1u, 0u);
+    if (gp_arm_vp_ok(0u, 0u, 1280u, 720u, 1280u, 720u, 1280u, 720u) != 1u) fail("#1382 valid vp rejected", 0u, 1u);
+    if (gp_arm_vp_ok(100u, 0u, 1200u, 720u, 1280u, 720u, 1280u, 720u) != 0u) fail("#1382 vp>cw not rejected", 1u, 0u);
+    if (gp_arm_vp_ok(0u, 100u, 1280u, 700u, 1280u, 720u, 1280u, 720u) != 0u) fail("#1382 vp>ch not rejected", 1u, 0u);
+    if (gp_arm_vp_ok(0u, 0u, 1280u, 720u, 1280u, 720u, 640u, 720u) != 0u) fail("#1382 vp>zw not rejected", 1u, 0u);
+    if (gp_arm_vp_ok(0u, 0u, 1280u, 720u, 1280u, 720u, 1280u, 480u) != 0u) fail("#1382 vp>zh not rejected", 1u, 0u);
 
     return 0;
 }

@@ -58,16 +58,17 @@ int main(void) {
     chk_ring(1, 3, 1, 720, 1, 2);
     chk_ring(1, 2, 0, 720, 1, 2);
 
-    /* Limiter skip: only when 60 FPS + tb_on + 3-buf + non-AA + <1080p + inflight<2 + not loading */
-    chk_skip(1, 1, 3, 0, 720, 0, 0, 1);
-    chk_skip(1, 1, 3, 0, 720, 1, 0, 1);
+    /* #1381: Stock D3D_INITFB (0x188D7D) already enables 2-in-flight TB (W=1,M=3), and Halo 0x0BB060 exits
+     * immediately below 60 FPS while preventing 60 FPS VSync-wall scanout races -> never skip 0x0BB060. */
+    chk_skip(1, 1, 3, 0, 720, 0, 0, 0);
+    chk_skip(1, 1, 3, 0, 720, 1, 0, 0);
     chk_skip(1, 1, 3, 0, 720, 2, 0, 0);
     chk_skip(0, 1, 3, 0, 720, 0, 0, 0);
     chk_skip(1, 0, 3, 0, 720, 0, 0, 0);
     chk_skip(1, 1, 2, 0, 720, 0, 0, 0);
     chk_skip(1, 1, 3, 1, 720, 0, 0, 0);
-    chk_skip(1, 1, 3, 0, 1080, 0, 0, 1);
-    chk_skip(1, 1, 3, 0, 1080, 1, 0, 1);
+    chk_skip(1, 1, 3, 0, 1080, 0, 0, 0);
+    chk_skip(1, 1, 3, 0, 1080, 1, 0, 0);
     chk_skip(1, 1, 3, 0, 1080, 2, 0, 0);
     chk_skip(1, 1, 3, 0, 720, 0, 1, 0);
     /* #16 encoder polarity auto-detect: Conexant (0) -> 0, Focus (1) / Xcalibur (2) -> 1 */

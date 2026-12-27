@@ -29,6 +29,11 @@ popts_hotkey:
     pushad
     call    OCC_gov_glue_stats_tier
     call    OCC_occ_on_tick
+%ifdef PLAYTEST
+%ifndef SHB_DEV
+    call    OCC_ab_osd_tick                   ; #1382: tick playtest/dev A/B OSD badge timer
+%endif
+%endif
     cmp     dword [g_cap_state], 0
     jne     .x
     xor     ecx, ecx

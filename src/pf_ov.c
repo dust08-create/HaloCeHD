@@ -262,7 +262,7 @@ static u16 *ov_n_l1(u16 *d, u32 lv)                     /* line 1: FPS only at t
     if (lv < 2u) { *d++ = 0; return d; }
     d = pf_put(d, "  ");
     d = ov_line2(d);
-    if (vs > 2u || (ph[1] >= 1080u && vs != 0u)) vs = 0u;   /* #1350: 1080i locks out SOFT & ADAPTIVE, forces ON */
+    if (vs > 2u) vs = 0u;
     d = pf_put(d, vs == 1u ? "  VSYNC SOFT" : vs == 2u ? "  VSYNC ADAPTIVE" : "  VSYNC ON");
     d = pf_put(d, "  OUT "); d = ov_dec(d, ph[0]); *d++ = 'x'; d = ov_dec(d, ph[1]);
     { u32 tp = OV_A32(OVS_MMSTATS)[1], af = mem_arena_free_bytes() >> 12, u = OV_USED_ALL > af + OV_DEV_PG ? OV_USED_ALL - af - OV_DEV_PG : 0u; d = pf_put(d, "  FREE "); d = ov_mb(d, tp > u ? tp - u : 0u); d = ov_sl(d, "/", tp >> 8); d = pf_put(d, "MB"); }   /* top FREE = total - (ALL - ARENA_FREE - DEV) */
@@ -531,8 +531,15 @@ static u16 *ov_dev_mem(u16 *d)                            /* DEV level: MEM ALL 
     *d++ = 0;
     return d;
 }
+#if defined(PLAYTEST) && !defined(OWNERTEST)
+extern const char *ab_pt_cur_label(void);
+#endif
 static u16 *ov_dev_tag(u16 *d)                          /* DEV level: the A/B slots and the build tag (was the tail of ov_d_state) */
 {
+#if defined(PLAYTEST) && !defined(OWNERTEST)
+    d = pf_put(d, "BACK+L/R ");
+    d = pf_put(d, ab_pt_cur_label());
+#else
     const u32 *ab = OV_A32(OVS_AB);
     u32 i;
     for (i = 0; i < 2u; i++) {
@@ -540,6 +547,7 @@ static u16 *ov_dev_tag(u16 *d)                          /* DEV level: the A/B sl
         d = pf_put(d, i ? "  L:" : "  R:"); d = pf_put(d, (const char *)ab[2u * i + 1u]);
         d = pf_put(d, *(const u8 *)ab[2u * i] ? " ON" : " OFF");
     }
+#endif
     d = pf_put(d, (const char *)ov_s[OVS_BLD]);
     *d++ = 0;
     return d;

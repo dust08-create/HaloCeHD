@@ -161,9 +161,8 @@ void pp_vsync_apply_c(u32 phys_h, u32 boot_interval, u8 *tl_late)
 {
     u32 mode = set_vsync, late = 0, tear = 0, interval, soft_lim;
     if (mode > 2) mode = 0;               /* 0 on, 1 soft, 2 adaptive */
-    if (phys_h >= 1080) {                 /* #1189/#1339/#1350: lock out SOFT & ADAPTIVE at 1080i; force VSYNC ON */
-        mode = 0;
-        *(volatile u32 *)(0x18F800u + 0x230Cu) = 2u - (u32)(set_fps == 1u);
+    if (phys_h >= 1080) {                 /* #1189/#1339/#1381: 60i vs 30i follows set_fps; immediate-flip field parity fixed at 0x18A461 */
+        *(volatile u32 *)(0x18F800u + 0x230Cu) = (set_fps == 1u) ? 1u : 2u;
     }
     if (g_loading_seen || (*(volatile const u8 *)0x2E3190 && *(volatile const u32 *)0x2E3198))
         mode = 0;                         /* loading / Bink: not a game frame */
