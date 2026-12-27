@@ -148,6 +148,7 @@ static u8 res_idle_retries;
 
 u32 tb_on = 1u;                 /* #1171/#1189: 1 = free-running triple buffer (non-AA, 3-buf, incl. 1080i); 0 = stock A/B */
 u8  g_1080_field_inv = 0u;      /* #16/#1189: 0=stock 0x80C0 bit5 (Conexant), 1=invert bit5 (Focus/Xcalibur), 2=force 0 */
+static u8 g_1080_enc_inv;       /* #1189: cached encoder default for full 1080I */
 static u8 g_1080_enc_probed;    /* #16: 1 once AvSendTVEncoderOption(0x10) has initialized g_1080_field_inv */
 static u32 tb_applied = 0xFFFFFFFFu;
 u32 tb_reprogs;
@@ -416,6 +417,28 @@ static void RES_SW_ATTR res_install_field_hooks(void)
     __asm__ volatile("movl %0, %%cr0\n\tpopfl" :: "r"(cr0) : "memory");
 }
 #endif
+
+/* #1189: NV2A CRTC scanline stride is 12-bit in 8-byte qwords:
+ *   CR13[7:0] = stride[7:0], CR19[7:5] = stride[10:8], CR25[5] = stride[11].
+ * Deriving stride directly from D3D backbuffer Size (dev+0x2160) guarantees
+ * exact 1x-pitch scanout regardless of what 1080i (2x pitch = 0xA00) wrote. */
+static u32 RES_SW_ATTR res_crtc_stride_qw_from_sz(u32 bb_sz)
+{
+    return (((bb_sz >> 24) + 1u) << 3);
+}
+
+static void RES_SW_ATTR res_crtc_encode_stride(u32 stride_qw, u8 cr19_old, u8 cr25_old,
+                                               u8 *out_cr13, u8 *out_cr19, u8 *out_cr25)
+{
+    *out_cr13 = (u8)(stride_qw & 0xFFu);
+    *out_cr19 = (u8)((cr19_old & 0x1Fu) | ((stride_qw >> 3) & 0xE0u));
+    *out_cr25 = (u8)((cr25_old & 0xDFu) | ((stride_qw >> 6) & 0x20u));
+}
+
+static u32 RES_SW_ATTR res_1080_vsync_adj(u8 enc_inv, u32 vs, u32 ve)
+{
+    return (u32)(enc_inv == 1u) & (u32)(vs == 1083u) & (u32)(ve == 1093u);
+}
 
 /* TB_RING_BEGIN (tools/hosttest/tb_flip_test.go compiles this block as is) */
 static u8 RES_SW_ATTR res_field_inv_for_enc(u32 enc)
@@ -694,11 +717,13 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
         /* --- frame buffers */
         c->free_fb();
         fb_pool_resize(pp[0x04 / 4], pp[0x10 / 4]);
-        /* 1080I: allocate flip surfaces 8 rows taller (1088, cleared, never
-         * drawn) while video mode stays 1080. */
+        /* 1080I: allocate flip surfaces 8 rows taller (1088); 1080I FIELD: 4 rows taller (544 = 34*16)
+         * for NV2A 16-row PFB tile alignment and bottom-line wrap guard. */
         saved_h = pp[0x04 / 4];
         if (saved_h == 1080u)
             pp[0x04 / 4] = 1088u;
+        else if (saved_h == 540u)
+            pp[0x04 / 4] = 544u;
         hr = c->init_fb(pp);
         pp[0x04 / 4] = saved_h;
         *c->g_res_last_hr = (u32)hr;
@@ -720,23 +745,38 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
             u32 enc = 0u;
             g_1080_enc_probed = 1u;
             TB_AV_ENC_OPT(RES_SW_U32P(c->d3d_dev + 0x2308u)[0], 0x10u, 0u, &enc);
-            g_1080_field_inv = res_field_inv_for_enc(enc);
+            g_1080_enc_inv = res_field_inv_for_enc(enc);
         }
 #if defined(__i386__)
         res_install_field_hooks();
 #endif
-        c->set_video_mode(pp, c->surfhelp());
+        /* #1189: TILED 1920x544 + D3DPRESENTFLAG_FIELD (bit 24 = 0x01000000: halves Pitch at 0x18572E,
+         * disables TV flicker filter via AvSendTVEncoderOption(0x0B, 0) at 0x185774, and syncs field
+         * counter via AvSendTVEncoderOption(0x0F) at 0x185786). Clear bit 21 (0x200000) so single-field
+         * scanout never adds +10240 on odd fields (0x185B5F), and zero [d3d_dev+0x2B28] for fresh sync. */
+        g_1080_field_inv = g_1080_enc_inv;
+        if (saved_h == 540u) {
+            pp[0x04 / 4] = 1080u;
+            c->set_video_mode(pp, c->surfhelp());
+            pp[0x04 / 4] = 540u;
+            RES_SW_U32P(c->d3d_dev + 0x2510u)[0] =
+                (RES_SW_U32P(c->d3d_dev + 0x2510u)[0] | 0x01000000u) & ~0x00200000u;
+            RES_SW_U32P(c->d3d_dev + 0x2B28u)[0] = 0u;
+        } else {
+            c->set_video_mode(pp, c->surfhelp());
+        }
         vbl_pll_valid = 0u;
 #ifdef TELEM
         vbl_raw_last = 2u;
 #endif
-        /* #1339: shift NV2A PRAMDAC FP_VSYNC_START/END +4 frame lines (+2 field lines, preserving
-         * interlace parity) on Focus/Xcalibur 1080i so line 1079 doesn't wrap to top scanline 0. */
-        if (pp[0x04 / 4] >= 1080u) {
+        /* #1339/#1189: shift NV2A PRAMDAC FP_VSYNC_START/END +4 frame lines (+2 field lines, 1083->1087,
+         * preserving interlace parity) on Focus/Xcalibur 1080i and 544-row padded 1080i field so neither
+         * top nor bottom scanline wraps. */
+        if (pp[0x04 / 4] >= 1080u || saved_h == 540u) {
             volatile u32 *fp_vs = (volatile u32 *)0xFD68080Cu;
             volatile u32 *fp_ve = (volatile u32 *)0xFD680810u;
             u32 vs = *fp_vs, ve = *fp_ve;
-            u32 adj = (u32)(g_1080_field_inv == 1u) & (u32)(vs == 1083u) & (u32)(ve == 1093u);
+            u32 adj = res_1080_vsync_adj(g_1080_enc_inv, vs, ve);
             *fp_vs = vs + (adj << 2);
             *fp_ve = ve + (adj << 2);
         }
@@ -779,7 +819,7 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
 
     /* switching INTO 1080I sometimes leaves scan-out in a bad state;
      * schedule one forced full reset on the next present. */
-    if (do_reset && *c->g_cur_physH == 1080u) {
+    if (do_reset && (*c->g_cur_physH == 1080u || *c->g_cur_physH == 540u)) {
         u32 fr = (*c->g_force_reset == 0);
         *c->g_force_reset = fr;
         if (fr)

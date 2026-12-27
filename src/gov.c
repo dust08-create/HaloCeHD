@@ -1526,6 +1526,7 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
         gov_cyc_ip = gov_cyc_ptl = 0;
         return;
     }
+    if (g_res_cur == 7u && target_us > 15500u) target_us = 15500u; /* #1189: 1080i field 60 Hz drop guard (-1.17 ms margin) */
     gov_la_tgt = target_us;
     { u32 d = cpu_us - gov_la_rend_us; gov_la_pre_us = d & (u32)(-(s32)(cpu_us > gov_la_rend_us)); }
     {   /* #1252: 3-frame rolling median rejects single-frame CPU/GPU/wait spikes before window & fast-lane evaluation */

@@ -45,19 +45,23 @@ _Static_assert(UI_RES_MODES == 5 && RES_BOOT_MODE == 3, "RES_MODE_COUNT / RES_BO
  * (root_live_apply) never ran and is gone. Anything but links in the root page's rows must bring it back. */
 _Static_assert(UI_ROOT_ALL_LINKS, "root page rows are all links: root_live_apply (deleted, #413) would be needed");
 
-/* per AA row: the RESOLUTION, DYNAMIC RES and MSAA settings of that map type (MENU / SP / MP) */
-static u8 *const aa_row_res[UI_AA_ROWS] = { &set_res_menu, &set_res_sp, &set_res_mp };
-static u8 *const aa_row_dyn[UI_AA_ROWS] = { &set_dyn_menu, &set_dyn_sp, &set_dyn_mp };
+/* per AA row: the RESOLUTION, DYNAMIC RES, MSAA and FPS settings of that map type (MENU / SP / MP) */
+static u8 *const aa_row_res[UI_AA_ROWS]  = { &set_res_menu, &set_res_sp, &set_res_mp };
+static u8 *const aa_row_dyn[UI_AA_ROWS]  = { &set_dyn_menu, &set_dyn_sp, &set_dyn_mp };
 static u8 *const aa_row_msaa[UI_AA_ROWS] = { &set_msaa_menu, &set_msaa_sp, &set_msaa_mp };
+static u8 *const aa_row_fps[UI_AA_ROWS]  = { &set_fps_menu, &set_fps_sp, &set_fps_mp };
+_Static_assert(O_FPS_SP == O_FPS_MENU + 1 && O_FPS_MP == O_FPS_MENU + 2, "O_FPS_* order");
 
-/* #1350/#1381: clamp mode-locked dependent options whenever resolution/dynres changes or a page opens/saves.
- * At 1080i (list_res index 2, dynres off): MSAA forces OFF (0) unless GEAA (9); VSYNC SOFT/ADAPTIVE now work (#1381). */
+/* #1350/#1381/#1189: clamp mode-locked dependent options whenever resolution/dynres changes or a page opens/saves.
+ * At 1080i / 1080i field (list_res >= 2, dynres off): MSAA forces OFF (0) unless GEAA (9);
+ * at 1080i field (list_res == 3, dynres off): FPS forces 60 (1), locking out 30 FPS. */
 static void ui_clamp_res_deps(void)
 {
     u32 i;
     for (i = 0; i < UI_AA_ROWS; i++) {
-        if (*aa_row_res[i] == 2u && !*aa_row_dyn[i]) {
+        if (*aa_row_res[i] >= 2u && !*aa_row_dyn[i]) {
             if (*aa_row_msaa[i] != 0u && *aa_row_msaa[i] != UI_AA_SEAM) *aa_row_msaa[i] = 0u;
+            if (*aa_row_res[i] == 3u) *aa_row_fps[i] = 1u;
         }
     }
 }
@@ -165,7 +169,7 @@ static u32 ui_aa_ok(u32 ini, u32 eff, const u32 *rm, const u8 *ss)
 {
     if (ini == 0) return 1;                         /* (callers pass aa_p2i[position < UI_AA_N]: ini is always < UI_AA_N) */
     if (ini == UI_AA_SEAM) return 1;                /* every mode, 1080I included */
-    if (rm[eff * UI_RM_STRIDE + UI_RM_H] >= 1080) return 0;
+    if (rm[eff * UI_RM_STRIDE + UI_RM_H] >= 1080 || eff == 7u) return 0;
     if (ss[ini] == 0) return 1;
     return rm[eff * UI_RM_STRIDE + UI_RM_IR] == 0;
 }
@@ -178,9 +182,9 @@ static __attribute__((noinline)) void ui_aa_skip(u32 r, u32 sp, const u32 *rm, c
 {
     u32 a = r - O_MSAA_MENU, res, eff, cur, prev, n;
     s32 dir;
+    static const u8 ui_res_l2m[4] = { 2u, 3u, 4u, 7u };
     if (a >= UI_AA_ROWS) return;                    /* (a row below the first AA row wraps to a huge number) */
-    res = (u32)*aa_row_res[a] + 2u;                 /* that map type's RESOLUTION setting (0..2 -> res_modes 2..4) -> effective mode */
-    if (res >= UI_RES_MODES) res = RES_BOOT_MODE;
+    res = ui_res_l2m[*aa_row_res[a] & 3u];          /* list_res 0..3 -> res_modes 2,3,4,7 (1080I FIELD) */
     eff = rm[res * UI_RM_STRIDE + UI_RM_EFF];
     if (*aa_row_dyn[a]) eff = UI_DYN_MODE;         /* (every row has one, #514) */   /* DYNAMIC RESOLUTION on for this map type -> mode 6 */
     cur = W16(sp, 0x3C);                            /* value now */
@@ -188,7 +192,7 @@ static __attribute__((noinline)) void ui_aa_skip(u32 r, u32 sp, const u32 *rm, c
     prev = aa_prev[a];                              /* value last frame (0xFF = first focus since the page opened) */
     if (prev == 0xFFu) {                            /* first focus, nobody turned it yet: an invalid stored value goes to res_compute's own */
         if (!ui_aa_ok(aa_p2i[cur], eff, rm, ss)) {  /* clamp target, so what is shown, saved and played agree */
-            if (rm[eff * UI_RM_STRIDE + UI_RM_H] >= 1080) cur = 0;   /* 1080-class: no AA (OFF, position 0) */
+            if (rm[eff * UI_RM_STRIDE + UI_RM_H] >= 1080 || eff == 7u) cur = 0;   /* 1080-class: no AA (OFF, position 0) */
             else cur = aa_i2p[1];                   /* supersample in an IR mode: res_compute plays 2X multisample */
         }
     } else {
@@ -212,6 +216,13 @@ done:
 static __attribute__((noinline)) void ui_tfilt_skip(u32 r, u32 sp)
 {
     if (r == O_ANISO && set_popts) W16(sp, 0x3C) = 0;
+}
+
+/* #1189: FPS locks to 60 (1) whenever that map type's resolution is 1080I FIELD (list_res 3, dynres off). */
+static __attribute__((noinline)) void ui_fps_skip(u32 r, u32 sp)
+{
+    u32 a = r - O_FPS_MENU;
+    if (a < UI_AA_ROWS && *aa_row_res[a] == 3u && !*aa_row_dyn[a]) W16(sp, 0x3C) = 1u;
 }
 
 /* gdi fn 2 on the profile edit list: description text index = the focused item, pic index = edit_pic_map[focused] */
@@ -285,6 +296,7 @@ static void ui_help(u32 w, const u32 *rm, const u8 *ss)
         } else {
             ui_aa_skip(r, sp, rm, ss);              /* AA rows skip entries the mode can't use (a link / action row is no AA row: it returns) */
             ui_tfilt_skip(r, sp);                   /* #1374: ANISO/TEX FILTER lock out when ADAPTIVE QUALITY is ON */
+            ui_fps_skip(r, sp);                     /* #1189: FPS locks to 60 in 1080I FIELD */
             help += W16(sp, 0x3C);
         }
     }

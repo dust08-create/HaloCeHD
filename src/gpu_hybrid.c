@@ -38,6 +38,8 @@
 #define HYU_720_MODE     3u                   /* the 720P hook variables the HUD is drawn with */
 #define HYU_ANA_UI_MODE  5u                   /* ANA UI state: 854x480 layout */
 #define HYU_DYN_MODE     6u                   /* dynamic resolution: the same path as 480P WIDE */
+#define HYU_1080F_MODE   7u                   /* #1189: 1080I FIELD (1920x540 -> 2x vertical TV stretch) */
+#define HYU_1080F_UI     8u                   /* #1189: 1080I FIELD UI state: 960x540 layout stretched 2x X */
 #define HYU_SPLIT_MAX    2                    /* single player window only: the local player count word is < 2 */
 #define HYU_WIN          (STK_RENDER_CAMERA + 0x2Cu)    /* window rect {y0, x0, y1, x1} then the safe rect (s16 each): 0x2FEBBC */
 #define HYU_SAFE         (STK_RENDER_CAMERA + 0x34u)    /* 0x2FEBC4 */
@@ -80,9 +82,10 @@ static struct hyu_state {                      /* the other scalars; the asm rea
     u32 save[6];                              /* bounds (2 dwords) + window / safe rects (4) as Halo had them, put back by hybrid_end */
     u32 scaled[6];                            /* the same in the UI state (cine_overlay puts them back; 10_core_hooks reads scaled + 8) */
     u32 count;                                /* hybrid frames since boot (telemetry) */
-    u32 vp_num, vp_den;                       /* ANA: viewport x * num / den (physical 640 / UI 854) */
+    u32 vp_num, vp_den;                       /* viewport X scale: physW / 1280 (canonical 720p HUD width) */
+    u32 vp_ynum, vp_yden;                     /* #1189/#1190: viewport Y scale: physH / 720 (canonical 720p HUD height) */
     u32 vp_buf[6];                            /* the viewport Halo set, mapped */
-} hyu = { .vp_num = 640, .vp_den = 854 };
+} hyu = { .vp_num = 1280, .vp_den = 1280, .vp_ynum = 720, .vp_yden = 720 };
 
 /* the asm's views of the struct (35_hybrid_480w.asm equ aliases, 10_core_hooks.asm, 31_present_pacing.asm): directives only, emitted inside hybrid_end */
 #define HYSYM(sym, f) __asm__ volatile(".globl " #sym "\n\t.set " #sym ", hyu + %c0" :: "i"(__builtin_offsetof(struct hyu_state, f)))
@@ -111,14 +114,21 @@ static void hy_apply(const u32 *src)          /* 6 dwords -> bounds + window / s
     for (i = 0; i < 6u; i++) *(volatile u32 *)hy_pair(i) = src[i];
 }
 
-/* ESI = viewport {X, Y, W, H, ..}: X and the right edge * hyu.vp_num / hyu.vp_den, rounded */
-static void vp_scale_x(volatile u32 *vp)
+/* #1189/#1190: Map canonical 1280x720 HUD viewport {X, Y, W, H, ..} -> physical (physW x physH). */
+static void vp_scale_xy(volatile u32 *vp)
 {
-    s32 num = (s32)hyu.vp_num, den = (s32)hyu.vp_den, half = (s32)(hyu.vp_den >> 1);
+    s32 xnum = (s32)hyu.vp_num,  xden = (s32)hyu.vp_den,  xh = (s32)(hyu.vp_den >> 1);
+    s32 ynum = (s32)hyu.vp_ynum, yden = (s32)hyu.vp_yden, yh = (s32)(hyu.vp_yden >> 1);
     s32 x = (s32)vp[0], right = x + (s32)vp[2];
-    x = (x * num + half) / den;
+    s32 y = (s32)vp[1], bot   = y + (s32)vp[3];
+    x = (x * xnum + xh) / xden;
     vp[0] = (u32)x;
-    vp[2] = (u32)((right * num + half) / den - x);
+    vp[2] = (u32)((right * xnum + xh) / xden - x);
+    if (ynum != yden) {
+        y = (y * ynum + yh) / yden;
+        vp[1] = (u32)y;
+        vp[3] = (u32)((bot * ynum + yh) / yden - y);
+    }
 }
 
 /* the frame's snapshot of the UI state; the viewport the HUD is drawn into */
@@ -130,24 +140,28 @@ static void hy_enter(const struct hy_at *at)
     GC_SETVIEWPORT((const u32 *)at->vp_full);
 }
 
-/* 480P ANA: the layout is 16:9 854x480, the surface 640 wide: x shorts * 854 / 640, then every viewport * 640 / 854 */
-static void hybrid_ana(const struct hy_at *at)
+/* #1189/#1190: Canonical 720p-normalized HUD pass for ALL non-720p physical modes
+ * (480P ANA 640x480, 1080I 1920x1080, 1080I FIELD 1920x540): lay out HUD in 1280x720
+ * (exact 720p screen-fraction size), then map viewports onto native physical (physW x physH). */
+static void hybrid_hud_720(const struct hy_at *at)
 {
-    u32 i, xn, xd;
+    u32 i, rw = *at->res_w, rh = *at->res_h, pw = *at->res_physw, ph = *at->res_physh;
     hy_snapshot(hyu.save);
-    xn = *at->ui_w;                           /* 854: y unchanged, H is the same */
-    xd = *at->res_w;                          /* 640 */
-    for (i = 0; i < 6u; i++) hy_scale_short(hy_pair(i) + 1, xn, xd);
-    hy_arg(at->res_compute, HYU_ANA_UI_MODE);         /* hook vars for 854x480 (UIw 640, xoff 107) */
-    hyu.vp_num = *at->res_physw;
-    hyu.vp_den = *at->res_w;
-    vp_scale_x(at->vp_full);                  /* the mod's own viewports -> physical */
-    vp_scale_x(at->vp_scaled);
-    vp_scale_x(at->vp_loading);
-    vp_scale_x(at->vp_sniper);
-    vp_scale_x(at->vp_numbers);
-    g_vp_on = 1;
-    hy_enter(at);                             /* (0, 0, 640, 480) */
+    for (i = 0; i < 6u; i++) {
+        volatile u16 *p = hy_pair(i);
+        hy_scale_short(p,     720u,  rh);
+        hy_scale_short(p + 1, 1280u, rw);
+    }
+    hy_arg(at->res_compute, HYU_720_MODE);
+    hyu.vp_num  = pw; hyu.vp_den  = 1280u;
+    hyu.vp_ynum = ph; hyu.vp_yden = 720u;
+    vp_scale_xy(at->vp_full);
+    vp_scale_xy(at->vp_scaled);
+    vp_scale_xy(at->vp_loading);
+    vp_scale_xy(at->vp_sniper);
+    vp_scale_xy(at->vp_numbers);
+    g_vp_on = (pw != 1280u || ph != 720u) ? 1u : 0u;
+    hy_enter(at);
 }
 
 /* ---- the pass-1 temp (the fb pool; 480P WIDE / DYN without MSAA: with MSAA the resolve surface serves, no extra 1.6 MB and no extra copy) ---- */
@@ -328,7 +342,7 @@ void GC_STD hybrid_begin(const struct hy_at *at)
     u32 mode = g_res_cur, ok = 0, i, xn, xd, yn, yd;
     if (g_hy_active) return;
     if (fc_players(0) >= HYU_SPLIT_MAX) return;   /* single player window only */
-    if (mode == HYU_ANA_MODE) { hybrid_ana(at); return; }
+    if (mode == HYU_ANA_MODE || mode == HYU_1080F_MODE || mode == 4u) { hybrid_hud_720(at); return; }
     if (mode != HYU_DYN_MODE && mode != HYU_WIDE_MODE) return;
     if (!*at->ir) return;
     hy_arg(at->gmark, 0);                             /* GPU time of the upscale (two report slots) */
@@ -386,7 +400,7 @@ void GC_STD vp_halo(const u32 *vp)
 {
     u32 i;
     for (i = 0; i < 6u; i++) hyu.vp_buf[i] = vp[i];
-    vp_scale_x(hyu.vp_buf);
+    vp_scale_xy(hyu.vp_buf);
     GC_SETVIEWPORT(hyu.vp_buf);
 }
 

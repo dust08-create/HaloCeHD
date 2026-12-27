@@ -34,6 +34,13 @@ static const tfl_u32 g_tfl_bias_bits[3] = {
     0x3F800000u  /* +1.0f */
 };
 
+/* #1189: Static -1.0f LOD bias offset for 1920x540 field rendering (2x vertical dV/dy) */
+static const tfl_u32 g_tfl_bias_bits_540[3] = {
+    0xBF800000u, /* -1.0f (rungs 0..3 / manual) */
+    0xBF000000u, /* -0.5f (rung 4) */
+    0x00000000u  /*  0.0f (rung 5) */
+};
+
 static const tfl_u8 g_tfl_tap_label[5] = { 1u, 1u, 2u, 4u, 8u }; /* d[18] 1..4 -> 1X/2X/4X/8X */
 
 /* Relative textured-phase GPU cost in Q8 (floor = rung 5, #1341/#1353/#1374).

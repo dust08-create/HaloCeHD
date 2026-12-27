@@ -163,6 +163,11 @@ static RM_NO_SSE float rm_inset(float s) {
     return 0.0f;
 }
 
+/* #1189: Effective display height for square-pixel sniper aspect math (540 -> 1080 when ana==2). */
+static RM_NO_SSE u32 rm_eff_disp_h(u32 h, u32 ana) {
+    return (ana == 2u) ? (h << 1) : h;
+}
+
 RM_NO_SSE void rm_compute_c(const struct rm_ctx *c, u32 mode_idx) {
     const u32 *m = c->res_modes + (mode_idx * RM_MODE_DWORDS);
     u32 physW = m[0];
@@ -175,7 +180,7 @@ RM_NO_SSE void rm_compute_c(const struct rm_ctx *c, u32 mode_idx) {
     u32 ana   = m[9];
     u32 uiw;
     s32 xoff;
-    u32 sw, msidx, ms, pitch_x, u_bits, v_bits;
+    u32 eff_h, sw, msidx, ms, pitch_x, u_bits, v_bits;
     s32 sx, sy;
     float ui_sx, ui_sy, u_ins, v_ins;
 
@@ -186,7 +191,12 @@ RM_NO_SSE void rm_compute_c(const struct rm_ctx *c, u32 mode_idx) {
     *c->g_ir        = ir;
     *c->g_ana       = ana;
 
-    if (ana) {
+    if (ana == 2u) {
+        *c->g_ana_k    = 0x40000000u; /* 2.0: 1920x540 -> 1920x1080 2x vertical stretch */
+        *c->g_ana_ik   = 0x3F000000u; /* 0.5 */
+        *c->g_ana_1mik = 0x3F000000u; /* 0.5 */
+        *c->g_sun_hx   = 0x42800000u; /* 64.0 */
+    } else if (ana) {
         *c->g_ana_k    = 0x3F400000u; /* 0.75 */
         *c->g_ana_ik   = 0x3FAAAAABu; /* 1.3333334 */
         *c->g_ana_1mik = 0xBEAAAAABu; /* -0.3333333 */
@@ -217,7 +227,8 @@ RM_NO_SSE void rm_compute_c(const struct rm_ctx *c, u32 mode_idx) {
     c->viewport_phys[2]    = physW;
     c->viewport_phys[3]    = physH;
 
-    sw = (uiw * (640u * 3u)) / (H * 4u);
+    eff_h = rm_eff_disp_h(H, ana);
+    sw = (uiw * (640u * 3u)) / (eff_h * 4u);
     c->viewport_sniper[2]         = sw;
     c->viewport_sniper_numbers[2] = sw;
 
@@ -243,7 +254,7 @@ RM_NO_SSE void rm_compute_c(const struct rm_ctx *c, u32 mode_idx) {
     }
     *c->g_res_msidx = msidx;
 
-    if (physH >= 1080u && msidx != c->seam_idx) {
+    if ((physH >= 1080u || ana == 2u) && msidx != c->seam_idx) {
         msidx = 0u;
     }
     if (ir != 0u && c->ms_ss[msidx] != 0u) {
@@ -389,7 +400,11 @@ RM_NO_SSE void rm_apply_sites_c(const struct rm_ctx *c, u32 verify) {
         if (verify && !rm_bytes_eq(dst, stock, len)) {
             (*c->g_res_site_mismatch)++;
         } else if (kind == RM_RK_FIXANA) {
-            rm_copy_bytes(dst, (*c->g_ana != 0u) ? (stock + len) : stock, len);
+            if (addr == 0x1EE700u && *c->g_ana == 2u) {
+                rm_put_u32(dst, 0x40000000u); /* #1189: 2.0f -> 2.0 / (1920/540) = 9/16 (exact 16:9 + exact portal shear) */
+            } else {
+                rm_copy_bytes(dst, (*c->g_ana != 0u) ? (stock + len) : stock, len);
+            }
         } else if (*c->g_hd == 0u) {
             rm_copy_bytes(dst, stock, len);
         } else if (kind == RM_RK_FIX) {
@@ -406,7 +421,7 @@ RM_NO_SSE u32 rm_pick_mode_c(const struct rm_ctx *c, u32 pick) {
     u32 res_idx = pick & 0xFFu;
     u32 msaa    = (pick >> 8) & 0xFFu;
     *c->g_req_msaa = msaa;
-    if (res_idx >= c->res_mode_count) {
+    if (res_idx >= c->res_mode_count && res_idx != 7u) {
         res_idx = c->res_boot_mode;
     }
     return c->res_modes[res_idx * RM_MODE_DWORDS + 4u];

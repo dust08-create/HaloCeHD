@@ -17,8 +17,11 @@ const texFilterDriver = `
 #include <string.h>
 
 typedef uint8_t   u8;
+typedef int32_t   s32;
 typedef uint32_t  u32;
 typedef uintptr_t tfl_ptr_t;
+
+s32 g_res_H = 720;
 
 static volatile u32 fake_tss[4][32];
 static u32 fake_tex_buf[4][8];
@@ -139,6 +142,35 @@ int main(void)
     fake_dirty = 0u;
     tfl_settex((tfl_ptr_t)mip1, 0u);
     eq("dirty_s0_dedup", fake_dirty, 0u);
+
+    /* 5. #1189 1080I FIELD (g_res_H == 540): static -1.0f LOD bias across all manual & adaptive rungs */
+    g_res_H = 540;
+    fake_tss[0][14] = 2u; fake_tss[0][15] = 2u; fake_tss[0][18] = 1u;
+    fake_dev_lodbias = 0u;
+    tfl_sync_manual(0u);
+    eq("f540_man0_eff", g_tfl_eff, 1u);
+    eq("f540_man0_no_settex", g_tfl_need_settex, 0u);
+    tfl_flush(g_tfl_eff);
+    eq("f540_man0_bias", fake_dev_lodbias, 0xBF800000u);
+    tfl_flush(0u);
+    eq("f540_man0_rest", fake_dev_lodbias, 0u);
+
+    tfl_sync_rung(TFL_RUNG_STOCK);
+    eq("f540_r3_eff", g_tfl_eff, 1u);
+    tfl_flush(g_tfl_eff);
+    eq("f540_r3_bias", fake_dev_lodbias, 0xBF800000u);
+    tfl_flush(0u);
+
+    tfl_sync_rung(4u);
+    tfl_flush(g_tfl_eff);
+    eq("f540_r4_bias", fake_dev_lodbias, 0xBF000000u);
+    tfl_flush(0u);
+
+    tfl_sync_rung(5u);
+    tfl_flush(g_tfl_eff);
+    eq("f540_r5_bias", fake_dev_lodbias, 0u);
+    tfl_flush(0u);
+    g_res_H = 720;
 
     if (fails) return 1;
     printf("OK tex_filter_hosttest\n");
