@@ -53,7 +53,7 @@ GT_GR void xs_end_c(u32 *wait_run)
  * force RT 2..5 share RT 6's memory, so every window regenerates the water ripple map at its
  * first water draw (stock: once per frame) by re-arming Halo's flag at 0x2E350D. arena_act is
  * gpu_arena.c's, included before this file. */
-u32 res_field_bit_c(void);              /* res_switch.c: live 1080I FIELD parity bit (0 or 0x20) */
+u32 res_field_peek_c(void);             /* res_switch.c: read-only 1080i VBlank PLL parity (0 or 1; NEVER mutates PLL) */
 /* F540_SHIFT_BEGIN (tools/hosttest/res_1080i_field_test.go compiles this block directly) */
 static u8  g_f540_parity;               /* monotonic field parity while locked 60 Hz (seeded once on lock entry) */
 static u8  g_f540_lock60;               /* 0=unlocked (instant drop), 1..12=settle+ramp+locked */
@@ -105,7 +105,7 @@ GT_GR void gm_wb_c(u8 *wb_flag)
     *wb_flag = 1;
     if (arena_act) *(volatile u8 *)0x2E350D = 1;
     vbl = *(volatile const u32 *)0x1F8C80u;
-    curf = (u32)(res_field_bit_c() != 0u);
+    curf = res_field_peek_c();
     qd = (*(volatile const u32 *)(0x18F800u + 0x2B60u) - *(volatile const u32 *)(0x18F800u + 0x2518u)) & 3u;
     f540_vbl_step(vbl, curf, qd);
 }

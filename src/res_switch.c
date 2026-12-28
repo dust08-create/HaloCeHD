@@ -223,6 +223,16 @@ static inline void RES_SW_ATTR res_call_set_crtc(u32 miniport, u32 buf)
  * causes raw 0x80C0 to read the NEXT field's bit -> 1-line vertical bounce.
  * Solution: deterministic field ^= 1 phase-locked across consecutive 16.68 ms VBlanks
  * (8..25 ms window), seeded from 0x80C0 on mode switch / long stall. */
+/* #1401: Pure read-only live hardware TV field parity (0 or 1; NEVER mutates 1080i VBlank PLL!).
+ * In 1080I FIELD (D3DPRESENTFLAG_FIELD), D3D8 never invokes 0x185B00 so vbl_pll_field stays 0;
+ * reading 0x80C0 bit 5 XOR (g_1080_field_inv==1) directly gives the exact live field on lock entry
+ * while leaving regular 1080i's VBlank PLL 100% untouched. */
+u32 RES_SW_ATTR res_field_peek_c(void)
+{
+    u8 raw = (res_inb_80c0() >> 5) & 1u;
+    return (u32)((raw ^ (u8)(g_1080_field_inv == 1u)) & 1u);
+}
+
 u32 RES_SW_ATTR res_field_bit_c(void)
 {
     u8 raw, hw, bit;

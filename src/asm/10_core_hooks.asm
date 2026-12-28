@@ -1096,4 +1096,23 @@ radar_proj_wrap:
 g_radar_30hz: dd 0                      ; A/B toggle (0=60 Hz stock, 1=30 Hz)
 radar_skip:   db 0                      ; toggled once per 0x000DA287 call
 
+; ---------------------------------------------------------------------------
+; #1386: Stock XPP OHCD URB submit NULL-endpoint crash guard (0x001D6551).
+; Hooks 0x001D655A (5B: mov edi,[esi+0x10]; mov ebx,ecx) BEFORE KeRaiseIrqlToDpcLevel
+; (0x001D656C). When URB (esi) or URB->Endpoint (edi) is NULL during boot/relaunch
+; USB re-enumeration, stock calls 0x001D604E and faults at 0x001D6056 (cr2=2).
+; Returns stock error 0x80000600 cleanly via real epilogue 0x001D65D0 (skipping KfLowerIrql).
+; ---------------------------------------------------------------------------
+xpp_null_ep_guard:
+    test    esi, esi
+    jz      .null_ep
+    mov     edi, dword [esi + 0x10]
+    mov     ebx, ecx
+    test    edi, edi
+    jz      .null_ep
+    jmp     0x001D655F
+.null_ep:
+    mov     ebx, 0x80000600
+    jmp     0x001D65D0
+
 ; ============================================================================

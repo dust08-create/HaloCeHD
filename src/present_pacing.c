@@ -161,11 +161,14 @@ void pp_late_up_restore_c(u32 *ir)
 void pp_vsync_apply_c(u32 phys_h, u32 boot_interval, u8 *tl_late)
 {
     u32 mode = set_vsync, late = 0, tear = 0, interval, soft_lim;
+    u32 bink = (u32)(*(volatile const u8 *)0x2E3190 != 0u) & (u32)(*(volatile const u32 *)0x2E3198 != 0u);
+    u32 bink_or_load = (u32)(g_loading_seen != 0u) | bink;
     if (mode > 2) mode = 0;               /* 0 on, 1 soft, 2 adaptive */
-    if (phys_h >= 1080 || g_res_cur == 7u) { /* #1189/#1339/#1381: 60i vs 30i follows set_fps (1080i field locks 60i); immediate-flip parity fixed at 0x18A461 */
-        *(volatile u32 *)(0x18F800u + 0x230Cu) = (g_res_cur == 7u || set_fps == 1u) ? 1u : 2u;
+    if (phys_h >= 1080 || g_res_cur == 7u) { /* #1189/#1339/#1381/#1386: force 1u during Bink/loading so intro.bik never stutters at 1080i 30 FPS */
+        u32 div1 = bink_or_load | (u32)(g_res_cur == 7u) | (u32)(set_fps == 1u);
+        *(volatile u32 *)(0x18F800u + 0x230Cu) = 2u - div1;
     }
-    if (g_loading_seen || (*(volatile const u8 *)0x2E3190 && *(volatile const u32 *)0x2E3198))
+    if (bink_or_load)
         mode = 0;                         /* loading / Bink: not a game frame */
     else if ((s32)(*(volatile const u32 *)0x1F8C80 - *(volatile const u32 *)0x2E3660) >= 0)
         late = 1;
