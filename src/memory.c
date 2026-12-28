@@ -957,7 +957,7 @@ static void mem_sim64_sample(u32 tot_pg, u32 avail_pg)
     u32 est_kb   = raw_kb > dv_kb ? (raw_kb - dv_kb) : 0u;
     g_sim64_raw_kb = raw_kb; g_sim64_dv_kb = dv_kb; g_sim64_est_rel_kb = est_kb;
     if (est_kb > g_sim64_peak_kb) g_sim64_peak_kb = est_kb;
-    if (set_sim64 && !g_ram64 && est_kb > 65536u) g_sim64_oom_hit = 1u;
+    if (set_sim64 && !g_ram64 && est_kb > 65536u) g_sim64_oom_hit = 5u; /* 4 full 1s ticks red hold after <= 64 MiB */
     if (!set_sim64) g_sim64_oom_hit = 0u;
 }
 #endif

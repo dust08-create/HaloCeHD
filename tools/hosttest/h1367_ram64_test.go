@@ -37,8 +37,17 @@ static void sim64_sample(uint32_t tot_pg, uint32_t avail_pg, uint32_t arena_free
 	uint32_t est_kb = raw_kb > dv_kb ? (raw_kb - dv_kb) : 0u;
 	g_sim64_raw_kb = raw_kb; g_sim64_dv_kb = dv_kb; g_sim64_est_rel_kb = est_kb;
 	if (est_kb > g_sim64_peak_kb) g_sim64_peak_kb = est_kb;
-	if (set_sim64 && !g_ram64 && est_kb > SIM64_CAP_KB) g_sim64_oom_hit = 1u;
+	if (set_sim64 && !g_ram64 && est_kb > SIM64_CAP_KB) g_sim64_oom_hit = 5u;
 	if (!set_sim64) g_sim64_oom_hit = 0u;
+}
+
+static int sim64_banner_tick(void)
+{
+	if (set_sim64 && g_sim64_oom_hit) {
+		g_sim64_oom_hit -= (uint32_t)(g_sim64_est_rel_kb <= SIM64_CAP_KB);
+		if (g_sim64_oom_hit) return 1; /* shown in red */
+	}
+	return 0; /* cleared cleanly without yellow flash */
 }
 
 int main(void)
@@ -53,17 +62,30 @@ int main(void)
 	set_sim64 = 1u;
 	sim64_sample(32768u, 32768u - (77380u >> 2), 22000u << 10, 1400u << 10, 217u << 10);
 	assert(g_sim64_raw_kb == 55380u);
-	assert(g_sim64_oom_hit == 0u);
+	assert(g_sim64_oom_hit == 0u && sim64_banner_tick() == 0);
 
-	/* In-level 720p: kernel 80000 KiB - 6000 KiB idle arena - 4368 KiB dv = 69632 KiB > 65536 (OOM LATCHED!) */
+	/* In-level 720p: kernel 80000 KiB - 6000 KiB idle arena - 4368 KiB dv = 69632 KiB > 65536 (OOM armed for 4 full ticks hold) */
 	sim64_sample(32768u, 32768u - (80000u >> 2), 6000u << 10, 4u << 20, 256u << 10);
 	assert(g_sim64_dv_kb == 4368u);
 	assert(g_sim64_est_rel_kb == 69632u);
-	assert(g_sim64_oom_hit == 1u);
+	assert(g_sim64_oom_hit == 5u);
 	assert(g_sim64_peak_kb == 69632u);
+	assert(sim64_banner_tick() == 1 && g_sim64_oom_hit == 5u);
 
-	/* Toggling 64MB SIM off clears latch cleanly */
+	/* Drop back <= 64 MiB (e.g. main menu / reclaim): shows red for 4 ticks then auto-clears with zero yellow flash */
+	sim64_sample(32768u, 32768u - (77380u >> 2), 22000u << 10, 1400u << 10, 217u << 10);
+	assert(g_sim64_est_rel_kb <= SIM64_CAP_KB && g_sim64_oom_hit == 5u);
+	assert(sim64_banner_tick() == 1 && g_sim64_oom_hit == 4u);
+	assert(sim64_banner_tick() == 1 && g_sim64_oom_hit == 3u);
+	assert(sim64_banner_tick() == 1 && g_sim64_oom_hit == 2u);
+	assert(sim64_banner_tick() == 1 && g_sim64_oom_hit == 1u);
+	assert(sim64_banner_tick() == 0 && g_sim64_oom_hit == 0u);
+
+	/* Re-arm and verify toggling 64MB SIM off clears immediately */
+	sim64_sample(32768u, 32768u - (80000u >> 2), 6000u << 10, 4u << 20, 256u << 10);
+	assert(g_sim64_oom_hit == 5u);
 	set_sim64 = 0u;
+	assert(sim64_banner_tick() == 0);
 	sim64_sample(32768u, 32768u - (80000u >> 2), 6000u << 10, 4u << 20, 256u << 10);
 	assert(g_sim64_oom_hit == 0u);
 
