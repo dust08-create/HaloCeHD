@@ -211,6 +211,17 @@ int main(void) {
 	eq("ov_visible", o.visible_count, 512);
 	eq("ov_gov", (uint32_t)o.gov_level, 2);
 
+	/* #1390: pf_intra_t layout (88 B) and signed Queue N+1 lead math */
+	eq("intra_sz", (uint32_t)sizeof(pf_intra_t), 88);
+	eq("intra_align", (uint32_t)_Alignof(pf_intra_t), 4);
+	eq("intra_lead_off", (uint32_t)offsetof(pf_intra_t, n_plus_1_lead_us), 12);
+	eq("intra_preempt_off", (uint32_t)offsetof(pf_intra_t, q_n1_preempt_us), 84);
+	eq("lead_ahead", (uint32_t)(pf_calc_n1_lead(16000u, 14500u, 250u) == 1750), 1);
+	eq("lead_late", (uint32_t)(pf_calc_n1_lead(14000u, 15200u, 100u) == -1100), 1);
+	eq("lead_zero", (uint32_t)(pf_calc_n1_lead(10000u, 10000u, 0u) == 0), 1);
+	eq("lead_slack_recover", (uint32_t)(pf_calc_n1_lead(15000u, 15200u, 500u) == 300), 1);
+	eq("lead_u32_wrap", (uint32_t)(pf_calc_n1_lead(100u, 0xFFFFFFFCu, 0u) == 104), 1);
+
 	if (fails) return 1;
 	puts("ok");
 	return 0;

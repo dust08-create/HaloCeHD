@@ -190,4 +190,43 @@ static inline int pf_ov_state_valid(const pf_ov_state_t *s)
 	return 1;
 }
 
+/* Step 1 (#1390): Live intra-frame elapsed cursor + exact N-1 per-pass
+ * breakdown + Queue N+1 CPU submit-lead contract (88 bytes, 4-byte aligned).
+ * Written solely by profiling (pf.c) and consumed by Governor v2 checkpoints
+ * via pf_intra_snap() and live telemetry/xbx peek. */
+typedef struct {
+	uint32_t frame_id;
+	uint32_t frame_t0_tsc;
+	uint32_t elapsed_cpu_us;
+	int32_t  n_plus_1_lead_us;
+	uint32_t n1_cpu_total_us;
+	uint32_t n1_gpu_total_us;
+	uint32_t n1_tick_us;
+	uint32_t n1_cull_us;
+	uint32_t n1_obj_us;
+	uint32_t n1_bsp_us;
+	uint32_t n1_lgt_us;
+	uint32_t n1_seam_us;
+	uint32_t n1_fx_us;
+	uint32_t n1_ai_us;
+	uint32_t n1_cull_gpu_us;
+	uint32_t n1_seam_gpu_us;
+	uint32_t n1_ptl_gpu_us;
+	uint32_t n1_trs_gpu_us;
+	uint32_t n1_mirr_gpu_us;
+	uint32_t n1_submit_tsc;
+	uint32_t n1_gpu_end_tsc;
+	uint32_t q_n1_preempt_us;
+} pf_intra_t;
+
+_Static_assert(sizeof(pf_intra_t) == 88u, "pf_intra_t must stay 88 bytes");
+
+/* Compute signed Queue N+1 CPU submit lead (us): positive means CPU submitted
+ * ahead of GPU end + preempt slack; negative means CPU submit is late. */
+static inline int32_t pf_calc_n1_lead(uint32_t gpu_n1_end_us, uint32_t cpu_submit_us,
+                                      uint32_t q_n1_preempt_us)
+{
+	return (int32_t)(gpu_n1_end_us - cpu_submit_us) + (int32_t)q_n1_preempt_us;
+}
+
 #endif /* H7_PF_CONTRACT_H */
