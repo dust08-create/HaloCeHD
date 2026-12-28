@@ -389,3 +389,6 @@ rel32	0x06F8B1:0x182D50:OCC_sky_zenable_hook
 rel32	0x070315:0x182D50:OCC_sky_zenable_hook
 rel32	0x17A800:0x12AA3:ptex_yield
 rel32	0x17A865:0x17A750:ptex_wrap
+# #1386: Guard NULL URB/Endpoint in stock XPP OHCD submit (0x1D6551 -> 0x1D604E crash @0x1D6056 cr2=2)
+patch	0x1D655A:8b,7e,10,8b,d9:e9,00,00,00,00
+d32	0x1D655B:0x0:xpp_null_ep_guard

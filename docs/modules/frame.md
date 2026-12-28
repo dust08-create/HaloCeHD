@@ -62,6 +62,10 @@ Check (TELEM): `fc_wnd` counts windows begun (gm_wb, `mm_window`), `fc_fills` th
   - **Short (`N+1` / `N+2`):** `pos_n1[3]`, `pos_n2[3]` for async `occ_hyb` GPU depth, CPU prep, and `scheduler::SCHED_DOM_IO` unbuffered `Z:` reads.
   - **Medium (`0.25 s`, `kf_med <= 12`):** `pos_med[3]`, normalized `fwd_med[3]`, and `fc_pred_extrap_rows(cur_R, frame_no, frame_us, out_R)` consumed directly by `src/seam_pf.c` (with zero duplicate camera history; `sem_pfq()` per-object velocity `+0x18` stays intact).
 - **Layer contract:** Computed once in L3 `frame` (no upward dependency on `governor`/`geaa`/`culler`); consumers read `fc_pred` with `seq` staleness checking. Under `#ifdef TELEM`, `fc_pred_updates` and `fc_pred_cuts` expose update/suppression counts.
+- **1080i Bink / PLL / XPP Reliability Guards:**
+  - `pp_vsync_apply_c` forces `0x18F800+0x230C = 1` whenever loading or playing Bink (`0x2E3190 && 0x2E3198`) so `intro.bik` never stutters in `1080i 30 FPS` mode.
+  - `gm_wb_c` (`src/gpu_timing.c`) reads live TV field parity via pure read-only `res_field_peek_c()` (`0x80C0` bit 5 XOR `g_1080_field_inv==1` in `src/res_switch.c`) instead of mutating the 1080i PLL via `res_field_bit_c()`, keeping regular `1080i` field parity locked (`vbl_mid_neq = 0`) AND seeding exact Sign-A field parity in `1080I FIELD` (`D3DPRESENTFLAG_FIELD` never runs `0x185B00`).
+  - `xpp_null_ep_guard` (`0x1D655A` in `xpp_ohcd_submit_urb` `0x1D6551`) guards NULL `URB`/`URB->Endpoint` before `KeRaiseIrqlToDpcLevel` (`0x1D656C`), returning `0x80000600` cleanly via epilogue `0x1D65D0` instead of faulting at `0x1D6056` (`cr2=2`) during boot/relaunch USB re-enumeration.
 
 ## Open questions
 
