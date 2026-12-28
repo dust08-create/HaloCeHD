@@ -88,40 +88,52 @@ static void tf_stage(u32 s, u32 tex, u32 filt)
 #define TFL_DEVTEX(s)     (*(volatile const u32 *)((u32)(GC_DEV) + 0xBA0u + (s) * 4u))
 #define TFL_DIRTY         (*(u32 *)((u32)(GC_DEV) + 8u))
 #define TFL_DEV_LODBIAS   (*(volatile u32 *)((u32)(GC_DEV) + 0x50Cu)) /* re 0x1863c5: fadd [edx+0x50c] */
+#define TFL_ATEST_ON()    (GC_RS[TF_RS_ATEST] != 0u)
 typedef u32 tfl_ptr_t;
 #else
 #define TFL_GRO
 #define TFL_REG
+#ifndef TFL_ATEST_ON
+#define TFL_ATEST_ON()    (0u)
 #endif
-extern s32 g_res_H;                                           /* #1189: 540 in 1080I FIELD */
-tfl_rung_t g_tfl_cur = { 1u, 1u, 1u, 0u };                    /* active target descriptor (pf_ov.c reads; stock = 1X TRI) */
+#endif
+extern u32 g_res_cur;                                         /* #1393: 0..8 mode index (DynRes 6 != Field 7/8) */
+tfl_rung_t g_tfl_cur = { 1u, 1u, 1u, 1u };                    /* active target descriptor (pf_ov.c reads; stock = 1X TRI) */
 u8         g_tfl_eff;                                         /* 0 = stock bypass; 1 = apply g_tfl_cur */
-u8         g_tfl_need_settex;                                 /* #1374: 1 only when AF>1X (0 on BIL/BIL+bias -> 0 flush thrash) */
+u8         g_tfl_need_settex;                                 /* 1 when Stage 0/1 eligibility transitions must dirty */
 static u32 tfl_save[3];                                       /* stage 0: min(14), aniso(18), mip(15) */
 static u32 tfl_dev_bias_save;                                 /* saved GC_DEV+0x50C global LOD bias bits */
+static u32 tfl_s1_bias_save;                                  /* #1393: saved Stage-1 d[16] MIPMAPLODBIAS bits */
 static u8  tfl_elig0;
+static u8  tfl_elig1;
 static u8  tfl_mod_mask;
 
-/* Sync g_tfl_cur / g_tfl_eff from manual menu setting (set_aniso 0..3; always stock Trilinear). */
-void tfl_sync_manual(u8 aniso_idx)
+/* #1393: check whether current (rb, tier, a) needs hook active (zero overhead on pure 720p stock 1X) */
+static inline u8 tfl_mode_active(u32 a, u32 tier)
 {
-    u8 a = (aniso_idx <= 3u) ? (u8)(aniso_idx + 1u) : 1u;     /* 0..3 -> d[18] 1..4 (1X/2X/4X/8X) */
-    g_tfl_cur.s0 = a;
-    g_tfl_cur.s1 = 1u;                                        /* #1353: Stage 1 (detail) always stock 1X */
-    g_tfl_cur.tri = 1u;                                       /* #1374: always Trilinear (global BIL retired) */
-    g_tfl_cur.bias_idx = 0u;
-    g_tfl_eff = (u8)((a > 1u || g_res_H == 540) ? 1u : 0u);   /* #1189: keep hook active at 540 for -1.0f LOD bias */
-    g_tfl_need_settex = (u8)((a > 1u) ? 1u : 0u);
+    u32 rb = (u32)tfl_res_bucket(g_res_cur);
+    u32 any = (a > 1u) | (g_tfl_bias[rb][TFL_CLS_BASE][tier] != 0u) |
+              (g_tfl_bias[rb][TFL_CLS_ATEST][tier] != 0u) |
+              (g_tfl_s1_delta[rb][tier] != 0u);
+    return (u8)any;
 }
 
-/* Sync g_tfl_cur / g_tfl_eff from governor GL_TFILT rung 0..5. */
+/* Sync g_tfl_cur / g_tfl_eff from governor GL_TFILT rung 0..5 (also covers manual 1X..8X via rungs 3..0). */
 void tfl_sync_rung(u8 rung)
 {
     if (rung >= TFL_RUNG_COUNT) rung = TFL_RUNG_STOCK;
     g_tfl_cur = g_tfl_rungs[rung];
-    g_tfl_eff = (u8)((rung != TFL_RUNG_STOCK || g_res_H == 540) ? 1u : 0u);
-    g_tfl_need_settex = (u8)((g_tfl_cur.s0 > 1u) ? 1u : 0u);  /* #1374: skip settex_hook on TRI+bias rungs (4..5) */
+    g_tfl_eff = tfl_mode_active((u32)g_tfl_cur.s0, (u32)g_tfl_cur.bias_idx);
+    g_tfl_need_settex = (u8)((g_tfl_cur.s0 > 1u) | (g_tfl_s1_delta[tfl_res_bucket(g_res_cur)][g_tfl_cur.bias_idx] != 0u));
 }
+
+#ifdef H7_TFL_HOSTTEST
+/* Hosttest alias matching gov.c's manual set_aniso (0..3 -> rungs 3..0) mapping. */
+static inline void tfl_sync_manual(u8 aniso_idx)
+{
+    tfl_sync_rung((u8)(3u - (aniso_idx & 3u)));
+}
+#endif
 
 /* 1 if a swizzled (+0x10 Size 0) 2D (dim 2) non-cube mipmapped (>1 level) texture */
 static inline u32 tfl_eligible(tfl_ptr_t tex)
@@ -133,8 +145,9 @@ static inline u32 tfl_eligible(tfl_ptr_t tex)
     return !(f & 4u) && ((f >> 4) & 0xFu) == 2u && ((f >> 16) & 0xFu) > 1u;
 }
 
-/* tex_filter_hook, around 0x1862B0 (#1374): Stage 0 applies AF (2X/4X/8X) while preserving stock Trilinear;
- * positive mip-bias rungs (4..5) write native GC_DEV+0x50C (0 TSS writes, 0 Stage-1 dirty flushes, auto-restored). */
+/* tex_filter_hook, around 0x1862B0 (#1374/#1393): Stage 0 applies AF (2X/4X/8X) + surgical per-mode/class
+ * LOD bias via GC_DEV+0x50C; Stage 1 applies exact precomputed (B1 - B0) delta into d1[16] (zero double-add
+ * under re 0x1863C5 fadd [edx+0x50c]), all cleanly restored on mode==0. */
 TFL_GRO TFL_REG void tfl_flush(u32 mode)
 {
     volatile u32 *d;
@@ -149,6 +162,7 @@ TFL_GRO TFL_REG void tfl_flush(u32 mode)
             d[15] = tfl_save[2];
         }
         if (m & 2u) TFL_DEV_LODBIAS = tfl_dev_bias_save;
+        if (m & 4u) TFL_TSS(1u)[16] = tfl_s1_bias_save;
         return;
     }
     tfl_mod_mask = 0u;
@@ -156,35 +170,48 @@ TFL_GRO TFL_REG void tfl_flush(u32 mode)
     if (tfl_elig0) {
         d = TFL_TSS(0u);
         if (d[14] == 2u) {                                    /* bilinear minification only; never touch MAGFILTER (13) */
-            a = (u32)g_tfl_cur.s0;
-            if (a > 1u) {
-                tfl_save[0] = d[14];
-                tfl_save[1] = d[18];
-                tfl_save[2] = d[15];
-                d[14] = 3u;                                   /* D3DTEXF_ANISOTROPIC */
-                d[18] = a;                                    /* 2..4 (2X/4X/8X) */
-                if (d[15]) d[15] = 2u;                        /* preserve/upgrade Trilinear; never downgrade to BIL */
-                tfl_mod_mask = 1u;
-            }
             {
-                u32 bi = g_tfl_cur.bias_idx < 3u ? (u32)g_tfl_cur.bias_idx : 0u;
-                u32 bits = (g_res_H == 540) ? g_tfl_bias_bits_540[bi] : g_tfl_bias_bits[bi];
-                if (bits) {
-                    tfl_dev_bias_save = TFL_DEV_LODBIAS;
-                    TFL_DEV_LODBIAS = bits;
-                    tfl_mod_mask |= 2u;
+                u32 rb = (u32)tfl_res_bucket(g_res_cur);
+                u32 tier = (u32)(g_tfl_cur.bias_idx & 3u);
+                u32 atest = (u32)(TFL_ATEST_ON() != 0u);
+                u32 bits = g_tfl_bias[rb][atest][tier];
+                a = (u32)g_tfl_cur.s0;
+                if (a > 1u) {
+                    tfl_save[0] = d[14];
+                    tfl_save[1] = d[18];
+                    tfl_save[2] = d[15];
+                    d[14] = 3u;                               /* D3DTEXF_ANISOTROPIC */
+                    d[18] = a;                                /* 2..4 (2X/4X/8X) */
+                    if (d[15]) d[15] = 2u;                    /* preserve/upgrade Trilinear; never downgrade to BIL */
+                    tfl_mod_mask = 1u;
+                }
+                tfl_dev_bias_save = TFL_DEV_LODBIAS;
+                TFL_DEV_LODBIAS = bits;
+                tfl_mod_mask |= 2u;
+                if (!atest) {
+                    tfl_elig1 = (u8)tfl_eligible(TFL_DEVTEX(1u));
+                    if (tfl_elig1) {
+                        volatile u32 *s1 = TFL_TSS(1u);
+                        tfl_s1_bias_save = s1[16];
+                        s1[16] = g_tfl_s1_delta[rb][tier];
+                        tfl_mod_mask |= 4u;
+                    }
                 }
             }
         }
     }
 }
 
-/* settex_hook (#1374): Stage 0 only (AF>1X); update tfl_elig0 on transition so TFL_DIRTY fires once. */
+/* settex_hook (#1374/#1393): Stage 0 & Stage 1 eligibility transitions dirty TFL_DIRTY once. */
 TFL_GRO TFL_REG void tfl_settex(tfl_ptr_t tex, u32 stage)
 {
-    if ((stage & 3u) == 0u) {
+    u32 st = stage & 3u;
+    if (st == 0u) {
         u8 el = (u8)tfl_eligible(tex);
         if (el != tfl_elig0) { tfl_elig0 = el; TFL_DIRTY |= 0x10u; }
+    } else if (st == 1u) {
+        u8 el = (u8)tfl_eligible(tex);
+        if (el != tfl_elig1) { tfl_elig1 = el; TFL_DIRTY |= 0x10u; }
     }
 }
 

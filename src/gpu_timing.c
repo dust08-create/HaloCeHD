@@ -53,10 +53,61 @@ GT_GR void xs_end_c(u32 *wait_run)
  * force RT 2..5 share RT 6's memory, so every window regenerates the water ripple map at its
  * first water draw (stock: once per frame) by re-arming Halo's flag at 0x2E350D. arena_act is
  * gpu_arena.c's, included before this file. */
+u32 res_field_bit_c(void);              /* res_switch.c: live 1080I FIELD parity bit (0 or 0x20) */
+/* F540_SHIFT_BEGIN (tools/hosttest/res_1080i_field_test.go compiles this block directly) */
+static u8  g_f540_parity;               /* monotonic field parity while locked 60 Hz (seeded once on lock entry) */
+static u8  g_f540_lock60;               /* 0=unlocked (instant drop), 1..12=settle+ramp+locked */
+static u32 g_f540_vbl_prev;             /* last VBlank counter (0x1F8C80) */
+
+static inline void f540_vbl_step(u32 vbl, u32 curf, u32 qd)
+{
+    u32 dvbl = vbl - g_f540_vbl_prev;
+    g_f540_vbl_prev = vbl;
+    /* #1393: Gate strictly on hardware VBlank lock (dvbl == 1). Instant 0-frame drop-out on any
+     * missed 60 Hz VBlank (or split-screen 2nd window dvbl==0); monotonic parity while locked
+     * eliminates ISR-vs-DPC FGET race. */
+    if (dvbl == 1u) {
+        if (g_f540_lock60 == 0u) {
+            g_f540_parity = (u8)((curf ^ qd) & 1u);
+        } else {
+            g_f540_parity ^= 1u;
+        }
+        g_f540_lock60 = (u8)(g_f540_lock60 + (u8)(g_f540_lock60 < 12u));
+    } else {
+        g_f540_lock60 = 0u;
+    }
+}
+
+/* #1393: Zero-mean symmetric sub-pixel Y projection shift for 1080I FIELD (0 B RAM, 0.00 ms GPU, x87-only).
+ * Sign A (-0.25 even / +0.25 odd field-px = exact 1.0 full 1080i scanline separation, 0.00 DC center offset):
+ * owner-verified TV winner matching standard interlaced broadcast sampling. Settles 4 frames, ramps smoothly
+ * over 8 frames (g_f540_lock60 5..12), and drops instantly to 0.00 on any missed 60 Hz VBlank. */
+static const float k_f540_dy[2] = { -0.0009259259f, +0.0009259259f };
+static const float k_f540_ramp[9] = {
+    0.0f, 0.125f, 0.25f, 0.375f, 0.5f, 0.625f, 0.75f, 0.875f, 1.0f
+};
+#ifndef H7_F540_HOSTTEST
+__attribute__((target("no-sse,no-mmx"), noinline, optimize("Os")))
+#endif
+static void vsm_field_shift_y(float *r, u32 parity, u32 ramp_idx)
+{
+    float dy = k_f540_dy[parity & 1u] * k_f540_ramp[ramp_idx];
+    r[4] += dy * r[12];
+    r[5] += dy * r[13];
+    r[6] += dy * r[14];
+    r[7] += dy * r[15];
+}
+/* F540_SHIFT_END */
+
 GT_GR void gm_wb_c(u8 *wb_flag)
 {
+    u32 vbl, curf, qd;
     *wb_flag = 1;
     if (arena_act) *(volatile u8 *)0x2E350D = 1;
+    vbl = *(volatile const u32 *)0x1F8C80u;
+    curf = (u32)(res_field_bit_c() != 0u);
+    qd = (*(volatile const u32 *)(0x18F800u + 0x2B60u) - *(volatile const u32 *)(0x18F800u + 0x2518u)) & 3u;
+    f540_vbl_step(vbl, curf, qd);
 }
 
 /* ---- gm_post SEAM visibility ----------------------------------------------------------------
@@ -78,6 +129,7 @@ GT_GR u32 gm_seam_vis_c(void)
  * stub keeps ECX, as the asm body did. */
 extern u8 g_late_sky_mode;              /* late_sky.c (#1192): 2 = LSKY_DRAW (clamp Z_clip == W_clip) */
 struct vsm_blk { u32 w[32]; };          /* one block copy = the asm rep movsd (DF clear, as at the stock call) */
+
 GT_GR void vsm_hook_c(u32 *rows, u32 z0, u32 z1)
 {
     u32 win;
@@ -86,6 +138,9 @@ GT_GR void vsm_hook_c(u32 *rows, u32 z0, u32 z1)
     g_vsm_inf[1] = z1;
     g_vsm_inf[2] = win;
     g_vsm_inf[3]++;
+    if (((u32)(g_res_cur == 7u) & (u32)(g_f540_lock60 > 4u) & (u32)(g_loading_seen == 0u)) != 0u) {
+        vsm_field_shift_y((float *)rows, (u32)g_f540_parity, (u32)(g_f540_lock60 - 4u));
+    }
     if (!win && z0 == 0xBF800000u && z1 == z0)   /* (-1.0f, -1.0f): window begin's upload (always unclamped) */
         *(struct vsm_blk *)&g_vsm_win[0][0] = *(const struct vsm_blk *)rows;
     if (g_late_sky_mode == 2u) {                 /* #1192/#1381: clamp Z_clip == W_clip BEFORE mirroring g_vsm */

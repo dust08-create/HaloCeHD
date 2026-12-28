@@ -107,11 +107,12 @@ void pp_dbg_overlay_late_c(void (*draw)(void), u32 (*pt_flags)(void), u32 hd, u3
         return;
     }
     {
+        static const u32 k_dbg_x1[2] = { 1132u, 1016u }; /* #1393: keep 1138x640 font size, wrap x1 safely in 1080I FIELD */
         volatile u32 *bounds = (volatile u32 *)0x2FC6F4;   /* Halo's UI bounds pair */
         u32 b0 = bounds[0], b1 = bounds[1];
         bounds[0] = 0;
-        bounds[1] = 0x04720280;           /* 1138x640 (x1 << 16 | y1): the overlay at 3/4 of the 854x480 size */
-        *st_x1 = 1132;
+        bounds[1] = 0x04720280u;           /* 1138x640: identical small font size across all HD modes */
+        *st_x1 = k_dbg_x1[(u32)(g_res_cur == 7u)];
         ((void (PP_STD *)(const u32 *))0x1817F0)(viewport_full);   /* D3D_SetViewport, stdcall */
         draw();
         bounds[1] = b1;
