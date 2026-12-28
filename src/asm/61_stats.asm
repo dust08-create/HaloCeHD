@@ -124,8 +124,9 @@ dbg_draw_overlay:
 .nshb:
 %endif
 %ifdef PLAYTEST
-    cmp     dword [OCC_g_h7_crash_ui], 0  ; #987 PR 3c: centered crash banner (overlay OFF or ON)
-    je      .ncrash
+    mov     eax, [OCC_g_h7_crash_ui]      ; #987 PR 3c / #1367: centered crash or 64MB SIM OOM banner
+    or      eax, [OCC_g_sim64_oom_hit]
+    jz      .ncrash
     cmp     word [OCC_g_h7_crash_banner_wstr], 0
     je      .ncrash
     pushad
@@ -147,8 +148,9 @@ dbg_draw_overlay:
     popad
 .ncrash:
 %elifdef DEVFLAV
-    cmp     dword [OCC_g_h7_crash_ui], 0  ; #987 PR 3c: centered crash banner (overlay OFF or ON)
-    je      .ncrash
+    mov     eax, [OCC_g_h7_crash_ui]      ; #987 PR 3c / #1367: centered crash or 64MB SIM OOM banner
+    or      eax, [OCC_g_sim64_oom_hit]
+    jz      .ncrash
     cmp     word [OCC_g_h7_crash_banner_wstr], 0
     je      .ncrash
     pushad
