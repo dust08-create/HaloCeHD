@@ -451,8 +451,7 @@ u32 gov_res_F, gov_res_changes;           /* overlay / telemetry: F x 1000, chan
  *   1 model (gr_*: learned GPU model, per 0.5 s window, jumps down / probes up)
  *   2 frame-history (Unreal-style: 16-frame history, headroom, panic after 3 frames over, 1 step up per period) */
 u32 gov_policy = 1;
-extern u8 set_aniso; /* ui_opts.c: #1217/#1374 manual Stage-0 AF */
-void tfl_sync_manual(u8 aniso_idx); /* gpu_rs.c */
+extern u8 set_aniso; /* ui_opts.c: #1217/#1374/#1393 manual Stage-0 AF (maps to rungs 3..0) */
 void tfl_sync_rung(u8 rung);                      /* gpu_rs.c */
 #define GU_HIST  16u
 #define GU_PER   8u                       /* frames between non-panic changes */
@@ -648,7 +647,8 @@ static inline u32 tfl_cur_q8(void)
 {
     static const u8 an_q8[5] = { 36u, 36u, 58u, 88u, 124u };
     u32 q = (((u32)an_q8[g_tfl_cur.s0] + (u32)an_q8[g_tfl_cur.s1]) >> 1) + (g_tfl_cur.tri ? 18u : 0u);
-    u32 sub = (u32)g_tfl_cur.bias_idx * 18u;
+    static const u8 k_tfl_sub[4] = { 0u, 0u, 18u, 36u };
+    u32 sub = (u32)k_tfl_sub[g_tfl_cur.bias_idx & 3u];
     return q > sub ? q - sub : 0u;
 }
 PF_CO static u32 lr_own(u32 id, u32 r, u32 *jit)   /* the lever's own measure on resource r (us; 3-frame median pf_med3 / gph_med3, #1252) */
@@ -1996,8 +1996,11 @@ static s32 gg_step(u32 frame_tsc)
     g_lgt_mr = gov_lv[1] < 1u ? 1u : 0u;
     g_lgt_live = gov_lv[1] < 2u ? 1u : 0u;
     g_gov_lv = gov_lv[2] > 4u ? 4u : gov_lv[2];
-    if (gov_allow & GBIT(GL_TFILT)) tfl_sync_rung((u8)gov_lv[GL_TFILT]);
-    else tfl_sync_manual(set_aniso);
+    {
+        /* #1393: unified branchless adaptive/manual sync (manual set_aniso 0..3 == rungs 3..0) */
+        u32 m = -(u32)((gov_allow & GBIT(GL_TFILT)) != 0u);
+        tfl_sync_rung((u8)((gov_lv[GL_TFILT] & m) | ((3u - (set_aniso & 3u)) & ~m)));
+    }
     wldn_p4_set_gov((u8)gov_lv[GL_WLDN]);
     h = 0xFFFFFFFFu;
 #ifdef TELEM

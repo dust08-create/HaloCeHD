@@ -15,25 +15,28 @@ const texFilterDriver = `
 #include <stdio.h>
 #include <stdint.h>
 #include <string.h>
+#include <math.h>
 
 typedef uint8_t   u8;
 typedef int32_t   s32;
 typedef uint32_t  u32;
 typedef uintptr_t tfl_ptr_t;
 
-s32 g_res_H = 720;
+u32 g_res_cur = 3u; /* 720P */
 
 static volatile u32 fake_tss[4][32];
 static u32 fake_tex_buf[4][8];
 static u32 fake_dirty;
 static u32 fake_bound[4];
 static volatile u32 fake_dev_lodbias;
+static u32 fake_atest;
 
 #define H7_TFL_HOSTTEST 1
 #define TFL_TSS(s)      (fake_tss[(s)])
 #define TFL_DEVTEX(s)   ((tfl_ptr_t)(fake_bound[(s)] ? fake_tex_buf[(s)] : NULL))
 #define TFL_DIRTY       (fake_dirty)
 #define TFL_DEV_LODBIAS (fake_dev_lodbias)
+#define TFL_ATEST_ON()  (fake_atest)
 
 /* Compile REAL production src/gpu_rs.c directly — zero copy-pasted stubs (#1374 adversarial Q3)! */
 #include "gpu_rs.c"
@@ -69,7 +72,7 @@ int main(void)
         eq("rung_tri_always", g_tfl_rungs[r].tri, 1u);
         if (r > 0u) eq("cost_monotonic", g_tfl_cost_q8[r] < g_tfl_cost_q8[r - 1u], 1u);
         tfl_sync_rung((u8)r);
-        eq("need_settex_af_only", g_tfl_need_settex, (r < 3u) ? 1u : 0u);
+        eq("need_settex_720p", g_tfl_need_settex, (r == 3u) ? 0u : 1u);
     }
 
     /* 2. Real tfl_sync_manual(4X): Stage 0 AF 4X + Trilinear preserved, Stage 1-3 untouched */
@@ -113,64 +116,93 @@ int main(void)
     eq("r3_bypass", g_tfl_eff, 0u);
     eq("r3_no_settex", g_tfl_need_settex, 0u);
 
-    fake_tss[0][15] = 2u; fake_dev_lodbias = 0u;
+    fake_tss[0][15] = 2u; fake_dev_lodbias = 0u; fake_tss[1][16] = 0u;
     tfl_sync_rung(4u);
-    eq("r4_no_settex", g_tfl_need_settex, 0u);
     tfl_flush(g_tfl_eff);
     eq("r4_s0_min_unchanged", fake_tss[0][14], 2u); eq("r4_mip_tri", fake_tss[0][15], 2u); eq("r4_dev_bias", fake_dev_lodbias, 0x3F000000u);
-    eq("r4_mask_bias_only", tfl_mod_mask, 2u);
+    eq("r4_s1_delta", fake_tss[1][16], 0xBF000000u); /* B1(0.0) - B0(+0.5) = -0.5 */
+    eq("r4_mask_bias_s1", tfl_mod_mask, 6u);
     tfl_flush(0u);
     eq("r4_rest_bias", fake_dev_lodbias, 0u);
+    eq("r4_rest_s1", fake_tss[1][16], 0u);
 
     tfl_sync_rung(5u);
-    eq("r5_no_settex", g_tfl_need_settex, 0u);
     tfl_flush(g_tfl_eff);
     eq("r5_s0_min_unchanged", fake_tss[0][14], 2u); eq("r5_s0_mip_tri", fake_tss[0][15], 2u);
     eq("r5_dev_bias", fake_dev_lodbias, 0x3F800000u);
-    eq("r5_mask_bias_only", tfl_mod_mask, 2u);
+    eq("r5_s1_delta", fake_tss[1][16], 0xBF000000u); /* B1(+0.5) - B0(+1.0) = -0.5 */
+    eq("r5_mask_bias_s1", tfl_mod_mask, 6u);
     tfl_flush(0u);
     eq("r5_rest_mip", fake_tss[0][15], 2u); eq("r5_rest_bias", fake_dev_lodbias, 0u);
 
-    /* 4. Real tfl_settex: Stage 0 only with dedup; stages 1-3 ignored */
+    /* 4. Real tfl_settex: Stage 0 & 1 dirty with dedup; stages 2-3 ignored */
     fake_dirty = 0u;
-    tfl_settex((tfl_ptr_t)mip1, 1u);
     tfl_settex((tfl_ptr_t)mip1, 2u);
     tfl_settex((tfl_ptr_t)mip1, 3u);
-    eq("dirty_s123_ignored", fake_dirty, 0u);
+    eq("dirty_s23_ignored", fake_dirty, 0u);
+    tfl_settex((tfl_ptr_t)mip1, 1u);
+    eq("dirty_s1_flagged", fake_dirty, 0x10u);
+    fake_dirty = 0u;
+    tfl_settex((tfl_ptr_t)mip1, 1u);
+    eq("dirty_s1_dedup", fake_dirty, 0u);
     tfl_settex((tfl_ptr_t)mip1, 0u);
     eq("dirty_s0_flagged", fake_dirty, 0x10u);
     fake_dirty = 0u;
     tfl_settex((tfl_ptr_t)mip1, 0u);
     eq("dirty_s0_dedup", fake_dirty, 0u);
 
-    /* 5. #1189 1080I FIELD (g_res_H == 540): static -1.0f LOD bias across all manual & adaptive rungs */
-    g_res_H = 540;
+    /* 5. #1393 All-Mode Surgical Table & Zero Double-Add Verification (all 5 res buckets x 4 tiers) */
+    {
+        u32 rb, ti;
+        eq("lut_dyn6_720p", tfl_res_bucket(6u), TFL_RB_720P_PROG);
+        eq("lut_fld7",      tfl_res_bucket(7u), TFL_RB_1080I_FIELD);
+        eq("lut_fld8_ui",   tfl_res_bucket(8u), TFL_RB_1080I_FIELD);
+        for (rb = 0u; rb < TFL_RB_COUNT; rb++) {
+            for (ti = 0u; ti < 4u; ti++) {
+                float b0, b1, d1;
+                memcpy(&b0, &g_tfl_bias[rb][TFL_CLS_BASE][ti], 4);
+                memcpy(&b1, &g_tfl_detail_target[rb][ti], 4);
+                memcpy(&d1, &g_tfl_s1_delta[rb][ti], 4);
+                eq("no_double_add_exact", fabsf((b0 + d1) - b1) == 0.0f ? 1u : 0u, 1u);
+            }
+        }
+    }
+
+    /* 6. #1393 1080I FIELD (g_res_cur == 7u): BASE -0.375 (AF) / -0.25 (1X), DETAIL delta -0.25, ATEST +0.25 */
+    g_res_cur = 7u;
     fake_tss[0][14] = 2u; fake_tss[0][15] = 2u; fake_tss[0][18] = 1u;
-    fake_dev_lodbias = 0u;
+    fake_dev_lodbias = 0u; fake_tss[1][16] = 0u; fake_atest = 0u;
     tfl_sync_manual(0u);
     eq("f540_man0_eff", g_tfl_eff, 1u);
-    eq("f540_man0_no_settex", g_tfl_need_settex, 0u);
     tfl_flush(g_tfl_eff);
-    eq("f540_man0_bias", fake_dev_lodbias, 0xBF800000u);
+    eq("f540_man0_base", fake_dev_lodbias, 0xBE800000u);   /* -0.25f */
+    eq("f540_man0_s1d",  fake_tss[1][16],  0xBE800000u);   /* -0.25f -> effective -0.50f */
     tfl_flush(0u);
     eq("f540_man0_rest", fake_dev_lodbias, 0u);
+    eq("f540_man0_s1r",  fake_tss[1][16],  0u);
 
-    tfl_sync_rung(TFL_RUNG_STOCK);
-    eq("f540_r3_eff", g_tfl_eff, 1u);
+    /* Alpha-tested grates/foliage in 1080I FIELD: +0.25f, Stage 1 untouched */
+    fake_atest = 1u;
+    tfl_sync_manual(3u); /* 8X AF */
     tfl_flush(g_tfl_eff);
-    eq("f540_r3_bias", fake_dev_lodbias, 0xBF800000u);
+    eq("f540_atest_bias", fake_dev_lodbias, 0x3E800000u);  /* +0.25f */
+    eq("f540_atest_s1_0", fake_tss[1][16],  0u);
     tfl_flush(0u);
+    fake_atest = 0u;
 
+    /* Rung 4 (+0.125f BASE, -0.625f S1 delta -> -0.50f DETAIL) & Rung 5 (+0.5f BASE, -0.5f S1 delta -> 0.0f DETAIL) */
     tfl_sync_rung(4u);
     tfl_flush(g_tfl_eff);
-    eq("f540_r4_bias", fake_dev_lodbias, 0xBF000000u);
+    eq("f540_r4_bias", fake_dev_lodbias, 0x3E000000u);     /* +0.125f */
+    eq("f540_r4_s1d",  fake_tss[1][16],  0xBF200000u);     /* -0.625f */
     tfl_flush(0u);
 
     tfl_sync_rung(5u);
     tfl_flush(g_tfl_eff);
-    eq("f540_r5_bias", fake_dev_lodbias, 0u);
+    eq("f540_r5_bias", fake_dev_lodbias, 0x3F000000u);     /* +0.50f */
+    eq("f540_r5_s1d",  fake_tss[1][16],  0xBF000000u);     /* -0.50f */
     tfl_flush(0u);
-    g_res_H = 720;
+    g_res_cur = 3u;
 
     if (fails) return 1;
     printf("OK tex_filter_hosttest\n");

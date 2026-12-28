@@ -201,7 +201,8 @@ static u16 *ov_line2(u16 *d)                            /* size, AA by name, dyn
             d = pf_put(d, g_tfl_cur.tri ? "  TRI" : "  BIL");
         }
         /* #1349/#1374: always show mip bias cleanly without hiding at 0; WLDN0 dropped from top bar */
-        d = pf_put(d, g_tfl_cur.bias_idx == 2u ? " +1.0" : g_tfl_cur.bias_idx == 1u ? " +0.5" : " +0.0");
+        static const char *const k_bias_lbl[4] = { " +0.0", " +0.0", " +0.5", " +1.0" };
+        d = pf_put(d, k_bias_lbl[g_tfl_cur.bias_idx & 3u]);
     }
     return d;                                               /* the caller adds the rest and ends the line */
 }

@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -62,10 +63,13 @@ int main(void) {
     if (fabsf(px_480a - target) > 1e-5f) return 11;
     if (fabsf(px_fld  - target) > 1e-5f) return 12;
 
-    /* 4. Production texfilter_modes.h static -1.0f LOD bias table for 1920x540 across all rungs */
-    if (fabsf(u2f(g_tfl_bias_bits_540[0]) - (-1.0f)) > 1e-6f) return 13;
-    if (fabsf(u2f(g_tfl_bias_bits_540[1]) - (-0.5f)) > 1e-6f) return 14;
-    if (fabsf(u2f(g_tfl_bias_bits_540[2]) - ( 0.0f)) > 1e-6f) return 15;
+    /* 4. #1393: Production texfilter_modes.h surgical 1080I FIELD (mode 7 & 8) vs DynRes (mode 6) LUT */
+    if (tfl_res_bucket(6u) != TFL_RB_720P_PROG) return 13;
+    if (tfl_res_bucket(7u) != TFL_RB_1080I_FIELD) return 14;
+    if (tfl_res_bucket(8u) != TFL_RB_1080I_FIELD) return 15;
+    if (fabsf(u2f(g_tfl_bias[TFL_RB_1080I_FIELD][TFL_CLS_BASE][0]) - (-0.375f)) > 1e-6f) return 13;
+    if (fabsf(u2f(g_tfl_bias[TFL_RB_1080I_FIELD][TFL_CLS_BASE][0]) + u2f(g_tfl_s1_delta[TFL_RB_1080I_FIELD][0]) - (-0.625f)) > 1e-6f) return 14;
+    if (fabsf(u2f(g_tfl_bias[TFL_RB_1080I_FIELD][TFL_CLS_ATEST][0]) - ( 0.25f)) > 1e-6f) return 15;
 
     /* 5. #1189 1080I FIELD (list_res == 3, dynres off) forces 60 FPS (1) and locks out 30 FPS (0) */
     {
@@ -106,8 +110,8 @@ int main(void) {
         if ((u32)((z & ~mz) | (1 & mz)) != 1u) return 21;
     }
 
-    printf("PASS res_1080i_field h=%u flags=0x%08X hud=%ux%u px=%.4f bias540=%.1f\n",
-           alloc_h_540, flags_field, cx, cy, px_fld, u2f(g_tfl_bias_bits_540[0]));
+    printf("PASS res_1080i_field h=%u flags=0x%08X hud=%ux%u px=%.4f bias540=%.3f\n",
+           alloc_h_540, flags_field, cx, cy, px_fld, u2f(g_tfl_bias[TFL_RB_1080I_FIELD][TFL_CLS_BASE][0]));
     return 0;
 }
 `
@@ -133,5 +137,103 @@ func TestRes1080iFieldFixes(t *testing.T) {
 	}
 	if out, err := exec.Command(exe).CombinedOutput(); err != nil {
 		t.Fatalf("driver failed: %v\n%s", err, out)
+	}
+}
+
+func TestF540FieldShiftProductionContract(t *testing.T) {
+	gcc, err := exec.LookPath("gcc")
+	if err != nil {
+		t.Skip("gcc not in PATH")
+	}
+	raw, err := os.ReadFile(filepath.Join("..", "..", "src", "gpu_timing.c"))
+	if err != nil {
+		t.Fatalf("read gpu_timing.c: %v", err)
+	}
+	s := string(raw)
+	const beg, end = "/* F540_SHIFT_BEGIN", "/* F540_SHIFT_END */"
+	i0, i1 := strings.Index(s, beg), strings.Index(s, end)
+	if i0 < 0 || i1 < 0 || i1 <= i0 {
+		t.Fatalf("F540_SHIFT markers not found in src/gpu_timing.c")
+	}
+	block := s[i0 : i1+len(end)]
+
+	driver := `#include <stdint.h>
+#include <stdio.h>
+#include <math.h>
+typedef uint8_t u8;
+typedef uint32_t u32;
+#define H7_F540_HOSTTEST 1
+` + block + `
+int main(void) {
+    u32 vbl = 100u;
+    /* Seed prev VBlank via first unlocked frame (dvbl=100 != 1) */
+    f540_vbl_step(vbl, 0u, 0u);
+    if (g_f540_lock60 != 0u) return 1;
+
+    /* 4-frame settle (lock60 1..4): shift gate (lock60 > 4) must stay OFF; monotonic parity toggles */
+    u8 want_p = 0u; /* seed curf=0 ^ qd=0 = 0 */
+    for (u32 f = 1u; f <= 4u; f++) {
+        vbl += 1u;
+        f540_vbl_step(vbl, 1u, 1u); /* live curf/qd ignored after lock entry */
+        if (g_f540_lock60 != f) return 2;
+        if (g_f540_parity != want_p) return 3;
+        want_p ^= 1u;
+    }
+
+    /* 8-frame linear ramp (lock60 5..12 -> ramp_idx 1..8): verify Sign A (-0.0009259259 even / +0.0009259259 odd) and Row1 += dy*Row3 */
+    for (u32 f = 5u; f <= 12u; f++) {
+        vbl += 1u;
+        f540_vbl_step(vbl, 0u, 0u);
+        if (g_f540_lock60 != f) return 4;
+        if (g_f540_parity != want_p) return 5;
+        float r[16] = { 0 };
+        r[4] = 1.0f; r[5] = 2.0f; r[6] = 3.0f; r[7] = 4.0f;
+        r[12] = 10.0f; r[13] = -20.0f; r[14] = 0.5f; r[15] = 1.0f;
+        vsm_field_shift_y(r, (u32)g_f540_parity, (u32)(g_f540_lock60 - 4u));
+        float sign = (want_p == 0u) ? -1.0f : +1.0f;
+        float dy = sign * 0.0009259259f * ((float)(f - 4u) / 8.0f);
+        if (fabsf(r[4] - (1.0f + dy * 10.0f)) > 1e-6f) return 6;
+        if (fabsf(r[5] - (2.0f + dy * -20.0f)) > 1e-6f) return 7;
+        if (fabsf(r[6] - (3.0f + dy * 0.5f)) > 1e-6f) return 8;
+        if (fabsf(r[7] - (4.0f + dy * 1.0f)) > 1e-6f) return 9;
+        want_p ^= 1u;
+    }
+
+    /* Steady-state saturation at lock60==12, full +/-0.0009259259f */
+    vbl += 1u;
+    f540_vbl_step(vbl, 0u, 0u);
+    if (g_f540_lock60 != 12u || g_f540_parity != want_p) return 10;
+
+    /* Owner Quote #4: Instant 0-frame drop-out on a SINGLE missed VBlank (dvbl == 2) */
+    vbl += 2u;
+    f540_vbl_step(vbl, 0u, 0u);
+    if (g_f540_lock60 != 0u) return 11;
+
+    /* Re-lock with odd seed (curf=1 ^ qd=0 = 1), then verify split-screen 2nd window (dvbl==0) safely disables shift */
+    vbl += 1u;
+    f540_vbl_step(vbl, 1u, 0u);
+    if (g_f540_lock60 != 1u || g_f540_parity != 1u) return 12;
+    f540_vbl_step(vbl, 1u, 0u); /* dvbl == 0 */
+    if (g_f540_lock60 != 0u) return 13;
+
+    printf("PASS f540_field_shift_production\n");
+    return 0;
+}
+`
+	dir := t.TempDir()
+	src := filepath.Join(dir, "f540_driver.c")
+	exe := filepath.Join(dir, "f540_driver")
+	if runtime.GOOS == "windows" {
+		exe += ".exe"
+	}
+	if err := os.WriteFile(src, []byte(driver), 0644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(gcc, "-O2", "-Wall", "-Wextra", "-Werror", src, "-o", exe, "-lm")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("compile failed: %v\n%s", err, out)
+	}
+	if out, err := exec.Command(exe).CombinedOutput(); err != nil {
+		t.Fatalf("f540 driver failed: %v\n%s", err, out)
 	}
 }
