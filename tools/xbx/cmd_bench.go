@@ -289,7 +289,7 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 						return err
 					}
 					var gownTotal uint32
-					runPass := func(acc []sceneAcc, envOut **BenchEnv) error {
+					runPass := func(acc []sceneAcc, envOut **BenchEnv, checkGown bool) error {
 						infos, err := s.X.Streams(s.Soon())
 						if err != nil {
 							return err
@@ -304,6 +304,13 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 						}
 						lookup := tableLookup(t)
 						poke := func(a uint32, d xbs, tag string) error { return s.X.poke1(a, d, tag, s.Soon()) }
+						poke32 := func(a, v uint32, tag string) error { return poke(a, appendU32(nil, v), tag) }
+						lookupAny := func(a, b string) (uint32, error) {
+							if v, e := lookup(a); e == nil {
+								return v, nil
+							}
+							return lookup(b)
+						}
 						var addrs [6]uint32
 						for i, name := range xsplit("dv_avail_tot,dv_avail_min,dv_avail_now,dv_mem,dv_img,telem_vp", ",") {
 							if addrs[i], err = lookup(name); err != nil {
@@ -319,7 +326,7 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 							if pmA, e2 := lookup("g_slow_pm"); e2 == nil {
 								if b, ok, err := s.X.peek1(tscA, 4, s.Soon()); err == nil && ok && len(b) == 4 {
 									if tsc := le32(b, 0); tsc > 900 && tsc <= 4000 {
-										if err = poke(pmA, appendU32(nil, min(max((tsc*1000+366)/733, 1000), 4000)), "g_slow_pm"); err != nil {
+										if err = poke32(pmA, min(max((tsc*1000+366)/733, 1000), 4000), "g_slow_pm"); err != nil {
 											return err
 										}
 									}
@@ -331,27 +338,23 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 							if mpAddr, err = lookup("mem_press_force"); err != nil {
 								return xef("mem_press_force: %v", err)
 							}
-							defer func() { _ = poke(mpAddr, appendU32(nil, 0), "mp off") }()
+							defer func() { _ = poke32(mpAddr, 0, "mp off") }()
 						}
 						var gownChkA, gownFirstA uint32
-						if *gownChk {
-							if gownChkA, err = lookup("OCC_gown_chk"); err != nil {
-								if gownChkA, err = lookup("gown_chk"); err != nil {
-									return xef("gown-chk: lookup gown_chk failed: %v", err)
-								}
+						if *gownChk && checkGown {
+							if gownChkA, err = lookupAny("OCC_gown_chk", "gown_chk"); err != nil {
+								return xef("gown-chk: lookup gown_chk failed: %v", err)
 							}
-							if gownFirstA, err = lookup("OCC_gown_first"); err != nil {
-								if gownFirstA, err = lookup("gown_first"); err != nil {
-									return xef("gown-chk: lookup gown_first failed: %v", err)
-								}
+							if gownFirstA, err = lookupAny("OCC_gown_first", "gown_first"); err != nil {
+								return xef("gown-chk: lookup gown_first failed: %v", err)
 							}
-							if err = poke(gownFirstA+28, appendU32(nil, 0), "gown_first[7] reset"); err != nil {
+							if err = poke32(gownFirstA+28, 0, "gown_first[7] reset"); err != nil {
 								return xef("gown-chk: reset gown_first[7]: %v", err)
 							}
-							if err = poke(gownChkA, appendU32(nil, 2), "gown_chk=2"); err != nil {
+							if err = poke32(gownChkA, 2, "gown_chk=2"); err != nil {
 								return xef("gown-chk: enable gown_chk=2: %v", err)
 							}
-							defer func() { _ = poke(gownChkA, appendU32(nil, 0), "gown_chk=0") }()
+							defer func() { _ = poke32(gownChkA, 0, "gown_chk=0") }()
 						}
 						med := func(d *xfl, v xfl) {
 							if len(v) > 0 {
@@ -361,7 +364,7 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 						}
 						for i, tg := range targets {
 							if *memPressure {
-								if err = poke(mpAddr, appendU32(nil, 1), "mp on"); err != nil {
+								if err = poke32(mpAddr, 1, "mp on"); err != nil {
 									return err
 								}
 								time.Sleep(benchMemPressSettle)
@@ -382,7 +385,7 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 							med(&a.cpuMeds, cms)
 							med(&a.gpuMeds, gms)
 						}
-						if *gownChk {
+						if *gownChk && checkGown {
 							b, ok, perr := s.X.peek1(gownFirstA, 32, s.Soon())
 							if perr != nil || !ok || len(b) != 32 {
 								return xef("gown-chk: peek gown_first failed: ok=%v len=%d err=%v", ok, len(b), perr)
@@ -510,7 +513,7 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 					var baseEnv, headEnv *BenchEnv
 					if !ab {
 						for range *samples {
-							mustSOK(runPass(headAcc, &headEnv))
+							mustSOK(runPass(headAcc, &headEnv, true))
 							mustSOK(peekCov())
 						}
 						r := summarizeBench(s.Hello.Tag, targets, headAcc, *ramCap)
@@ -571,7 +574,7 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 									}
 								}
 								if err == nil {
-									err = runPass(accs[k], [2]**BenchEnv{&baseEnv, &headEnv}[k])
+									err = runPass(accs[k], [2]**BenchEnv{&baseEnv, &headEnv}[k], k == 1)
 								}
 							}
 							if err == nil && k == 1 && *smoke1080i && i == *samples-1 {

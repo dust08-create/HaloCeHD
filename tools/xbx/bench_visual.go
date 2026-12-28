@@ -25,14 +25,21 @@ const (
 	defaultFlickerBlockPct   = 0.005
 )
 
-func loadImageFile(path string) (image.Image, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
+func loadImages(paths ...string) ([]image.Image, error) {
+	out := make([]image.Image, len(paths))
+	for i, p := range paths {
+		f, err := os.Open(p)
+		if err != nil {
+			return nil, err
+		}
+		img, _, decErr := image.Decode(f)
+		f.Close()
+		if decErr != nil {
+			return nil, decErr
+		}
+		out[i] = img
 	}
-	defer f.Close()
-	img, _, err := image.Decode(f)
-	return img, err
+	return out, nil
 }
 
 func compareImages(scene string, a, b image.Image, meanThresh, blockPct float64) VisualDiffResult {
@@ -40,71 +47,56 @@ func compareImages(scene string, a, b image.Image, meanThresh, blockPct float64)
 	if ba.Dx() != bb.Dx() || ba.Dy() != bb.Dy() || ba.Dx() == 0 || ba.Dy() == 0 {
 		return VisualDiffResult{Scene: scene, OK: false, Reason: fmt.Sprintf("dimension mismatch %v vs %v", ba.Size(), bb.Size())}
 	}
-	w, h := ba.Dx(), ba.Dy()
-	tot := w * h
+	w, h, changed := ba.Dx(), ba.Dy(), 0
+	tot, sum := w*h, 0.0
 	mask := make([]bool, tot)
-	var sumDelta float64
-	changed := 0
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
+	ad := func(u, v uint32) int {
+		if d := int(u>>8) - int(v>>8); d < 0 {
+			return -d
+		}
+		return int(u>>8) - int(v>>8)
+	}
+	for y := range h {
+		for x := range w {
 			r1, g1, b1, _ := a.At(ba.Min.X+x, ba.Min.Y+y).RGBA()
 			r2, g2, b2, _ := b.At(bb.Min.X+x, bb.Min.Y+y).RGBA()
-			dr := absDiff(int(r1>>8), int(r2>>8))
-			dg := absDiff(int(g1>>8), int(g2>>8))
-			db := absDiff(int(b1>>8), int(b2>>8))
-			d := float64(dr+dg+db) / 3.0
-			sumDelta += d
+			d := float64(ad(r1, r2)+ad(g1, g2)+ad(b1, b2)) / 3.0
+			sum += d
 			if d > defaultVisualPxThresh {
 				mask[y*w+x] = true
 				changed++
 			}
 		}
 	}
-	maxBlk := largestConnectedComponent(mask, w, h)
-	mean := sumDelta / float64(tot)
-	res := VisualDiffResult{
-		Scene: scene, MeanDelta: mean,
-		ChangedPct: 100.0 * float64(changed) / float64(tot),
-		MaxBlockPx: maxBlk, OK: true,
-	}
-	blkLim := max(int(float64(tot)*blockPct), 16)
+	maxBlk, mean, blkLim := largestConnectedComponent(mask, w, h), sum/float64(tot), max(int(float64(tot)*blockPct), 16)
+	res := VisualDiffResult{Scene: scene, MeanDelta: mean, ChangedPct: 100.0 * float64(changed) / float64(tot), MaxBlockPx: maxBlk, OK: true}
 	if mean > meanThresh {
-		res.OK = false
-		res.Reason = fmt.Sprintf("mean_delta %.2f > %.2f", mean, meanThresh)
+		res.OK, res.Reason = false, fmt.Sprintf("mean_delta %.2f > %.2f", mean, meanThresh)
 	} else if maxBlk >= blkLim {
-		res.OK = false
-		res.Reason = fmt.Sprintf("contiguous changed block %dpx >= %dpx", maxBlk, blkLim)
+		res.OK, res.Reason = false, fmt.Sprintf("contiguous changed block %dpx >= %dpx", maxBlk, blkLim)
 	}
 	return res
 }
 
 func ComparePNGs(scene, basePath, headPath string) (VisualDiffResult, error) {
-	a, err := loadImageFile(basePath)
+	imgs, err := loadImages(basePath, headPath)
 	if err != nil {
 		return VisualDiffResult{}, err
 	}
-	b, err := loadImageFile(headPath)
-	if err != nil {
-		return VisualDiffResult{}, err
-	}
-	return compareImages(scene, a, b, defaultVisualMeanThresh, defaultVisualBlockPct), nil
+	return compareImages(scene, imgs[0], imgs[1], defaultVisualMeanThresh, defaultVisualBlockPct), nil
 }
 
 func CheckFlickerBurst(scene string, paths []string) (VisualDiffResult, error) {
 	if len(paths) < 2 {
 		return VisualDiffResult{Scene: scene, OK: false, Reason: "need >= 2 burst frames"}, nil
 	}
-	prev, err := loadImageFile(paths[0])
+	imgs, err := loadImages(paths...)
 	if err != nil {
 		return VisualDiffResult{}, err
 	}
 	worst := VisualDiffResult{Scene: scene, OK: true}
-	for i := 1; i < len(paths); i++ {
-		cur, err := loadImageFile(paths[i])
-		if err != nil {
-			return VisualDiffResult{}, err
-		}
-		r := compareImages(scene, prev, cur, defaultFlickerMeanThresh, defaultFlickerBlockPct)
+	for i := 1; i < len(imgs); i++ {
+		r := compareImages(scene, imgs[i-1], imgs[i], defaultFlickerMeanThresh, defaultFlickerBlockPct)
 		if !r.OK {
 			r.Reason = fmt.Sprintf("flicker frame %d->%d: %s", i-1, i, r.Reason)
 			return r, nil
@@ -112,48 +104,30 @@ func CheckFlickerBurst(scene string, paths []string) (VisualDiffResult, error) {
 		if r.MeanDelta > worst.MeanDelta {
 			worst = r
 		}
-		prev = cur
 	}
 	return worst, nil
 }
 
-func absDiff(a, b int) int {
-	if a > b {
-		return a - b
-	}
-	return b - a
-}
-
 func largestConnectedComponent(mask []bool, w, h int) int {
-	vis := make([]bool, len(mask))
-	best := 0
-	q := make([]int, 0, 256)
+	vis, best, q := make([]bool, len(mask)), 0, make([]int, 0, 256)
 	for i, on := range mask {
 		if !on || vis[i] {
 			continue
 		}
-		vis[i] = true
-		q = append(q[:0], i)
 		cnt := 0
+		vis[i], q = true, append(q[:0], i)
 		for len(q) > 0 {
 			cur := q[len(q)-1]
 			q = q[:len(q)-1]
 			cnt++
 			x, y := cur%w, cur/w
-			for _, nb := range [4][2]int{{x - 1, y}, {x + 1, y}, {x, y - 1}, {x, y + 1}} {
-				nx, ny := nb[0], nb[1]
-				if nx >= 0 && nx < w && ny >= 0 && ny < h {
-					ni := ny*w + nx
-					if mask[ni] && !vis[ni] {
-						vis[ni] = true
-						q = append(q, ni)
-					}
+			for _, ni := range [4]int{cur - 1, cur + 1, cur - w, cur + w} {
+				if ni >= 0 && ni < len(mask) && (ni/w == y || ni%w == x) && mask[ni] && !vis[ni] {
+					vis[ni], q = true, append(q, ni)
 				}
 			}
 		}
-		if cnt > best {
-			best = cnt
-		}
+		best = max(best, cnt)
 	}
 	return best
 }
