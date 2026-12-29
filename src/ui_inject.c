@@ -11,6 +11,7 @@
  * reflexive (80 B: dependency at 0 with the id at +0xC, v at +0x36). ustr: {count, ptr, 0, refs[count]} of 20 B refs {bytes, 0, 0, ptr, 0}.
  * Integer-only (no SSE / MMX). SIMD: rejected (an MMX copy saves at most 0.2 ms per map load and needs EMMS and FPU state save). */
 #include "stock/stock.h"
+#include "memory.h"
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")
 #pragma GCC optimize("Os")
@@ -480,24 +481,81 @@ static u32 ui_build(u32 orig)
     return 1;
 }
 
-/* Runs after every map load (the hook in 20_menu.asm: pushad / pushfd around the call); acts on ui.map only. */
+/* Runs after every map load (the hook in 20_menu.asm: pushad / pushfd around the call); acts on ui.map only.
+ * #1380 Wave A: g_ui_scratch is lifecycle-gated STEPPED (0 -> 256 KB) via src/memory.c (0 B at boot and during all gameplay). */
+#define MEM_OWN_UI_SCRATCH 0x4101u
+static mem_handle_t g_ui_scratch_h;
+static const mem_contract_t k_ui_scratch_c = {
+    .req = {
+        .owner_id     = MEM_OWN_UI_SCRATCH,
+        .align        = 0x1000u,
+        .min_bytes    = 0u,
+        .target_bytes = UI_SCRATCH,
+        .max_bytes    = UI_SCRATCH,
+        .flags        = 90u,
+        .lifetime     = (uint8_t)MEM_LIFE_PERM,
+        .mem_class    = (uint8_t)MEM_CLASS_CPU,
+        .oom_policy   = (uint8_t)MEM_OOM_REFUSE,
+        .reserved     = 0u,
+    },
+    .step_bytes = UI_SCRATCH,
+    .profile    = (uint8_t)MEM_PROFILE_STEPPED,
+    .zone       = (uint8_t)MEM_ZONE_GENERAL,
+    .reserved   = 0u,
+};
+MEM_CONTRACT_STATIC_CHECK(MEM_PROFILE_STEPPED, MEM_LIFE_PERM, 0u, UI_SCRATCH, UI_SCRATCH, UI_SCRATCH, 90u);
+
+static void ui_scratch_release(void)
+{
+    if (g_ui_scratch_h.id) mem_release(&g_ui_scratch_h);
+    g_ui_scratch = 0u;
+    g_ui_bump = 0u;
+    mod_newtags = 0u;
+    g_sv_status_buf = 0;
+    g_sv_help_refs = 0u;
+    g_sv_ui = 0;
+#ifdef SAVES_FOLDER
+    svs_ptr = 0u;
+#endif
+}
+
+static u32 ui_scratch_acquire(void)
+{
+    if (g_ui_scratch_h.id && g_ui_scratch_h.base_addr) {
+        g_ui_scratch = g_ui_scratch_h.base_addr;
+        return g_ui_scratch;
+    }
+    if (mem_acquire(&k_ui_scratch_c, &g_ui_scratch_h) != (u32)MEM_ST_GRANTED || !g_ui_scratch_h.base_addr) {
+        g_ui_scratch = 0u;
+        return 0u;
+    }
+    g_ui_scratch = g_ui_scratch_h.base_addr;
+    return g_ui_scratch;
+}
+
 void ui_inject(void)
 {
     u32 hdr, cnt, orig, i, c;
     g_ui_inject_status = 2;
-    if (!g_ui_scratch) return;
     hdr = W32(STK_TAG_HEADER, 0);
     if (!hdr) return;
     g_ui_inject_status = 3;
     cnt = W32(hdr, 0x0C);
-    if (ud_wait && cnt != UI_TAGS && cnt != UI_TAGS + K_TOTAL) ud_loaded();   /* #786: a level loaded since the faster disk mode was applied */
+    if (cnt != UI_TAGS && cnt != UI_TAGS + K_TOTAL) {
+        if (ud_wait) ud_loaded();                   /* #786: a level loaded since the faster disk mode was applied */
+        ui_scratch_release();                       /* #1380 Wave A: 0 B resident during all gameplay maps */
+        return;
+    }
     if (cnt == UI_TAGS + K_TOTAL) {                 /* tag data still carries our edits (map not re-read) but the engine reset the tag array global */
-        if (!mod_newtags) return;
+        if (!mod_newtags || !g_ui_scratch) return;
         W32(STK_TAG_ARRAY, 0) = mod_newtags;
         g_ui_inject_status = 6;
         return;
     }
-    if (cnt != UI_TAGS) return;                     /* not ui.map (or unexpected build) */
+    if (!ui_scratch_acquire()) {                    /* lazy acquire on ui.map load (PASSIVE_LEVEL, interrupts enabled) */
+        g_ui_inject_status = 2;
+        return;
+    }
     orig = W32(STK_TAG_ARRAY, 0);
     g_ui_inject_status = 4;                         /* verify templates + scenario name, collect data ptrs */
     for (i = 0; mod_tmpl_check[i].index != 0xFFFFFFFFu; i++) {
@@ -514,11 +572,10 @@ void ui_inject(void)
     ui_wp_on(c);
 }
 
-/* Boot (kernel_init, after the kernel exports resolve): the scratch block for the injection. Keep clear of Halo's fixed tag region (phys
- * 0x3A6000-0x19A6000). */
+/* Boot (kernel_init): defer allocation until ui.map loads (0 B boot & gameplay floor, #1380 Wave A). */
 void ui_boot(void)
 {
-    g_ui_scratch = MEM_KALLOC(UI_SCRATCH, 0x01A00000u, 0x03FFFFFFu, 0x1000u, 4u);
+    ui_scratch_release();
 }
 
 #pragma GCC pop_options
