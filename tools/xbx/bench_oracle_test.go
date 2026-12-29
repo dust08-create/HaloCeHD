@@ -89,6 +89,142 @@ func TestVisualDiffGroundboxAndFlicker(t *testing.T) {
 	if r, err := CheckFlickerBurst("a30", []string{pBase, pMiss, pBase}); err != nil || r.OK {
 		t.Fatalf("expected 1-frame flicker burst to fail, got err=%v res=%+v", err, r)
 	}
+
+	// Monotonic animation drift (12x16 box shifting x -> x+4 -> x+8 across f0,f1,f2):
+	// inter-frame delta ~5.21 > 1.50, but d02 ~10.42 >= d01 -> must PASS (#1408).
+	mkBox := func(bg, fg color.RGBA, x0, y0, w, h int) *image.RGBA {
+		img := mk(bg, false)
+		for y := y0; y < y0+h; y++ {
+			for x := x0; x < x0+w; x++ {
+				img.SetRGBA(x, y, fg)
+			}
+		}
+		return img
+	}
+	black := color.RGBA{0, 0, 0, 255}
+	pDrift0, pDrift1, pDrift2 := filepath.Join(dir, "d0.png"), filepath.Join(dir, "d1.png"), filepath.Join(dir, "d2.png")
+	save(pDrift0, mkBox(sky, black, 10, 20, 12, 16))
+	save(pDrift1, mkBox(sky, black, 14, 20, 12, 16))
+	save(pDrift2, mkBox(sky, black, 18, 20, 12, 16))
+	if r, err := CheckFlickerBurst("a50_marines", []string{pDrift0, pDrift1, pDrift2}); err != nil || !r.OK {
+		t.Fatalf("monotonic drift must pass, got err=%v res=%+v", err, r)
+	}
+
+	// Non-catastrophic alternating A->B->A flicker (8x8 box = 1.56%, mean_delta ~2.60 < 12): must FAIL.
+	pSmallPop := filepath.Join(dir, "small_pop.png")
+	save(pSmallPop, mkBox(sky, black, 20, 20, 8, 8))
+	if r, err := CheckFlickerBurst("a30_pop", []string{pBase, pSmallPop, pBase}); err != nil || r.OK {
+		t.Fatalf("A-B-A flicker must fail, got err=%v res=%+v", err, r)
+	}
+
+	// Localized small A->B->A oscillating block (6x6 = 0.88%, mean_delta ~1.46 < 1.50): must FAIL via block check.
+	pTinyPop := filepath.Join(dir, "tiny_pop.png")
+	save(pTinyPop, mkBox(sky, black, 20, 20, 6, 6))
+	if r, err := CheckFlickerBurst("a30_tiny", []string{pBase, pTinyPop, pBase}); err != nil || r.OK {
+		t.Fatalf("localized A-B-A block flicker must fail, got err=%v res=%+v", err, r)
+	}
+
+	// Global subtle A->B->A flash (brightness +8 across whole frame, oscBlk == 0): must FAIL via global ratio.
+	pBright := filepath.Join(dir, "bright.png")
+	save(pBright, mk(color.RGBA{128, 168, 228, 255}, false))
+	if r, err := CheckFlickerBurst("a30_flash", []string{pBase, pBright, pBase}); err != nil || r.OK {
+		t.Fatalf("global A-B-A flash must fail, got err=%v res=%+v", err, r)
+	}
+
+	// Catastrophic single-step flash (non-returning A->B->B, 21.5% block / mean_delta ~35.8): must FAIL.
+	if r, err := CheckFlickerBurst("a30_cat", []string{pBase, pMiss, pMiss}); err != nil || r.OK {
+		t.Fatalf("catastrophic single-step flash must fail, got err=%v res=%+v", err, r)
+	}
+}
+
+func TestBenchGownNotArmedDuringTimedPassAndFailClosed(t *testing.T) {
+	oldSettle := benchGownSettle
+	benchGownSettle = 0
+	t.Cleanup(func() { benchGownSettle = oldSettle })
+
+	const (
+		aGownChk   = fakeBase + 0x224
+		aGownFirst = fakeBase + 0x228
+	)
+	setup := func(t *testing.T, injectViolation bool) (*benchFake, *map[string][]uint32, *uint32) {
+		t.Helper()
+		bf := newBenchFake(t)
+		pokes := map[string][]uint32{}
+		var maxDuringTimed uint32
+		origPoke := bf.env.f.onPoke
+		bf.env.f.onPoke = func(addr uint32, d []byte) {
+			origPoke(addr, d)
+			if addr == aGownChk && len(d) >= 4 {
+				v := binary.LittleEndian.Uint32(d)
+				pokes[bf.env.f.tag] = append(pokes[bf.env.f.tag], v)
+				if v == 2 && injectViolation {
+					binary.LittleEndian.PutUint32(bf.env.f.mem[aGownFirst-fakeBase+28:], 3)
+				}
+			}
+		}
+		origFrame := bf.frameUS
+		bf.frameUS = func(tag string, seq uint32) uint32 {
+			if gc := binary.LittleEndian.Uint32(bf.env.f.mem[aGownChk-fakeBase:]); gc > maxDuringTimed {
+				maxDuringTimed = gc
+			}
+			return origFrame(tag, seq)
+		}
+		return bf, &pokes, &maxDuringTimed
+	}
+
+	baseFile := locFile(t, "tbase.xbe", []byte("base-xbe-bytes"))
+	headFile := locFile(t, "thead.xbe", []byte("head-xbe-bytes"))
+
+	// 1. AB mode with visual-oracle=true: gown_chk=2 runs ONLY during head captureStill, never during timed runPass.
+	bf, pokes, maxTimed := setup(t, false)
+	code, out, errs := bf.env.run("bench", "--scenes", "a30_sun", "--samples", "1", "--frames", "8",
+		"--base", baseFile, "--head", headFile, "--json")
+	if code != ExitOK || *maxTimed != 0 {
+		t.Fatalf("AB vis=true: exit=%d maxDuringTimed=%d\nout=%s\nerr=%s", code, *maxTimed, out, errs)
+	}
+	if len((*pokes)["tbase"]) != 0 || len((*pokes)["thead"]) != 2 || (*pokes)["thead"][0] != 2 || (*pokes)["thead"][1] != 0 {
+		t.Fatalf("AB vis=true gown pokes = %v, want base=[] head=[2 0]", *pokes)
+	}
+	if !strings.Contains(out, `"gown_violations": 0`) {
+		t.Fatalf("expected gown_violations=0 in receipt, got:\n%s", out)
+	}
+
+	// 2. AB mode with visual-oracle=false: gown_chk=0 during timed runPass, armed [2,0] in post-pass settle on head.
+	bf, pokes, maxTimed = setup(t, false)
+	code, out, errs = bf.env.run("bench", "--scenes", "a30_sun", "--samples", "1", "--frames", "8",
+		"--base", baseFile, "--head", headFile, "--visual-oracle=false", "--json")
+	if code != ExitOK || *maxTimed != 0 {
+		t.Fatalf("AB vis=false: exit=%d maxDuringTimed=%d\nout=%s\nerr=%s", code, *maxTimed, out, errs)
+	}
+	if len((*pokes)["tbase"]) != 0 || len((*pokes)["thead"]) != 2 || (*pokes)["thead"][0] != 2 || (*pokes)["thead"][1] != 0 {
+		t.Fatalf("AB vis=false gown pokes = %v, want base=[] head=[2 0]", *pokes)
+	}
+
+	// 3. Fail-closed on head violation in AB mode, and gown_chk restored to 0 via defer.
+	bf, _, _ = setup(t, true)
+	code, out, errs = bf.env.run("bench", "--scenes", "a30_sun", "--samples", "1", "--frames", "8",
+		"--base", baseFile, "--head", headFile, "--json")
+	if code == ExitOK || !strings.Contains(out+errs, "gown_chk=2 violation: total=3") {
+		t.Fatalf("AB violation must fail closed: exit=%d\nout=%s\nerr=%s", code, out, errs)
+	}
+	if got := binary.LittleEndian.Uint32(bf.env.f.mem[aGownChk-fakeBase:]); got != 0 {
+		t.Fatalf("gown_chk must be restored to 0 on violation, got %d", got)
+	}
+
+	// 4. Single mode: gown_chk=0 during timed runPass, armed [2,0] after timed pass, and fails closed on violation.
+	bf, pokes, maxTimed = setup(t, false)
+	code, out, errs = bf.env.run("bench", "--scenes", "a30_sun", "--samples", "1", "--frames", "8", "--json")
+	if code != ExitOK || *maxTimed != 0 || len((*pokes)["tfake"]) != 2 || (*pokes)["tfake"][0] != 2 || (*pokes)["tfake"][1] != 0 {
+		t.Fatalf("single clean: exit=%d maxDuringTimed=%d pokes=%v\nout=%s\nerr=%s", code, *maxTimed, *pokes, out, errs)
+	}
+	bf, _, _ = setup(t, true)
+	code, out, errs = bf.env.run("bench", "--scenes", "a30_sun", "--samples", "1", "--frames", "8", "--json")
+	if code == ExitOK || !strings.Contains(out+errs, "gown_chk=2 violation: total=3") {
+		t.Fatalf("single violation must fail closed: exit=%d\nout=%s\nerr=%s", code, out, errs)
+	}
+	if got := binary.LittleEndian.Uint32(bf.env.f.mem[aGownChk-fakeBase:]); got != 0 {
+		t.Fatalf("single gown_chk must be restored to 0 on violation, got %d", got)
+	}
 }
 
 func TestSmoke1080iRestoresPrevResAndChecksVblMidNeq(t *testing.T) {
