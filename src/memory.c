@@ -353,6 +353,13 @@ static void mem_chunk_trim_idle(u32 need_pg)
 
 void mem_trim_all_idle(void) { mem_chunk_trim_idle(0xFFFFFFFFu); }
 
+/* #1380 Wave B1: allocate one 4 KB contiguous low-64M page for MmPersistContiguousMemory
+ * LaunchDataPage during warm self-relaunch (sv_relaunch_self); 0 B resident during boot/menu/gameplay. */
+void *mem_alloc_persist_page(void)
+{
+    return (void *)MEM_KALLOC(0x1000u, 0u, 0x03FFFFFFu, 0x1000u, 4u);
+}
+
 /* #1351: On-demand chunk refill after mem_trim_all_idle() frees chunks during mode switches.
  * Respects kernel headroom (rsv_pg), MEM_LOW_DMA_CAP, and MEM_MAX_CHUNKS. */
 static u32 mem_chunk_refill(u8 zone, u32 need_bytes, u32 low64)

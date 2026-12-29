@@ -12,8 +12,12 @@
  * tick AND the node matrices + bounds still hold what that computation wrote (checksum: nothing else touched
  * them), the call would write the same bits -> skipped. nmx_on: 0 = stock, 1 = VERIFY (always compute; count
  * would-skips whose fresh result differs from the stored checksum = nmx_bad: must stay 0 on HW), 2 = skip. */
+#include "memory.h"
 #define NMX_N   2048u
 #define NMX_FP  17u
+#define TICK_NMX_BYTES   (((NMX_N * (sizeof(struct nmx_e) + 4u + 1u)) + 0xFFFu) & ~0xFFFu) /* 44 KiB (45,056 B) */
+#define TICK_TKD_BYTES   (NMX_N * sizeof(struct tkd_s))                                    /* 64 KiB (65,536 B) */
+#define TICK_TOTAL_BYTES (TICK_NMX_BYTES + TICK_TKD_BYTES)                                 /* 108 KiB (110,592 B) */
 /* 16 B entries (P3 lines are 32 B: 84 B entries + the output-matrix checksum = ~13 cache misses per check,
  * ~1 us - as much as half the computation it saved) */
 struct nmx_e { u32 h, f1, f2, ck; };
@@ -128,14 +132,76 @@ static struct tkd_s *tkd_st;
 static u32 tkd_cur = 5u;                          /* this call's class (post) */
 static const u8 *tkd_rt;                          /* this call's group root (post) */
 static u32 tkd_rth;
-static int tkd_alloc(void)
+static mem_handle_t tick_h_tbl;                   /* #1380 Wave B1: unified MEM_LIFE_MAP STEPPED tick_tables (0 -> 44 -> 108 KiB) */
+static void *tick_tbl_base;
+
+MEM_CLIENT_CHECK(MEM_PROFILE_STEPPED, MEM_LIFE_MAP, 0u, TICK_TOTAL_BYTES, TICK_TOTAL_BYTES,
+                 4096u, MEM_PRIO_DEFAULT, 0u, PQ_TICK);
+
+static void tick_tables_rebind(void *base, uint32_t granted, void *ctx)
 {
     u32 k;
-    if (tkd_st) return 1;
-    tkd_st = EXALLOC_OCC(NMX_N * sizeof(struct tkd_s));
-    if (!tkd_st) return 0;
-    for (k = 0; k < NMX_N; k++) { tkd_st[k].h = 0; tkd_st[k].gh = 0; }
-    return 1;
+    (void)ctx;
+    if (!base || granted < TICK_NMX_BYTES) {
+        tick_tbl_base = 0;
+        nmx_t = 0; nmx_fck = 0; nmx_nn = 0; tkd_st = 0;
+        return;
+    }
+    if (base != tick_tbl_base) {
+        nmx_t = (struct nmx_e *)base;
+        nmx_fck = (u32 *)(nmx_t + NMX_N);
+        nmx_nn = (u8 *)(nmx_fck + NMX_N);
+        for (k = 0; k < NMX_N; k++) nmx_t[k].h = 0u;
+    }
+    if (granted >= TICK_TOTAL_BYTES) {
+        struct tkd_s *nt = (struct tkd_s *)((u8 *)base + TICK_NMX_BYTES);
+        if (nt != tkd_st) {
+            tkd_st = nt;
+            for (k = 0; k < NMX_N; k++) { tkd_st[k].h = 0u; tkd_st[k].gh = 0u; }
+        }
+    } else {
+        tkd_st = 0;
+    }
+    tick_tbl_base = base;
+}
+
+static void tick_tables_release(void)
+{
+    if (tick_h_tbl.id) mem_release(&tick_h_tbl);
+    tick_tbl_base = 0;
+    nmx_t = 0; nmx_fck = 0; nmx_nn = 0; tkd_st = 0;
+}
+
+static int tick_tables_ensure(u32 want_tkd)
+{
+    u32 want_b = want_tkd ? TICK_TOTAL_BYTES : TICK_NMX_BYTES;
+    if (*(volatile const u16 *)STK_MAP_TYPE == 2u) {
+        if (tick_h_tbl.id) tick_tables_release();
+        return 0;
+    }
+    if (!tick_h_tbl.id) {
+        static const mem_client_desc_t d = {
+            .contract = { .req = { 0xC119u, 64u, 0u, TICK_TOTAL_BYTES, TICK_TOTAL_BYTES,
+                (u16)MEM_PRIO_DEFAULT, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU,
+                (u8)MEM_OOM_DEGRADE, 0u }, .step_bytes = 4096u,
+                .profile = (u8)MEM_PROFILE_STEPPED, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0u },
+            .fixed_hdr_bytes = 0u, .elem_bytes = 4096u, .grow_quantum = 4096u,
+            .disk_max_bytes = 0u, .on_rebind = tick_tables_rebind, .ctx = 0,
+            .client_id = 0xC119u, .pf_stage = PQ_TICK, .domain = GOV_DOM_CPU_CACHE, .base_prio = MEM_PRIO_DEFAULT
+        };
+        if (mem_bind_client(&tick_h_tbl, &d) > (u32)MEM_ST_DEGRADED) return 0;
+    } else if (mem_pending_shrink(&tick_h_tbl)) {
+        (void)mem_ack_shrink(&tick_h_tbl, MEM_REPORT_NONE);
+        tick_tables_rebind((void *)(uintptr_t)tick_h_tbl.base_addr, tick_h_tbl.granted_bytes, 0);
+    } else if ((want_tkd && !tkd_st) || (!want_tkd && !nmx_t)) {
+        (void)mem_need(&tick_h_tbl, want_b >> 12);
+    }
+    return want_tkd ? (tkd_st != 0) : (nmx_t != 0);
+}
+
+static int tkd_alloc(void)
+{
+    return tkd_st ? 1 : tick_tables_ensure(1u);
 }
 static inline u32 tkd_tick(void) { u32 g = *(const u32 *)0x2F8CA0; return g ? *(const u32 *)(g + 0xC) : 0u; }
 static const u8 *tkg_obj(u32 h, u32 hdr, u32 max)
@@ -333,7 +399,7 @@ static u32 nmx_sk_h;                 /* the handle whose node matrices were just
 u32 nmx_pre(u32 handle)
 {
     S291_SCOPE(S9_NMPRE);                           /* #291 S0 */
-    u32 hdr, i, def, f1, f2, n;
+    u32 hdr, def, f1, f2, n;
     const u8 *o;
     struct nmx_e *e;
 #ifdef DETCTR
@@ -351,12 +417,7 @@ u32 nmx_pre(u32 handle)
     if (o[0x64] <= 1u && tkd_pre(handle, o, hdr)) return 1;   /* tick detail (animated bipeds / vehicles) */
     if (!nmx_on || tkd_cur < 5u || *(const u32 *)(o + 0x7C) != 0xFFFFFFFFu) return 0;   /* (animated: never exact-skipped) */
     nmx_calls++;
-    if (!nmx_t) {
-        nmx_t = EXALLOC_OCC(NMX_N * (sizeof(struct nmx_e) + 4 + 1));
-        if (!nmx_t) { nmx_on = 0; return 0; }
-        nmx_fck = (u32 *)(nmx_t + NMX_N); nmx_nn = (u8 *)(nmx_fck + NMX_N);
-        for (i = 0; i < NMX_N; i++) nmx_t[i].h = 0;
-    }
+    if (!nmx_t && !tick_tables_ensure(0u)) { return 0; }
     e = &nmx_t[handle & (NMX_N - 1u)];
     __builtin_prefetch(e);
     __builtin_prefetch(o); __builtin_prefetch(o + 0x20); __builtin_prefetch(o + 0x40);

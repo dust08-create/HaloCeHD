@@ -149,6 +149,7 @@ uint32_t               mem_elastic_bind(const mem_handle_t *h, uint16_t client_i
 uint32_t               mem_elastic_unbind(const mem_handle_t *h);
 uint32_t               mem_elastic_snapshot(mem_elastic_stat_t *out, uint32_t cap);
 uint32_t               mem_ensure(mem_handle_t *h, uint32_t need_bytes);
+void                  *mem_alloc_persist_page(void);
 uint32_t               mem_map_end(void);
 uint32_t               mem_frame_leak_count(void);
 const mem_oom_fault_t *mem_last_oom_fault(void);

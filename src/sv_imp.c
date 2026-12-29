@@ -255,7 +255,7 @@ void sv_relaunch_self(void)
     if (!g_oxos) return;
     img = (const struct fx_astr *)kx_export(326);               /* XeImageFileName */
     if (!img || !img->buf || !img->len) return;
-    pg = (u8 *)MEM_KALLOC(0x1000u, 0, 0x03FFFFFFu, 0x1000u, 4u);
+    pg = (u8 *)mem_alloc_persist_page();
     if (!pg) return;
     { u32 z = (u32)pg, zn = 0x1000u; __asm__ volatile("rep stosb" : "+D"(z), "+c"(zn) : "a"(0) : "memory"); }
     in = img->len;
