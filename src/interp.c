@@ -1,16 +1,19 @@
-/* interp.c - Interpolation v2 (#95, #260): universal SE(3) rigid-parent & canonical-alpha
- * (included by occ.c: MMX / SSE1 only, -march=pentium3 -Os -mno-sse2, cdecl, xmm0-7 saved by asm).
+/* interp.c - Interpolation v2 (#95): universal SE(3) rigid-parent attachments + constant-lag
+ * alpha & observer camera interpolation (included by occ.c: MMX / SSE1 only, -march=pentium3
+ * -Os -mno-sse2, cdecl, xmm0-7 saved by asm).
  *
- *   1. Canonical alpha = frac timeline (t_render = (T - 1) + alpha, zero ip_fmax ratchet):
- *      monotonic per 30 Hz sim tick T, clean reset on tick advance/cut/load, exact 1.0f
- *      pass-through and 0 B RAM in main menu (STK_MAP_TYPE == 2) and locked 30 FPS.
- *   2. director_update (0xBD90F) & observer_update (0xBD92D) run on canonical tick-T objects.
- *   3. ip_begin() before 0xBCB30 (@0xBD977): Pass 0 blends root dynamic objects; Passes 1-2
- *      apply exact SE(3) rigid parent delta dM = M_parent_blend * M_parent_cur^-1 to attached
- *      children/grandchildren (obj+0xCC, node +0xD0; static parent -> normal blend); seated
- *      vehicle cameras (0x11DF50 FP & 0x11E750 3P) re-anchor via ip2_reanchor_cam(dM); on-foot
- *      FP translates by (u_blend - u_cur) keeping native 60 Hz look; cutscenes ([0x2FA31C]) untouched.
- *   4. ip_end() restores every blended object and observer camera right after 0xBCB30. */
+ *   1. Constant-lag alpha = clamp(frac + L, 0, 1) (L = 1 - ip_fmax with ip_low): zero added
+ *      latency at 60 FPS (0.5 / 1.0), smooth below 60 FPS / 2-tick frames / 1080I FIELD, and
+ *      exact 1.0f pass-through + 0 B RAM in main menu (STK_MAP_TYPE == 2) and locked 30 FPS.
+ *   2. Proven observer camera interpolation ip_cams(a) (0x271550, stride 0x29C) with nticks >= 2
+ *      span correction (a + nticks - 1) / nticks and cut detection (> 4 wu || dot < 0.5f): keeps
+ *      30 Hz cutscene animations (0x120A90 case 1) locked to interpolated Pelicans and avoids
+ *      fighting observer_update(dt) (0x11DD30) damped springs in gameplay.
+ *   3. ip_begin() before 0xBCB30 (@0xBD977): Pass 0 blends root dynamic objects (linear pos +
+ *      shortest-arc quaternion nlerp); Passes 1-2 apply exact SE(3) rigid parent delta
+ *      dM = M_parent_blend * M_parent_cur^-1 to attached children/grandchildren (obj+0xCC,
+ *      node +0xD0; static parent -> normal blend).
+ *   4. ip_end() restores every blended object and observer camera immediately after 0xBCB30. */
 #ifdef H7_INTERP_HOSTTEST
 #ifndef H7_TYPES_DEFINED
 typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32; typedef short s16; typedef int s32;
@@ -33,7 +36,7 @@ static inline float sse_sqrt(float x) { float r; __asm__("sqrtss %1, %0" : "=x"(
 #define IP_MAXOBJ 2048u
 #define IP_NODEF 13u                    /* scale, fwd(3), left(3), up(3), pos(3) */
 #define IP_MAXNODES 128u
-#define IP_JUMP2 (4.0f * 4.0f)          /* > 4 wu/tick: teleport, no blend */
+#define IP_JUMP2 (4.0f * 4.0f)          /* > 4 wu/tick: teleport / camera cut, no blend */
 #define IP_OBS ((float *)0x271550u)
 #define IP_OBS_SZ (0x29Cu / 4u)
 #define IP_NOBS 4u
@@ -43,8 +46,8 @@ static inline float sse_sqrt(float x) { float r; __asm__("sqrtss %1, %0" : "=x"(
 struct ip_ent { u32 handle; u32 off; u16 nodes; u16 sv_idx; float c[3]; }; /* 24 B */
 struct ip_sv  { float *obj; u32 off; u16 nodes; u16 pad; u32 hnd; };       /* 16 B */
 typedef struct { float r[9]; float p[3]; } ip2_xform_t;
-typedef struct { float pos[3], fwd[3], up[3]; } ip2_cam_t;
-typedef struct { float accum_us; float prev_alpha; u32 tick_seq; u32 valid; } ip2_clock_t;
+typedef struct { float fmax; u32 fhold; } ip2_lag_t;
+typedef struct { float last[10]; float prev[10]; float save[10]; u32 have; u32 cut; } ip2_cam_slot_t;
 
 struct ip_ent *ip_prev;
 float *ip_pool; u32 ip_pool_n;
@@ -77,42 +80,56 @@ static inline float ip_rsq(float x)     /* 1/sqrt, one Newton step (used by tick
 #endif
 }
 
-/* ---- Core v2 pure primitives (branchless, PIII-safe, compiled directly by hosttest) ---- */
+/* ---- Core v2 pure primitives (PIII-safe, compiled directly by hosttest) ---- */
 static inline u32 ip2_want_active(u32 ip_en, u32 map_type, u32 locked30)
 { return (u32)(ip_en != 0u) & (u32)(map_type != 2u) & (u32)(locked30 == 0u); }
 
-static inline float ip2_clamp01(float a)
-{ a = (a > 0.0f) ? a : 0.0f; return (a < 1.0f) ? a : 1.0f; }
-
-static inline float ip2_sync_alpha(ip2_clock_t *ck, u32 tick_id, float frac, u32 locked30)
+/* Constant-lag alpha = clamp(frac + L, 0, 1): L = 1 - fmax (decays 1/64 after 32 quiet frames). */
+static inline float ip2_constlag_alpha(ip2_lag_t *lg, float frac, float fdt, u32 low_on, u32 locked30)
 {
-    float a = ip2_clamp01(frac);
-    u32 same = (u32)(ck->valid != 0u) & (u32)(tick_id == ck->tick_seq);
-    float floor_a = same ? ck->prev_alpha : 0.0f;
-    a = (a < floor_a) ? floor_a : a;
-    a = locked30 ? 1.0f : a;
-    ck->tick_seq = tick_id; ck->prev_alpha = a; ck->valid = (u32)(locked30 == 0u);
+    float L = fdt, a = frac;
+    if (locked30) { lg->fmax = 0.0f; lg->fhold = 0u; return 1.0f; }
+    if (low_on) {
+        if (a >= lg->fmax - 0.001f) { if (a > lg->fmax) lg->fmax = a; lg->fhold = 32u; }
+        else if (lg->fhold) lg->fhold--;
+        else { lg->fmax -= 1.0f / 64.0f; if (lg->fmax < 0.0f) lg->fmax = 0.0f; }
+        L = 1.0f - lg->fmax;
+    }
+    a += L;
+    if (!(a > 0.0f)) a = 0.0f;
+    if (a > 1.0f) a = 1.0f;
     return a;
 }
 
-static inline float ip2_step_alpha(ip2_clock_t *ck, u32 dt_us, u32 nticks, u32 locked30)
+static inline void ip_lerp3n(float *d, const float *p, const float *c, float a)
 {
-    const float kTick = 33333.333f;
-    float acc = ck->accum_us + (float)dt_us - (float)nticks * kTick;
-    acc = (acc > 0.0f) ? acc : 0.0f;
-    acc = (acc < kTick) ? acc : kTick;
-    ck->accum_us = locked30 ? 0.0f : acc;
-    return ip2_sync_alpha(ck, ck->tick_seq + nticks, acc * (1.0f / kTick), locked30);
+    float x = p[0] + (c[0] - p[0]) * a, y = p[1] + (c[1] - p[1]) * a, z = p[2] + (c[2] - p[2]) * a;
+    float l = x * x + y * y + z * z;
+    if (l > 1e-12f) { float r = ip_rsq(l); x *= r; y *= r; z *= r; }
+    d[0] = x; d[1] = y; d[2] = z;
+}
+
+/* Observer camera interpolation with multi-tick span correction (nticks >= 2) and cut guard. */
+static int ip2_cam_step(ip2_cam_slot_t *s, const float cur[10], float out[10], float a, u32 ticked, u32 nticks)
+{
+    float ac = (nticks >= 2u && a < 1.0f) ? (a + (float)(nticks - 1u)) / (float)nticks : a, dx, dy, dz;
+    if (ticked) { if (s->have) { ip_copy(s->prev, s->last, 10u); s->cut = 0u; } else s->cut = 1u; }
+    ip_copy(s->last, cur, 10u); ip_copy(s->save, cur, 10u); s->have = 1u;
+    if (ac >= 1.0f || s->cut) return 0;
+    dx = cur[0] - s->prev[0]; dy = cur[1] - s->prev[1]; dz = cur[2] - s->prev[2];
+    if (dx * dx + dy * dy + dz * dz > IP_JUMP2 || cur[3] * s->prev[3] + cur[4] * s->prev[4] + cur[5] * s->prev[5] < 0.5f) { s->cut = 1u; return 0; }
+    out[0] = s->prev[0] + dx * ac; out[1] = s->prev[1] + dy * ac; out[2] = s->prev[2] + dz * ac;
+    ip_lerp3n(out + 3, s->prev + 3, cur + 3, ac); ip_lerp3n(out + 6, s->prev + 6, cur + 6, ac);
+    out[9] = s->prev[9] + (cur[9] - s->prev[9]) * ac;
+    return 1;
 }
 
 static inline void ip2_node_to_xform(ip2_xform_t *x, const float *nd)
 {
-    x->r[0] = nd[1]; x->r[1] = nd[4]; x->r[2] = nd[7];
-    x->r[3] = nd[2]; x->r[4] = nd[5]; x->r[5] = nd[8];
-    x->r[6] = nd[3]; x->r[7] = nd[6]; x->r[8] = nd[9];
+    x->r[0] = nd[1]; x->r[1] = nd[4]; x->r[2] = nd[7]; x->r[3] = nd[2]; x->r[4] = nd[5];
+    x->r[5] = nd[8]; x->r[6] = nd[3]; x->r[7] = nd[6]; x->r[8] = nd[9];
     x->p[0] = nd[10]; x->p[1] = nd[11]; x->p[2] = nd[12];
 }
-
 /* Exact SE(3) rigid parent delta dM = B * C^-1 for orthonormal row-major 3x3 R + translation p. */
 static void ip2_se3_delta(ip2_xform_t *d, const ip2_xform_t *b, const ip2_xform_t *c)
 {
@@ -135,13 +152,6 @@ static inline void ip2_apply_node(float *dst, const ip2_xform_t *d, const float 
     ip2_apply_vec3(dst + 1, d->r, src + 1); ip2_apply_vec3(dst + 4, d->r, src + 4); ip2_apply_vec3(dst + 7, d->r, src + 7);
     ip2_apply_vec3(np, d->r, src + 10);
     dst[10] = np[0] + d->p[0]; dst[11] = np[1] + d->p[1]; dst[12] = np[2] + d->p[2];
-}
-static inline void ip2_reanchor_cam(ip2_cam_t *cam, const ip2_xform_t *d)
-{
-    float np[3];
-    ip2_apply_vec3(np, d->r, cam->pos);
-    cam->pos[0] = np[0] + d->p[0]; cam->pos[1] = np[1] + d->p[1]; cam->pos[2] = np[2] + d->p[2];
-    ip2_apply_vec3(cam->fwd, d->r, cam->fwd); ip2_apply_vec3(cam->up, d->r, cam->up);
 }
 
 static inline void ip_m2q(const float *m, float *q)
@@ -199,9 +209,8 @@ static inline int ip_same(const float *p, const float *c)
 /* ---- Xbox runtime hooks (compiled in Xbox XBE builds and 32-bit ISA check) ---- */
 #if !defined(H7_INTERP_HOSTTEST) || defined(H7_INTERP_ISA_CHECK)
 
-static ip2_clock_t ip_clk;
-static ip2_cam_t   ip_obs_save[IP_NOBS] __attribute__((aligned(4)));
-static u32         ip_obs_mask;
+static ip2_lag_t      ip_lag;
+static ip2_cam_slot_t ip_cam[IP_NOBS] __attribute__((aligned(4)));
 
 static inline u32 ip_tag(u32 handle)
 {
@@ -284,15 +293,36 @@ void ip_tick(void)
     ip_ready = 1u;
 }
 
-static inline void ip_obs_get(u32 i, ip2_cam_t *c)
+static inline void ip_cam_get(u32 i, float *v)
 {
     const float *o = IP_OBS + i * IP_OBS_SZ;
-    c->pos[0] = o[0]; c->pos[1] = o[1]; c->pos[2] = o[2]; c->fwd[0] = o[8]; c->fwd[1] = o[9]; c->fwd[2] = o[10]; c->up[0] = o[11]; c->up[1] = o[12]; c->up[2] = o[13];
+    v[0] = o[0]; v[1] = o[1]; v[2] = o[2]; v[3] = o[8]; v[4] = o[9]; v[5] = o[10]; v[6] = o[11]; v[7] = o[12]; v[8] = o[13]; v[9] = o[14];
 }
-static inline void ip_obs_put(u32 i, const ip2_cam_t *c)
+static inline void ip_cam_put(u32 i, const float *v)
 {
     float *o = IP_OBS + i * IP_OBS_SZ;
-    o[0] = c->pos[0]; o[1] = c->pos[1]; o[2] = c->pos[2]; o[8] = c->fwd[0]; o[9] = c->fwd[1]; o[10] = c->fwd[2]; o[11] = c->up[0]; o[12] = c->up[1]; o[13] = c->up[2];
+    o[0] = v[0]; o[1] = v[1]; o[2] = v[2]; o[8] = v[3]; o[9] = v[4]; o[10] = v[5]; o[11] = v[6]; o[12] = v[7]; o[13] = v[8]; o[14] = v[9];
+}
+
+static float ip_compute_alpha(void)
+{
+    const u8 *gt = *(const u8 * const *)0x2F8CA0u;
+    float spd, fdt, frac;
+    if (!gt || !gt[0] || !gt[1] || gt[2]) return 1.0f;
+    spd = *(const float *)(gt + 0x18u) * 30.0f;
+    fdt = *(const float *)0x2E3680u * (float)*(const u8 *)0x2E36BEu * spd;
+    frac = *(const float *)(gt + 0x1Cu) * spd;
+    return ip2_constlag_alpha(&ip_lag, frac, fdt, ip_low, 0u);
+}
+
+static void ip_cams(float a)
+{
+    u32 i;
+    for (i = 0u; i < IP_NOBS; i++) {
+        float cur[10], out[10];
+        ip_cam_get(i, cur);
+        if (ip2_cam_step(&ip_cam[i], cur, out, a, ip_ticked, ip_nticks)) ip_cam_put(i, out);
+    }
 }
 
 static float *ip2_push_save(u32 idx, u8 *o, u32 hnd, const float *nd, u32 n, u32 *sv_p)
@@ -346,49 +376,22 @@ static void ip2_blend_obj(u32 idx, u8 *o, u32 hnd, float a, u32 *sv_p)
             ip_node(nd + k * IP_NODEF, pn + k * IP_NODEF, cs + k * IP_NODEF, a);
 }
 
-static void ip2_reanchor_observers(u32 hdr, u32 max)
-{
-    const u8 *sc = *(const u8 * const *)0x2FA31Cu, *pcg = *(const u8 * const *)0x276794u; u32 j;
-    if ((sc && sc[0]) || !pcg) return;
-    for (j = 0u; j < IP_NOBS; j++) {
-        u32 cam_fn = *(const u32 *)(0x271100u + j * 0xF8u), u_hnd, u_idx, p_hnd; const u8 *hh, *u;
-        if (cam_fn != 0x11E750u && cam_fn != 0x11DF50u) continue;
-        u_hnd = *(const u32 *)(pcg + 0x10u + j * 0x40u); u_idx = u_hnd & 0xFFFFu;
-        if (u_hnd == 0xFFFFFFFFu || u_idx >= max) continue;
-        hh = (const u8 *)(hdr + u_idx * 12u); u = *(const u8 * const *)(hh + 8u);
-        if (*(const u16 *)hh != (u16)(u_hnd >> 16) || !u) continue;
-        p_hnd = *(const u32 *)(u + 0xCCu);
-        if (p_hnd != 0xFFFFFFFFu) {
-            ip2_xform_t dM; ip2_cam_t cam;
-            if (!ip2_parent_delta(p_hnd, (s32)(signed char)u[0xD0u], &dM)) continue;
-            ip_obs_get(j, &ip_obs_save[j]); ip_obs_mask |= 1u << j;
-            cam = ip_obs_save[j]; ip2_reanchor_cam(&cam, &dM); ip_obs_put(j, &cam);
-        } else {
-            u32 si = ip_prev[u_idx].sv_idx;
-            if (!si || ip_svl[si - 1u].hnd != u_hnd) continue;
-            ip_obs_get(j, &ip_obs_save[j]); ip_obs_mask |= 1u << j;
-            {
-                const float *ub = (const float *)(u + 0x50u), *uc = ip_save + ip_svl[si - 1u].off;
-                ip2_cam_t cam = ip_obs_save[j];
-                cam.pos[0] += ub[0] - uc[0]; cam.pos[1] += ub[1] - uc[1]; cam.pos[2] += ub[2] - uc[2];
-                ip_obs_put(j, &cam);
-            }
-        }
-    }
-}
-
 void ip_begin(void)
 {
     S291_SCOPE(S9_IPB);
     u32 arr = *(const u32 *)0x2FC6ACu, hdr, max, i, sv = 0u, natt = 0u, pass;
-    u16 att[IP_MAXATT]; const u8 *gt = *(const u8 * const *)0x2F8CA0u; float a;
-    ip_nsv = 0u; ip_obs_mask = 0u; ip_nticks = 0u; ip_ticked = 0u;
-    ip_st.n = ip_st.nodes = ip_st.full = ip_st.jump = 0u; ip_big = ip_huge = 0u;
-    if (!ip_on || !gt || !gt[0] || !gt[1] || gt[2]) { ip_clk.valid = 0u; ip_alpha = 1.0f; ip_alpha1000 = 1000u; return; }
+    u16 att[IP_MAXATT]; float a;
+    ip_nsv = 0u; ip_st.n = ip_st.nodes = ip_st.full = ip_st.jump = 0u; ip_big = ip_huge = 0u;
+    if (!ip_on) {
+        for (i = 0u; i < IP_NOBS; i++) { ip_cam[i].have = 0u; ip_cam[i].cut = 0u; }
+        ip_lag.fmax = 0.0f; ip_lag.fhold = 0u; ip_ticked = 0u; ip_nticks = 0u;
+        ip_alpha = 1.0f; ip_alpha1000 = 1000u; return;
+    }
     ip_frame++; if (ip_unseen > ip_unseen_pk) ip_unseen_pk = ip_unseen; ip_unseen = 0u;
-    a = ip2_sync_alpha(&ip_clk, *(const u32 *)(gt + 0x0Cu),
-                       *(const float *)(gt + 0x1Cu) * (*(const float *)(gt + 0x18u) * 30.0f), 0u);
+    a = ip_compute_alpha();
     ip_alpha = a; ip_alpha1000 = (u32)(a * 1000.0f);
+    ip_cams(ip_ready ? a : 1.0f);
+    ip_nticks = 0u; ip_ticked = 0u;
     if (!ip_ready || a >= 1.0f || !arr || !ip_prev || !ip_svl || !ip_save) return;
     hdr = *(const u32 *)(arr + 0x34u); max = *(const u16 *)(arr + 0x20u);
     if (!hdr) return;
@@ -415,7 +418,6 @@ void ip_begin(void)
             } else if (pass == 1u) ip2_blend_obj(idx, o, hnd, a, &sv);
         }
     }
-    ip2_reanchor_observers(hdr, max);
     if (ip_st.n > ip_peak) ip_peak = ip_st.n;
     if (ip_big > ip_big_peak) ip_big_peak = ip_big;
     if (ip_huge > ip_huge_peak) ip_huge_peak = ip_huge;
@@ -435,7 +437,6 @@ void ip_end(void)
         ip_copy((float *)(o + *(const s16 *)(o + 0x1A2u)), ip_save + off + 3u, n * IP_NODEF);
     }
     ip_nsv = 0u;
-    for (j = 0u; j < IP_NOBS; j++) if (ip_obs_mask & (1u << j)) ip_obs_put(j, &ip_obs_save[j]);
-    ip_obs_mask = 0u;
+    if (ip_on) for (j = 0u; j < IP_NOBS; j++) if (ip_cam[j].have) ip_cam_put(j, ip_cam[j].save);
 }
 #endif
