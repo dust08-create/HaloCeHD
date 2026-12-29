@@ -335,9 +335,10 @@ static u16 *ov_n_l2(u16 *d)                               /* CPU: total, work bu
     *d++ = 0;
     return d;
 }
-static const char *ov_starve_ph(u32 wk)                     /* #1225: coarse phase bucket name of worst GPU starve gap (pf_gi_wk) */
+/* OV_STARVE_PH_BEGIN (tools/hosttest/res_1080i_field_test.go compiles this block directly) */
+static const char *ov_starve_ph(u32 wk)                     /* #1225/#1453: coarse phase bucket name of worst GPU starve gap (pf_gi_wk) */
 {
-    if (wk == 0xFEu) return "INTER";
+    if (wk == 0xFEu) return "IFRM";
     if (wk == 0xFFu) return "LIM";
     if (wk < 3u) return "PRE";
     if (wk == 3u) return "OBJ";
@@ -349,6 +350,7 @@ static const char *ov_starve_ph(u32 wk)                     /* #1225: coarse pha
     if (wk == 24u) return "HUD";
     return 0;
 }
+/* OV_STARVE_PH_END */
 static u16 *ov_starve_tag(u16 *d)
 {
     const char *nm;
