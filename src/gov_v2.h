@@ -85,7 +85,7 @@ typedef struct gov2_knob_s {
 
 _Static_assert(sizeof(gov2_knob_t) == 8u, "gov2_knob_t layout");
 
-/* Online Per-Knob Integer Q8 EWMA Gain Identification (#1456, 72 B BSS, 0 heap). */
+/* Online Per-Knob Integer Q8 EWMA Gain Identification (#1456, 76 B BSS, 0 heap). */
 typedef struct gov2_gid_s {
 	uint32_t gain_q8[GOV2_KNOB_N]; /* 40 B: Q8 EWMA measured step_save_us */
 	uint32_t pre_us;               /*  4 B: pre-step primary med3 */
@@ -95,9 +95,11 @@ typedef struct gov2_gid_s {
 	int8_t   pend_dir;             /*  1 B: +1 shed, -1 restore */
 	uint8_t  wait_fr;              /*  1 B: settle countdown */
 	uint8_t  trim_seen;            /*  1 B: intra_trimmed latched during settle */
+	uint8_t  dirty_fr;             /*  1 B: pipeline/med3 settle lockout across rapid steps */
+	uint8_t  rsv[3];               /*  3 B: 4-byte struct alignment */
 } gov2_gid_t;
 
-_Static_assert(sizeof(gov2_gid_t) == 72u, "gov2_gid_t <= 128B");
+_Static_assert(sizeof(gov2_gid_t) == 76u, "gov2_gid_t <= 128B");
 
 typedef struct gov2_state_s {
 	uint32_t    r_cpu[3];

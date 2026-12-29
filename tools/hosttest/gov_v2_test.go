@@ -331,6 +331,31 @@ int main(void) {
 	check("hw1456_gid_rejects_orthogonal_scene_cut",
 	      g.gid.obs_cnt[GK2_TFILT] == 0u && g.knobs[GK2_TFILT].step_save_us == 400u);
 
+	/* Rapid-churn multi-knob burst: knob A (GK2_DEC) sheds on frame T, knob B (GK2_TFILT)
+	 * sheds on T+1 before A clears the 4f pipeline+med3 window, then combined deltaA+deltaB
+	 * drop arrives -> dirty_fr guard MUST cancel cleanly (obs_cnt[B]==0, no deltaA+deltaB inflation). */
+	gov2_init(&g);
+	g.base_lv[GK2_DEC] = 3u; /* 1 step left -> sheds 3->4 on frame T, forcing GK2_TFILT on T+1 */
+	gov2_set_live_est(&g, GK2_DEC, 300u);
+	gov2_set_live_est(&g, GK2_TFILT, 350u);
+	{
+		uint16_t mask = (uint16_t)((1u << GK2_DEC) | (1u << GK2_TFILT));
+		/* T: knob A sheds */
+		int d0 = gov2_step_inter(&g, 6000u, 22000u, 2000, 16667u, mask, 0u);
+		/* T+1: knob B sheds before A settles (pre_us would still be pre-A 22000!) */
+		int d1 = gov2_step_inter(&g, 6000u, 22000u, 2000, 16667u, mask, 0u);
+		check("hw1456_rapid_churn_both_shed_T_and_T1",
+		      d0 == 1 && d1 == 1 && g.base_lv[GK2_DEC] == 4u && g.base_lv[GK2_TFILT] == 1u &&
+		      g.gid.pend_knob == 0xFFu && g.gid.dirty_fr == GOV2_GID_SETTLE_FR);
+		/* T+2..T+8: combined deltaA+deltaB (-5600 us) arrives cleanly inside deadband */
+		for (int f = 0; f < 7; f++)
+			gov2_step_inter(&g, 6000u, 16400u, 2000, 16667u, mask, 0u);
+		check("hw1456_rapid_churn_no_gain_inflation",
+		      g.gid.obs_cnt[GK2_DEC] == 0u && g.gid.obs_cnt[GK2_TFILT] == 0u &&
+		      g.knobs[GK2_TFILT].step_save_us == 350u && g.gid.gain_q8[GK2_TFILT] == (350u << 8) &&
+		      g.gid.dirty_fr == 0u);
+	}
+
 	/* Stationary multi-step EWMA convergence: noisy plant around 2000 us converges within 10%. */
 	gov2_init(&g);
 	gov2_set_live_est(&g, GK2_RES, 900u);

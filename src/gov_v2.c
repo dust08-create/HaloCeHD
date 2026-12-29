@@ -44,6 +44,7 @@ void gov2_gid_reset(gov2_state_t *g)
 	g->gid.pend_dir = 0;
 	g->gid.wait_fr = 0u;
 	g->gid.trim_seen = 0u;
+	g->gid.dirty_fr = 0u;
 }
 
 void gov2_set_live_est(gov2_state_t *g, uint32_t k, uint32_t est_us)
@@ -118,18 +119,30 @@ uint8_t gov2_intra_eval(gov2_state_t *g, uint32_t cp, uint32_t elapsed_us,
 
 static void gov2_gid_arm(gov2_state_t *g, uint8_t k, int8_t dir, uint32_t mc, uint32_t mg)
 {
-	uint32_t is_gpu = (uint32_t)((g->knobs[k].bn_mask & GOV2_BN_GPU) != 0u);
+	uint32_t is_gpu;
+	/* Reject overlapping multi-knob/rapid-churn bursts: if a prior step has not cleared
+	 * the 1f NV2A pipeline + 3f med3 window, cancel and re-arm dirty_fr without measuring. */
+	if (g->gid.pend_knob < GOV2_KNOB_N || g->gid.dirty_fr != 0u) {
+		g->gid.pend_knob = 0xFFu;
+		g->gid.wait_fr = 0u;
+		g->gid.dirty_fr = GOV2_GID_SETTLE_FR;
+		return;
+	}
+	is_gpu = (uint32_t)((g->knobs[k].bn_mask & GOV2_BN_GPU) != 0u);
 	g->gid.pend_knob = k;
 	g->gid.pend_dir = dir;
 	g->gid.pre_us = is_gpu ? mg : mc;
 	g->gid.pre_other_us = is_gpu ? mc : mg;
 	g->gid.wait_fr = GOV2_GID_SETTLE_FR;
+	g->gid.dirty_fr = GOV2_GID_SETTLE_FR;
 	g->gid.trim_seen = 0u;
 }
 
 static void gov2_gid_tick(gov2_state_t *g, uint32_t mc, uint32_t mg, uint8_t intra_trimmed)
 {
 	uint32_t i;
+	if (g->gid.dirty_fr != 0u)
+		g->gid.dirty_fr--;
 	if (g->gid.pend_knob < GOV2_KNOB_N) {
 		if (intra_trimmed)
 			g->gid.trim_seen = 1u;
