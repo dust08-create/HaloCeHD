@@ -192,10 +192,13 @@ RM_NO_SSE void rm_compute_c(const struct rm_ctx *c, u32 mode_idx) {
     *c->g_ana       = ana;
 
     if (ana == 2u) {
-        *c->g_ana_k    = 0x40000000u; /* 2.0: 1920x540 -> 1920x1080 2x vertical stretch */
-        *c->g_ana_ik   = 0x3F000000u; /* 0.5 */
-        *c->g_ana_1mik = 0x3F000000u; /* 0.5 */
-        *c->g_sun_hx   = 0x42800000u; /* 64.0 */
+        /* #1189/#1190: 1080I FIELD (W x 540 -> 1920x1080 TV): k = W/960 keeps (H/W)*k == 9/16 exact */
+        float k  = (float)W / 960.0f;
+        float ik = 960.0f / (float)W;
+        *c->g_ana_k    = rm_f2u(k);
+        *c->g_ana_ik   = rm_f2u(ik);
+        *c->g_ana_1mik = rm_f2u(1.0f - ik);
+        *c->g_sun_hx   = rm_f2u(32.0f * k);
     } else if (ana) {
         *c->g_ana_k    = 0x3F400000u; /* 0.75 */
         *c->g_ana_ik   = 0x3FAAAAABu; /* 1.3333334 */
@@ -409,7 +412,7 @@ RM_NO_SSE void rm_apply_sites_c(const struct rm_ctx *c, u32 verify) {
             (*c->g_res_site_mismatch)++;
         } else if (kind == RM_RK_FIXANA) {
             if (addr == 0x1EE700u && *c->g_ana == 2u) {
-                rm_put_u32(dst, 0x40000000u); /* #1189: 2.0f -> 2.0 / (1920/540) = 9/16 (exact 16:9 + exact portal shear) */
+                rm_put_u32(dst, *c->g_ana_k); /* #1189/#1190: k = W/960 -> k / (W/540) = 9/16 (exact 16:9 + exact portal shear) */
             } else {
                 rm_copy_bytes(dst, (*c->g_ana != 0u) ? (stock + len) : stock, len);
             }

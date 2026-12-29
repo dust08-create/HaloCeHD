@@ -669,7 +669,7 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
     } else if (eff == c->dyn_mode && *c->g_dyn_maxH != *c->g_cur_dynmax) {
         /* Changing dynamic-resolution bounds requires a full reset. */
         do_reset = 1;
-    } else if (!(eff == c->dyn_mode && *c->g_dyn_H != *c->g_cur_dynH) &&
+    } else if (!((((u32)(eff == c->dyn_mode) | (u32)(eff == 7u)) != 0u) && *c->g_dyn_H != *c->g_cur_dynH) &&
                *c->arena_on == *c->arena_app) {
         return;
     }

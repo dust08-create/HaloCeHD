@@ -26,18 +26,102 @@
  * g_dyn_test / g_dyn_tcount / g_dyn_tseq are read by 32 / 42 / 60 / 61).
  * The two asm-owned scalars dyn_tick reads once (g_dyn_force in
  * 42_gov_glue_ab.asm, g_gov_en beside it) are snapshot arguments. */
+#ifdef H7_DYN_RES_HOSTTEST
+#include <stdint.h>
+typedef uint32_t u32;
+typedef int32_t  s32;
+typedef uint16_t u16;
+typedef uint8_t  u8;
+#define DYN_GR
+#else
 #define DYN_GR __attribute__((target("general-regs-only"), noinline, optimize("Os")))
+#endif
 
 #define DYN_MODE        6u                /* DYN_MODE (00_header.asm): DYNAMIC RESOLUTION row of res_modes */
-#define DYN_STEP        36                /* one level step, in render-height lines */
+#define DYN_FIELD_MODE  7u                /* #1189/#1190: 1080I FIELD (1920x540 horizontal-first DynRes) */
+#define DYN_STEP        36                /* one level step, in render-height lines (720p DYN_MODE) */
 #define DYN_TEST_FRAMES 4u                /* frames between dyn_test sweep shots */
+#define DYN_FIELD_MIN_W 960u
+#define DYN_FIELD_MAX_W 1920u
+
+/* #1190/#1387 3-mode DynRes ladder (integer-only, 0 __udivdi3, 0 SSE2):
+ *   720p  (1280x720):  isotropic 16:9 down to 640x360
+ *   1080i (1920x1080): isotropic 16:9 down to 960x540
+ *   1080I FIELD (1920x540, g_res_cur == 7): HORIZONTAL-ONLY scaling!
+ *     H is pinned strictly to 540 across ALL levels 0..5 so #1393 +/-0.25-line
+ *     sub-pixel field deinterlacing and scanline parity stay 100% intact (zero combing).
+ *     Every width is a multiple of 16 px (NV2A 64-byte pitch alignment at 32bpp). */
+typedef struct { u16 w, h, area_q8, rsv; } dyn_step_t;
+enum { DYN_M_720P = 0u, DYN_M_1080I = 1u, DYN_M_FIELD = 2u, DYN_LV_N = 6u };
+
+static const dyn_step_t k_dyn_tab[3][DYN_LV_N] = {
+    /* 720p  */ {{1280u, 720u, 256u, 0u}, {1152u, 648u, 207u, 0u}, {1024u, 576u, 164u, 0u},
+                 { 896u, 504u, 125u, 0u}, { 768u, 432u,  92u, 0u}, { 640u, 360u,  64u, 0u}},
+    /* 1080i */ {{1920u,1080u, 256u, 0u}, {1728u, 972u, 207u, 0u}, {1536u, 864u, 164u, 0u},
+                 {1344u, 756u, 125u, 0u}, {1152u, 648u,  92u, 0u}, { 960u, 540u,  64u, 0u}},
+    /* FIELD */ {{1920u, 540u, 256u, 0u}, {1600u, 540u, 213u, 0u}, {1440u, 540u, 192u, 0u},
+                 {1280u, 540u, 171u, 0u}, {1120u, 540u, 149u, 0u}, { 960u, 540u, 128u, 0u}},
+};
+
+static inline dyn_step_t dyn_step_for(u32 mode, u32 lv)
+{
+    u32 m  = mode & (0u - (u32)(mode <= DYN_M_FIELD));
+    u32 cl = (u32)(lv >= DYN_LV_N);
+    u32 l  = (lv & ~(0u - cl)) | ((DYN_LV_N - 1u) & (0u - cl));
+    return k_dyn_tab[m][l];
+}
+
+/* Branchless clamp of 1080I FIELD width to [960, 1920] on a 16-px (64-byte pitch) boundary. */
+static inline u32 dyn_field_clamp_w(s32 w)
+{
+    u32 lo = (u32)(w < (s32)DYN_FIELD_MIN_W);
+    u32 hi = (u32)(w > (s32)DYN_FIELD_MAX_W);
+    u32 v  = ((u32)w & ~(0u - lo)) | (DYN_FIELD_MIN_W & (0u - lo));
+    v = (v & ~(0u - hi)) | (DYN_FIELD_MAX_W & (0u - hi));
+    return v & ~15u;
+}
+
+DYN_GR u32 dyn_field_w(u32 lv)
+{
+    return (u32)dyn_step_for(DYN_M_FIELD, lv).w;
+}
+
+DYN_GR u32 dyn_field_area_q8(u32 lv)
+{
+    return (u32)dyn_step_for(DYN_M_FIELD, lv).area_q8;
+}
+
+/* Predicts GPU us saved stepping cur_lv -> next_lv (fill-bound fraction = 75% of gpu_us). */
+DYN_GR u32 dyn_predict_save_us(u32 mode, u32 cur_lv, u32 next_lv, u32 gpu_us)
+{
+    u32 ok = (u32)(mode <= DYN_M_FIELD) &
+             (u32)(cur_lv < DYN_LV_N) &
+             (u32)(next_lv < DYN_LV_N) &
+             (u32)(next_lv > cur_lv);
+    u32 m  = mode & (0u - (u32)(mode <= DYN_M_FIELD));
+    u32 c  = cur_lv & (0u - (u32)(cur_lv < DYN_LV_N));
+    u32 n  = next_lv & (0u - (u32)(next_lv < DYN_LV_N));
+    u32 da = ((u32)k_dyn_tab[m][c].area_q8 - (u32)k_dyn_tab[m][n].area_q8) & (0u - ok);
+    u32 fill_us = (gpu_us * 3u) >> 2;
+    return (fill_us * da) >> 8;
+}
+
+/* Exact live bytes for active (mode, lv, nbufs), 4 KiB-aligned (#1378: never granted_bytes). */
+DYN_GR u32 dyn_fb_mem_need(u32 mode, u32 lv, u32 nbufs)
+{
+    dyn_step_t s = dyn_step_for(mode, lv);
+    u32 bytes = (u32)s.w * (u32)s.h * 4u * nbufs;
+    return (bytes + 4095u) & ~4095u;
+}
 
 extern u8 set_dyn, set_dyn_max, set_dyn_min, set_fps, set_vsync; /* ui_opts.c: effective per-map settings */
 extern u32 g_res_cur, g_res_pending;      /* gpu_res.c: mode in force, pending request (-1 = none) */
 extern u32 g_loading_override;            /* gpu_res.c: loading screen forced plain 720P */
 extern u32 g_hy_active;                   /* gpu_hybrid.c: the UI state is on this frame */
 extern u32 g_resolve_push;                /* gpu_resolve.c: D3D push pointer after the last resolve */
+#ifndef H7_DYN_RES_HOSTTEST
 void pf_cal_tick(void);                   /* pf.c: the 1 s TSC-rate fallback (asm tsc_calibrate) */
+#endif
 
 /* the bridge to the asm-owned state (table in 33_dyn_res.asm, this order) */
 struct dyn_bridge {
@@ -54,7 +138,8 @@ struct dyn_bridge {
 /* the dynamic-resolution state (was the data tail of 33_dyn_res.asm) */
 static const u16 dyn_max_tab[5] = { 720, 648, 576, 540, 468 };          /* all H = 36k -> W = 64k, exact 16:9 */
 static const u16 dyn_min_tab[9] = { 360, 432, 468, 540, 576, 720, 324, 288, 252 }; /* governor lower minimums appended (ini indices kept) */
-u32 g_dyn_H;                              /* render height in use (0 = dynamic resolution off) */
+u32 g_dyn_H;                              /* render height in use (0 = dynamic resolution off; 540 fixed in 1080I FIELD) */
+u32 g_dyn_W;                              /* render width in use (1080I FIELD horizontal-first DynRes: 1920..960) */
 u32 g_dyn_maxH = 720;
 u32 g_dyn_minH = 360;
 u32 g_dyn_changes;                        /* level changes so far (overlay DYN) */
@@ -63,19 +148,13 @@ u32 g_dyn_test;                           /* ini dyn_test: sweep shots instead o
 u32 g_dyn_tcount;                         /* frames until the next sweep shot */
 u32 g_dyn_tseq;                           /* sweep state: 1 = stepping down, 2 = back at max, 0 = done */
 
-/* res_mode_dyn W/H from g_dyn_H (W = H*16/9 rounded to even) */
-static DYN_GR void dyn_write_mode(const struct dyn_bridge *b)
-{
-    b->mode_dyn[6] = g_dyn_H;
-    b->mode_dyn[5] = (((g_dyn_H << 4) / 9u) + 1u) & ~1u;
-}
-
 /* quarter_resize: the quarter texture (0x2E35AC) and its level-0 surface
  * (0x2E35B4) Size -> (H/2-1)<<12 | (W/2-1), pitch bits kept. The texture is
  * LINEAR, created at MAX/2 by the mode switch; only its Size changes, so it
  * samples exactly like a fresh W/2 x H/2 texture. */
 static DYN_GR void dyn_quarter_resize(const struct dyn_bridge *b)
 {
+#ifndef H7_DYN_RES_HOSTTEST
     u32 size = (((*b->res_H >> 1) - 1u) << 12) | ((*b->res_W >> 1) - 1u);
     u32 i;
     for (i = 0; i < 2u; i++) {
@@ -86,20 +165,33 @@ static DYN_GR void dyn_quarter_resize(const struct dyn_bridge *b)
         if (!old) continue;               /* swizzled (no Size): leave */
         *(volatile u32 *)(tex + 0x10u) = (old & 0xFF000000u) | size;
     }
+#else
+    (void)b;
+#endif
 }
 
-/* EAX = new H -> apply without a D3D reset (frame buffers, temp and resolve
- * surfaces and the quarter texture stay at MAX size; all per-size constants
- * follow). No GPU idle wait / texture re-create per step: each used to stall
- * the pipeline and re-allocate contiguous memory, causing more drops. */
-static DYN_GR void dyn_apply(s32 h, const struct dyn_bridge *b)
+/* EAX = new H (720p DYN_MODE) or new W (1080I FIELD horizontal-first) -> apply without a D3D reset.
+ * In 1080I FIELD (g_res_cur == 7), H stays strictly 540 across all steps so #1393 +/-0.25-line
+ * vertical field deinterlacing never breaks, and W clamps to [960, 1920] on 16-px (64 B pitch) boundaries. */
+static DYN_GR void dyn_apply(s32 val, const struct dyn_bridge *b)
 {
-    if (h < (s32)g_dyn_minH) h = (s32)g_dyn_minH;
-    if (h > (s32)g_dyn_maxH) h = (s32)g_dyn_maxH;
-    if ((u32)h == g_dyn_H) return;
-    g_dyn_H = (u32)h;
-    dyn_write_mode(b);
-    b->res_compute(DYN_MODE);
+    u32 is_f = (u32)(g_res_cur == DYN_FIELD_MODE);
+    u32 w_f  = dyn_field_clamp_w(val);
+    u32 lo6  = (u32)(val < (s32)g_dyn_minH);
+    u32 hi6  = (u32)(val > (s32)g_dyn_maxH);
+    u32 h6   = ((u32)val & ~(0u - lo6)) | (g_dyn_minH & (0u - lo6));
+    u32 new_h, new_w, mode_id, *row;
+    h6 = (h6 & ~(0u - hi6)) | (g_dyn_maxH & (0u - hi6));
+    new_h = (540u & (0u - is_f)) | (h6 & ~(0u - is_f));
+    new_w = (w_f & (0u - is_f)) | (((((h6 << 4) / 9u) + 1u) & ~1u) & ~(0u - is_f));
+    if (new_h == g_dyn_H && new_w == g_dyn_W) return;
+    g_dyn_H = new_h;
+    g_dyn_W = new_w;
+    row = b->mode_dyn + (10u & (0u - is_f));
+    row[5] = new_w;
+    row[6] = new_h;
+    mode_id = (DYN_FIELD_MODE & (0u - is_f)) | (DYN_MODE & ~(0u - is_f));
+    b->res_compute(mode_id);
     *b->halo_noq = 1u;
     b->res_halo_apply();
     *b->halo_noq = 0u;
@@ -115,24 +207,38 @@ DYN_GR void dyn_set_level_c(s32 h, const struct dyn_bridge *b)
 }
 
 /* called inside res_request_for_map (after ui_map_pick): EBX = mode in/out.
- * The map type's DYNAMIC RES setting overrides the requested mode. */
+ * Preserves mode 7 (1080I FIELD) with ir=1 and horizontal-only W scaling (H=540 fixed);
+ * all other modes with set_dyn=1 use standard 720p DYN_MODE (6). */
 DYN_GR u32 dyn_request_c(u32 mode, const struct dyn_bridge *b)
 {
-    u32 maxH, minH;
+    u32 *mode_1080f = b->mode_dyn + 10u;
+    u32 is_f, imax, imin, maxH, minH, fps60, *row;
+    mode_1080f[5] = DYN_FIELD_MAX_W;
+    mode_1080f[6] = 540u;
+    mode_1080f[7] = 0u;
     if (!set_dyn) {
-        g_dyn_H = 0;
+        g_dyn_H = 0u;
+        g_dyn_W = 0u;
         return mode;
     }
-    set_vsync = 0;                        /* frame timing needs vblank pacing */
-    g_dyn_fps = set_fps ? 60u : 30u;      /* governor target = the mode's FRAME RATE */
-    maxH = dyn_max_tab[set_dyn_max < 5u ? set_dyn_max : 0u];
-    minH = dyn_min_tab[set_dyn_min < 9u ? set_dyn_min : 0u];
-    if (minH > maxH) minH = maxH;         /* min > max: fixed at max */
-    g_dyn_maxH = maxH;
-    g_dyn_minH = minH;
-    g_dyn_H = maxH;                       /* start at MAX (buffers sized for it) */
-    dyn_write_mode(b);
-    return DYN_MODE;
+    is_f = (u32)(mode == DYN_FIELD_MODE);
+    mode_1080f[7] = is_f;                 /* 1080I FIELD DynRes sets ir=1 for horizontal stretch */
+    set_vsync = (u8)(set_vsync & (u8)(0u - is_f)); /* keep VSYNC in 1080I FIELD; clear in 720p DYN */
+    fps60 = is_f | (u32)(set_fps != 0u);
+    g_dyn_fps = 30u + (30u & (0u - fps60));
+    imax = (u32)set_dyn_max & (0u - (u32)(set_dyn_max < 5u));
+    imin = (u32)set_dyn_min & (0u - (u32)(set_dyn_min < 9u));
+    maxH = dyn_max_tab[imax];
+    minH = dyn_min_tab[imin];
+    minH = (maxH & (0u - (u32)(minH > maxH))) | (minH & ~(0u - (u32)(minH > maxH)));
+    g_dyn_maxH = (540u & (0u - is_f)) | (maxH & ~(0u - is_f));
+    g_dyn_minH = (540u & (0u - is_f)) | (minH & ~(0u - is_f));
+    g_dyn_H    = g_dyn_maxH;
+    g_dyn_W    = (DYN_FIELD_MAX_W & (0u - is_f)) | (((((maxH << 4) / 9u) + 1u) & ~1u) & ~(0u - is_f));
+    row = b->mode_dyn + (10u & (0u - is_f));
+    row[5] = g_dyn_W;
+    row[6] = g_dyn_H;
+    return (DYN_FIELD_MODE & (0u - is_f)) | (DYN_MODE & ~(0u - is_f));
 }
 
 /* dyn_test sweep: shot at MAX, every level down to MIN, MAX again */
@@ -174,6 +280,7 @@ DYN_GR void dyn_tick_c(const struct dyn_bridge *b)
     }
 }
 
+#ifndef H7_DYN_RES_HOSTTEST
 /* dyn_clock: EAX = TSC low (own label: emu stub) */
 DYN_GR u32 dyn_clock_c(void)
 {
@@ -205,3 +312,4 @@ DYN_GR void dyn_clear_front_c(void)
         for (i = 0; i < count; i++) p[i] = 0;
     }
 }
+#endif

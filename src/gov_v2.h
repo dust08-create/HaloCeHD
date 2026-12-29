@@ -50,8 +50,8 @@ enum gov2_knob_id_e {
 	GK2_RAD   = 1u, /* GL_RAD:   omni light radius (v=3, g=2) */
 	GK2_TFILT = 2u, /* GL_TFILT: adaptive trilinear/AF ladder (v=4, g=0) */
 	GK2_SHD   = 3u, /* GL_SHD:   object detail / shadow LOD (v=2, g=1) */
-	GK2_WLDN  = 4u, /* GL_WLDN:  Pass 4 bumped->flat cubemap (v=4, g=0) */
-	GK2_RES   = 5u, /* GL_RES:   dynamic render resolution (v=5, g=2) */
+	GK2_WLDN  = 4u, /* GL_WLDN:  Pass 4 bumped->flat cubemap (v=5, g=0; #1190 calibrated) */
+	GK2_RES   = 5u, /* GL_RES:   dynamic render resolution (v=5, g=3; #1190 calibrated) */
 	GK2_LTRI  = 6u, /* GL_LTRI:  light per-draw clip (v=0, g=0; zero-impact) */
 	GK2_PTL   = 7u, /* CL_PTL:   particle creation thinning (v=2, g=1) */
 	GK2_TL    = 8u, /* CL_TL:    tick pose detail (v=4, g=2) */
@@ -125,6 +125,12 @@ static inline uint32_t gov2_mem_keep_score(uint8_t vis_impact, uint32_t cpu_us_p
 
 void     gov2_init(gov2_state_t *g);
 void     gov2_frame_start(gov2_state_t *g);
+int      gov2_select_knob_lv(const gov2_state_t *g, const uint8_t lv[GOV2_KNOB_N],
+                             uint8_t bn, uint16_t allow_mask);
+static inline int gov2_select_knob(const gov2_state_t *g, uint8_t bn, uint16_t allow_mask)
+{
+	return gov2_select_knob_lv(g, g->base_lv, bn, allow_mask);
+}
 uint8_t  gov2_intra_eval(gov2_state_t *g, uint32_t cp, uint32_t elapsed_us,
                          uint32_t rem_n1_us, int32_t lead_us, uint32_t tgt_us,
                          uint16_t allow_mask);

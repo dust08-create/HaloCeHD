@@ -210,7 +210,7 @@ void GC_STD hy_rtt_begin(const struct hy_at *at)
     u32 w = *at->res_w, h = *at->res_h, mode = g_res_cur;
     volatile u32 *d;
     if (!g_hy_rtt || g_rtt_on || !*at->ir || !g_hy_va || g_resolve_va) return;   /* no MSAA: the AA path resolves into its own surface */
-    if (mode != HYU_DYN_MODE && mode != HYU_WIDE_MODE) return;
+    if (!((1u << mode) & ((1u << HYU_DYN_MODE) | (1u << HYU_WIDE_MODE) | (1u << HYU_1080F_MODE)))) return;
     if (fc_players(0) >= HYU_SPLIT_MAX) return;   /* single player window only */
     if (w == *at->res_physw && h == *at->res_physh) return;   /* at the max size: no upscale, render normally */
     if (hy_zoomed()) return;                  /* scope convolution reads the back buffer: no render-to-temp this frame (the two-pass path) */
@@ -349,7 +349,11 @@ void GC_STD hybrid_begin(const struct hy_at *at)
     u32 mode = g_res_cur, ok = 0, i, xn, xd, yn, yd;
     if (g_hy_active) return;
     if (fc_players(0) >= HYU_SPLIT_MAX) return;   /* single player window only */
-    if (mode == HYU_ANA_MODE || mode == HYU_1080F_MODE || mode == 4u) { hybrid_hud_720(at); return; }
+    if (mode == HYU_ANA_MODE || mode == HYU_1080F_MODE || mode == 4u) {
+        if (*at->ir) { hy_arg(at->gmark, 0); (void)hy_upscale(at); hy_arg(at->gmark, 1); }
+        hybrid_hud_720(at);
+        return;
+    }
     if (mode != HYU_DYN_MODE && mode != HYU_WIDE_MODE) return;
     if (!*at->ir) return;
     hy_arg(at->gmark, 0);                             /* GPU time of the upscale (two report slots) */

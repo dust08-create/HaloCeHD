@@ -16,16 +16,16 @@
 
 static const gov2_knob_t gov2_knob_defaults[GOV2_KNOB_N] = {
 	/* max_step, bn_mask,                       vis_q4, flags,                save_us, rsv */
-	{ 4u, GOV2_BN_GPU,                          16u,  GOV2_KF_SMOOTH_DWELL,  450u, 0u }, /* GK2_DEC   */
-	{ 4u, GOV2_BN_GPU,                          80u,  0u,                    500u, 0u }, /* GK2_RAD   */
-	{ 5u, GOV2_BN_GPU,                          64u,  0u,                    350u, 0u }, /* GK2_TFILT */
-	{ 4u, GOV2_BN_GPU | GOV2_BN_CPU,            48u,  0u,                    400u, 0u }, /* GK2_SHD   */
-	{ 1u, GOV2_BN_GPU,                          64u,  0u,                   1100u, 0u }, /* GK2_WLDN  */
-	{ 5u, GOV2_BN_GPU,                         112u,  0u,                   1200u, 0u }, /* GK2_RES   */
-	{ 2u, GOV2_BN_CPU | GOV2_BN_N1,              4u,  0u,                    500u, 0u }, /* GK2_LTRI  */
-	{ 4u, GOV2_BN_CPU | GOV2_BN_N1 | GOV2_BN_GPU, 48u, 0u,                   650u, 0u }, /* GK2_PTL   */
-	{ 4u, GOV2_BN_CPU | GOV2_BN_N1,             96u,  0u,                    700u, 0u }, /* GK2_TL    */
-	{ 4u, GOV2_BN_CPU | GOV2_BN_N1,             80u,  0u,                    800u, 0u }, /* GK2_AI    */
+	{ 4u, GOV2_BN_GPU,                          16u,  GOV2_KF_SMOOTH_DWELL,  450u, 0u }, /* GK2_DEC   (v=1,g=0) */
+	{ 4u, GOV2_BN_GPU,                          80u,  0u,                    800u, 0u }, /* GK2_RAD   (v=3,g=2) */
+	{ 5u, GOV2_BN_GPU,                          64u,  0u,                    700u, 0u }, /* GK2_TFILT (v=4,g=0) */
+	{ 4u, GOV2_BN_GPU | GOV2_BN_CPU,            48u,  0u,                    600u, 0u }, /* GK2_SHD   (v=2,g=1) */
+	{ 1u, GOV2_BN_GPU,                          80u,  0u,                    750u, 0u }, /* GK2_WLDN  (v=5,g=0; #1190) */
+	{ 5u, GOV2_BN_GPU,                         128u,  0u,                   1100u, 0u }, /* GK2_RES   (v=5,g=3; #1190) */
+	{ 2u, GOV2_BN_CPU | GOV2_BN_N1,              4u,  0u,                    500u, 0u }, /* GK2_LTRI  (v=0,g=0) */
+	{ 4u, GOV2_BN_CPU | GOV2_BN_N1 | GOV2_BN_GPU, 48u, 0u,                   650u, 0u }, /* GK2_PTL   (v=2,g=1) */
+	{ 4u, GOV2_BN_CPU | GOV2_BN_N1,             96u,  0u,                    700u, 0u }, /* GK2_TL    (v=4,g=2) */
+	{ 4u, GOV2_BN_CPU | GOV2_BN_N1,             80u,  0u,                    800u, 0u }, /* GK2_AI    (v=0,g=5) */
 };
 
 void gov2_init(gov2_state_t *g)
@@ -42,9 +42,33 @@ void gov2_frame_start(gov2_state_t *g)
 	g->trim_mask = 0u;
 }
 
+/* Branchless marginal-utility shed selector: ranks by (step_save_us << 8) / vis_cost_q4.
+ * Shared by gov2_step_inter() (base_lv) and gov2_intra_eval() (intra_lv) so GK2_WLDN (80)
+ * and GK2_RES (128) NEVER shed ahead of cheaper / higher-utility knobs (#1190/#1387). */
+int gov2_select_knob_lv(const gov2_state_t *g, const uint8_t lv[GOV2_KNOB_N],
+                        uint8_t bn, uint16_t allow_mask)
+{
+	int best = -1;
+	uint32_t best_sc = 0u, i;
+
+	for (i = 0u; i < GOV2_KNOB_N; i++) {
+		const gov2_knob_t *k = &g->knobs[i];
+		uint32_t ok  = (uint32_t)((allow_mask & (1u << i)) != 0u) &
+		               (uint32_t)((k->bn_mask & bn) != 0u) &
+		               (uint32_t)(lv[i] < k->max_step);
+		uint32_t sc  = (((uint32_t)k->step_save_us << 8) / (uint32_t)k->vis_cost_q4) & (0u - ok);
+		uint32_t win = (uint32_t)(sc > best_sc);
+		best_sc = (sc & (0u - win)) | (best_sc & ~(0u - win));
+		best    = (int)(((uint32_t)i & (0u - win)) | ((uint32_t)best & ~(0u - win)));
+	}
+	return best;
+}
+
 /* Intra-frame remaining-budget evaluation at checkpoints CP_TICK..CP_LGT (0..4).
  * Only mutates transient intra_lv[] on zero-flicker downstream knobs (LTRI, PTL,
- * WLDN). Never touches base_lv[] and never touches GK2_DEC (blood decals). */
+ * WLDN). Never touches base_lv[] and never touches GK2_DEC (blood decals).
+ * #1190: GK2_WLDN is strictly gated on gov2_select_knob_lv() == GK2_WLDN so no
+ * hardcoded fast-path ever drops normal-perturbed reflections ahead of cheaper knobs. */
 uint8_t gov2_intra_eval(gov2_state_t *g, uint32_t cp, uint32_t elapsed_us,
                         uint32_t rem_n1_us, int32_t lead_us, uint32_t tgt_us,
                         uint16_t allow_mask)
@@ -54,23 +78,23 @@ uint8_t gov2_intra_eval(gov2_state_t *g, uint32_t cp, uint32_t elapsed_us,
 	g->tail_us[cp] = g->tail_us[cp] ? ((g->tail_us[cp] * 3u + rem_n1_us) >> 2) : rem_n1_us;
 	proj = elapsed_us + rem_n1_us;
 	if (proj > tgt_us || lead_us < 0) {
-		if (g->ltri_ok && (allow_mask & (1u << GK2_LTRI)) &&
-		    g->intra_lv[GK2_LTRI] < g->knobs[GK2_LTRI].max_step) {
-			g->intra_lv[GK2_LTRI]++;
-			g->trim_mask |= GOV2_TRIM_LTRI;
-		}
-		if (cp <= GOV2_CP_OBJ && proj > tgt_us + 800u &&
-		    (allow_mask & (1u << GK2_PTL)) &&
-		    g->intra_lv[GK2_PTL] < g->knobs[GK2_PTL].max_step) {
-			g->intra_lv[GK2_PTL]++;
-			g->trim_mask |= GOV2_TRIM_PTL;
-		}
-		if (cp <= GOV2_CP_BSP1 && proj > tgt_us + 1600u &&
-		    (allow_mask & (1u << GK2_WLDN)) &&
-		    g->intra_lv[GK2_WLDN] < g->knobs[GK2_WLDN].max_step) {
-			g->intra_lv[GK2_WLDN] = 1u;
-			g->trim_mask |= GOV2_TRIM_WLDN;
-		}
+		uint32_t l_ok = (uint32_t)(g->ltri_ok != 0u) &
+		                (uint32_t)((allow_mask & (1u << GK2_LTRI)) != 0u) &
+		                (uint32_t)(g->intra_lv[GK2_LTRI] < g->knobs[GK2_LTRI].max_step);
+		uint32_t p_ok = (uint32_t)(cp <= GOV2_CP_OBJ) &
+		                (uint32_t)(proj > tgt_us + 800u) &
+		                (uint32_t)((allow_mask & (1u << GK2_PTL)) != 0u) &
+		                (uint32_t)(g->intra_lv[GK2_PTL] < g->knobs[GK2_PTL].max_step);
+		uint32_t w_ok;
+		g->intra_lv[GK2_LTRI] = (uint8_t)(g->intra_lv[GK2_LTRI] + l_ok);
+		g->trim_mask |= (uint8_t)(l_ok * GOV2_TRIM_LTRI);
+		g->intra_lv[GK2_PTL]  = (uint8_t)(g->intra_lv[GK2_PTL] + p_ok);
+		g->trim_mask |= (uint8_t)(p_ok * GOV2_TRIM_PTL);
+		w_ok = (uint32_t)(cp <= GOV2_CP_BSP1) &
+		       (uint32_t)(proj > tgt_us + 1600u) &
+		       (uint32_t)(gov2_select_knob_lv(g, g->intra_lv, GOV2_BN_GPU, allow_mask) == (int)GK2_WLDN);
+		g->intra_lv[GK2_WLDN] = (uint8_t)(g->intra_lv[GK2_WLDN] | w_ok);
+		g->trim_mask |= (uint8_t)(w_ok * GOV2_TRIM_WLDN);
 	}
 	return g->trim_mask;
 }
@@ -156,16 +180,7 @@ int gov2_step_inter(gov2_state_t *g, uint32_t cpu_us, uint32_t gpu_us,
 	u = ((kp * e_eff) >> 8) + next_i;
 
 	if (u >= 1024) {
-		int best = -1;
-		uint32_t best_sc = 0u;
-		for (i = 0u; i < GOV2_KNOB_N; i++) {
-			const gov2_knob_t *k = &g->knobs[i];
-			uint32_t sc;
-			if (!(allow_mask & (1u << i)) || !(k->bn_mask & bn)) continue;
-			if (g->base_lv[i] >= k->max_step || !k->step_save_us) continue;
-			sc = ((uint32_t)k->step_save_us << 8) / (uint32_t)k->vis_cost_q4;
-			if (sc > best_sc) { best_sc = sc; best = (int)i; }
-		}
+		int best = gov2_select_knob_lv(g, g->base_lv, bn, allow_mask);
 		if (best >= 0) {
 			g->base_lv[best]++;
 			g->dwell_fr[best] = 0u;

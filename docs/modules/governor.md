@@ -49,18 +49,20 @@ Per-frame GPU work: measurement and feature levers are scene dependent; a fixed 
 
 `src/gov_contract.h` (#477 Backbone Phase B4a2, [backbone.md](backbone.md) §3.5) pins the standalone, header-only canonical `governor` contract types ahead of the Phase B4b ASM glue collapse, simplified to the owner-ratified 2026-12-18 8-lever emergent spec: `gov_lever_id_t` (the 8 active sheddable levers `dec|ptl|shd|rad|tl|geaa|res|ai`, `GOV_LEVER_COUNT == 8`; `ip` is not a governor lever, see Does NOT own), `gov_shed_reason_t` (`none`, `gpu_bound`, `cpu_bound`, `mem_pressure`), `gov_lever_cfg_t` (16 B, align 4), and `gov_plan_t` (152 B, align 4 — the single `const gov_plan_t *` struct Phase B4b's `42_gov_glue_ab.asm`, `47_waits_limiter.asm`, and `53_cpu_levers.asm` will read instead of scattered globals). There are no artificial `never`/`light`/`allow` cap tiers and no owner-cap shed reason: shed depth and order are purely emergent from each lever's measured rolling 3-frame median cost (`gov_lever_cfg_t.est_saving_us`) against target CPU (targeting N+1) / GPU headroom, weighted by the owner's visual (`v`, 0–5) and gameplay (`g`, 0–5) impact scores below (`gov_lever_cfg_t.visual_weight`/`gameplay_weight`, validated to 0–5); `max_step` is only the lever's natural hardware/menu step count. Layouts are pinned with `_Static_assert` for exact ASM byte offsets; fail-closed helpers (`gov_lever_cfg_valid`, `gov_plan_valid`, `gov_plan_is_shedding`) enforce bounds and `reserved == 0` (§5). Header-only and not yet wired into release code (`0 B` release/playtest/dev); host-tested by `tools/hosttest/gov_contract_test.go`.
 
-Owner-ratified lever impact weights (2026-12-18):
+Owner-ratified lever impact weights (2026-12-18; `#1190`/`#1387` calibrated 2026-12-28):
 
 | Lever | `v` (visual) | `g` (gameplay) | Meaning |
 | :--- | ---: | ---: | :--- |
-| `dec` | 1 | 0 | Decals |
-| `ptl` | 2 | 1 | Particles |
-| `shd` | 2 | 1 | Dynamic shadows |
-| `rad` | 3 | 2 | Radial / draw distance |
-| `tl` | 4 | 2 | Transparency / dynamic lights |
+| `dec` | 1 | 0 | Decals (`vis_q4 = 16`) |
+| `ptl` | 2 | 1 | Particles (`vis_q4 = 48`) |
+| `shd` | 2 | 1 | Dynamic shadows / object detail (`vis_q4 = 48`) |
+| `tfilt` | 4 | 0 | Adaptive trilinear/AF ladder (`vis_q4 = 64`) |
+| `rad` | 3 | 2 | Radial / omni light radius (`vis_q4 = 80`) |
+| `wldn` | 5 | 0 | Pass 4 normal-perturbed reflections/cubemap (`vis_q4 = 80`, bumped `4 -> 5` in `#1190`) |
 | `geaa` | 4 | 1 | Edge AA (`D-arch-1` protects required AA) |
-| `res` | 5 | 2 | Dynamic render resolution |
-| `ai` | 0 | 5 | AI / CPU tick work |
+| `tl` | 4 | 2 | Tick pose detail (`vis_q4 = 96`) |
+| `ai` | 0 | 5 | AI / CPU tick work (`vis_q4 = 80`) |
+| `res` | 5 | 3 | Dynamic render resolution (`vis_q4 = 128`, bumped `g +1` in `#1190`) |
 
 `ip` (60fps interpolation) is NOT governed (`frame`-owned only, above); shed order is emergent from rolling 3-frame median `est_saving_us` vs. CPU (N+1) / GPU headroom weighted by `(v, g)`, not a fixed tier order.
 
@@ -69,7 +71,8 @@ Control uses CPU busy time after waits, exact `N-1` per-pass timings + live intr
 ### Clean-Sheet Governor v2 Dual-Horizon Controller (`#1387` Step 3, `src/gov_v2.h` / `src/gov_v2.c`)
 - **Dual-Horizon State (`base_lv[]` vs `intra_lv[]`):**
   - **Inter-Frame Steady-State Horizon (`gov2_step_inter` -> `base_lv[]`):** Runs every active frame on 3-frame rolling medians (`cpu_us`, `gpu_us`, `n_plus_1_lead_us`) to reject single-frame spikes without 0.5 s window lag. Classifies bottlenecks in priority order `N+1 starve (lead < 0) > GPU > CPU > headroom`, drives an asymmetric-deadband Q8 PI controller (`[-900, +300] us`, leaky integral decay inside deadband, anti-windup saturation freeze, conditional-sign integral reset), sheds by live marginal utility `(step_save_us << 8) / vis_cost_q4` (preserving all existing CPU/GPU knobs, steps, and owner-ratified `(v, g)` weights; `CL_IP` excluded), and restores highest-impact knobs first once headroom covers `step_save_us` (`85%` margin) without deadlocking behind `GL_RES`. Every 0.5 s window (`gov2_sync_knobs`), live `lr_own()` / `gov_gpu_est()` / `cl_est()` / `gr_predict()` measurements refresh `step_save_us`.
-  - **Intra-Frame Remaining-Budget Horizon (`gov_checkpoint` / `gov2_intra_eval` -> `intra_lv[]`):** Fires at 5 render-window checkpoints (`CP_TICK=0` @ `GM_WB`, `CP_CULL=1` @ `GM_PREP`, `CP_OBJ=2` @ `GM_OBJ`, `CP_BSP1=3` @ `GM_BSP1`, `CP_LGT=4` @ `GM_LGT`) via `gpu_mark_c() -> gov_la_step()`. Projects `elapsed_cpu_us + rem_n1_us` from `pf_intra_snap()`; when projected time exceeds budget or `n_plus_1_lead_us < 0`, transiently trims only zero-flicker downstream knobs (`GL_LTRI`, `CL_PTL`, `GL_WLDN`) in `intra_lv[]`, suppresses inter-frame restore on that frame, and restores `base_lv[]` cleanly at `GM_PRESENT` / `gov2_frame_start()`.
+  - **Intra-Frame Remaining-Budget Horizon (`gov_checkpoint` / `gov2_intra_eval` -> `intra_lv[]`):** Fires at 5 render-window checkpoints (`CP_TICK=0` @ `GM_WB`, `CP_CULL=1` @ `GM_PREP`, `CP_OBJ=2` @ `GM_OBJ`, `CP_BSP1=3` @ `GM_BSP1`, `CP_LGT=4` @ `GM_LGT`) via `gpu_mark_c() -> gov_la_step()`. Projects `elapsed_cpu_us + rem_n1_us` from `pf_intra_snap()`; when projected time exceeds budget or `n_plus_1_lead_us < 0`, transiently trims only zero-flicker downstream knobs (`GL_LTRI`, `CL_PTL`, `GL_WLDN`) in `intra_lv[]`, suppresses inter-frame restore on that frame, and restores `base_lv[]` cleanly at `GM_PRESENT` / `gov2_frame_start()`. Both `gov2_step_inter()` and `gov2_intra_eval()` share branchless `gov2_select_knob_lv()` (`(step_save_us << 8) / vis_cost_q4`), so `GK2_WLDN` (`vis_q4 = 80`) never sheds ahead of cheaper GPU knobs (`DEC`/`PTL`/`SHD`/`TFILT`/`RAD`) and sheds strictly before `GK2_RES` (`vis_q4 = 128`), while `GK2_RES` restores strictly first.
+  - **`1080I FIELD` (`g_res_cur == 7`) Horizontal-First `GK2_RES` Integration (`#1190`):** When `DYNAMIC RES` is active in `1080I FIELD`, `gg_step()` exposes `5` horizontal-only steps (`1920 -> 1600 -> 1440 -> 1280 -> 1120 -> 960` at fixed `H = 540`), `gr_p()` reads `dyn_field_area_q8(lv) / 256`, and `gov2_sync_knobs()` predicts step savings via integer `dyn_predict_save_us(DYN_M_FIELD, ...)` without ever shrinking vertical height below `540`.
 - **`GL_DEC` Blood-Splatter Anti-Oscillation Fix (`GOV2_KF_SMOOTH_DWELL`):** Live Xbox `1080I FIELD` playtests showed legacy Governor v1 toggling `gov_lv[GL_DEC]` `1 <-> 0` every ~1 s on borderline 60 FPS scenes (`occ_declod` flicker). `GK2_DEC` is now strictly GPU-only, lives exclusively on `base_lv[]` (never mutated mid-frame by `intra_lv[]`), and enforces continuous headroom dwell (`>= 120` frames at 60 Hz / `>= 60` frames at 30 Hz, `~2.0 s`, reset on any frame outside `err < -900` or with intra-frame trim) before stepping back down.
 - **Memory v2 Arbiter Seam (`gov2_mem_weights` / `gov2_mem_keep_score` / `gov_mem_v2_arbiter()`):** Computes per-frame Q8 bottleneck weights (`w_cpu_q8`, boosted `+64` on `N+1` starve; `w_gpu_q8`), economic `keep_score`, and a PSI refault guard (`psi_refault` when elastic `miss_count >= 4` adds `+512` protection to actively refaulting clients). Works seamlessly with current `src/memory.h` (`gov_mem_arbiter_tick()`) and exposes `gov_mem_v2_arbiter()` ready for `#1380` `MmV2GetApi` @ ordinal `453`.
 - **Legacy retirement:** Replaced legacy `gov.c` ad-hoc holdback/probe/chain/fast-lane state machines (`gf_*`, `gp_*`, `gcs_judge`/`gcs_rest`, `gw_under` 1-step restore, and legacy 2-cp `gov_la_step` mid-frame decal mutation). `src/gov_lookahead.h` remains standalone for legacy unit-test compatibility; resolution pixel-share modeling (`gr_F`, `gov_gpu_evidence`), `lr_tab[]` / `lr_own()` metering, and `gov_plan_current()` remain intact.

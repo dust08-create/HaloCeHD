@@ -50,8 +50,13 @@ int main(void) {
 		check("cp_obj_trims_ltri_ptl", (tm2 & (GOV2_TRIM_LTRI | GOV2_TRIM_PTL)) == (GOV2_TRIM_LTRI | GOV2_TRIM_PTL));
 		check("cp_obj_base_untouched", g.base_lv[GK2_LTRI] == 0u && g.base_lv[GK2_PTL] == 0u);
 		check("cp_obj_dec_never_trimmed", g.intra_lv[GK2_DEC] == 0u && g.base_lv[GK2_DEC] == 0u);
-		uint8_t tm3 = gov2_intra_eval(&g, GOV2_CP_BSP1, 15000u, 4000u, 500, 16667u, ALL_KNOBS);
-		check("cp_bsp1_trims_wldn", (tm3 & GOV2_TRIM_WLDN) != 0u && g.intra_lv[GK2_WLDN] == 1u);
+		/* #1190: With cheaper GPU knobs still unshed, CP_BSP1 MUST NOT force-drop GK2_WLDN. */
+		uint8_t tm3_held = gov2_intra_eval(&g, GOV2_CP_BSP1, 15000u, 4000u, 500, 16667u, ALL_KNOBS);
+		check("cp_bsp1_holds_wldn_while_cheaper_avail", (tm3_held & GOV2_TRIM_WLDN) == 0u && g.intra_lv[GK2_WLDN] == 0u);
+		/* Once cheaper GPU knobs are disallowed/exhausted (WLDN vs RES), CP_BSP1 trims WLDN transiently. */
+		uint16_t wldn_res_only = (uint16_t)((1u << GK2_WLDN) | (1u << GK2_RES));
+		uint8_t tm3 = gov2_intra_eval(&g, GOV2_CP_BSP1, 15000u, 4000u, 500, 16667u, wldn_res_only);
+		check("cp_bsp1_trims_wldn_after_cheaper", (tm3 & GOV2_TRIM_WLDN) != 0u && g.intra_lv[GK2_WLDN] == 1u);
 		check("cp_bsp1_base_wldn_zero", g.base_lv[GK2_WLDN] == 0u);
 		/* Inter-frame restore is inhibited on frames that required intra-frame trim. */
 		g.base_lv[GK2_RAD] = 2u;
@@ -297,6 +302,300 @@ func TestGovV2DualHorizonAndAntiFlicker(t *testing.T) {
 	for _, banned := range []string{"__udivdi3", "__divdi3", "pmuludq", "paddq", "addpd", "mulpd", "divpd", "cvtsd2"} {
 		if strings.Contains(asm, banned) {
 			t.Fatalf("src/gov_v2.c emitted banned PIII/64-bit-div symbol or SSE2 op: %s", banned)
+		}
+	}
+}
+
+// #1190 / #1387 Follow-Up: Owner-calibrated Gov v2 weights (GK2_WLDN=80, GK2_RES=128)
+// and 1080I FIELD (g_res_cur == 7, 1920x540) horizontal-first DynRes production tests.
+const govV2WeightsAndFieldDynResDriver = `
+#include <stdio.h>
+#include <stdint.h>
+#include <math.h>
+#include "gov_v2.h"
+
+/* Stubs for globals imported by src/dyn_res.c under H7_DYN_RES_HOSTTEST */
+uint8_t  set_dyn, set_dyn_max, set_dyn_min, set_fps, set_vsync;
+uint32_t g_res_cur, g_res_pending, g_loading_override, g_hy_active, g_resolve_push;
+
+/* Pull in real production src/dyn_res.c declarations/definitions */
+#include "dyn_res.c"
+
+#define ALL_KNOBS ((uint16_t)((1u << GOV2_KNOB_N) - 1u))
+
+static int fails;
+static void check(const char *name, int cond) {
+	if (!cond) {
+		fprintf(stderr, "FAIL %s\n", name);
+		fails++;
+	}
+}
+
+static uint32_t mock_modes[20]; /* row 6 = res_mode_dyn [0..9], row 7 = res_mode_1080f [10..19] */
+static uint8_t  mock_halo_noq;
+static uint32_t mock_cur_dynH, mock_res_W, mock_res_H, mock_res_tmp;
+static uint32_t mock_last_compute_mode, mock_halo_apply_calls;
+
+static void mock_res_compute(u32 mode) {
+	const u32 *row = mock_modes + (mode == DYN_FIELD_MODE ? 10u : 0u);
+	mock_last_compute_mode = mode;
+	mock_res_W = row[5];
+	mock_res_H = row[6];
+}
+static void mock_res_halo_apply(void) { mock_halo_apply_calls++; }
+static void mock_take_screenshot(void) {}
+
+int main(void) {
+	gov2_state_t g;
+
+	/* 1. Owner-calibrated weights: GK2_WLDN vis_q4 == 80 (v=5,g=0), GK2_RES vis_q4 == 128 (v=5,g=3). */
+	gov2_init(&g);
+	check("wldn_vis_q4_80", g.knobs[GK2_WLDN].vis_cost_q4 == 80u);
+	check("res_vis_q4_128", g.knobs[GK2_RES].vis_cost_q4 == 128u);
+	check("res_gt_wldn",    g.knobs[GK2_RES].vis_cost_q4 > g.knobs[GK2_WLDN].vis_cost_q4);
+
+	/* 2. Exact GPU shedding order (default priors):
+	 *    DEC -> PTL -> SHD -> TFILT -> RAD -> WLDN -> RES (WLDN strictly after all cheaper knobs, before RES). */
+	{
+		const uint8_t want_order[7] = {
+			GK2_DEC, GK2_PTL, GK2_SHD, GK2_TFILT, GK2_RAD, GK2_WLDN, GK2_RES
+		};
+		for (uint32_t idx = 0u; idx < 7u; idx++) {
+			uint8_t k = want_order[idx];
+			int picked = gov2_select_knob(&g, GOV2_BN_GPU, ALL_KNOBS);
+			check("default_gpu_shed_order", picked == (int)k);
+			g.base_lv[k] = g.knobs[k].max_step;
+		}
+		check("all_gpu_knobs_exhausted", gov2_select_knob(&g, GOV2_BN_GPU, ALL_KNOBS) == -1);
+	}
+
+	/* 3. Exact GPU shedding order under equal savings (pure vis_q4 ranking):
+	 *    DEC(16) -> SHD(48) -> PTL(48) -> TFILT(64) -> RAD(80) -> WLDN(80) -> RES(128). */
+	gov2_init(&g);
+	for (uint32_t i = 0u; i < GOV2_KNOB_N; i++)
+		g.knobs[i].step_save_us = 1000u;
+	{
+		const uint8_t want_eq[7] = {
+			GK2_DEC, GK2_SHD, GK2_PTL, GK2_TFILT, GK2_RAD, GK2_WLDN, GK2_RES
+		};
+		for (uint32_t idx = 0u; idx < 7u; idx++) {
+			uint8_t k = want_eq[idx];
+			int picked = gov2_select_knob(&g, GOV2_BN_GPU, ALL_KNOBS);
+			check("equal_save_gpu_shed_order", picked == (int)k);
+			g.base_lv[k] = g.knobs[k].max_step;
+		}
+	}
+
+	/* 4. Live gov2_step_inter() full shed + restore verification:
+	 *    - GK2_WLDN never sheds while DEC/PTL/SHD/TFILT/RAD still have steps.
+	 *    - GK2_WLDN sheds strictly before GK2_RES.
+	 *    - On recovery, GK2_RES restores strictly FIRST, and GK2_WLDN restores before TFILT/SHD/PTL/DEC. */
+	gov2_init(&g);
+	{
+		int wldn_shed_step = -1, res_shed_step = -1;
+		for (int f = 0; f < 40; f++) {
+			int d = gov2_step_inter(&g, 9000u, 25000u, 2000, 15500u, ALL_KNOBS, 0u);
+			if (d > 0) {
+				if (g.last_knob == GK2_WLDN) {
+					wldn_shed_step = f;
+					check("wldn_after_dec",   g.base_lv[GK2_DEC]   == g.knobs[GK2_DEC].max_step);
+					check("wldn_after_ptl",   g.base_lv[GK2_PTL]   == g.knobs[GK2_PTL].max_step);
+					check("wldn_after_shd",   g.base_lv[GK2_SHD]   == g.knobs[GK2_SHD].max_step);
+					check("wldn_after_tfilt", g.base_lv[GK2_TFILT] == g.knobs[GK2_TFILT].max_step);
+					check("wldn_after_rad",   g.base_lv[GK2_RAD]   == g.knobs[GK2_RAD].max_step);
+					check("wldn_before_res",  g.base_lv[GK2_RES]   == 0u);
+				}
+				if (g.last_knob == GK2_RES && res_shed_step < 0)
+					res_shed_step = f;
+			}
+		}
+		check("wldn_did_shed", wldn_shed_step >= 0);
+		check("res_did_shed_after_wldn", res_shed_step > wldn_shed_step);
+
+		/* Restore phase: GK2_RES (128) MUST be the very first knob restored! */
+		int first_rest = -1, wldn_rest = -1, tfilt_rest = -1;
+		for (int f = 0; f < 60; f++) {
+			int d = gov2_step_inter(&g, 8000u, 9000u, 3000, 15500u, ALL_KNOBS, 0u);
+			if (d < 0) {
+				if (first_rest < 0) first_rest = g.last_knob;
+				if (g.last_knob == GK2_WLDN && wldn_rest < 0) wldn_rest = f;
+				if (g.last_knob == GK2_TFILT && tfilt_rest < 0) tfilt_rest = f;
+			}
+		}
+		check("res_restores_first", first_rest == (int)GK2_RES);
+		check("wldn_restores_before_tfilt", wldn_rest >= 0 && tfilt_rest > wldn_rest);
+	}
+
+	/* 5. gov2_intra_eval() audit: NEVER force-drops GK2_WLDN ahead of cheaper GPU knobs. */
+	gov2_init(&g);
+	gov2_frame_start(&g);
+	{
+		uint8_t tm = gov2_intra_eval(&g, GOV2_CP_BSP1, 15500u, 4500u, -1000, 15500u, ALL_KNOBS);
+		check("intra_never_drops_wldn_early", (tm & GOV2_TRIM_WLDN) == 0u && g.intra_lv[GK2_WLDN] == 0u);
+		/* Exhaust all cheaper GPU knobs: now WLDN beats RES and trims cleanly. */
+		g.base_lv[GK2_DEC]   = g.knobs[GK2_DEC].max_step;
+		g.base_lv[GK2_PTL]   = g.knobs[GK2_PTL].max_step;
+		g.base_lv[GK2_SHD]   = g.knobs[GK2_SHD].max_step;
+		g.base_lv[GK2_TFILT] = g.knobs[GK2_TFILT].max_step;
+		g.base_lv[GK2_RAD]   = g.knobs[GK2_RAD].max_step;
+		gov2_frame_start(&g);
+		tm = gov2_intra_eval(&g, GOV2_CP_BSP1, 15500u, 4500u, -1000, 15500u, ALL_KNOBS);
+		check("intra_drops_wldn_when_cheaper_done", (tm & GOV2_TRIM_WLDN) != 0u && g.intra_lv[GK2_WLDN] == 1u);
+		check("intra_leaves_base_wldn_zero", g.base_lv[GK2_WLDN] == 0u);
+	}
+
+	/* 6. 3-mode DynRes table invariants:
+	 *    - All widths % 16 == 0 (64-byte NV2A pitch alignment) & heights % 2 == 0.
+	 *    - 1080I FIELD keeps H == 540 across EVERY level 0..5 (zero combing, #1393 shift intact).
+	 *    - Exact 16:9 aspect ratio (540/W) * (W/960) == 9/16 across every FIELD width.
+	 *    - dyn_predict_save_us() monotonic & dyn_fb_mem_need() strictly shrinks with lv. */
+	{
+		const uint16_t want_fw[DYN_LV_N] = { 1920u, 1600u, 1440u, 1280u, 1120u, 960u };
+		for (uint32_t m = 0u; m <= DYN_M_FIELD; m++) {
+			uint32_t prev_mem = 0xFFFFFFFFu, prev_save = 0u;
+			for (uint32_t lv = 0u; lv < DYN_LV_N; lv++) {
+				dyn_step_t s = dyn_step_for(m, lv);
+				check("dyn_w_64b_pitch_aligned", (s.w % 16u) == 0u);
+				check("dyn_h_even", (s.h % 2u) == 0u);
+				if (m == DYN_M_FIELD) {
+					check("field_h_strictly_540", s.h == 540u);
+					check("field_w_ladder_exact", s.w == want_fw[lv]);
+					float aspect = (540.0f / (float)s.w) * ((float)s.w / 960.0f);
+					check("field_aspect_16_9", fabsf(aspect - (9.0f / 16.0f)) < 1e-6f);
+				}
+				uint32_t mem = dyn_fb_mem_need(m, lv, 3u);
+				check("fb_mem_4k_aligned", (mem & 4095u) == 0u);
+				check("fb_mem_strictly_shrinks", mem < prev_mem);
+				prev_mem = mem;
+				if (lv > 0u) {
+					uint32_t sv = dyn_predict_save_us(m, 0u, lv, 16000u);
+					check("predict_save_monotonic", sv > prev_save);
+					prev_save = sv;
+				}
+			}
+			check("predict_save_same_lv_zero", dyn_predict_save_us(m, 2u, 2u, 16000u) == 0u);
+			check("predict_save_rev_lv_zero",  dyn_predict_save_us(m, 3u, 1u, 16000u) == 0u);
+		}
+		check("predict_save_oob_mode_zero", dyn_predict_save_us(9u, 0u, 1u, 16000u) == 0u);
+		check("predict_save_oob_lv_zero",   dyn_predict_save_us(DYN_M_FIELD, 0u, 9u, 16000u) == 0u);
+	}
+
+	/* 7. Production dyn_request_c() + dyn_set_level_c() runtime path for 1080I FIELD & 720p. */
+	{
+		struct dyn_bridge b = {
+			mock_modes, &mock_halo_noq, &mock_cur_dynH, &mock_res_W, &mock_res_H, &mock_res_tmp,
+			mock_res_compute, mock_res_halo_apply, mock_take_screenshot
+		};
+		/* 1080I FIELD (mode == 7) with set_dyn = 1 */
+		set_dyn = 1u; set_dyn_max = 0u; set_dyn_min = 0u; set_fps = 0u; set_vsync = 1u;
+		u32 out_mode = dyn_request_c(DYN_FIELD_MODE, &b);
+		check("field_req_keeps_mode7",   out_mode == DYN_FIELD_MODE);
+		check("field_req_sets_ir1",      mock_modes[17] == 1u);
+		check("field_req_keeps_vsync",   set_vsync == 1u);
+		check("field_req_locks_60fps",   g_dyn_fps == 60u);
+		check("field_req_init_1920x540", g_dyn_W == 1920u && g_dyn_H == 540u && mock_modes[15] == 1920u && mock_modes[16] == 540u);
+
+		g_res_cur = DYN_FIELD_MODE;
+		for (uint32_t lv = 1u; lv < DYN_LV_N; lv++) {
+			u32 w = dyn_field_w(lv);
+			dyn_set_level_c((s32)w, &b);
+			check("field_step_h_always_540", g_dyn_H == 540u && mock_modes[16] == 540u && mock_res_H == 540u);
+			check("field_step_w_matches",    g_dyn_W == w && mock_modes[15] == w && mock_res_W == w);
+			check("field_step_64b_aligned",  (mock_modes[15] % 16u) == 0u);
+			check("field_step_mode7",        mock_last_compute_mode == DYN_FIELD_MODE);
+		}
+		/* Adversarial inputs: too small (500), unaligned (1333), too large (2560) */
+		dyn_set_level_c(500, &b);
+		check("field_clamp_lo_960x540", g_dyn_W == 960u && g_dyn_H == 540u && mock_modes[16] == 540u);
+		dyn_set_level_c(1333, &b);
+		check("field_align_16px", (g_dyn_W % 16u) == 0u && g_dyn_W == 1328u && g_dyn_H == 540u);
+		dyn_set_level_c(2560, &b);
+		check("field_clamp_hi_1920x540", g_dyn_W == 1920u && g_dyn_H == 540u && mock_modes[16] == 540u);
+
+		/* Standard 720p (mode == 3) with set_dyn = 1 stays intact */
+		set_dyn = 1u; set_dyn_max = 0u; set_dyn_min = 0u; set_fps = 1u; set_vsync = 1u;
+		out_mode = dyn_request_c(3u, &b);
+		check("720p_req_returns_dyn6", out_mode == DYN_MODE);
+		check("720p_req_resets_1080f_ir", mock_modes[17] == 0u && mock_modes[15] == 1920u && mock_modes[16] == 540u);
+		check("720p_req_init_1280x720", g_dyn_W == 1280u && g_dyn_H == 720u && mock_modes[5] == 1280u && mock_modes[6] == 720u);
+		g_res_cur = DYN_MODE;
+		dyn_set_level_c(576, &b);
+		check("720p_step_1024x576", g_dyn_H == 576u && g_dyn_W == 1024u && mock_modes[5] == 1024u && mock_modes[6] == 576u && mock_last_compute_mode == DYN_MODE);
+		dyn_set_level_c(360, &b);
+		check("720p_step_640x360", g_dyn_H == 360u && g_dyn_W == 640u && mock_modes[5] == 640u && mock_modes[6] == 360u);
+	}
+
+	if (fails) return 1;
+	puts("ok");
+	return 0;
+}
+`
+
+func TestGovV2WeightsAndFieldDynRes(t *testing.T) {
+	cc := os.Getenv("CC")
+	if cc == "" {
+		cc = "gcc"
+	}
+	if _, err := exec.LookPath(cc); err != nil {
+		t.Skipf("no host C compiler (%s): %v", cc, err)
+	}
+
+	srcDir, err := filepath.Abs(filepath.Join("..", "..", "src"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	govV2C := filepath.Join(srcDir, "gov_v2.c")
+	dynResC := filepath.Join(srcDir, "dyn_res.c")
+
+	dir := t.TempDir()
+	drvPath := filepath.Join(dir, "gov_v2_weights_field_driver.c")
+	if err := os.WriteFile(drvPath, []byte(govV2WeightsAndFieldDynResDriver), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	exe := filepath.Join(dir, "gov_v2_weights_field_driver")
+	if runtime.GOOS == "windows" {
+		exe += ".exe"
+	}
+
+	flags := []string{
+		"-O2", "-std=c11", "-msse", "-mno-sse2",
+		"-Wall", "-Wextra", "-Werror",
+		"-DH7_GOV_V2_HOSTTEST", "-DH7_DYN_RES_HOSTTEST", "-I", srcDir,
+		govV2C, drvPath, "-o", exe, "-lm",
+	}
+	if out, err := exec.Command(cc, flags...).CombinedOutput(); err != nil {
+		t.Fatalf("compile failed: %v\n%s", err, out)
+	}
+
+	var out, errb bytes.Buffer
+	cmd := exec.Command(exe)
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("run failed: %v\nstdout:\n%s\nstderr:\n%s", err, out.String(), errb.String())
+	}
+	if got := strings.TrimSpace(strings.ReplaceAll(out.String(), "\r\n", "\n")); got != "ok" {
+		t.Fatalf("output = %q, want ok", got)
+	}
+
+	// Verify Pentium III ISA cleanliness on src/dyn_res.c as well: zero __udivdi3, zero SSE2 instructions.
+	asmPath := filepath.Join(dir, "dyn_res.s")
+	asmFlags := []string{
+		"-O2", "-std=c11", "-msse", "-mno-sse2",
+		"-Wall", "-Wextra", "-Werror",
+		"-DH7_DYN_RES_HOSTTEST", "-I", srcDir,
+		"-S", dynResC, "-o", asmPath,
+	}
+	if out, err := exec.Command(cc, asmFlags...).CombinedOutput(); err != nil {
+		t.Fatalf("dyn_res.c asm emit failed: %v\n%s", err, out)
+	}
+	asmBytes, err := os.ReadFile(asmPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asm := string(asmBytes)
+	for _, banned := range []string{"__udivdi3", "__divdi3", "pmuludq", "paddq", "addpd", "mulpd", "divpd", "cvtsd2"} {
+		if strings.Contains(asm, banned) {
+			t.Fatalf("src/dyn_res.c emitted banned PIII/64-bit-div symbol or SSE2 op: %s", banned)
 		}
 	}
 }
