@@ -36,12 +36,18 @@ enum gov2_cp_e {
 /* Per-knob behavioral flags */
 #define GOV2_KF_SMOOTH_DWELL 0x01u /* base_lv only + >=60f/~2s continuous headroom dwell */
 
-/* Asymmetric deadband & restore dwell constants */
-#define GOV2_DEADBAND_SHED_US  300
+/* Asymmetric deadband, restore dwell, cooldown & hysteresis constants (#1387/#1456) */
+#define GOV2_DEADBAND_SHED_US  0    /* Hard VSync ceiling: any sustained gpu_eff > tgt_us sheds to lock 60.0 FPS */
 #define GOV2_DEADBAND_REST_US  900
-#define GOV2_DWELL_SMOOTH_30HZ 60u
+#define GOV2_REST_HYST_US      600u /* Additive net-headroom margin above step_save_us before restoring */
+#define GOV2_BOUNCE_HYST_US    300u /* Extra headroom margin per consecutive restore->re-shed bounce */
+#define GOV2_DWELL_SMOOTH_30HZ 60u  /* 2.0 s (4 windows) unbroken headroom dwell for GL_DEC / GL_TFILT */
 #define GOV2_DWELL_SMOOTH_60HZ 120u
-#define GOV2_DWELL_FAST_FR     6u
+#define GOV2_DWELL_FAST_30HZ   30u  /* 1.0 s (2 consecutive windows) unbroken headroom dwell for other knobs */
+#define GOV2_DWELL_FAST_60HZ   60u
+#define GOV2_COOLDOWN_30HZ     90u  /* 3.0 s (6 windows) base post-shed restore cooldown @ 30 Hz */
+#define GOV2_COOLDOWN_60HZ     180u /* 3.0 s (6 windows) base post-shed restore cooldown @ 60 Hz */
+#define GOV2_BOUNCE_MAX        3u   /* Exponential backoff cap: 1x..8x (3 s -> 6 s -> 12 s -> 24 s) */
 #define GOV2_PSI_REFAULT_THR   4u
 
 /* Canonical Governor v2 knob IDs (CL_IP strictly excluded -- frame-owned) */
@@ -77,8 +83,11 @@ typedef struct gov2_state_s {
 	uint32_t    tail_us[GOV2_CP_N];
 	int32_t     pi_i;
 	uint16_t    dwell_fr[GOV2_KNOB_N];
-	uint8_t     base_lv[GOV2_KNOB_N];  /* Smooth inter-frame baseline (never mutated mid-frame) */
-	uint8_t     intra_lv[GOV2_KNOB_N]; /* Transient 1-frame shadow reset at frame start/Present */
+	uint16_t    cooldown_fr[GOV2_KNOB_N];   /* Post-shed restore cooldown remaining (frames) */
+	uint16_t    bounce_arm_fr[GOV2_KNOB_N]; /* Post-restore bounce watch window (frames) */
+	uint8_t     bounce_cnt[GOV2_KNOB_N];    /* Consecutive restore->re-shed bounces (0..GOV2_BOUNCE_MAX) */
+	uint8_t     base_lv[GOV2_KNOB_N];       /* Smooth inter-frame baseline (never mutated mid-frame) */
+	uint8_t     intra_lv[GOV2_KNOB_N];      /* Transient 1-frame shadow reset at frame start/Present */
 	uint8_t     trim_mask;
 	uint8_t     last_bn;
 	uint8_t     last_knob;
@@ -96,6 +105,19 @@ typedef struct gov2_mem_arb_s {
 } gov2_mem_arb_t;
 
 _Static_assert(sizeof(gov2_mem_arb_t) == 8u, "gov2_mem_arb_t layout");
+
+/* Effective non-pace GPU frame demand (#1456):
+ * Sums real GPU execution (gpu_busy_us) plus non-pace GPU stalls (starve_us + flip_us)
+ * so 58-59 FPS STARVE+FLIP misses shed cleanly to lock 60.0 FPS.
+ * Strictly excludes GPU_PACE wait so pacing idle NEVER looks like GPU load. */
+static inline uint32_t gov2_gpu_eff_us(uint32_t gpu_busy_us,
+                                       uint32_t gpu_starve_us,
+                                       uint32_t gpu_flip_us)
+{
+	if (!gpu_busy_us)
+		return 0u;
+	return gpu_busy_us + gpu_starve_us + gpu_flip_us;
+}
 
 static inline uint32_t gov2_med3u(uint32_t a, uint32_t b, uint32_t c)
 {

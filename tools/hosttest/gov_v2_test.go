@@ -16,10 +16,13 @@ import (
 //   2. Bottleneck-aware CPU vs GPU knob selection and N+1 CPU submit-lead reaction.
 //   3. Zero GL_DEC blood-splatter 1<->0 oscillation on borderline 60 FPS scenes
 //      with >= 60f (30 Hz) / >= 120f (60 Hz) continuous headroom dwell.
-//   4. 3-frame median spike rejection, deadband stability, and <= 0.5 s recovery
-//      of high-impact non-decal knobs on deep load drops.
+//   4. 3-frame median spike rejection, deadband stability, post-shed cooldown,
+//      and smooth non-decal recovery on deep load drops.
 //   5. Memory v2 arbiter weights (w_cpu_q8, w_gpu_q8), keep_score, and PSI refault guard.
-//   6. Zero __udivdi3 and zero SSE2 instructions in compiled assembly.
+//   6. #1456 live Xbox trace (1280x720 STARVE+FLIP 58-59 FPS miss & GL_TFILT 0.5s oscillation):
+//      effective non-pace GPU demand, per-knob restore cooldown + exponential bounce backoff,
+//      headroom restoration on load drop, and GPU_PACE immunity.
+//   7. Zero __udivdi3 and zero SSE2 instructions in compiled assembly.
 
 const govV2TestDriver = `
 #include <stdio.h>
@@ -184,15 +187,109 @@ int main(void) {
 	uint32_t non_dec_shed = g.base_lv[GK2_WLDN] + g.base_lv[GK2_RAD] + g.base_lv[GK2_TFILT] +
 	                        g.base_lv[GK2_RES] + g.base_lv[GK2_PTL] + g.base_lv[GK2_SHD];
 	check("heavy_gpu_shed_active", non_dec_shed > 0u);
-	int hunt_flips = 0, last_dir = 0;
+	int hunt_flips = 0, last_dir = 0, cd_restores = 0;
 	for (int f = 0; f < 45; f++) {
+		int d = gov2_step_inter(&g, 9000u, 10000u, 2500, 16667u, ALL_KNOBS, 0u);
+		if (d < 0) cd_restores++;
+		if (d > 0 && last_dir < 0) hunt_flips++;
+		if (d != 0) last_dir = d;
+	}
+	uint32_t non_dec_cd = g.base_lv[GK2_WLDN] + g.base_lv[GK2_RAD] + g.base_lv[GK2_TFILT] +
+	                      g.base_lv[GK2_RES] + g.base_lv[GK2_PTL] + g.base_lv[GK2_SHD];
+	check("non_dec_holds_during_cooldown", cd_restores == 0 && non_dec_cd >= non_dec_shed);
+	for (int f = 0; f < 450; f++) {
 		int d = gov2_step_inter(&g, 9000u, 10000u, 2500, 16667u, ALL_KNOBS, 0u);
 		if (d > 0 && last_dir < 0) hunt_flips++;
 		if (d != 0) last_dir = d;
 	}
 	uint32_t non_dec_rem = g.base_lv[GK2_WLDN] + g.base_lv[GK2_RAD] + g.base_lv[GK2_TFILT] +
 	                       g.base_lv[GK2_RES] + g.base_lv[GK2_PTL] + g.base_lv[GK2_SHD];
-	check("non_dec_recovers_fast_no_hunting", non_dec_rem == 0u && hunt_flips == 0);
+	check("non_dec_recovers_after_cooldown_no_hunting", non_dec_rem == 0u && hunt_flips == 0);
+
+	/* 6. #1456 live Xbox hardware trace regression suite:
+	 *    1280x720, CPU=6278 us, GPU_BUSY=16008 us, STARVE=484 us, FLIP=482 us, tgt=16667 us. */
+	/* 6a. Effective GPU demand (GPU_BUSY + STARVE + FLIP) sheds GL_TFILT 1->2 to lock <= 16.67 ms
+	 *     with ZERO 0<->1 / 1<->2 oscillation across 40 windows (20 s = 1200 frames @ 60 Hz). */
+	gov2_init(&g);
+	g.base_lv[GK2_TFILT] = 1u; /* T1: AF 4X where GPU_BUSY=16008, STARVE=484, FLIP=482 -> eff=16974 */
+	g.knobs[GK2_TFILT].step_save_us = 600u;
+	{
+		int tfilt_osc = 0;
+		uint8_t prev_lv = g.base_lv[GK2_TFILT];
+		int last_tdir = 0;
+		uint32_t final_eff = 0u;
+		for (int f = 0; f < 1200; f++) {
+			/* Closed-loop GPU_BUSY per AF rung: AF8X=16608, AF4X=16008, AF2X=15408, 1X=14808 */
+			uint32_t busy = 16608u - (uint32_t)g.base_lv[GK2_TFILT] * 600u;
+			uint32_t eff  = gov2_gpu_eff_us(busy, 484u, 482u);
+			final_eff = eff;
+			gov2_step_inter(&g, 6278u, eff, 2000, 16667u, (uint16_t)(1u << GK2_TFILT), 0u);
+			if (g.base_lv[GK2_TFILT] != prev_lv) {
+				int dir = (g.base_lv[GK2_TFILT] > prev_lv) ? 1 : -1;
+				if (last_tdir != 0 && dir != last_tdir) tfilt_osc++;
+				last_tdir = dir;
+				prev_lv = g.base_lv[GK2_TFILT];
+			}
+		}
+		check("hw1456_sheds_to_lock_60fps", g.base_lv[GK2_TFILT] >= 2u && final_eff <= 16667u);
+		check("hw1456_zero_tfilt_oscillation_20s", tfilt_osc == 0);
+	}
+
+	/* 6b. Real headroom drop (GPU_BUSY=12 ms, STARVE+FLIP=0.5 ms): GL_TFILT holds during
+	 *     post-shed cooldown, then restores smoothly back to AF 8X (rung 0). */
+	gov2_init(&g);
+	g.base_lv[GK2_TFILT] = 1u;
+	g.knobs[GK2_TFILT].step_save_us = 600u;
+	/* Shed 1->2 using exact live trace first so cooldown is armed. */
+	for (int f = 0; f < 60 && g.base_lv[GK2_TFILT] < 2u; f++)
+		gov2_step_inter(&g, 6278u, gov2_gpu_eff_us(16008u, 484u, 482u), 2000, 16667u,
+		                (uint16_t)(1u << GK2_TFILT), 0u);
+	check("hw1456_rec_armed_cooldown", g.base_lv[GK2_TFILT] == 2u && g.cooldown_fr[GK2_TFILT] > 0u);
+	/* First 150 frames (2.5 s < 3.0 s cooldown) at GPU_BUSY=12000, STARVE=250, FLIP=250 must hold. */
+	for (int f = 0; f < 150; f++)
+		gov2_step_inter(&g, 6278u, gov2_gpu_eff_us(12000u, 250u, 250u), 2500, 16667u,
+		                (uint16_t)(1u << GK2_TFILT), 0u);
+	check("hw1456_rec_holds_during_cooldown", g.base_lv[GK2_TFILT] == 2u);
+	/* Sustained headroom over next 400 frames (~6.7 s) restores 2 -> 1 -> 0 (AF 8X). */
+	for (int f = 0; f < 400; f++)
+		gov2_step_inter(&g, 6278u, gov2_gpu_eff_us(12000u, 250u, 250u), 2500, 16667u,
+		                (uint16_t)(1u << GK2_TFILT), 0u);
+	check("hw1456_rec_restores_to_af8x", g.base_lv[GK2_TFILT] == 0u);
+
+	/* 6c. Adversarial underestimated step_save_us bounce stress:
+	 *     AF8X eff=17100 (>tgt), AF4X eff=15500 (hr=992 >= prior 350+600=950).
+	 *     Must arm 3.0 s cooldown on shed, then exponential backoff + bounce hysteresis margin
+	 *     on first bounce completely halts repeat oscillation over 20 s (1200 frames). */
+	gov2_init(&g);
+	g.knobs[GK2_TFILT].step_save_us = 350u;
+	{
+		int restores = 0;
+		for (int f = 0; f < 1200; f++) {
+			uint32_t busy = (g.base_lv[GK2_TFILT] == 0u) ? 16134u : 14534u;
+			uint32_t eff  = gov2_gpu_eff_us(busy, 484u, 482u);
+			int d = gov2_step_inter(&g, 6278u, eff, 2000, 16667u, (uint16_t)(1u << GK2_TFILT), 0u);
+			if (d < 0) restores++;
+		}
+		check("hw1456_bounce_backoff_halts_chatter",
+		      g.base_lv[GK2_TFILT] == 1u && g.bounce_cnt[GK2_TFILT] >= 1u && restores <= 1);
+	}
+
+	/* 6d. GPU_PACE idle (e.g. 5 ms PACE) NEVER enters gov2_gpu_eff_us or triggers false shedding. */
+	gov2_init(&g);
+	{
+		uint32_t pace_us = 5000u; /* Simulated 5 ms limiter pacing idle (excluded from gpu_eff) */
+		uint32_t gpu_busy = 11500u, starve_us = 300u, flip_us = 300u;
+		uint32_t span_with_pace = gpu_busy + starve_us + pace_us; /* 16800 > 16667 if PACE leaked! */
+		uint32_t eff = gov2_gpu_eff_us(gpu_busy, starve_us, flip_us);
+		check("hw1456_pace_excluded_from_eff", span_with_pace > 16667u && eff == 12100u);
+		for (int f = 0; f < 300; f++) {
+			int d = gov2_step_inter(&g, 6278u, eff, 2500, 16667u, ALL_KNOBS, 0u);
+			check("hw1456_pace_never_sheds", d == 0 && g.last_bn == GOV2_BN_NONE);
+		}
+		check("hw1456_pace_all_knobs_zero",
+		      g.base_lv[GK2_TFILT] == 0u && g.base_lv[GK2_DEC] == 0u &&
+		      g.base_lv[GK2_WLDN] == 0u && g.base_lv[GK2_RES] == 0u);
+	}
 
 	/* 5. Memory v2 arbiter weights, keep_score, and PSI refault guard. */
 	gov2_init(&g);
