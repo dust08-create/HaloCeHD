@@ -14,7 +14,7 @@ Node matrix call 0x8FC07 wraps 0x8DDF0; AI update 0x109793 and object update 0x1
 
 Window context: `src/fctx.c` / `src/fctx.h` (`fc_w`, `fc_window`, #139), see Design.
 
-Files: `src/asm/31_present_pacing.asm`, `src/fctx.c`, `src/fctx.h`, `src/interp.c`, `src/tick.c`.
+Files: `src/asm/31_present_pacing.asm`, `src/fctx.c`, `src/fctx.h`, `src/interp.c`, `src/present_pacing.c`, `src/tick.c`, `src/tick_sched.h`, `src/tick_sched.c`.
 
 ## Does NOT own
 
@@ -24,7 +24,7 @@ Frame attribution reports cost rather than deciding all governor quality policy.
 ## Entry points and who calls them
 
 `ip_tick_wrap` snapshots simulation data before stock tick; `ip_render_wrap` applies/reverts render interpolation. `ip_tick` tests the object type in the 12 B object header (+3 = the datum's +0x64) before touching the datum, so non-blendable objects cost no datum cache miss (#303; `ip_hdr_on` is the A/B, `emu_interp` prints the same DIGEST for IP_HDR_ON=1 and 0; TELEM stage laps: `I3_*` in interp.c, rows in `src/dev/i303.c`). #309 (hardware, b30_battle, stock): the ip_begin / ip_end node hashes are not limited by the multiply chain and are not fixed by node prefetch; the cost driver is not identified (#303 saw low L2 misses). A multiply-free fold of the 13 dwords gave no gain per node (BH 184 vs 180 us at 60), and a `prefetcht0` lookahead of 1, 2 or 3 nodes gave no consistent gain (the knob blocks of the recordings differed by up to 2x in object count, so only per-node numbers mean anything); neither is in the code. SIMD record for the change test: MMX pcmpeqd compare of a saved copy would need +524 KB of pool, dropped for memory, never measured; SSE1 cmpneqps is not bit-exact (NaN, -0); the scalar fold was measured, no gain per node; SSE1 prefetcht0 at distance 1-3 was measured, no consistent gain. `emu_interp` pins the change decisions (DIGEST in `the retired test_ip_detect (#379)`, incl. -0 / NaN node bits).
-`nmx_pre/post`, `att_pre/post`, `aip_pre/post` and `obi_pre/post` wrap stock object/AI work.
+`nmx_pre/post`, `att_pre/post`, `aip_pre/post` and `obi_pre/post` wrap stock object/AI work; `tick_note_vis` receives per-object Hi-Z occlusion stamps from `src/occ_tests.c:occ_obj_rect`, and `tick_map_teardown` releases the `tick_sched` contract from `pp_ip_map_teardown` across map loads.
 `present_hook` maintains presentation flow; `fa_s_*` stubs (profiling, `src/pf.c`) bracket stock calls and publish the attribution.
 present_hook calls cm_frame (TELEM, dev; #51)
 `fc_window` is called once per window by `occ_restore_win` (the first call of `occ_collect`, window start, after stock 0x800E0 copied the window params); the Present-time `occ_restore` does not fill. The culler calls it (entries.toml, frame -> culler).
@@ -44,8 +44,17 @@ Per-frame GPU work: not documented.
 
 ## Design
 
-Rendering must not leak interpolated transforms into the simulation; snapshot/apply/restore has explicit call boundaries (`src/interp.c`, `emu_interp`). Tick detail and scenery node-matrix skips depend on object type, movement and visibility checks (`src/tick.c`, `emu_nmx`). Attribution separates waits and dev overhead from useful CPU work so the governor can compare costs (`pf_frame`, `pf_window`).
+Rendering must not leak interpolated transforms into the simulation; snapshot/apply/restore has explicit call boundaries (`src/interp.c`, `emu_interp`). Attribution separates waits and dev overhead from useful CPU work so the governor can compare costs (`pf_frame`, `pf_window`).
 Pacing must preserve triple buffering across soft/adaptive modes (`present_hook`), and never use stale frame data as an AA fallback.
+
+### Adaptive Tick Scheduler, Physics Sleep & Stride-Aware Interp v2 (`#1415`, `src/tick_sched.h`, `src/tick_sched.c`, `src/tick.c`, `src/interp.c`)
+- **Managed Memory (`tick_sched`, `MEM_PROFILE_CONTINUOUS | MEM_FLAG_USAGE_FLOOR`, `MEM_LIFE_MAP`):** Consolidates exact scenery node-matrix (`nmx_*`), tick pose/group state (`tkd_*`), physics sleep (`tks_entry_t`), and a 2 KB Hi-Z occlusion hash table into one usage-floored `src/memory.c` contract (`16..32..136 KB`, 64 B/slot scaled continuously to live `object_header_data->first_unallocated` at `[0x2FC6AC]+0x2E`; `0 B` in main menu / between maps via `tick_map_teardown`). Retires both raw `EXALLOC_OCC` sites from `src/tick.c`.
+- **Static Always-On Optimizations (active even at `gov_tl_lv == 0` / `gov_ai_lv == 0`):**
+  1. **Offscreen / Hi-Z-Occluded 15 Hz:** Objects outside all local observer view cones OR stamped occluded by `occ_obj_rect() == 1` (`tick_note_vis`) automatically run at `stride = 2` (15 Hz), phase-staggered by attachment-group root `((root_idx ^ tick_seq) & 1) == 0` so per-tick CPU load stays flat (`<= 1` entity/tick variance). Emerging objects clear their Hi-Z stamp on exact frame 0.
+  2. **Automatic Physics Sleep (`obi_pre` / `tks_sleep_step`):** Quiescent unattached rigid bodies (unoccupied vehicles with zero control input, weapons, equipment, garbage/crates) with `|v|^2 <= 0.0004` (`+0x18`), `|w|^2 <= 0.0004` (`+0x3C`), and `dist >= 12.0` wu enter zero-cost sleep (`stride = 0`, skipping stock `0x8FB70`) after 15 consecutive settled ticks (0.5 s). Deterministic 0-tick wake fires on damage (`+0x88` health / `+0x8C` shield bit change or `+0xB6 & 0x3060` / damage timers), collision/impulse (velocity or position change), player proximity (`< 12.0` wu), parent/control change, or explicit `tick_mark_wake()`.
+  3. **Multiplayer / System Link Lockout (`#289`):** Sim-mutating physics sleep and AI perception skip automatically lock out when `STK_MAP_TYPE == 1` or `[0x2FABF0] >= 2`.
+- **Governor v2 Visible Screen-Size Scheduling (`GK2_TL` / `GK2_AI`, `gov_tl_lv` / `gov_ai_lv` `0..4`):** Replaces legacy fixed world-distance buckets (`25/40` wu) with zoom-aware projected solid-angle squared (`r^2 / (d^2 * fov_scale^2)`, zero `sqrtf`, zero division), dropping visible animation/attachments/AI smallest-first (`tiny < 2% -> small < 4% -> medium < 8% -> large < 16%`, `30 -> 15 -> 10 Hz`). High-speed objects (`(v * stride)^2 > 0.25 * r^2`), near-camera objects (`dist < r + 5.0`), and player units stay locked at 30 Hz.
+- **Stride-Aware Interpolation v2 (`src/interp.c`, `tks_interp_alpha`):** `ip_tick()` stages snapshots through `ip_save` when reduced-rate objects are active so skipped objects preserve their last-stepped `prev` pose across the full `stride`-tick interval, and `ip_begin()` computes per-object `alpha = clamp((ticks_since_step + subtick_frac) * k_inv[stride], 0, 1)` (LUT multiply, zero float division) across all 4 (15 Hz) or 6 (10 Hz) 60 FPS render frames while `ip_end()` retains bit-exact restore. [check: `tools/hosttest/tick_refactor_test.go`]
 
 ## Window context (fctx, #139)
 

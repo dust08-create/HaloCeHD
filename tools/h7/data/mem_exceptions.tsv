@@ -12,5 +12,4 @@ src/seam_model.c	alloc	6
 src/seam_model_cache.c	alloc	1
 src/seam_skin.c	alloc	1
 src/sv_imp.c	alloc	1
-src/tick.c	alloc	2
 src/ui_inject.c	alloc	1

@@ -57,10 +57,10 @@ Owner-ratified lever impact weights (2026-12-18):
 | `ptl` | 2 | 1 | Particles |
 | `shd` | 2 | 1 | Dynamic shadows |
 | `rad` | 3 | 2 | Radial / draw distance |
-| `tl` | 4 | 2 | Transparency / dynamic lights |
+| `tl` | 4 | 2 | Adaptive screen-size tick scheduler (`CL_TL` / `GK2_TL`, `#1415`: visible pose + attachments smallest-first `30 -> 15 -> 10 Hz`, phase-staggered) |
 | `geaa` | 4 | 1 | Edge AA (`D-arch-1` protects required AA) |
 | `res` | 5 | 2 | Dynamic render resolution |
-| `ai` | 0 | 5 | AI / CPU tick work |
+| `ai` | 0 | 5 | Adaptive screen-size AI perception detail (`CL_AI` / `GK2_AI`, `#1415`: smallest-first `30 -> 15 -> 10 Hz`, locked out in MP `#289`) |
 
 `ip` (60fps interpolation) is NOT governed (`frame`-owned only, above); shed order is emergent from rolling 3-frame median `est_saving_us` vs. CPU (N+1) / GPU headroom weighted by `(v, g)`, not a fixed tier order.
 

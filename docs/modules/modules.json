@@ -89,6 +89,8 @@
   ],
   "frame": [
     "src/tick.c",
+    "src/tick_sched.h",
+    "src/tick_sched.c",
     "src/interp.c",
     "src/fctx.c",
     "src/fctx.h",

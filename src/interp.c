@@ -21,6 +21,11 @@
  * observer is updated every frame from the tick state: prev = the raw camera of the last frame
  * before the frame's first tick). */
 #include "helpers.h"
+#include "tick_sched.h"
+
+u32  tick_any_reduced(void);
+u32  tick_will_step(u32 idx, u32 cur_tick);
+void tick_interp_params(u32 idx, u32 cur_tick, u8 *out_stride, u8 *out_ticks_since);
 
 #define IP_MAXOBJ   2048
 #define IP_NODEF    13                 /* floats per node matrix */
@@ -194,7 +199,8 @@ static int ip_was_seen(const u8 *o, u32 hdr, u32 max)
 void ip_tick(void)
 {
     S291_SCOPE(S9_IPT);                                   /* #291 S0 */
-    u32 arr = *(const u32 *)0x2FC6AC, hdr, max, i, used = 0;
+    u32 arr = *(const u32 *)0x2FC6AC, hdr, max, i, used = 0, cur_tick, stage, old_n = ip_pool_n;
+    float *dst_pool;
     I3_T0();
     I3_HDRMARK();
     ip_ticked = 1;
@@ -205,11 +211,19 @@ void ip_tick(void)
     max = *(const u16 *)(arr + 0x20);
     if (!hdr) { ip_ready = 0; return; }
     if (max > IP_MAXOBJ) max = IP_MAXOBJ;
+    { u32 gt = *(const u32 *)0x2F8CA0; cur_tick = gt ? *(const u32 *)(gt + 0xC) : 0u; }
+    /* #1415: when reduced-rate (15/10 Hz) objects exist, stage new prev pool in ip_save so
+     * skipped objects preserve their last-stepped prev snapshot across the stride window. */
+    stage = (ip_ready && ip_save && ip_save_n >= ip_pool_n && tick_any_reduced()) ? 1u : 0u;
+    dst_pool = stage ? ip_save : ip_pool;
     ip_tick_nodes = 0;
     for (i = 0; i < IP_MAXOBJ; i++) {
         struct ip_ent *e = &ip_prev[i];
         const u8 *h, *o;
-        float *nd; u32 n;
+        float *nd; u32 n, hnd, keep_prev = 0u;
+        u32 prev_h = e->handle, prev_off = e->off;
+        u16 prev_n = e->nodes;
+        float prev_c0 = e->c[0], prev_c1 = e->c[1], prev_c2 = e->c[2];
         e->handle = 0;
         if (i >= max) { I3_LAP(I3_TE); continue; }
         h = (const u8 *)(hdr + i * 12);
@@ -230,17 +244,29 @@ void ip_tick(void)
         if (used + n * IP_NODEF > ip_pool_n) {
             if (!pp_ip_need_nodes(ip_tick_nodes) || used + n * IP_NODEF > ip_pool_n) continue;
             e = &ip_prev[i]; /* re-latch after mem_copy_reloc() */
+            stage = 0u;
+            dst_pool = ip_pool;
         }
-        e->handle = ((u32)*(const u16 *)h << 16) | i;
+        hnd = ((u32)*(const u16 *)h << 16) | i;
+        if (stage && prev_h == hnd && prev_n == (u16)n && prev_off + n * IP_NODEF <= old_n &&
+            !tick_will_step(i, cur_tick))
+            keep_prev = 1u;
+        e->handle = hnd;
         e->nodes = (u16)n;
         e->off = used;
-        e->c[0] = ((const float *)o)[0x50 / 4];
-        e->c[1] = ((const float *)o)[0x54 / 4];
-        e->c[2] = ((const float *)o)[0x58 / 4];
-        ip_copy(ip_pool + used, nd, n * IP_NODEF);
+        if (keep_prev) {
+            e->c[0] = prev_c0; e->c[1] = prev_c1; e->c[2] = prev_c2;
+            ip_copy(dst_pool + used, ip_pool + prev_off, n * IP_NODEF);
+        } else {
+            e->c[0] = ((const float *)o)[0x50 / 4];
+            e->c[1] = ((const float *)o)[0x54 / 4];
+            e->c[2] = ((const float *)o)[0x58 / 4];
+            ip_copy(dst_pool + used, nd, n * IP_NODEF);
+        }
         used += n * IP_NODEF;
         I3_LAP(I3_TR); I3_XADD(I3X_NODEN, n);
     }
+    if (stage && used) ip_copy(ip_pool, ip_save, used);
     ip_ready = 1;
 }
 
@@ -474,22 +500,25 @@ void ip_begin(void)
     I3_LAP(I3_BC);
     ip_nticks = 0;
     cmp = ip_hvalid && !ip_ticked && ip_hash;             /* no tick since the last render: nodes must not have moved */
-    if (a < 0.999f || !ip_ticked) { ip_quiet = 0; ip_lazy = 0; }
-    else if (ip_quiet < 0xFFFFu) ip_quiet++;
-    if (ip_lazy_n && ip_quiet >= ip_lazy_n) { ip_lazy = 1; ip_lazy_frames++; }
-    ip_ticked = 0;
-    ip_hvalid = 0;
-    if (!ip_ready || !arr || !ip_svl || !ip_save) return;
-    if (a >= 1.0f && (!ip_hash || ip_lazy)) return;       /* nothing to blend, nothing to watch */
-    hdr = *(const u32 *)(arr + 0x34);
-    max = *(const u16 *)(arr + 0x20);
-    if (!hdr) return;
-    if (max > IP_MAXOBJ) max = IP_MAXOBJ;
-    I3_LAP(I3_BS);
-    for (i = 0; i < max; i++) {
+    { u32 red = tick_any_reduced();
+      u32 cur_tick;
+      { u32 gt = *(const u32 *)0x2F8CA0; cur_tick = gt ? *(const u32 *)(gt + 0xC) : 0u; }
+      if (a < 0.999f || !ip_ticked || red) { ip_quiet = 0; ip_lazy = 0; }
+      else if (ip_quiet < 0xFFFFu) ip_quiet++;
+      if (ip_lazy_n && ip_quiet >= ip_lazy_n) { ip_lazy = 1; ip_lazy_frames++; }
+      ip_ticked = 0;
+      ip_hvalid = 0;
+      if (!ip_ready || !arr || !ip_svl || !ip_save) return;
+      if (a >= 1.0f && !red && (!ip_hash || ip_lazy)) return; /* nothing to blend, nothing to watch */
+      hdr = *(const u32 *)(arr + 0x34);
+      max = *(const u16 *)(arr + 0x20);
+      if (!hdr) return;
+      if (max > IP_MAXOBJ) max = IP_MAXOBJ;
+      I3_LAP(I3_BS);
+      for (i = 0; i < max; i++) {
         const struct ip_ent *e = &ip_prev[i];
         const u8 *h = (const u8 *)(hdr + i * 12);
-        u8 *o; float *nd, *pc, *pn, *cs, dx, dy, dz; u32 n, k, m, *mk = 0, hb0;
+        u8 *o, st = 1u, tss = 0u; float *nd, *pc, *pn, *cs, dx, dy, dz, oa; u32 n, k, m, *mk = 0, hb0;
         if (!e->handle || (e->handle >> 16) != *(const u16 *)h) { I3_LAP(I3_BK); continue; }
         o = *(u8 * const *)(h + 8);
         if (!o) { I3_LAP(I3_BK); continue; }
@@ -518,7 +547,12 @@ void ip_begin(void)
             if (!(mk[0] | mk[1] | mk[2] | mk[3])) mk = 0;
             I3_LAP(I3_BH); I3_XADD(I3X_HASHN, n);
         }
-        if (a >= 1.0f) continue;                          /* frame shows the newest tick: watch only */
+        oa = a;
+        if (red) {
+            tick_interp_params(i, cur_tick, &st, &tss);
+            if (st > 1u) oa = tks_interp_alpha(tss, st, a);
+        }
+        if (oa >= 1.0f) continue;                         /* frame shows the newest tick: watch only */
         pc = (float *)(o + 0x50);
         dx = pc[0] - e->c[0]; dy = pc[1] - e->c[1]; dz = pc[2] - e->c[2];
         if (dx * dx + dy * dy + dz * dz > IP_JUMP2) { ip_st.jump++; I3_LAP(I3_BM); continue; }
@@ -549,10 +583,10 @@ void ip_begin(void)
         cs = ip_save + sv + 3;                            /* saved current nodes */
         ip_copy(cs, nd, m);
         sv += m + 3;
-        pc[0] = e->c[0] + dx * a; pc[1] = e->c[1] + dy * a; pc[2] = e->c[2] + dz * a;
+        pc[0] = e->c[0] + dx * oa; pc[1] = e->c[1] + dy * oa; pc[2] = e->c[2] + dz * oa;
         for (k = 0; k < n; k++)                          /* #291 S3: unchanged nodes already hold cur in nd */
             if (!ip_same(pn + k * IP_NODEF, cs + k * IP_NODEF))
-                ip_node(nd + k * IP_NODEF, pn + k * IP_NODEF, cs + k * IP_NODEF, a);
+                ip_node(nd + k * IP_NODEF, pn + k * IP_NODEF, cs + k * IP_NODEF, oa);
         if (mk && ip_pffix) {
             if (!(mk[0] & 1u)) {                          /* per-frame nodes ride on the blended root */
                 for (k = 1; k < n; k++)
@@ -566,6 +600,7 @@ void ip_begin(void)
         bn += n;
         ip_st.n++; ip_st.nodes += n;
         I3_LAP(I3_BB); I3_XADD(I3X_BLENDN, n);
+      }
     }
     ip_hvalid = 1;
     if (ip_st.n > ip_peak) ip_peak = ip_st.n;

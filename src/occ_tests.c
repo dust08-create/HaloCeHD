@@ -152,6 +152,7 @@ void occ_bsp1_check(const u16 *idx, u32 ntri)
 #define PART_MIN_TEX 48            /* boxes smaller than this: not worth a scissor */
 #define PART_MAX_KEEP 900          /* keep more than 90% of the box: no scissor */
 static u32 obj_rect0(const float *datum, const s32 *vp, s32 *rc);
+void tick_note_vis(u32 datum_va, u32 occluded); /* tick.c (#1415) */
 u32 occ_obj_rect(const float *datum, const s32 *vp, s32 *rc)
 {   /* 'draw normally' results reused for 3-8 frames (partial scissors / hidden: tested every frame) */
     CV_SCOPE(CV_OBJ);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
@@ -159,7 +160,7 @@ u32 occ_obj_rect(const float *datum, const s32 *vp, s32 *rc)
     T0D_EV(10);
     if (!datum || !occ_valid) return 0;
     k = vt_key(1, (u32)datum, 0);
-    if (vt_recent(k)) { occ_st.otests++; return 0; }
+    if (vt_recent(k)) { occ_st.otests++; tick_note_vis((u32)datum, 0u); return 0; }
 #ifdef TELEM
     {   u32 t_ = T0D_UPON ? rdtsc32() : 0, f_ = occ_st.frust;   /* M4b upside (CPU of tests that end hidden) */
         h = obj_rect0(datum, vp, rc);
@@ -168,6 +169,7 @@ u32 occ_obj_rect(const float *datum, const s32 *vp, s32 *rc)
     h = obj_rect0(datum, vp, rc);
 #endif
     vt_mark(k, h != 0);
+    tick_note_vis((u32)datum, h == 1u);
     return h;
 }
 static u32 obj_rect0(const float *datum, const s32 *vp, s32 *rc)

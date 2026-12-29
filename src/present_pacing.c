@@ -330,8 +330,10 @@ __attribute__((noinline)) u32 pp_ip_need_nodes(u32 nodes)
     return (pp_h_ip.id && mem_need(&pp_h_ip, nodes + 32u) != 0) ? 1u : 0u;
 }
 
+void tick_map_teardown(void); /* tick.c (#1415) */
 void pp_ip_map_teardown(void) /* called from ui_map_load_hook before MAP_LOAD_FUNC (MEM_LIFE_MAP) */
 {
+    tick_map_teardown();
     if (pp_h_ip.id) mem_release(&pp_h_ip);
     pp_ip_clear();
     ip_alloc_failed = 0;
