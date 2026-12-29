@@ -53,7 +53,7 @@ func compileTerms(terms []string) ([]*regexp.Regexp, error) {
 	return res, nil
 }
 
-// toolVals measures the files of tools/ and the tests/ data (path -> text): code tokens by tool, test tokens, term matches
+// toolVals measures the files of tools/ (path -> text): code tokens by tool, test tokens, term matches
 // by tool, registered checks, data lines (budget_data.go).
 func toolVals(files map[string]string, terms []string) map[string]int64 {
 	res, _ := compileTerms(terms)
@@ -198,8 +198,8 @@ func budgetVals(ctx context.Context, e *Env, rep *Report, headT, baseT []byte) (
 	terms := strings.Fields(string(tb))
 	res, merr := compileTerms(terms)
 	counted := func(p string) bool { return isToolCode(p) || isGoTest(p) || isToolData(p) }
-	hf, err1 := gitFiles(ctx, e.Root, "HEAD", counted, "tools", "tests")
-	bf, err2 := gitFiles(ctx, e.Root, e.MergeBase, counted, "tools", "tests")
+	hf, err1 := gitFiles(ctx, e.Root, "HEAD", counted, "tools")
+	bf, err2 := gitFiles(ctx, e.Root, e.MergeBase, counted, "tools")
 	if err = errors.Join(err, merr, err1, err2); err != nil {
 		return
 	}

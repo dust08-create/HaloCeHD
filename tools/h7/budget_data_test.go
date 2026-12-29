@@ -20,7 +20,7 @@ func dataTermsBaseRepo(t *testing.T) string {
 	write(t, dir, targetsFile, "key\tmeasure\trule\tparam\tband\tgrow\tstate\tnote\ntools/data\t"+row+"\ntools/terms/*\tterms\tstep\t1\t-\tnone\ton\tt\n")
 	write(t, dir, termsFile, "halo\n")
 	write(t, dir, "tools/x/data/a.tsv", "# c\na\nb\n")
-	write(t, dir, "tests/x_baseline.txt", "a\n")
+	write(t, dir, "tools/x/data/x_baseline.txt", "a\n")
 	write(t, dir, "tools/x/a.go", "package x\n\n// halo\nvar a = 1\n")
 	gitFx(t, dir, "add", "-A")
 	gitFx(t, dir, "commit", "-q", "-m", "base")
@@ -48,7 +48,7 @@ func TestDataAndTermsRows(t *testing.T) {
 	for _, c := range []struct{ name, rel, body, want string }{
 		{"add_data_line", "tools/x/data/a.tsv", "# c\na\nb\nc\n", "5 FAIL"},
 		{"swap_data_line", "tools/x/data/a.tsv", "# c\na\nc\n", "4 FAIL"},
-		{"add_baseline_line", "tests/x_baseline.txt", "a\nb\n", "5 FAIL"},
+		{"add_baseline_line", "tools/x/data/x_baseline.txt", "a\nb\n", "5 FAIL"},
 		{"shrink_data_with_comment", "tools/x/data/a.tsv", "# c\na\n# a comment more\n", "PASS"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

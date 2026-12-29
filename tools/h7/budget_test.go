@@ -19,16 +19,16 @@ func TestToolVals(t *testing.T) {
 		"tools/b/S.java":       "// halo\nint x = 1; /* c */\n",
 		"tools/b/run.xbx":      "# c\nwait 30\n",
 		"tools/b/testdata/t.c": "int x;\n",
-		"tools/a/data/t.tsv":   "# c\nk\tv\n\nz\n",
-		"tests/x_baseline.txt": "a\n# b\nc\n",
-		"tests/other.txt":      "a\n",
+		"tools/a/data/t.tsv":          "# c\nk\tv\n\nz\n",
+		"tools/a/data/x_baseline.txt": "a\n# b\nc\n",
+		"tests/other.txt":             "a\n",
 		"tools/a/data/g.go":    "package d\n",    // code in a data folder is code
 		"tools/p.toml":         "a = 1 # halo\n", // no tool, no tool row
 	}
 	got := toolVals(files, []string{`\bhalo\b`, `\bxbe\b`})
 	want := map[string]int64{"tools/code": 36, "tools/code/a": 8, "tools/code/a/data/g.go": 2, "tools/code/b": 7, "tools/code/h7": 18, "tools/test": 8, "tools/terms/a": 2, "tools/terms/b": 1, "tools/terms/h7": 0, "tools/h7/checks": 1,
 		"tools/code/a/x.go": 6, "tools/code/b/S.java": 5, "tools/code/b/run.xbx": 2, "tools/code/h7/c.go": 18,
-		"tools/data": 4, "tools/data/a/data/t.tsv": 2, "tools/data/tests/x_baseline.txt": 2}
+		"tools/data": 4, "tools/data/a/data/t.tsv": 2, "tools/data/a/data/x_baseline.txt": 2}
 	for k, v := range want {
 		if got[k] != v {
 			t.Errorf("%s = %d, want %d", k, got[k], v)

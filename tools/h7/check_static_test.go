@@ -178,7 +178,7 @@ func TestBackboneSync(t *testing.T) {
 func TestStaticSelection(t *testing.T) {
 	t.Parallel()
 	want := map[string][]string{
-		"stack":  {"src/asm/a.asm", "src/dev/x.inc", "tests/stack_baseline.txt"},
+		"stack":  {"src/asm/a.asm", "src/dev/x.inc", stackBaseline},
 		"meter":  {"src/a.c", "src/stock/b.h", "tools/h7/data/meter_exceptions.tsv", "src/asm/x.asm"},
 		"relint": {"re/names.tsv", "src/stock/stock.h"},
 		"owners": {"src/a.c", "docs/modules/modules.json", "docs/modules/entries.toml", "docs/modules/knobs.tsv"},

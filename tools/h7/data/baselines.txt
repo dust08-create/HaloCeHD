@@ -3,5 +3,4 @@
 # be listed and have no more rows than its max. To allow a new baseline the PM or owner writes a row here in a change
 # of its own, with the decision or ticket that allows it; the creating change comes after it.
 # path	max rows at creation	the PM or owner line that allowed it
-tests/stack_baseline.txt	0	asm stack cap; grandfathered at the S9 cut-over (#757)
-tests/alloc_baseline.txt	50	#734 S10: alloc-mgr seeds its shrink-only baseline from the rows of the Rust alloc check
+tools/h7/data/stack_baseline.txt	0	asm stack cap; grandfathered at the S9 cut-over (#757), moved from tests/ (#1407)

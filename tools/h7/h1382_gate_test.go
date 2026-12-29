@@ -55,7 +55,7 @@ func TestH1382PlaytestGateConsoleVsTooling(t *testing.T) {
 		t.Fatalf("expected fail-closed on gh error, got %q", why)
 	}
 	// Zero-XBE tooling PR passes without playtest-ok
-	docGit := func(string, ...string) (string, error) { return "tools/h7/cmd_merge.go\nPM.md\n", nil }
+	docGit := func(string, ...string) (string, error) { return "tools/h7/cmd_merge.go\ndocs/CONTRACT_CARD.md\n", nil }
 	if why := checkPlaytestGate(context.Background(), docGit, t.TempDir(), "1392", "deadbeef", head.Format(time.RFC3339)); why != "" {
 		t.Fatalf("tooling PR should not require playtest-ok, got %q", why)
 	}
