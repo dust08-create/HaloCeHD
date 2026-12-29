@@ -86,6 +86,10 @@ enum { PL_NONE, PL_LTRI, PL_RAD, PL_DEC, PL_RES, PL_ODT, PL_GEAA, PL_IP, PL_PTL,
     X(CULL_RBC_MISS, REL, SPAN, CULL,    NONE)   /* occ_level.c: range/chunk AABB miss build cost */ \
     X(CULL_PC_MISS,  REL, SPAN, CULL,    NONE)   /* occ_objects.c: part-sphere cache miss build cost */ \
     X(CULL_PBJ_MISS, REL, SPAN, CULL,    NONE)   /* occ_pbj.c: push-buffer index copy miss record cost */ \
+    /* #1411: Ring-0 OXOS kernel overhead & XCRSWAP CPU buckets (read from Ordinal 453 kern_prof, disjoint from Halo CPU scopes) */ \
+    X(KERN_MM,       REL, SPAN, FRAME_CPU, NONE) /* Ring-0 direct reclaim (mm_reclaim_tsc) */ \
+    X(KERN_ZRAM,     REL, SPAN, FRAME_CPU, NONE) /* Ring-0 XCRSWAP WKdm-P3 compress+decompress (zram_comp_tsc + zram_decomp_tsc) */ \
+    X(KERN_IRQ,      REL, SPAN, FRAME_CPU, NONE) /* Ring-0 hardware ISR overhead (irq_tsc; subtracted from Halo REST to avoid double-counting) */ \
     /* the SAMPLE rows (frame-2 read-back, one per gpu_frame sample, not per frame). The per-frame window loop of pf_frame / pf_window ends BELOW GPU_BUSY (PF_WROWS = PQ_GPU_BUSY): they have
      * no per-frame sum, maximum or jitter (S5c: a held sample is not a rate; the jitter of a mixed sample / window mean was never read). pf_window publishes their SAMPLE means over the window
      * (the delta of the sums gpu_frame adds in pf_ps / pf_pn / pf_gph_*, so no reader clears them) in pf_mean and pf_wph_us / pf_wph_cpu, and the sample count in pf_gnw ('-' on the page when

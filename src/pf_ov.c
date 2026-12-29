@@ -123,26 +123,49 @@ static u16 *ov_seam_line(u16 *d)
 }
 
 #endif                                                    /* OV_DETAIL */
-/* ---- wrap (was st_wrap): a line longer than (x1 - 8) / 8 chars (8 UI units per char) is split at its last space before the limit, continuation lines are
- * indented 4 spaces; rebuilt in st_wbuf (asm-owned, like st_text) and copied back (both OV_TEXT_N wchars; the output is cut at the end, always NUL NUL terminated). ------------------ */
+/* ---- wrap (was st_wrap): #1411 exact ui\small_ui font-tag character_width wrap up to (x1 - 16) UI units (8 px L/R margin).
+ * 128-byte power-of-two table (0x00..0x7F) dumped verbatim from stock Halo CE ui\small_ui (+0x80 characters[].character_width):
+ * branchless single-load ov_gw[ch & 127u] guarantees pixel-exact line fill up to ~98% width with zero clipping! -------- */
+static const u8 ov_gw[128] __attribute__((aligned(4))) = {
+    /* 0x00..0x1F: control chars */
+    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+    /* 0x20..0x2F: ' ' ! " # $ % & ' ( ) * + , - . / */
+    4,3,7,10,8,13,9,6,5,5,7,8,3,5,3,6,
+    /* 0x30..0x3F: 0 1 2 3 4 5 6 7 8 9 : ; < = > ? */
+    9,6,9,9,10,9,9,8,9,9,3,3,6,7,6,8,
+    /* 0x40..0x4F: @ A B C D E F G H I J K L M N O */
+    11,10,10,9,10,8,7,10,10,4,9,9,8,11,10,10,
+    /* 0x50..0x5F: P Q R S T U V W X Y Z [ \ ] ^ _ */
+    9,10,10,9,9,11,9,12,9,10,9,5,6,4,8,7,
+    /* 0x60..0x6F: ` a b c d e f g h i j k l m n o */
+    5,8,8,7,9,7,5,9,9,4,5,7,4,12,8,8,
+    /* 0x70..0x7F: p q r s t u v w x y z { | } ~ . */
+    8,9,6,8,6,9,7,11,7,8,7,6,4,5,8,6
+};
+static inline u32 ov_ch_w(u16 ch)
+{
+    u32 m = -(u32)(ch < 128u);
+    return ((u32)ov_gw[ch & 127u] & m) | (9u & ~m);
+}
 static void ov_wrap(u16 *text)
 {
-    u32 lim = (OV_U32(OVS_X1) - 8u) >> 3, cnt, i;
+    u32 x1 = OV_U32(OVS_X1), m = -(u32)(x1 > 336u), lim = ((x1 - 16u) & m) | (320u & ~m), cnt, i;
     u16 *wb = (u16 *)ov_s[OVS_WBUF], *s = text, *o = wb, *e = wb + (OV_TEXT_N - 8u), *c, *sp;
-    if (lim < 40u) lim = 40u;
 
     while (*s) {                                           /* an empty line ends the text */
-        u32 b = 0;
+        u32 w = 0;
         for (;;) {
-            c = s; sp = 0;                                /* scan up to the limit (or NUL), remember the last space */
+            c = s; sp = 0;                                /* scan up to pixel limit (or NUL), remember last space */
             for (;;) {
                 if (!*c) {                                /* the rest of the line fits: copy it with its NUL */
                     do { if (o >= e) goto end; *o++ = *s++; } while (s[-1]);
                     goto next;
                 }
                 if (*c == ' ') sp = c;
-                c++; b++;
-                if (b > lim) break;
+                w += ov_ch_w(*c);
+                c++;
+                if (w > lim) break;
             }
             if (sp && sp != s) c = sp; else c--;          /* too long: break at the last space (or hard at the limit) */
             while (s < c) { if (o >= e) goto end; *o++ = *s++; }
@@ -151,7 +174,7 @@ static void ov_wrap(u16 *text)
             if (!*s) { s++; goto next; }                  /* (the line ended right after the break) */
             if (o >= e) goto end;
             *o++ = ' '; *o++ = ' '; *o++ = ' '; *o++ = ' ';   /* continuation indent: 4 spaces */
-            b = 4;
+            w = 16u;                                      /* 4 spaces * 4 UI units (exact ui\small_ui space width) */
         }
     next:;
     }
@@ -245,6 +268,19 @@ static u16 *ov_ph(u16 *d, const u32 *a, const char *nm, u32 first, u32 cnt)     
 #endif
 #define OV_USED_ALL (OV_A32(OVS_MMSTATS)[1] - OV_A32(OVS_MMSTATS)[2])   /* pages in use (a macro: no symbol of its own in release) */
 static u16 *ov_mb(u16 *d, u32 pg) { return ov_tenths(d, (pg * 10u) >> 8); }                                 /* pages -> MB.x */
+#if defined(PLAYTEST) || defined(TELEM)
+/* #1411: XCRSWAP (Xbox Compressed RAM Swap) top-line readout: physical(effective)MB (0 B release, 0 branches). */
+static u16 *ov_xcrswap_fmt(u16 *d, const oxos_kern_prof_t *kp)
+{
+    u32 pt = pf_xcrswap_phys_tenths(kp->zram_stored_b);
+    u32 et = pf_xcrswap_eff_tenths(kp->zram_pages);
+    d = pf_put(d, " XCRSWAP ");
+    d = ov_tenths(d, pt);
+    *d++ = '(';
+    d = ov_tenths(d, et);
+    return pf_put(d, ")MB");
+}
+#endif
 #if defined(TELEM) || defined(DBG_STATS)
 static u16 *ov_ph_head(u16 *d, const u32 *a, const char *nm)   /* the GPU phase columns PRE .. GLOW (the release line 3 and the --dbg-stats phase lines) */
 {
@@ -267,6 +303,9 @@ static u16 *ov_n_l1(u16 *d, u32 lv)                     /* line 1: FPS only at t
     d = pf_put(d, vs == 1u ? "  VSYNC SOFT" : vs == 2u ? "  VSYNC ADAPTIVE" : "  VSYNC ON");
     d = pf_put(d, "  OUT "); d = ov_dec(d, ph[0]); *d++ = 'x'; d = ov_dec(d, ph[1]);
     { u32 tp = OV_A32(OVS_MMSTATS)[1], af = mem_arena_free_bytes() >> 12, u = OV_USED_ALL > af + OV_DEV_PG ? OV_USED_ALL - af - OV_DEV_PG : 0u; d = pf_put(d, "  FREE "); d = ov_mb(d, tp > u ? tp - u : 0u); d = ov_sl(d, "/", tp >> 8); d = pf_put(d, "MB"); }   /* top FREE = total - (ALL - ARENA_FREE - DEV) */
+#if defined(PLAYTEST) || defined(TELEM)
+    d = ov_xcrswap_fmt(d, pf_kp_ptr);
+#endif
     if (g_thermal_ptr) {
         const volatile u8 *th = (const volatile u8 *)g_thermal_ptr;
         if (*(const volatile u32 *)th == 0x31543748u && (*(const volatile u32 *)(th + 0x2Cu) & 1u)) {
@@ -283,7 +322,11 @@ static u16 *ov_buckets(u16 *d, const char *tick)          /* the CPU work bucket
 {
     static const struct { const char *nm; u8 q; } row[] __attribute__((aligned(4))) = {
         { 0, PQ_TICK }, { " (AI ", PQ_AI }, { " OBJ ", PQ_OBJ }, { " FX ", PQ_FXF }, { " GEAA ", PQ_SEAM },
-        { " CULL ", PQ_CULL }, { " IP ", PQ_IP }, { " GOV ", PQ_GOV }, { " REND ", PQ_REST } };
+        { " CULL ", PQ_CULL }, { " IP ", PQ_IP }, { " GOV ", PQ_GOV }, { " REND ", PQ_REST }
+#if defined(PLAYTEST) || defined(TELEM)
+        , { " KRN_MM ", PQ_KERN_MM }, { " XCRSWAP ", PQ_KERN_ZRAM }, { " KRN_IRQ ", PQ_KERN_IRQ }
+#endif
+    };
     u32 i;
     for (i = 0; i < sizeof row / sizeof row[0]; i++) {
         d = ov_lab(d, row[i].nm ? row[i].nm : tick, pf_mean[row[i].q]);

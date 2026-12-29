@@ -102,6 +102,7 @@ void kern_boot(void)
     g_thermal_ptr = kx_has(452u) ? (u32)kx_export(452u) : 0u;
     kern_thermal_apply();
     mem_v2_boot_attach();                               /* #1380: bind OXOS Ring-0 MM v2 vtable (@453) or branchless noop fallback */
+    pf_kern_boot_attach(mem_v2_api_get());              /* #1411: bind Ring-0 OXOS kern_prof counter block (NULL-safe for older kernels) */
 #ifdef DETCTR
     ks_stats = kx_has(446u) ? (u32)kx_export(446u) : 0u;        /* (kx_has bounds-checks the table: a stock or Cerbios table ends before 446) */
 #endif
