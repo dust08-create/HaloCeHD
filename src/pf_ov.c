@@ -123,32 +123,32 @@ static u16 *ov_seam_line(u16 *d)
 }
 
 #endif                                                    /* OV_DETAIL */
-/* ---- wrap (was st_wrap): #1411 proportional ui\small_ui advance-width wrap up to (x1 - 24) UI units (8 px L, 16 px R margin).
- * Uses branchless ASCII width LUT (narrow 5, std 8, wide 10) matching measured ui\small_ui pitch (~7.55 UI units/char on Xbox),
- * filling lines cleanly to ~95% width with zero right-edge clipping on 4:3 (632) and 16:9 HD (1272). -------- */
+/* ---- wrap (was st_wrap): #1411 exact ui\small_ui font-tag character_width wrap up to (x1 - 16) UI units (8 px L/R margin).
+ * Table dumped verbatim from stock Halo CE ui\small_ui font tag (+0x80 characters[].character_width, 0x20..0x7F):
+ * guarantees pixel-exact line fill up to ~98% screen width with zero right-edge clipping in 4:3 (632) and HD (1272). ---- */
 static const u8 ov_gw[96] __attribute__((aligned(4))) = {
     /* 0x20..0x2F: ' ' ! " # $ % & ' ( ) * + , - . / */
-    5,5,6,8,8,10,9,5,5,5,7,8,5,6,5,6,
+    4,3,7,10,8,13,9,6,5,5,7,8,3,5,3,6,
     /* 0x30..0x3F: 0 1 2 3 4 5 6 7 8 9 : ; < = > ? */
-    8,6,8,8,8,8,8,8,8,8,5,5,8,8,8,8,
+    9,6,9,9,10,9,9,8,9,9,3,3,6,7,6,8,
     /* 0x40..0x4F: @ A B C D E F G H I J K L M N O */
-    10,8,8,8,8,8,8,8,8,5,7,8,7,10,8,8,
+    11,10,10,9,10,8,7,10,10,4,9,9,8,11,10,10,
     /* 0x50..0x5F: P Q R S T U V W X Y Z [ \ ] ^ _ */
-    8,8,8,8,8,8,8,10,8,8,8,6,6,6,8,8,
+    9,10,10,9,9,11,9,12,9,10,9,5,6,4,8,7,
     /* 0x60..0x6F: ` a b c d e f g h i j k l m n o */
-    6,8,8,8,8,8,6,8,8,5,5,8,5,10,8,8,
+    5,8,8,7,9,7,5,9,9,4,5,7,4,12,8,8,
     /* 0x70..0x7F: p q r s t u v w x y z { | } ~ . */
-    8,8,6,8,6,8,8,10,8,8,8,6,5,6,8,8
+    8,9,6,8,6,9,7,11,7,8,7,6,4,5,8,6
 };
 static inline u32 ov_ch_w(u16 ch)
 {
     u32 idx = (u32)ch - 32u;
     u32 m = -(u32)(idx < 96u);
-    return ((u32)ov_gw[idx & 95u] & m) | (8u & ~m);
+    return ((u32)ov_gw[idx & 95u] & m) | (9u & ~m);
 }
 static void ov_wrap(u16 *text)
 {
-    u32 x1 = OV_U32(OVS_X1), m = -(u32)(x1 > 344u), lim = ((x1 - 24u) & m) | (320u & ~m), cnt, i;
+    u32 x1 = OV_U32(OVS_X1), m = -(u32)(x1 > 336u), lim = ((x1 - 16u) & m) | (320u & ~m), cnt, i;
     u16 *wb = (u16 *)ov_s[OVS_WBUF], *s = text, *o = wb, *e = wb + (OV_TEXT_N - 8u), *c, *sp;
 
     while (*s) {                                           /* an empty line ends the text */
@@ -172,7 +172,7 @@ static void ov_wrap(u16 *text)
             if (!*s) { s++; goto next; }                  /* (the line ended right after the break) */
             if (o >= e) goto end;
             *o++ = ' '; *o++ = ' '; *o++ = ' '; *o++ = ' ';   /* continuation indent: 4 spaces */
-            w = 20u;                                      /* 4 spaces * 5 UI units */
+            w = 16u;                                      /* 4 spaces * 4 UI units (exact ui\small_ui space width) */
         }
     next:;
     }
