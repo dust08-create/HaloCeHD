@@ -76,6 +76,8 @@
   ],
   "governor": [
     "src/gov.h",
+    "src/gov_v2.h",
+    "src/gov_v2.c",
     "src/impact.h",
     "src/gov_contract.h",
     "src/gov_lookahead.h",
