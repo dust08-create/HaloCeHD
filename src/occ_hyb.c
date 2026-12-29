@@ -1329,6 +1329,7 @@ u32 hyb_collect(void)
 #ifdef DETCTR
 	if (hp.verify) return 0;
 #endif
+	if (!hiz_min) return 0;
 	t0 = PF_R0(CULL_HYB);
 	hy_F = (u32)(0.995f * 0.02f / hy_ecam.nearc * 65536.0f);
 	if (hy_hiz_fast) {
@@ -1338,6 +1339,7 @@ u32 hyb_collect(void)
 		/* #1206 Slice D: depth -> occ_zb AND the tile hi-Z in one banded pass; every texel of occ_zb is rewritten, so the lazy clear is void */
 		hy_collect_zb(hp.k, occ_zb, hiz, hizx, zx0, zx1);
 	}
+	occ_hiz_build_pyr(occ_zb, hiz_min, hiz_max);
 	zb_clr = occ_zb; occ_zb_dirty = 0; hiz_ok = 1;
 	hiz_v2_ingest_zb(occ_zb);
 	hyb_used = 1; HY_ST_INC(H_USED); hy_code(HC_USED);

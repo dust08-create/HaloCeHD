@@ -386,9 +386,9 @@ static void occ_cull_bind_rng(void *p)
 }
 void occ_on_tick(void)
 {
-    if (*(volatile u16 *)STK_MAP_TYPE == 2u) { g_occ_on = 0; g_occ_last = 0xFFu; (void)hiz_v2_mem_sync(0u, 0u, 0u); return; }
+    if (*(volatile u16 *)STK_MAP_TYPE == 2u) { g_occ_on = 0; g_occ_last = 0xFFu; occ_hiz_pyr_sync(0u); (void)hiz_v2_mem_sync(0u, 0u, 0u); return; }
     if (g_seam_menu) { g_occ_on = 2; g_seam_occ = 1; g_occ_last = set_occ; return; }
-    if (set_occ != g_occ_last || g_seam_occ) { g_occ_last = set_occ; g_seam_occ = 0; g_occ_on = set_occ ? 2u : 0u; if (!g_occ_on) (void)hiz_v2_mem_sync(0u, 0u, 0u); }
+    if (set_occ != g_occ_last || g_seam_occ) { g_occ_last = set_occ; g_seam_occ = 0; g_occ_on = set_occ ? 2u : 0u; if (!g_occ_on) { occ_hiz_pyr_sync(0u); (void)hiz_v2_mem_sync(0u, 0u, 0u); } }
 }
 #pragma GCC pop_options
 

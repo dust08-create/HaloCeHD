@@ -399,6 +399,7 @@ void occ_publish(void)
 /* #1206 Slice 4: generic elastic cache priority registration (implemented in src/gov.c) */
 enum { GOV_DOM_CPU_CACHE = 0, GOV_DOM_GPU_RT = 1, GOV_DOM_DMA_STREAM = 2, GOV_DOM_IO_LRU = 3 };
 void gov_cache_register(mem_handle_t *h, u32 owner_id, u8 domain, u8 base_prio, u32 min_b, u32 max_b, u32 step_b, u8 pf_cost_q);
+static void occ_hiz_pyr_sync(u32 active);
 #include "occ_raster.c"
 #include "occ_draw.c"
 #include "occ_cull.c"
@@ -413,8 +414,51 @@ extern u8 set_pstats;
 #if defined(TELEM) || defined(PLAYTEST)
 void *__attribute__((stdcall)) dv_pool_alloc(u32 n);
 #endif
-static mem_handle_t occ_h_zb, occ_h_log, occ_h_cbuf;
+static mem_handle_t occ_h_zb, occ_h_log, occ_h_cbuf, occ_h_hiz_pyr;
 static u32 occ_frame_t0;
+MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 0u, HIZ_PYR_ALLOC, HIZ_PYR_ALLOC, 0u, MEM_FLAG_FENCE_DEFER | 70u, 0u, PQ_CULL);
+#pragma GCC push_options
+#pragma GCC target("no-sse,no-mmx")
+static void occ_hiz_pyr_rebind(void *base, uint32_t granted, void *ctx)
+{
+    (void)ctx;
+    hiz_ok = 0;
+    if (!base || granted < HIZ_PYR_BYTES) {
+        hiz_min = 0; hiz_max = 0; hiz = 0; hizx = 0;
+        return;
+    }
+    hiz_min = (u16 *)base;
+    hiz_max = hiz_min + HIZ_PYR_TEXELS;
+    hiz = hiz_min + HIZ_L3_OFF;
+    hizx = hiz_max + HIZ_L3_OFF;
+}
+static void occ_hiz_pyr_sync(u32 active)
+{
+    if (!active) {
+        if (occ_h_hiz_pyr.id) mem_release(&occ_h_hiz_pyr);
+        else occ_hiz_pyr_rebind(0, 0u, 0);
+        return;
+    }
+    if (!occ_h_hiz_pyr.id) {
+        static const mem_client_desc_t d = {
+            .contract = {
+                .req = { 0xC112u, 4096u, 0u, HIZ_PYR_ALLOC, HIZ_PYR_ALLOC, MEM_FLAG_FENCE_DEFER | 70u,
+                         (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
+                .step_bytes = 0u, .profile = (u8)MEM_PROFILE_CONTINUOUS,
+                .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
+            },
+            .fixed_hdr_bytes = 0u, .elem_bytes = 1u, .grow_quantum = 4096u, .disk_max_bytes = 0u,
+            .on_rebind = occ_hiz_pyr_rebind, .ctx = 0, .client_id = 0xC112u,
+            .pf_stage = PQ_CULL, .domain = GOV_DOM_CPU_CACHE, .base_prio = 70u, .reserved = { 0, 0, 0 }
+        };
+        (void)mem_bind_client(&occ_h_hiz_pyr, &d);
+    } else if (mem_pending_shrink(&occ_h_hiz_pyr)) {
+        mem_release(&occ_h_hiz_pyr);
+    } else {
+        (void)mem_need(&occ_h_hiz_pyr, HIZ_PYR_BYTES);
+    }
+}
+#pragma GCC pop_options
 /* #1206 Slice D: culler-owned adaptive working buffers. occ_log starts at 128 KB and occ_cbuf starts at 64 KB; the culler itself
  * grows them (64 KB steps, max 384 KB) the frame after one came within 1/8 of full (unless under memory pressure) - BEFORE a triangle is dropped -
  * and decays them back toward their defaults after 120 frames below half full (or at once under memory pressure). */
@@ -488,7 +532,11 @@ u32 occ_mem_prep(void)
     occ_scenery_mem_init();
     occ_level_mem_init();
     occ_objects_mem_init();
-    (void)hiz_v2_mem_sync((u32)(g_occ_on != 0u && *(volatile u16 *)STK_MAP_TYPE != 2u), pbc_mapgen, HIZ_CACHE_TARGET_BYTES);
+    {
+        u32 occ_active = (u32)(g_occ_on != 0u && *(volatile u16 *)STK_MAP_TYPE != 2u);
+        occ_hiz_pyr_sync(occ_active);
+        (void)hiz_v2_mem_sync(occ_active, pbc_mapgen, HIZ_CACHE_TARGET_BYTES);
+    }
     pbj_shrink_poll();                    /* #1206 Slice D: once a frame, not on every draw */
     occ_rec_on = (u32)set_pstats;
 #if defined(TELEM) || defined(PLAYTEST)

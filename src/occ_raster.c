@@ -250,70 +250,216 @@ static void raster(const float *a, const float *b, const float *c)
     }
 }
 
-/* hi-Z: per 8x8 tile the NEAREST-free value = min q (farthest depth) of its
- * texels, built once after all occluders are in (occ_hiz_build). A test whose box covers a
- * tile with min > need is hidden there without reading the 64 texels. */
+/* #1376 Slice 2: 4-level dual min+max Hi-Z mip pyramid (L1 128x72 -> L2 64x36 -> L3 32x18 -> L4 16x9).
+ * Total: 12,240 u16 per plane x 2 planes = 48,960 B inside one 48 KiB (49,152 B, 4 KB-aligned)
+ * RELOCATABLE_CPU allocation (`occ_hiz_pyr`, zero static .bss, released on map unload / main menu).
+ * L3 (32x18 @ offset 11,520) aliases legacy hiz/hizx so occ_sky_rects / occ_clear_tiles ABI is intact. */
 #define TS 8
 #define TW (OW / TS)
 #define TH (OH / TS)
-static u16 hiz[TH * TW];
-static u16 hizx[TH * TW];                 /* per tile the NEAREST value (max q): a box farther-
-                                           * point nearer than it everywhere is certainly in front */
+#define HIZ_PYR_TEXELS 12240u                 /* 9216 + 2304 + 576 + 144 */
+#define HIZ_PYR_BYTES  (HIZ_PYR_TEXELS * 4u)  /* 48,960 B actual (min + max planes) */
+#define HIZ_PYR_ALLOC  (48u << 10)            /* 49,152 B (48 KiB, 4 KB-aligned) */
+#define HIZ_L3_OFF     11520u                 /* L1 (9216) + L2 (2304) */
+static u16 *hiz_min;                          /* L1..L4 min_q pyramid (12,240 u16) */
+static u16 *hiz_max;                          /* L1..L4 max_q pyramid (12,240 u16) */
+static u16 *hiz;                              /* L3 (32x18) alias: &hiz_min[11520] */
+static u16 *hizx;                             /* L3 (32x18) alias: &hiz_max[11520] */
+
+/* HIZ_PYR_BEGIN (tools/hosttest/occ_hiz_test.go compiles this block as is) */
+static const u16 hiz_w[5]   = { 256u, 128u, 64u, 32u, 16u };
+static const u16 hiz_off[5] = { 0u, 0u, 9216u, 11520u, 12096u };
+static const u64 hiz_pyr_k8000 __attribute__((aligned(8))) = 0x8000800080008000ULL;
+
+/* Fused 2x2 min+max downsample: src_mn/src_mx (sw x sh) -> dst_mn/dst_mx ((sw/2) x (sh/2)).
+ * PIII MMX-ext/SSE1 only (pminsw/pmaxsw/pshufw/pxor/punpckldq/emms; zero SSE2, zero 64-bit div).
+ * Preconditions: sw % 8 == 0, sh % 2 == 0, sw >= 8, sh >= 2 (zero scalar tail branches). */
+__attribute__((noinline)) static void hiz_down2_mmx(const u16 *src_mn, const u16 *src_mx,
+                                                    u16 *dst_mn, u16 *dst_mx, int sw, int sh)
+{
+    int y;
+    uintptr_t st = (uintptr_t)sw * 2u;
+    if (src_mn == src_mx) {
+        /* L0 -> L1: single read of occ_zb produces both L1 min and L1 max in registers (5 GPRs). */
+        for (y = 0; y < sh; y += 2) {
+            const u16 *r0 = src_mn + y * sw;
+            u16 *dn = dst_mn + (y >> 1) * (sw >> 1);
+            u16 *dx = dst_mx + (y >> 1) * (sw >> 1);
+            uintptr_t cnt = (uintptr_t)(sw >> 3);
+            __asm__ volatile(
+                "movq   %[k8], %%mm7\n\t"
+                "1:\n\t"
+                "movq   (%[r0]), %%mm0\n\t"
+                "movq   8(%[r0]), %%mm1\n\t"
+                "movq   (%[r0], %[st]), %%mm2\n\t"
+                "movq   8(%[r0], %[st]), %%mm3\n\t"
+                "pxor   %%mm7, %%mm0\n\t"
+                "pxor   %%mm7, %%mm1\n\t"
+                "pxor   %%mm7, %%mm2\n\t"
+                "pxor   %%mm7, %%mm3\n\t"
+                "movq   %%mm0, %%mm4\n\t"
+                "movq   %%mm1, %%mm5\n\t"
+                "pminsw %%mm2, %%mm0\n\t"
+                "pminsw %%mm3, %%mm1\n\t"
+                "pmaxsw %%mm2, %%mm4\n\t"
+                "pmaxsw %%mm3, %%mm5\n\t"
+                "pshufw $0xB1, %%mm0, %%mm2\n\t"
+                "pshufw $0xB1, %%mm1, %%mm3\n\t"
+                "pminsw %%mm2, %%mm0\n\t"
+                "pminsw %%mm3, %%mm1\n\t"
+                "pshufw $0x88, %%mm0, %%mm0\n\t"
+                "pshufw $0x88, %%mm1, %%mm1\n\t"
+                "punpckldq %%mm1, %%mm0\n\t"
+                "pxor   %%mm7, %%mm0\n\t"
+                "movq   %%mm0, (%[dn])\n\t"
+                "pshufw $0xB1, %%mm4, %%mm2\n\t"
+                "pshufw $0xB1, %%mm5, %%mm3\n\t"
+                "pmaxsw %%mm2, %%mm4\n\t"
+                "pmaxsw %%mm3, %%mm5\n\t"
+                "pshufw $0x88, %%mm4, %%mm4\n\t"
+                "pshufw $0x88, %%mm5, %%mm5\n\t"
+                "punpckldq %%mm5, %%mm4\n\t"
+                "pxor   %%mm7, %%mm4\n\t"
+                "movq   %%mm4, (%[dx])\n\t"
+                "add    $16, %[r0]\n\t"
+                "add    $8, %[dn]\n\t"
+                "add    $8, %[dx]\n\t"
+                "dec    %[c]\n\t"
+                "jnz    1b\n\t"
+                : [r0] "+r"(r0), [dn] "+r"(dn), [dx] "+r"(dx), [c] "+r"(cnt)
+                : [st] "r"(st), [k8] "m"(hiz_pyr_k8000)
+                : "memory", "cc", "mm0", "mm1", "mm2", "mm3", "mm4", "mm5", "mm7");
+        }
+    } else {
+        /* L1 -> L2 -> L3 -> L4: separate min & max planes (4 GPRs per inner loop). */
+        for (y = 0; y < sh; y += 2) {
+            const u16 *r0n = src_mn + y * sw;
+            const u16 *r0x = src_mx + y * sw;
+            u16 *dn = dst_mn + (y >> 1) * (sw >> 1);
+            u16 *dx = dst_mx + (y >> 1) * (sw >> 1);
+            uintptr_t cn = (uintptr_t)(sw >> 3);
+            uintptr_t cx = cn;
+            __asm__ volatile(
+                "movq   %[k8], %%mm7\n\t"
+                "1:\n\t"
+                "movq   (%[r0]), %%mm0\n\t"
+                "movq   8(%[r0]), %%mm1\n\t"
+                "movq   (%[r0], %[st]), %%mm2\n\t"
+                "movq   8(%[r0], %[st]), %%mm3\n\t"
+                "pxor   %%mm7, %%mm0\n\t"
+                "pxor   %%mm7, %%mm1\n\t"
+                "pxor   %%mm7, %%mm2\n\t"
+                "pxor   %%mm7, %%mm3\n\t"
+                "pminsw %%mm2, %%mm0\n\t"
+                "pminsw %%mm3, %%mm1\n\t"
+                "pshufw $0xB1, %%mm0, %%mm4\n\t"
+                "pshufw $0xB1, %%mm1, %%mm5\n\t"
+                "pminsw %%mm4, %%mm0\n\t"
+                "pminsw %%mm5, %%mm1\n\t"
+                "pshufw $0x88, %%mm0, %%mm0\n\t"
+                "pshufw $0x88, %%mm1, %%mm1\n\t"
+                "punpckldq %%mm1, %%mm0\n\t"
+                "pxor   %%mm7, %%mm0\n\t"
+                "movq   %%mm0, (%[d])\n\t"
+                "add    $16, %[r0]\n\t"
+                "add    $8, %[d]\n\t"
+                "dec    %[c]\n\t"
+                "jnz    1b\n\t"
+                : [r0] "+r"(r0n), [d] "+r"(dn), [c] "+r"(cn)
+                : [st] "r"(st), [k8] "m"(hiz_pyr_k8000)
+                : "memory", "cc", "mm0", "mm1", "mm2", "mm3", "mm4", "mm5", "mm7");
+            __asm__ volatile(
+                "movq   %[k8], %%mm7\n\t"
+                "1:\n\t"
+                "movq   (%[r0]), %%mm0\n\t"
+                "movq   8(%[r0]), %%mm1\n\t"
+                "movq   (%[r0], %[st]), %%mm2\n\t"
+                "movq   8(%[r0], %[st]), %%mm3\n\t"
+                "pxor   %%mm7, %%mm0\n\t"
+                "pxor   %%mm7, %%mm1\n\t"
+                "pxor   %%mm7, %%mm2\n\t"
+                "pxor   %%mm7, %%mm3\n\t"
+                "pmaxsw %%mm2, %%mm0\n\t"
+                "pmaxsw %%mm3, %%mm1\n\t"
+                "pshufw $0xB1, %%mm0, %%mm4\n\t"
+                "pshufw $0xB1, %%mm1, %%mm5\n\t"
+                "pmaxsw %%mm4, %%mm0\n\t"
+                "pmaxsw %%mm5, %%mm1\n\t"
+                "pshufw $0x88, %%mm0, %%mm0\n\t"
+                "pshufw $0x88, %%mm1, %%mm1\n\t"
+                "punpckldq %%mm1, %%mm0\n\t"
+                "pxor   %%mm7, %%mm0\n\t"
+                "movq   %%mm0, (%[d])\n\t"
+                "add    $16, %[r0]\n\t"
+                "add    $8, %[d]\n\t"
+                "dec    %[c]\n\t"
+                "jnz    1b\n\t"
+                : [r0] "+r"(r0x), [d] "+r"(dx), [c] "+r"(cx)
+                : [st] "r"(st), [k8] "m"(hiz_pyr_k8000)
+                : "memory", "cc", "mm0", "mm1", "mm2", "mm3", "mm4", "mm5", "mm7");
+        }
+    }
+    __asm__ volatile("emms" ::: "memory");
+}
+
+static void occ_hiz_build_pyr(const u16 *zb, u16 *hmin, u16 *hmax)
+{
+    hiz_down2_mmx(zb, zb, hmin + hiz_off[1], hmax + hiz_off[1], 256, 144);
+    hiz_down2_mmx(hmin + hiz_off[1], hmax + hiz_off[1], hmin + hiz_off[2], hmax + hiz_off[2], 128, 72);
+    hiz_down2_mmx(hmin + hiz_off[2], hmax + hiz_off[2], hmin + hiz_off[3], hmax + hiz_off[3], 64, 36);
+    hiz_down2_mmx(hmin + hiz_off[3], hmax + hiz_off[3], hmin + hiz_off[4], hmax + hiz_off[4], 32, 18);
+}
+
+/* ceil(log2(span)) clamped to [1..4]; span >= 1 */
+static inline int hiz_mip_level(int bw, int bh)
+{
+    int s = (bw > bh) ? bw : bh;
+    if (s <= 2) return 1;
+    if (s <= 4) return 2;
+    if (s <= 8) return 3;
+    return 4;
+}
+
+/* O(1) conservative multi-level Hi-Z query over [x0..x1]x[y0..y1] in L0 (256x144).
+ * Returns 1 = 100% occluded (zero false hides), 0 = 100% visible (zero false early-outs),
+ * or -1 = ambiguous (caller runs exact L0 MMX tile scan). */
+static int hiz_query_pyr(int x0, int y0, int x1, int y1, u32 need,
+                         const u16 *hmin, const u16 *hmax)
+{
+    int lv = hiz_mip_level(x1 - x0 + 1, y1 - y0 + 1);
+    for (; lv >= 1; lv--) {
+        int mx0 = x0 >> lv, mx1 = x1 >> lv, my0 = y0 >> lv, my1 = y1 >> lv;
+        int w = (int)hiz_w[lv], mx, my, all_hid = 1;
+        const u16 *mn = hmin + hiz_off[lv];
+        const u16 *mxp = hmax + hiz_off[lv];
+        for (my = my0; my <= my1; my++) {
+            int row = my * w;
+            for (mx = mx0; mx <= mx1; mx++) {
+                if (mxp[row + mx] <= need) return 0; /* 100% open -> O(1) visible */
+                if (mn[row + mx] <= need) all_hid = 0;
+            }
+        }
+        if (all_hid) return 1; /* 100% occluded -> O(1) hidden */
+        /* Ambiguous (min <= need < max): descend only if box stays compact (<= 4x4 texels at lv-1) */
+        if ((mx1 - mx0) > 2 || (my1 - my0) > 2) break;
+    }
+    return -1;
+}
+/* HIZ_PYR_END */
+
 void occ_hiz_build(void)
 {
     CV_SCOPE(CV_HIZ);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
     u32 t0 = PF_R0(CULL), d;
-    int tx, ty, y;
-    static const u16 kx[4] = { 0x8000, 0x8000, 0x8000, 0x8000 };
     T0D_EV(4);
     if (!occ_valid) return;
     ZB_NEED();                            /* #1206 Slice D: the buffer clear is lazy */
-    for (ty = 0; ty < TH; ty++) {              /* MMX: min + max of 8 texels per row in 2 steps */
-        int u0 = 0xFF, u1 = 0, t0_, t1_;       /* tiles outside the rows' written spans are 0 */
-        for (y = ty * TS; y < ty * TS + TS; y++) { if (zx0[y] < u0) u0 = zx0[y]; if (zx1[y] > u1) u1 = zx1[y]; }
-        if (u0 > u1) { t0_ = TW; t1_ = TW - 1; } else { t0_ = u0 / TS; t1_ = u1 / TS; }
-        for (tx = 0; tx < TW; tx++) {
-            const u16 *r = occ_zb + (ty * TS) * OW + tx * TS;
-            u16 out[8];
-            if (tx < t0_ || tx > t1_) { hiz[ty * TW + tx] = 0; hizx[ty * TW + tx] = 0; continue; }
-            __asm__ volatile(
-                "movq   (%[k]), %%mm7\n\t"
-                "movq   (%[r]), %%mm0\n\t"
-                "movq   8(%[r]), %%mm1\n\t"
-                "pxor   %%mm7, %%mm0\n\t"
-                "pxor   %%mm7, %%mm1\n\t"
-                "movq   %%mm0, %%mm2\n\t"
-                "pminsw %%mm1, %%mm0\n\t"           /* min */
-                "pmaxsw %%mm1, %%mm2\n\t"           /* max */
-                "mov    $7, %%ecx\n\t"
-                "1:\n\t"
-                "add    %[st], %[r]\n\t"
-                "movq   (%[r]), %%mm3\n\t"
-                "movq   8(%[r]), %%mm4\n\t"
-                "pxor   %%mm7, %%mm3\n\t"
-                "pxor   %%mm7, %%mm4\n\t"
-                "pminsw %%mm3, %%mm0\n\t"
-                "pmaxsw %%mm3, %%mm2\n\t"
-                "pminsw %%mm4, %%mm0\n\t"
-                "pmaxsw %%mm4, %%mm2\n\t"
-                "dec    %%ecx\n\t"
-                "jnz    1b\n\t"
-                "pxor   %%mm7, %%mm0\n\t"
-                "pxor   %%mm7, %%mm2\n\t"
-                "movq   %%mm0, (%[o])\n\t"
-                "movq   %%mm2, 8(%[o])\n\t"
-                "emms\n\t"
-                : [r] "+r"(r)
-                : [k] "r"(kx), [st] "r"((u32)(OW * 2)), [o] "r"(out)
-                : "ecx", "memory", "cc");
-            {
-                u32 m = out[0], x = out[4];
-                for (y = 1; y < 4; y++) { if (out[y] < m) m = out[y]; if (out[4 + y] > x) x = out[4 + y]; }
-                hiz[ty * TW + tx] = (u16)m; hizx[ty * TW + tx] = (u16)x;
-            }
-        }
+    if (hiz_min) {
+        occ_hiz_build_pyr(occ_zb, hiz_min, hiz_max);
+        hiz_ok = 1;
+    } else {
+        hiz_ok = 0;
     }
-    hiz_ok = 1;
     hiz_v2_ingest_zb(occ_zb);
     d = PF_CLOSE(CULL, t0);
     occ_st.c_hiz += d;
@@ -357,7 +503,7 @@ static int box_hidden0(float fx0, float fy0, float fx1, float fy1, float qn)
     qn = qn * 1.02f + 2.0f;                           /* margin: its own surface never hides it */
     if (qn >= 65535.0f) return 0;
     need = (u32)(int)qn;
-    if (!hiz_ok) {
+    if (!hiz_ok || !hiz_min) {
         ZB_NEED();
         for (y = y0; y <= y1; y++) {
             const u16 *row = occ_zb + y * OW;
@@ -365,6 +511,10 @@ static int box_hidden0(float fx0, float fy0, float fx1, float fy1, float qn)
                 if (row[x] <= need) return 0;
         }
         return 1;
+    }
+    {
+        int q = hiz_query_pyr(x0, y0, x1, y1, need, hiz_min, hiz_max);
+        if (q >= 0) return q;
     }
     tx0 = x0 / TS; tx1 = x1 / TS; ty0 = y0 / TS; ty1 = y1 / TS;
     /* pass 1 (tiles only): a tile whose NEAREST texel is not nearer than need -> every texel of

@@ -22,3 +22,4 @@ fb_pool	src/fb_pool.c	STEPPED	18944	18944	43520	NONE	0	#1335/#1189 mode-sized FB
 ip_pools	src/present_pacing.c	CONTINUOUS	160	160	676	NONE	0	#1344 continuous usage-floored interp pools (138KB fixed incl ip_seen + 112B/node scalable pool; 4-scene live max 184 nodes <= 160KB min, saves ~611KB)	#1344
 occ_v2_hiz	src/occ_hiz_v2.c	CONTINUOUS	0	12	12	NONE	0	#1376 ELASTIC 2x 5-level D16 Max-Z Hi-Z pyramid (64x32..4x2 = 2728x2x2 = 10912B, 12KB ceil, 0B menu, <50us OOM release)	#1376
 occ_v2_cache	src/occ_hiz_v2.c	CONTINUOUS	0	64	512	Z_LRU	4096	#1376 Z_LRU per-map conservative cluster/portal visibility priors + occ rng/fxs backing (Z:\h720\occ\<map>.occ, 0B floor, 512KB RAM, 4096KB disk)	#1376
+occ_hiz_pyr	src/occ.c	CONTINUOUS	0	48	48	NONE	0	#1376 Slice 2 RELOCATABLE_CPU 4-level dual min+max Hi-Z pyramid L1..L4 (12240x2x2=48960B, 48KB 4KB-aligned, 0B menu/unload, L3 aliases 32x18 hiz/hizx)	#1376
