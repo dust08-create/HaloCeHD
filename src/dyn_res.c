@@ -37,12 +37,15 @@ typedef uint8_t  u8;
 #define DYN_GR __attribute__((target("general-regs-only"), noinline, optimize("Os")))
 #endif
 
+#define DYN_1080I_MODE  4u                /* #1190: regular 1080I (1920x1080 isotropic 16:9 DynRes) */
 #define DYN_MODE        6u                /* DYN_MODE (00_header.asm): DYNAMIC RESOLUTION row of res_modes */
 #define DYN_FIELD_MODE  7u                /* #1189/#1190: 1080I FIELD (1920x540 horizontal-first DynRes) */
 #define DYN_STEP        36                /* one level step, in render-height lines (720p DYN_MODE) */
 #define DYN_TEST_FRAMES 4u                /* frames between dyn_test sweep shots */
 #define DYN_FIELD_MIN_W 960u
 #define DYN_FIELD_MAX_W 1920u
+#define DYN_1080I_MIN_H 540u
+#define DYN_1080I_MAX_H 1080u
 
 /* #1190/#1387 3-mode DynRes ladder (integer-only, 0 __udivdi3, 0 SSE2):
  *   720p  (1280x720):  isotropic 16:9 down to 640x360
@@ -81,6 +84,16 @@ static inline u32 dyn_field_clamp_w(s32 w)
     return v & ~15u;
 }
 
+/* Branchless clamp of regular 1080I isotropic height to [540, 1080] (even scanlines). */
+static inline u32 dyn_1080i_clamp_h(s32 h)
+{
+    u32 lo = (u32)(h < (s32)DYN_1080I_MIN_H);
+    u32 hi = (u32)(h > (s32)DYN_1080I_MAX_H);
+    u32 v  = ((u32)h & ~(0u - lo)) | (DYN_1080I_MIN_H & (0u - lo));
+    v = (v & ~(0u - hi)) | (DYN_1080I_MAX_H & (0u - hi));
+    return v & ~1u;
+}
+
 DYN_GR u32 dyn_field_w(u32 lv)
 {
     return (u32)dyn_step_for(DYN_M_FIELD, lv).w;
@@ -89,6 +102,16 @@ DYN_GR u32 dyn_field_w(u32 lv)
 DYN_GR u32 dyn_field_area_q8(u32 lv)
 {
     return (u32)dyn_step_for(DYN_M_FIELD, lv).area_q8;
+}
+
+DYN_GR u32 dyn_1080i_h(u32 lv)
+{
+    return (u32)dyn_step_for(DYN_M_1080I, lv).h;
+}
+
+DYN_GR u32 dyn_1080i_area_q8(u32 lv)
+{
+    return (u32)dyn_step_for(DYN_M_1080I, lv).area_q8;
 }
 
 /* Predicts GPU us saved stepping cur_lv -> next_lv (fill-bound fraction = 75% of gpu_us). */
@@ -121,6 +144,7 @@ extern u32 g_hy_active;                   /* gpu_hybrid.c: the UI state is on th
 extern u32 g_resolve_push;                /* gpu_resolve.c: D3D push pointer after the last resolve */
 #ifndef H7_DYN_RES_HOSTTEST
 void pf_cal_tick(void);                   /* pf.c: the 1 s TSC-rate fallback (asm tsc_calibrate) */
+void tfl_res_sync(void);                  /* gpu_rs.c: re-sync width-aware TFL bucket on dyn_apply() */
 #endif
 
 /* the bridge to the asm-owned state (table in 33_dyn_res.asm, this order) */
@@ -170,33 +194,47 @@ static DYN_GR void dyn_quarter_resize(const struct dyn_bridge *b)
 #endif
 }
 
-/* EAX = new H (720p DYN_MODE) or new W (1080I FIELD horizontal-first) -> apply without a D3D reset.
- * In 1080I FIELD (g_res_cur == 7), H stays strictly 540 across all steps so #1393 +/-0.25-line
- * vertical field deinterlacing never breaks, and W clamps to [960, 1920] on 16-px (64 B pitch) boundaries. */
+/* EAX = new H (720p DYN_MODE or regular 1080I isotropic) or new W (1080I FIELD horizontal-first) ->
+ * apply without a D3D reset.
+ *   - 1080I FIELD (g_res_cur == 7): H stays strictly 540 across all steps (#1393 +/-0.25-line field shift
+ *     intact), W clamps to [960, 1920] on 16-px (64 B pitch) boundaries.
+ *   - Regular 1080I (g_res_cur == 4): isotropic 16:9 H in [540, 1080] (even), W = round16(H*16/9).
+ *   - Standard 720p (g_res_cur == 6): isotropic 16:9 H in [g_dyn_minH, g_dyn_maxH], W = round2(H*16/9). */
 static DYN_GR void dyn_apply(s32 val, const struct dyn_bridge *b)
 {
     u32 is_f = (u32)(g_res_cur == DYN_FIELD_MODE);
+    u32 is_i = (u32)(g_res_cur == DYN_1080I_MODE);
+    u32 is_6 = (is_f | is_i) ^ 1u;
     u32 w_f  = dyn_field_clamp_w(val);
+    u32 h_i  = dyn_1080i_clamp_h(val);
+    u32 w_i  = (((h_i << 4) / 9u) + 8u) & ~15u;
     u32 lo6  = (u32)(val < (s32)g_dyn_minH);
     u32 hi6  = (u32)(val > (s32)g_dyn_maxH);
     u32 h6   = ((u32)val & ~(0u - lo6)) | (g_dyn_minH & (0u - lo6));
-    u32 new_h, new_w, mode_id, *row;
+    u32 w6, new_h, new_w, mode_id;
+    s32 row_off;
+    u32 *row;
     h6 = (h6 & ~(0u - hi6)) | (g_dyn_maxH & (0u - hi6));
-    new_h = (540u & (0u - is_f)) | (h6 & ~(0u - is_f));
-    new_w = (w_f & (0u - is_f)) | (((((h6 << 4) / 9u) + 1u) & ~1u) & ~(0u - is_f));
+    w6 = (((h6 << 4) / 9u) + 1u) & ~1u;
+    new_h = (540u & (0u - is_f)) | (h_i & (0u - is_i)) | (h6 & (0u - is_6));
+    new_w = (w_f  & (0u - is_f)) | (w_i & (0u - is_i)) | (w6 & (0u - is_6));
     if (new_h == g_dyn_H && new_w == g_dyn_W) return;
     g_dyn_H = new_h;
     g_dyn_W = new_w;
-    row = b->mode_dyn + (10u & (0u - is_f));
+    row_off = (10 & -(s32)is_f) | (-20 & -(s32)is_i);
+    row = b->mode_dyn + row_off;
     row[5] = new_w;
     row[6] = new_h;
-    mode_id = (DYN_FIELD_MODE & (0u - is_f)) | (DYN_MODE & ~(0u - is_f));
+    mode_id = (DYN_FIELD_MODE & (0u - is_f)) | (DYN_1080I_MODE & (0u - is_i)) | (DYN_MODE & (0u - is_6));
     b->res_compute(mode_id);
     *b->halo_noq = 1u;
     b->res_halo_apply();
     *b->halo_noq = 0u;
     *b->cur_dynH = g_dyn_H;               /* what the Halo side has (res_switch compares) */
     dyn_quarter_resize(b);
+#ifndef H7_DYN_RES_HOSTTEST
+    tfl_res_sync();                       /* #1190: immediate width-aware TFL bucket re-sync */
+#endif
     g_resolve_push = 0;
     g_dyn_changes++;
 }
@@ -207,12 +245,19 @@ DYN_GR void dyn_set_level_c(s32 h, const struct dyn_bridge *b)
 }
 
 /* called inside res_request_for_map (after ui_map_pick): EBX = mode in/out.
- * Preserves mode 7 (1080I FIELD) with ir=1 and horizontal-only W scaling (H=540 fixed);
+ * Preserves mode 7 (1080I FIELD, ir=1, horizontal-only W scaling at H=540) and
+ * mode 4 (regular 1080I, ir=1, isotropic 16:9 1920x1080..960x540);
  * all other modes with set_dyn=1 use standard 720p DYN_MODE (6). */
 DYN_GR u32 dyn_request_c(u32 mode, const struct dyn_bridge *b)
 {
+    u32 *mode_1080i = b->mode_dyn - 20u;
     u32 *mode_1080f = b->mode_dyn + 10u;
-    u32 is_f, imax, imin, maxH, minH, fps60, *row;
+    u32 is_f, is_i, is_6, imax, imin, maxH, minH, fps60;
+    s32 row_off;
+    u32 *row;
+    mode_1080i[5] = DYN_FIELD_MAX_W;
+    mode_1080i[6] = DYN_1080I_MAX_H;
+    mode_1080i[7] = 0u;
     mode_1080f[5] = DYN_FIELD_MAX_W;
     mode_1080f[6] = 540u;
     mode_1080f[7] = 0u;
@@ -222,8 +267,11 @@ DYN_GR u32 dyn_request_c(u32 mode, const struct dyn_bridge *b)
         return mode;
     }
     is_f = (u32)(mode == DYN_FIELD_MODE);
+    is_i = (u32)(mode == DYN_1080I_MODE);
+    is_6 = (is_f | is_i) ^ 1u;
     mode_1080f[7] = is_f;                 /* 1080I FIELD DynRes sets ir=1 for horizontal stretch */
-    set_vsync = (u8)(set_vsync & (u8)(0u - is_f)); /* keep VSYNC in 1080I FIELD; clear in 720p DYN */
+    mode_1080i[7] = is_i;                 /* regular 1080I DynRes sets ir=1 for isotropic stretch */
+    set_vsync = (u8)(set_vsync & (u8)(0u - (is_f | is_i))); /* keep VSYNC in 1080i/1080i FIELD; clear in 720p DYN */
     fps60 = is_f | (u32)(set_fps != 0u);
     g_dyn_fps = 30u + (30u & (0u - fps60));
     imax = (u32)set_dyn_max & (0u - (u32)(set_dyn_max < 5u));
@@ -231,14 +279,15 @@ DYN_GR u32 dyn_request_c(u32 mode, const struct dyn_bridge *b)
     maxH = dyn_max_tab[imax];
     minH = dyn_min_tab[imin];
     minH = (maxH & (0u - (u32)(minH > maxH))) | (minH & ~(0u - (u32)(minH > maxH)));
-    g_dyn_maxH = (540u & (0u - is_f)) | (maxH & ~(0u - is_f));
-    g_dyn_minH = (540u & (0u - is_f)) | (minH & ~(0u - is_f));
+    g_dyn_maxH = (540u & (0u - is_f)) | (DYN_1080I_MAX_H & (0u - is_i)) | (maxH & (0u - is_6));
+    g_dyn_minH = (540u & (0u - is_f)) | (DYN_1080I_MIN_H & (0u - is_i)) | (minH & (0u - is_6));
     g_dyn_H    = g_dyn_maxH;
-    g_dyn_W    = (DYN_FIELD_MAX_W & (0u - is_f)) | (((((maxH << 4) / 9u) + 1u) & ~1u) & ~(0u - is_f));
-    row = b->mode_dyn + (10u & (0u - is_f));
+    g_dyn_W    = (DYN_FIELD_MAX_W & (0u - (is_f | is_i))) | (((((maxH << 4) / 9u) + 1u) & ~1u) & (0u - is_6));
+    row_off = (10 & -(s32)is_f) | (-20 & -(s32)is_i);
+    row = b->mode_dyn + row_off;
     row[5] = g_dyn_W;
     row[6] = g_dyn_H;
-    return (DYN_FIELD_MODE & (0u - is_f)) | (DYN_MODE & ~(0u - is_f));
+    return (DYN_FIELD_MODE & (0u - is_f)) | (DYN_1080I_MODE & (0u - is_i)) | (DYN_MODE & (0u - is_6));
 }
 
 /* dyn_test sweep: shot at MAX, every level down to MIN, MAX again */

@@ -331,13 +331,13 @@ static void check(const char *name, int cond) {
 	}
 }
 
-static uint32_t mock_modes[20]; /* row 6 = res_mode_dyn [0..9], row 7 = res_mode_1080f [10..19] */
+static uint32_t mock_modes[80]; /* rows 0..7: row 4=[40..49] 1080I, row 6=[60..69] DYN, row 7=[70..79] 1080I FIELD */
 static uint8_t  mock_halo_noq;
 static uint32_t mock_cur_dynH, mock_res_W, mock_res_H, mock_res_tmp;
 static uint32_t mock_last_compute_mode, mock_halo_apply_calls;
 
 static void mock_res_compute(u32 mode) {
-	const u32 *row = mock_modes + (mode == DYN_FIELD_MODE ? 10u : 0u);
+	const u32 *row = mock_modes + mode * 10u;
 	mock_last_compute_mode = mode;
 	mock_res_W = row[5];
 	mock_res_H = row[6];
@@ -480,49 +480,71 @@ int main(void) {
 		check("predict_save_oob_lv_zero",   dyn_predict_save_us(DYN_M_FIELD, 0u, 9u, 16000u) == 0u);
 	}
 
-	/* 7. Production dyn_request_c() + dyn_set_level_c() runtime path for 1080I FIELD & 720p. */
+	/* 7. Production dyn_request_c() + dyn_set_level_c() runtime path for 1080I FIELD, regular 1080I & 720p. */
 	{
 		struct dyn_bridge b = {
-			mock_modes, &mock_halo_noq, &mock_cur_dynH, &mock_res_W, &mock_res_H, &mock_res_tmp,
+			mock_modes + 60u, &mock_halo_noq, &mock_cur_dynH, &mock_res_W, &mock_res_H, &mock_res_tmp,
 			mock_res_compute, mock_res_halo_apply, mock_take_screenshot
 		};
-		/* 1080I FIELD (mode == 7) with set_dyn = 1 */
+		/* 7a. 1080I FIELD (mode == 7) with set_dyn = 1: horizontal-only (H=540 fixed) */
 		set_dyn = 1u; set_dyn_max = 0u; set_dyn_min = 0u; set_fps = 0u; set_vsync = 1u;
 		u32 out_mode = dyn_request_c(DYN_FIELD_MODE, &b);
 		check("field_req_keeps_mode7",   out_mode == DYN_FIELD_MODE);
-		check("field_req_sets_ir1",      mock_modes[17] == 1u);
+		check("field_req_sets_ir1",      mock_modes[77] == 1u && mock_modes[47] == 0u);
 		check("field_req_keeps_vsync",   set_vsync == 1u);
 		check("field_req_locks_60fps",   g_dyn_fps == 60u);
-		check("field_req_init_1920x540", g_dyn_W == 1920u && g_dyn_H == 540u && mock_modes[15] == 1920u && mock_modes[16] == 540u);
+		check("field_req_init_1920x540", g_dyn_W == 1920u && g_dyn_H == 540u && mock_modes[75] == 1920u && mock_modes[76] == 540u);
 
 		g_res_cur = DYN_FIELD_MODE;
 		for (uint32_t lv = 1u; lv < DYN_LV_N; lv++) {
 			u32 w = dyn_field_w(lv);
 			dyn_set_level_c((s32)w, &b);
-			check("field_step_h_always_540", g_dyn_H == 540u && mock_modes[16] == 540u && mock_res_H == 540u);
-			check("field_step_w_matches",    g_dyn_W == w && mock_modes[15] == w && mock_res_W == w);
-			check("field_step_64b_aligned",  (mock_modes[15] % 16u) == 0u);
+			check("field_step_h_always_540", g_dyn_H == 540u && mock_modes[76] == 540u && mock_res_H == 540u);
+			check("field_step_w_matches",    g_dyn_W == w && mock_modes[75] == w && mock_res_W == w);
+			check("field_step_64b_aligned",  (mock_modes[75] % 16u) == 0u);
 			check("field_step_mode7",        mock_last_compute_mode == DYN_FIELD_MODE);
 		}
 		/* Adversarial inputs: too small (500), unaligned (1333), too large (2560) */
 		dyn_set_level_c(500, &b);
-		check("field_clamp_lo_960x540", g_dyn_W == 960u && g_dyn_H == 540u && mock_modes[16] == 540u);
+		check("field_clamp_lo_960x540", g_dyn_W == 960u && g_dyn_H == 540u && mock_modes[76] == 540u);
 		dyn_set_level_c(1333, &b);
 		check("field_align_16px", (g_dyn_W % 16u) == 0u && g_dyn_W == 1328u && g_dyn_H == 540u);
 		dyn_set_level_c(2560, &b);
-		check("field_clamp_hi_1920x540", g_dyn_W == 1920u && g_dyn_H == 540u && mock_modes[16] == 540u);
+		check("field_clamp_hi_1920x540", g_dyn_W == 1920u && g_dyn_H == 540u && mock_modes[76] == 540u);
 
-		/* Standard 720p (mode == 3) with set_dyn = 1 stays intact */
+		/* 7b. Regular 1080I (mode == 4) with set_dyn = 1: strictly isotropic 16:9 (1920x1080 -> 960x540) */
+		set_dyn = 1u; set_dyn_max = 0u; set_dyn_min = 0u; set_fps = 0u; set_vsync = 1u;
+		out_mode = dyn_request_c(DYN_1080I_MODE, &b);
+		check("1080i_req_keeps_mode4",    out_mode == DYN_1080I_MODE);
+		check("1080i_req_sets_ir1",       mock_modes[47] == 1u && mock_modes[77] == 0u);
+		check("1080i_req_keeps_vsync",    set_vsync == 1u);
+		check("1080i_req_init_1920x1080", g_dyn_W == 1920u && g_dyn_H == 1080u && mock_modes[45] == 1920u && mock_modes[46] == 1080u);
+
+		g_res_cur = DYN_1080I_MODE;
+		for (uint32_t lv = 1u; lv < DYN_LV_N; lv++) {
+			dyn_step_t st = dyn_step_for(DYN_M_1080I, lv);
+			dyn_set_level_c((s32)dyn_1080i_h(lv), &b);
+			check("1080i_step_wh_matches",  g_dyn_W == st.w && g_dyn_H == st.h && mock_modes[45] == st.w && mock_modes[46] == st.h);
+			check("1080i_step_16_9_exact",  (g_dyn_W * 9u) == (g_dyn_H * 16u));
+			check("1080i_step_64b_aligned", (mock_modes[45] % 16u) == 0u && (mock_modes[46] % 2u) == 0u);
+			check("1080i_step_mode4",       mock_last_compute_mode == DYN_1080I_MODE);
+		}
+		dyn_set_level_c(300, &b);
+		check("1080i_clamp_lo_960x540",   g_dyn_W == 960u && g_dyn_H == 540u);
+		dyn_set_level_c(2000, &b);
+		check("1080i_clamp_hi_1920x1080", g_dyn_W == 1920u && g_dyn_H == 1080u);
+
+		/* 7c. Standard 720p (mode == 3) with set_dyn = 1 stays intact */
 		set_dyn = 1u; set_dyn_max = 0u; set_dyn_min = 0u; set_fps = 1u; set_vsync = 1u;
 		out_mode = dyn_request_c(3u, &b);
 		check("720p_req_returns_dyn6", out_mode == DYN_MODE);
-		check("720p_req_resets_1080f_ir", mock_modes[17] == 0u && mock_modes[15] == 1920u && mock_modes[16] == 540u);
-		check("720p_req_init_1280x720", g_dyn_W == 1280u && g_dyn_H == 720u && mock_modes[5] == 1280u && mock_modes[6] == 720u);
+		check("720p_req_resets_1080_ir", mock_modes[47] == 0u && mock_modes[77] == 0u && mock_modes[45] == 1920u && mock_modes[46] == 1080u && mock_modes[75] == 1920u && mock_modes[76] == 540u);
+		check("720p_req_init_1280x720", g_dyn_W == 1280u && g_dyn_H == 720u && mock_modes[65] == 1280u && mock_modes[66] == 720u);
 		g_res_cur = DYN_MODE;
 		dyn_set_level_c(576, &b);
-		check("720p_step_1024x576", g_dyn_H == 576u && g_dyn_W == 1024u && mock_modes[5] == 1024u && mock_modes[6] == 576u && mock_last_compute_mode == DYN_MODE);
+		check("720p_step_1024x576", g_dyn_H == 576u && g_dyn_W == 1024u && mock_modes[65] == 1024u && mock_modes[66] == 576u && mock_last_compute_mode == DYN_MODE);
 		dyn_set_level_c(360, &b);
-		check("720p_step_640x360", g_dyn_H == 360u && g_dyn_W == 640u && mock_modes[5] == 640u && mock_modes[6] == 360u);
+		check("720p_step_640x360", g_dyn_H == 360u && g_dyn_W == 640u && mock_modes[65] == 640u && mock_modes[66] == 360u);
 	}
 
 	if (fails) return 1;

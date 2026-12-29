@@ -36,6 +36,7 @@
 #define HYU_ANA_MODE     1u                   /* g_res_cur values (30_res_modes.asm) */
 #define HYU_WIDE_MODE    2u                   /* 480P WIDE: the hybrid */
 #define HYU_720_MODE     3u                   /* the 720P hook variables the HUD is drawn with */
+#define HYU_1080I_MODE   4u                   /* #1190: regular 1080I (1920x1080 isotropic DynRes) */
 #define HYU_ANA_UI_MODE  5u                   /* ANA UI state: 854x480 layout */
 #define HYU_DYN_MODE     6u                   /* dynamic resolution: the same path as 480P WIDE */
 #define HYU_1080F_MODE   7u                   /* #1189: 1080I FIELD (1920x540 -> 2x vertical TV stretch) */
@@ -210,7 +211,7 @@ void GC_STD hy_rtt_begin(const struct hy_at *at)
     u32 w = *at->res_w, h = *at->res_h, mode = g_res_cur;
     volatile u32 *d;
     if (!g_hy_rtt || g_rtt_on || !*at->ir || !g_hy_va || g_resolve_va) return;   /* no MSAA: the AA path resolves into its own surface */
-    if (!((1u << mode) & ((1u << HYU_DYN_MODE) | (1u << HYU_WIDE_MODE) | (1u << HYU_1080F_MODE)))) return;
+    if (!((1u << mode) & ((1u << HYU_DYN_MODE) | (1u << HYU_WIDE_MODE) | (1u << HYU_1080I_MODE) | (1u << HYU_1080F_MODE)))) return;
     if (fc_players(0) >= HYU_SPLIT_MAX) return;   /* single player window only */
     if (w == *at->res_physw && h == *at->res_physh) return;   /* at the max size: no upscale, render normally */
     if (hy_zoomed()) return;                  /* scope convolution reads the back buffer: no render-to-temp this frame (the two-pass path) */

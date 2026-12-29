@@ -30,12 +30,13 @@ _Static_assert(sizeof(tfl_rung_t) == 4u, "tfl_rung_t must be 4 bytes");
 #define TFL_RUNG_STOCK     3u /* stock 1X TRI */
 
 /* #1393: 5 resolution aspect/pixel-shape buckets (keyed on g_res_cur, never g_res_H == 540!) */
-#define TFL_RB_480P        0u /* mode 0: 640x480 4:3 */
-#define TFL_RB_480P_ANA    1u /* modes 1,5: 640x480 16:9 anamorphic */
-#define TFL_RB_720P_PROG   2u /* modes 2,3,6: 480P WIDE / 720P / DYN square-px */
-#define TFL_RB_1080I_FULL  3u /* mode 4: 1920x1080 interlaced */
-#define TFL_RB_1080I_FIELD 4u /* modes 7,8: 1920x540 @ 60Hz (2:1 non-square px) + 1080F UI */
-#define TFL_RB_COUNT       5u
+#define TFL_RB_480P            0u /* mode 0: 640x480 4:3 */
+#define TFL_RB_480P_ANA        1u /* modes 1,5: 640x480 16:9 anamorphic */
+#define TFL_RB_720P_PROG       2u /* modes 2,3,6: 480P WIDE / 720P / DYN square-px */
+#define TFL_RB_1080I_FULL      3u /* mode 4: 1920x1080 interlaced (also 1080I FIELD square-px W < 1120) */
+#define TFL_RB_1080I_FIELD     4u /* modes 7,8: 1920x540 @ 60Hz (2:1 non-square px, W >= 1600) */
+#define TFL_RB_1080I_FIELD_MID 5u /* #1190: 1080I FIELD mid horizontal DynRes (1120 <= W < 1600) */
+#define TFL_RB_COUNT           6u
 
 /* 3 runtime shader classes: Stage-0 BASE & ATEST in g_tfl_bias[][2][4], Stage-1 DETAIL via g_tfl_s1_delta[][4] */
 #define TFL_CLS_BASE       0u /* Stage 0 world diffuse / base */
@@ -61,6 +62,23 @@ static inline tfl_u8 tfl_res_bucket(tfl_u32 res_cur)
     return g_tfl_res_lut[res_cur & 15u];
 }
 
+/* #1190: Branchless width-aware bucket for 1080I FIELD horizontal-first DynRes (0 FPU, 0 __udivdi3).
+ *   res_cur 7/8: W >= 1600 -> FIELD (full 2:1 bias), 1120 <= W < 1600 -> FIELD_MID,
+ *                W < 1120 (960x540 square px) -> 1080I_FULL (BASE 0.0, DETAIL 0.0, ATEST +0.25 kept).
+ *   Regular 1080I (4) and 720P/DYN (3/6): stay 1080I_FULL / 720P_PROG across all isotropic steps. */
+static inline tfl_u8 tfl_res_bucket_w(tfl_u32 res_cur, tfl_u32 res_w)
+{
+    tfl_u32 base = (tfl_u32)g_tfl_res_lut[res_cur & 15u];
+    tfl_u32 is_f = (tfl_u32)(base == TFL_RB_1080I_FIELD);
+    tfl_u32 hi   = (tfl_u32)(res_w >= 1600u);
+    tfl_u32 lo   = (tfl_u32)(res_w < 1120u);
+    tfl_u32 mid  = (hi | lo) ^ 1u;
+    tfl_u32 fb   = (TFL_RB_1080I_FIELD & (0u - hi))
+                 | (TFL_RB_1080I_FIELD_MID & (0u - mid))
+                 | (TFL_RB_1080I_FULL & (0u - lo));
+    return (tfl_u8)((fb & (0u - is_f)) | (base & ~(0u - is_f)));
+}
+
 /* #1393: Exact IEEE-754 dyadic Stage-0 LOD bias table [res_bucket][BASE|ATEST][tier] (160 B .rodata; 0 dead rows)
  * tier: 0 = AF(2X/4X/8X), 1 = 1X(stock/manual), 2 = gov R4(+0.5), 3 = gov R5(+1.0)
  * 1080I FIELD values:
@@ -80,29 +98,34 @@ static const tfl_u32 g_tfl_bias[TFL_RB_COUNT][TFL_CLS_S0_COUNT][4] = {
     { /* 3: 1080I_FULL (1920x1080 interlaced) */
       { 0x00000000u, 0x00000000u, 0x3F000000u, 0x3F800000u }, /* BASE:    0.0,    0.0,  +0.5, +1.0 */
       { 0x3E800000u, 0x3E800000u, 0x3F000000u, 0x3F800000u } }, /* ATEST:  +0.25,  +0.25, +0.5, +1.0 */
-    { /* 4: 1080I_FIELD (1920x540 @ 60Hz, 2:1 non-square px) */
+    { /* 4: 1080I_FIELD (1920x540 @ 60Hz, 2:1 non-square px, W >= 1600) */
       { 0xBEC00000u, 0xBE800000u, 0x3E000000u, 0x3F000000u }, /* BASE:   -0.375, -0.25, +0.125,+0.5 */
+      { 0x3E800000u, 0x3E800000u, 0x3F000000u, 0x3F800000u } }, /* ATEST:  +0.25,  +0.25, +0.5, +1.0 */
+    { /* 5: 1080I_FIELD_MID (#1190: 1120 <= W < 1600 mid-anamorphic 540-line field) */
+      { 0xBE800000u, 0xBE000000u, 0x3E800000u, 0x3F200000u }, /* BASE:   -0.25,  -0.125,+0.25, +0.625 */
       { 0x3E800000u, 0x3E800000u, 0x3F000000u, 0x3F800000u } }, /* ATEST:  +0.25,  +0.25, +0.5, +1.0 */
 };
 
 #ifdef H7_TFL_HOSTTEST
 /* Target Stage-1 DETAIL LOD biases verified against BASE + g_tfl_s1_delta == DETAIL (0 B in Xbox XBE) */
 static const tfl_u32 g_tfl_detail_target[TFL_RB_COUNT][4] = {
-    { 0xBE800000u, 0xBE800000u, 0xBE800000u, 0x3F000000u }, /* 480P:   -0.25,  -0.25, -0.25, +0.5 */
-    { 0xBEC00000u, 0xBE800000u, 0xBE800000u, 0x3EC00000u }, /* 480ANA: -0.375, -0.25, -0.25, +0.375 */
-    { 0xBE000000u, 0x00000000u, 0x00000000u, 0x3F000000u }, /* 720P:   -0.125,  0.0,   0.0,  +0.5 */
-    { 0x00000000u, 0x00000000u, 0x00000000u, 0x3F000000u }, /* 1080I:   0.0,    0.0,   0.0,  +0.5 */
-    { 0xBF200000u, 0xBF000000u, 0xBF000000u, 0x00000000u }, /* 1080F:  -0.625, -0.50, -0.50,  0.0 */
+    { 0xBE800000u, 0xBE800000u, 0xBE800000u, 0x3F000000u }, /* 480P:     -0.25,  -0.25, -0.25, +0.5 */
+    { 0xBEC00000u, 0xBE800000u, 0xBE800000u, 0x3EC00000u }, /* 480ANA:   -0.375, -0.25, -0.25, +0.375 */
+    { 0xBE000000u, 0x00000000u, 0x00000000u, 0x3F000000u }, /* 720P:     -0.125,  0.0,   0.0,  +0.5 */
+    { 0x00000000u, 0x00000000u, 0x00000000u, 0x3F000000u }, /* 1080I:     0.0,    0.0,   0.0,  +0.5 */
+    { 0xBF200000u, 0xBF000000u, 0xBF000000u, 0x00000000u }, /* 1080F:    -0.625, -0.50, -0.50,  0.0 */
+    { 0xBEC00000u, 0xBE800000u, 0xBE800000u, 0x00000000u }, /* 1080FMID: -0.375, -0.25, -0.25,  0.0 */
 };
 #endif
 
 /* Exact Stage-1 additive delta (B1 - B0) for re 0x1863C5 fadd [edx+0x50c] (0.0f error, 0 FPU ops) */
 static const tfl_u32 g_tfl_s1_delta[TFL_RB_COUNT][4] = {
-    { 0xBE000000u, 0xBE800000u, 0xBF400000u, 0xBF000000u }, /* 480P:   -0.125, -0.25,  -0.75,  -0.50 */
-    { 0xBE000000u, 0x00000000u, 0xBF200000u, 0xBF000000u }, /* 480ANA: -0.125,  0.00,  -0.625, -0.50 */
-    { 0xBE000000u, 0x00000000u, 0xBF000000u, 0xBF000000u }, /* 720P:   -0.125,  0.00,  -0.50,  -0.50 */
-    { 0x00000000u, 0x00000000u, 0xBF000000u, 0xBF000000u }, /* 1080I:   0.00,   0.00,  -0.50,  -0.50 */
-    { 0xBE800000u, 0xBE800000u, 0xBF200000u, 0xBF000000u }, /* 1080F:  -0.25,  -0.25,  -0.625, -0.50 */
+    { 0xBE000000u, 0xBE800000u, 0xBF400000u, 0xBF000000u }, /* 480P:     -0.125, -0.25,  -0.75,  -0.50 */
+    { 0xBE000000u, 0x00000000u, 0xBF200000u, 0xBF000000u }, /* 480ANA:   -0.125,  0.00,  -0.625, -0.50 */
+    { 0xBE000000u, 0x00000000u, 0xBF000000u, 0xBF000000u }, /* 720P:     -0.125,  0.00,  -0.50,  -0.50 */
+    { 0x00000000u, 0x00000000u, 0xBF000000u, 0xBF000000u }, /* 1080I:     0.00,   0.00,  -0.50,  -0.50 */
+    { 0xBE800000u, 0xBE800000u, 0xBF200000u, 0xBF000000u }, /* 1080F:    -0.25,  -0.25,  -0.625, -0.50 */
+    { 0xBE000000u, 0xBE000000u, 0xBF000000u, 0xBF200000u }, /* 1080FMID: -0.125, -0.125, -0.50,  -0.625 */
 };
 
 static const tfl_u8 g_tfl_tap_label[5] = { 1u, 1u, 2u, 4u, 8u }; /* d[18] 1..4 -> 1X/2X/4X/8X */

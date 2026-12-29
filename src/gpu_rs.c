@@ -98,9 +98,11 @@ typedef u32 tfl_ptr_t;
 #endif
 #endif
 extern u32 g_res_cur;                                         /* #1393: 0..8 mode index (DynRes 6 != Field 7/8) */
+extern s32 g_res_W;                                           /* #1190: live logical render width for width-aware TFL bucket */
 tfl_rung_t g_tfl_cur = { 1u, 1u, 1u, 1u };                    /* active target descriptor (pf_ov.c reads; stock = 1X TRI) */
 u8         g_tfl_eff;                                         /* 0 = stock bypass; 1 = apply g_tfl_cur */
 u8         g_tfl_need_settex;                                 /* 1 when Stage 0/1 eligibility transitions must dirty */
+static u8  g_tfl_last_rung = TFL_RUNG_STOCK;                  /* #1190: cached rung for immediate dyn_apply() re-sync */
 static u32 tfl_save[3];                                       /* stage 0: min(14), aniso(18), mip(15) */
 static u32 tfl_dev_bias_save;                                 /* saved GC_DEV+0x50C global LOD bias bits */
 static u32 tfl_s1_bias_save;                                  /* #1393: saved Stage-1 d[16] MIPMAPLODBIAS bits */
@@ -108,10 +110,10 @@ static u8  tfl_elig0;
 static u8  tfl_elig1;
 static u8  tfl_mod_mask;
 
-/* #1393: check whether current (rb, tier, a) needs hook active (zero overhead on pure 720p stock 1X) */
+/* #1393/#1190: check whether current (rb(res_cur, res_w), tier, a) needs hook active */
 static inline u8 tfl_mode_active(u32 a, u32 tier)
 {
-    u32 rb = (u32)tfl_res_bucket(g_res_cur);
+    u32 rb = (u32)tfl_res_bucket_w(g_res_cur, (u32)g_res_W);
     u32 any = (a > 1u) | (g_tfl_bias[rb][TFL_CLS_BASE][tier] != 0u) |
               (g_tfl_bias[rb][TFL_CLS_ATEST][tier] != 0u) |
               (g_tfl_s1_delta[rb][tier] != 0u);
@@ -119,12 +121,21 @@ static inline u8 tfl_mode_active(u32 a, u32 tier)
 }
 
 /* Sync g_tfl_cur / g_tfl_eff from governor GL_TFILT rung 0..5 (also covers manual 1X..8X via rungs 3..0). */
-void tfl_sync_rung(u8 rung)
+TFL_GRO void tfl_sync_rung(u8 rung)
 {
-    if (rung >= TFL_RUNG_COUNT) rung = TFL_RUNG_STOCK;
-    g_tfl_cur = g_tfl_rungs[rung];
+    u32 bad = (u32)(rung >= TFL_RUNG_COUNT);
+    u32 r   = (TFL_RUNG_STOCK & (0u - bad)) | ((u32)rung & ~(0u - bad));
+    u32 rb  = (u32)tfl_res_bucket_w(g_res_cur, (u32)g_res_W);
+    g_tfl_last_rung = (u8)r;
+    g_tfl_cur = g_tfl_rungs[r];
     g_tfl_eff = tfl_mode_active((u32)g_tfl_cur.s0, (u32)g_tfl_cur.bias_idx);
-    g_tfl_need_settex = (u8)((g_tfl_cur.s0 > 1u) | (g_tfl_s1_delta[tfl_res_bucket(g_res_cur)][g_tfl_cur.bias_idx] != 0u));
+    g_tfl_need_settex = (u8)((g_tfl_cur.s0 > 1u) | (g_tfl_s1_delta[rb][g_tfl_cur.bias_idx] != 0u));
+}
+
+/* #1190: Immediately re-sync TFL active/settex flags whenever dyn_apply() changes g_res_W. */
+TFL_GRO void tfl_res_sync(void)
+{
+    tfl_sync_rung(g_tfl_last_rung);
 }
 
 #ifdef H7_TFL_HOSTTEST
@@ -171,7 +182,7 @@ TFL_GRO TFL_REG void tfl_flush(u32 mode)
         d = TFL_TSS(0u);
         if (d[14] == 2u) {                                    /* bilinear minification only; never touch MAGFILTER (13) */
             {
-                u32 rb = (u32)tfl_res_bucket(g_res_cur);
+                u32 rb = (u32)tfl_res_bucket_w(g_res_cur, (u32)g_res_W);
                 u32 tier = (u32)(g_tfl_cur.bias_idx & 3u);
                 u32 atest = (u32)(TFL_ATEST_ON() != 0u);
                 u32 bits = g_tfl_bias[rb][atest][tier];

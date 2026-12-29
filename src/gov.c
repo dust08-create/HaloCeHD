@@ -66,6 +66,8 @@ extern u32 g_res_cur;
 extern u32 g_dyn_W;
 u32 dyn_field_w(u32 lv);
 u32 dyn_field_area_q8(u32 lv);
+u32 dyn_1080i_h(u32 lv);
+u32 dyn_1080i_area_q8(u32 lv);
 u32 dyn_predict_save_us(u32 mode, u32 cur_lv, u32 next_lv, u32 gpu_us);
 extern void wldn_p4_set_gov(u8 lv);
 static gov2_state_t g_gov2 __attribute__((aligned(4)));
@@ -668,13 +670,16 @@ u32 gov_seam_fn;                          /* seam.c writes: gov_pf_n of the last
 u32 gov_seam_hyw, gov_seam_hyf, gov_seam_path;   /* hybrid hook: this window would use S-HYB, frames counted, the path in use */
 
 /* ---- Resolution pixel-share model (feeds GL_RES step saving & telemetry) ---- */
-static float gr_p(u32 lv)                 /* pixels at level lv / pixels at max (1080I FIELD: W/1920, 720p: (H/maxH)^2) */
+static float gr_p(u32 lv)                 /* pixels at level lv / pixels at max (1080I FIELD/1080I: area_q8/256, 720p: (H/maxH)^2) */
 {
     u32 ov = (u32)(lv > gov_res_steps);
     u32 clv = (lv & ~(0u - ov)) | (gov_res_steps & (0u - ov));
-    float is_f = (float)(u32)(g_res_cur == 7u);
+    u32 is_f = (u32)(g_res_cur == 7u);
+    u32 is_i = (u32)(g_res_cur == 4u);
+    u32 aq = (dyn_field_area_q8(lv) & (0u - is_f)) | (dyn_1080i_area_q8(lv) & (0u - is_i));
+    float is_tab = (float)(is_f | is_i);
     float h = (float)(gov_res_maxH - clv * GR_STEP) / (float)gov_res_maxH;
-    return (1.0f - is_f) * (h * h) + is_f * ((float)dyn_field_area_q8(lv) * (1.0f / 256.0f));
+    return (1.0f - is_tab) * (h * h) + is_tab * ((float)aq * (1.0f / 256.0f));
 }
 #define GR_HYV   6000.0f
 static float gr_hyf = 5000.0f, gr_hynow;  /* fixed part (us); window mean of the measured upscale */
@@ -882,12 +887,15 @@ PF_CO static void gov2_sync_knobs(u32 gpu)
     nxt = lv + (u32)(lv < gov_res_steps);
     pr = (u32)(s32)gr_predict(gpu, lv, nxt);
     {
-        u32 is_f = (u32)(g_res_cur == 7u);
-        u32 gt   = (u32)(gpu > pr);
-        u32 sv7  = ((gpu - pr) & (0u - gt)) | (1100u & ~(0u - gt));
-        u32 svf  = dyn_predict_save_us(2u, lv, nxt, gpu);
-        u32 sv   = (svf & (0u - is_f)) | (sv7 & ~(0u - is_f));
-        u32 nz   = (u32)(sv != 0u);
+        u32 is_f    = (u32)(g_res_cur == 7u);
+        u32 is_i    = (u32)(g_res_cur == 4u);
+        u32 use_tab = is_f | is_i;
+        u32 dm      = (2u & (0u - is_f)) | (1u & (0u - is_i));
+        u32 gt      = (u32)(gpu > pr);
+        u32 sv6     = ((gpu - pr) & (0u - gt)) | (1100u & ~(0u - gt));
+        u32 svt     = dyn_predict_save_us(dm, lv, nxt, gpu);
+        u32 sv      = (svt & (0u - use_tab)) | (sv6 & ~(0u - use_tab));
+        u32 nz      = (u32)(sv != 0u);
         gov2_set_save(GK2_RES, (sv & (0u - nz)) | (1100u & ~(0u - nz)));
     }
     ltri_us = lr_own_ok(LR_LTRI, GR_CPU) ? lr_own(LR_LTRI, GR_CPU, &j) : 0u;
@@ -1306,13 +1314,14 @@ static s32 gg_step(u32 frame_tsc)
     {
         u32 ok_pend = (u32)(g_res_pending == 0xFFFFFFFFu) & (u32)(!g_dyn_test);
         u32 is_dyn6 = ok_pend & (u32)(g_res_cur == GG_DYN_MODE);
+        u32 is_108i = ok_pend & (u32)(g_res_cur == 4u) & (u32)(g_dyn_H != 0u);
         u32 is_fld7 = ok_pend & (u32)(g_res_cur == 7u) & (u32)(g_dyn_H == 540u);
         u32 dh      = (g_dyn_maxH - g_dyn_minH) & (0u - (u32)(g_dyn_maxH > g_dyn_minH));
         u32 s6      = (dh / 36u) & (0u - is_dyn6);
-        u32 s7      = 5u & (0u - is_fld7);
-        u32 any_dyn = is_dyn6 | is_fld7;
+        u32 s47     = 5u & (0u - (is_108i | is_fld7));
+        u32 any_dyn = is_dyn6 | is_108i | is_fld7;
         gov_res_maxH = (g_dyn_maxH & (0u - any_dyn)) | (gov_res_maxH & ~(0u - any_dyn));
-        steps = s6 | s7;
+        steps = s6 | s47;
         allow |= 32u & (0u - (u32)(steps != 0u));
     }
     gov_res_steps = steps;
@@ -1352,7 +1361,11 @@ static s32 gg_step(u32 frame_tsc)
 #endif
     if (gov_allow & 32u) {
         u32 is_f = (u32)(g_res_cur == 7u);
-        u32 want = (dyn_field_w(gov_lv[5]) & (0u - is_f)) | ((gov_res_maxH - 36u * gov_lv[5]) & ~(0u - is_f));
+        u32 is_i = (u32)(g_res_cur == 4u);
+        u32 is_6 = (is_f | is_i) ^ 1u;
+        u32 want = (dyn_field_w(gov_lv[5]) & (0u - is_f))
+                 | (dyn_1080i_h(gov_lv[5]) & (0u - is_i))
+                 | ((gov_res_maxH - 36u * gov_lv[5]) & (0u - is_6));
         u32 cur  = (g_dyn_W & (0u - is_f)) | (g_dyn_H & ~(0u - is_f));
         if (want != cur) h = want;
     }

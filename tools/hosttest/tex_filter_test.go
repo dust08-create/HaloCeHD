@@ -23,6 +23,7 @@ typedef uint32_t  u32;
 typedef uintptr_t tfl_ptr_t;
 
 u32 g_res_cur = 3u; /* 720P */
+s32 g_res_W = 1280;
 
 static volatile u32 fake_tss[4][32];
 static u32 fake_tex_buf[4][8];
@@ -168,8 +169,8 @@ int main(void)
         }
     }
 
-    /* 6. #1393 1080I FIELD (g_res_cur == 7u): BASE -0.375 (AF) / -0.25 (1X), DETAIL delta -0.25, ATEST +0.25 */
-    g_res_cur = 7u;
+    /* 6. #1393 1080I FIELD (g_res_cur == 7u, W=1920): BASE -0.375 (AF) / -0.25 (1X), DETAIL delta -0.25, ATEST +0.25 */
+    g_res_cur = 7u; g_res_W = 1920;
     fake_tss[0][14] = 2u; fake_tss[0][15] = 2u; fake_tss[0][18] = 1u;
     fake_dev_lodbias = 0u; fake_tss[1][16] = 0u; fake_atest = 0u;
     tfl_sync_manual(0u);
@@ -202,7 +203,58 @@ int main(void)
     eq("f540_r5_bias", fake_dev_lodbias, 0x3F000000u);     /* +0.50f */
     eq("f540_r5_s1d",  fake_tss[1][16],  0xBF000000u);     /* -0.50f */
     tfl_flush(0u);
-    g_res_cur = 3u;
+
+    /* 7. #1190 DynRes x Targeted TFL width-aware bucket transitions (tfl_res_bucket_w + tfl_res_sync) */
+    eq("bw_fld_1920", tfl_res_bucket_w(7u, 1920u), TFL_RB_1080I_FIELD);
+    eq("bw_fld_1600", tfl_res_bucket_w(7u, 1600u), TFL_RB_1080I_FIELD);
+    eq("bw_fld_1440", tfl_res_bucket_w(7u, 1440u), TFL_RB_1080I_FIELD_MID);
+    eq("bw_fld_1280", tfl_res_bucket_w(7u, 1280u), TFL_RB_1080I_FIELD_MID);
+    eq("bw_fld_1120", tfl_res_bucket_w(7u, 1120u), TFL_RB_1080I_FIELD_MID);
+    eq("bw_fld_960",  tfl_res_bucket_w(7u,  960u), TFL_RB_1080I_FULL);
+    eq("bw_1080i_hi", tfl_res_bucket_w(4u, 1920u), TFL_RB_1080I_FULL);
+    eq("bw_1080i_lo", tfl_res_bucket_w(4u,  960u), TFL_RB_1080I_FULL);
+    eq("bw_720p_hi",  tfl_res_bucket_w(3u, 1280u), TFL_RB_720P_PROG);
+    eq("bw_dyn6_lo",  tfl_res_bucket_w(6u,  640u), TFL_RB_720P_PROG);
+
+    /* Mid-field (1440x540): BASE -0.25 (AF) / -0.125 (1X) / +0.25 (R4) / +0.625 (R5), ATEST +0.25 */
+    g_res_cur = 7u; g_res_W = 1440; fake_atest = 0u;
+    tfl_sync_manual(3u); /* 8X AF */
+    tfl_flush(g_tfl_eff);
+    eq("fmid_af_base", fake_dev_lodbias, 0xBE800000u);     /* -0.25f */
+    eq("fmid_af_s1d",  fake_tss[1][16],  0xBE000000u);     /* -0.125f -> -0.375f DETAIL */
+    tfl_flush(0u);
+    tfl_sync_manual(0u); /* 1X */
+    tfl_flush(g_tfl_eff);
+    eq("fmid_1x_base", fake_dev_lodbias, 0xBE000000u);     /* -0.125f */
+    eq("fmid_1x_s1d",  fake_tss[1][16],  0xBE000000u);     /* -0.125f -> -0.25f DETAIL */
+    tfl_flush(0u);
+    tfl_sync_rung(4u);
+    tfl_flush(g_tfl_eff);
+    eq("fmid_r4_base", fake_dev_lodbias, 0x3E800000u);     /* +0.25f */
+    eq("fmid_r4_s1d",  fake_tss[1][16],  0xBF000000u);     /* -0.50f -> -0.25f DETAIL */
+    tfl_flush(0u);
+    tfl_sync_rung(5u);
+    tfl_flush(g_tfl_eff);
+    eq("fmid_r5_base", fake_dev_lodbias, 0x3F200000u);     /* +0.625f */
+    eq("fmid_r5_s1d",  fake_tss[1][16],  0xBF200000u);     /* -0.625f -> 0.0f DETAIL */
+    tfl_flush(0u);
+
+    /* Square-pixel field floor (960x540): tfl_res_sync() switches to 1080I_FULL -> BASE 0.0, DETAIL 0.0, ATEST +0.25 kept! */
+    tfl_sync_manual(0u); /* cache stock 1X rung */
+    g_res_W = 960;
+    tfl_res_sync();
+    eq("f960_eff_on_for_atest", g_tfl_eff, 1u);
+    eq("f960_no_settex_1x",     g_tfl_need_settex, 0u);
+    tfl_flush(g_tfl_eff);
+    eq("f960_1x_base_zero", fake_dev_lodbias, 0x00000000u); /* 0.0f */
+    eq("f960_1x_s1d_zero",  fake_tss[1][16],  0x00000000u); /* 0.0f */
+    tfl_flush(0u);
+    fake_atest = 1u;
+    tfl_flush(g_tfl_eff);
+    eq("f960_atest_kept",   fake_dev_lodbias, 0x3E800000u); /* +0.25f preserved! */
+    tfl_flush(0u);
+    fake_atest = 0u;
+    g_res_cur = 3u; g_res_W = 1280;
 
     if (fails) return 1;
     printf("OK tex_filter_hosttest\n");
@@ -245,5 +297,23 @@ func TestTexFilterContract(t *testing.T) {
 	}
 	if got := strings.TrimSpace(strings.ReplaceAll(out.String(), "\r\n", "\n")); got != "OK tex_filter_hosttest" {
 		t.Fatalf("output = %q, want %q", got, "OK tex_filter_hosttest")
+	}
+
+	// Verify Pentium III ISA cleanliness on src/gpu_rs.c: zero __udivdi3, zero SSE2 instructions.
+	asmPath := filepath.Join(dir, "tex_filter_driver.s")
+	asmCmd := exec.Command(built, "-O2", "-std=c11", "-msse", "-mno-sse2", "-Wall", "-Wextra", "-Werror", "-I"+filepath.Join("..", "..", "src"), "-S", src, "-o", asmPath)
+	asmCmd.Env = append(os.Environ(), "PATH="+filepath.Dir(built)+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if asmOut, err := asmCmd.CombinedOutput(); err != nil {
+		t.Fatalf("asm emit failed: %v\n%s", err, asmOut)
+	}
+	asmBytes, err := os.ReadFile(asmPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asm := string(asmBytes)
+	for _, banned := range []string{"__udivdi3", "__divdi3", "pmuludq", "paddq", "addpd", "mulpd", "divpd", "cvtsd2"} {
+		if strings.Contains(asm, banned) {
+			t.Fatalf("src/gpu_rs.c emitted banned PIII/64-bit-div symbol or SSE2 op: %s", banned)
+		}
 	}
 }
