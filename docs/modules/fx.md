@@ -8,10 +8,10 @@ Preserve stock appearance while avoiding work outside contributing pixels.
 
 ## Owns
 
-`src/asm/43_lights.asm`, `src/late_sky.c`; light-volume state, late Early-Z skybox rendering, and legacy scissor calls.
+`src/lights.c`, `src/asm/43_lights.asm`, `src/late_sky.c`, `src/flare.c`; light-volume state, conservative light scissoring, late Early-Z skybox rendering, and legacy scissor calls.
 Light paths 0x93C00/0x93DD0 collect BSP through 0x544D0/0x547A0; sky stock draw 0xA26B0 is hooked at 0x18014D (`sky_draw_hook`, retired from `src/asm/46_sky.asm`).
 
-Files: `src/asm/43_lights.asm`, `src/late_sky.c`.
+Files: `src/lights.c`, `src/asm/43_lights.asm`, `src/late_sky.c`, `src/flare.c`.
 
 ## Does NOT own
 
@@ -37,7 +37,8 @@ Per-frame GPU work: not documented.
 
 ## Design
 
-Scissors must conservatively contain all changed pixels; legacy light triangle/projection work remains assembly (`lgt_volume`, `sphere_scissor`).
+Scissors must conservatively contain all changed pixels; legacy light triangle/projection work remains assembly (`sphere_scissor`).
+Dynamic light scissoring (`src/lights.c`, `#42`): `lsc_pre_c()` applies the full-viewport stock bypass (`g_lgt_near++`, return `0`) to **omni point lights** (Covenant plasma bolts, grenades, muzzle flashes) as well as spot/hemi lights via branchless `lsc_omni_bypass()` whenever the radius is non-positive/NaN, the camera is inside the `+6.25%` (`1.0625f`) padded sphere, or the sphere crosses the near plane (`cz - rp <= 0.0625f` with `cz + rp >= 0`, leaving wholly behind-camera lights to `occ_light` culling). Non-bypassed passes pad `*radius` (`args[1]` for `sphere_scissor` / `0x53630` BSP gather / `occ_light` / `lgt_volume_c`) by `1.0625f` without altering `LIGHT_TAB[+0x34]` shader attenuation. `scis_n_c()` applies branchless `lsc_clamp_pad_rect()` (doubling vertical guardband by +2 px top/bottom -> `pad_y = 4` vs `2` in `1920x540` `1080I FIELD` `g_res_cur == 7`, strictly clamped to viewport), keeps compact 1-rect pushbuffer updates when `lsc_mused == 0`, and branchlessly expands to all 8 NV2A windows (unused slots = `(0,0,1,1)` filler) whenever `lsc_mused != 0`; `lsc_done_c()` resets on `g_lsc_active | lsc_mused` so stale windows `1..7` from multi-rect / `POPT_LTRI` draws cannot leak without inflating pushbuffer traffic.
 Late skybox (`src/late_sky.c`, `#1192`/`#1381`) defers `0xA26B0` in Phase 1 (`gm_sky`, preserving animations/lights) and draws it in Phase 2 (`gm_bsp1e`, after opaque `OBJ`+`BSP1`) with `Z_clip == W_clip` clamped directly in `g_vsm` via `gpu_vsc_set()` / `vsm_hook_c()` and `ZENABLE=1, ZWRITE=0, ZFUNC=LESSEQUAL (0x203)` (NV2A 22-bit `rcp(W)` can round `Z/W` 1 LSB below `0x00FFFFFF`, so `EQUAL` drops sky pixels). Open background pixels retain `gown_clrfix()` tile-culled clear with zero stencil.
 HAL currently has the migrated shadow subset; lights, sky and partial-object scissor writers remain a counted legacy allow-list in the layer flags of the build. Approved sun behavior preserves stock 480p apparent size at all output resolutions and keeps the target 32-bit; that correction is not documented as implemented here.
 

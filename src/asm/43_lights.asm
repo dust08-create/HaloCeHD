@@ -71,14 +71,16 @@ lsc_common:                                   ; [esp] target, [esp+4] ret, args;
     lea     eax, [esp + 40]                   ; args (light, radius, ..)
     push    eax
     push    ebx                               ; centre
-    call    OCC_lsc_pre_c                     ; 0 target untouched, 1 skip, 2 scissored draw
+    call    OCC_lsc_pre_c                     ; 0 target untouched, 1 skip, 2 scissored draw, 3 full-vp + lsc_done_c
     add     esp, 8
     cmp     eax, 2
-    jne     .fin
+    jb      .fin
+    ja      .draw                             ; #42: near-bypass keeps governor radius shrink & restores in lsc_done_c
     mov     esi, ebx                          ; sphere_scissor: esi = centre,
     mov     eax, [esp + 44]                   ; eax = radius bits (arg2, after pushad)
     call    sphere_scissor
     call    OCC_lsc_post_c
+.draw:
     call    occ_xrest
     popad
     push    dword [esp + 20]                  ; copy the 4 args
