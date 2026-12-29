@@ -175,7 +175,7 @@ pt_new_folder:
     mov     edx, [g_res_physW]            ; screen.bmp + core.bin + state.txt and notes
     imul    edx, [g_res_physH]
     shl     edx, 2
-    add     edx, 54 + PT_CORE_SIZE + 0x10000
+    add     edx, 512 + PT_CORE_SIZE + 0x10000
     call    occ_xsave
     push    edx
     push    PT_CHUNK
@@ -244,14 +244,6 @@ pt_fwrite:
     mov     dword [f_iosb + 4], 0
 .ok:mov     eax, [f_iosb + 4]
     mov     [esp + 28], eax
-    popad
-    ret
-
-; take_screenshot's writes (PLAYTEST): checked, bytes summed into g_pt_shot_wr. All registers kept.
-pt_fwrite_acc:
-    pushad
-    call    pt_fwrite
-    add     [g_pt_shot_wr], eax
     popad
     ret
 
@@ -396,14 +388,14 @@ pt_snapshot:
     mov     [g_pt_shot_path], esi         ; take_screenshot writes screen.bmp there
     mov     dword [g_shot_ok], 0
     mov     dword [g_pt_shot_wr], 0
-    mov     dword [bmp_hdr + 2], 0
+    mov     dword [OCC_ss_shot_eof], 0
     mov     dword [g_pt_shooting], 1
     call    take_screenshot
     mov     dword [g_pt_shooting], 0
     mov     dword [g_pt_shot_path], 0
     mov     eax, [g_shot_ok]
     mov     [g_pt_shotok], eax
-    mov     eax, [bmp_hdr + 2]            ; file size of the BMP written (0: none)
+    mov     eax, [OCC_ss_shot_eof]        ; file size of the BMP written (0: none)
     cmp     dword [g_shot_ok], 0
     jne     .se
     xor     eax, eax

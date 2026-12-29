@@ -41,6 +41,7 @@ filesystem = ["ud_boot", # called by kern_boot (kern.c): the saved DISK SPEED at
   "fx_each", # static of fsx.c (unity build), called by dev/devdir.c
   "svs_tick", # src/sv_scan.c (#857), called once per Present by dev/telem.c telem_net_tick
   "svi_tick", # src/sv_imp.c (#867), the staged save import, called right after svs_tick
+  "ss_shot_write_bmp", # src/shotfs.c (#50): 512 B aligned BMP + zero-WC non-cached FATX DMA writer, called by 60_debug_tools.asm
 ]
 fx = ["flr_update", "flr_batch_begin", "flr_batch_end", "flr_test_c", "flr_async_on", "flr_hiz_on"]
 hal = ["proj_view"]
