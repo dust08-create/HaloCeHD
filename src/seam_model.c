@@ -373,12 +373,11 @@ SE_NI void sem_lfree(void);
 SE_NI u32 sem_hash(const struct sem_rec *r, u32 *out);
 SE_NI u32 sems_build(struct sem_part *p, const struct sem_rec *r);
 SE_AI u32 sem_any(void) { return sem_dpool.nblk | sem_nblk; }
-/* the table pool's byte cap: the telem poke seam_pkb (KB), else 1.5 MB when the arena is 6 MB or more, 512 KB on the 2 MB stock arena */
-/* telem seam_sbk 1..99 = ARTIFICIAL MEMORY PRESSURE: the cap is that % of the normal one (the pool trims down to it, sem_trim) */
+/* D-arch-65 / #1380 Wave B2: cap adapts to live src/memory.c pressure (no 64/128 MB boot split). */
 #ifdef TELEM
-SE_NI u32 sem_pcap(void) { u32 c = SE_PKB ? SE_PKB << 10 : se_budget() >= (6u << 20) ? SEM_PBIG : SEM_PSMALL; return seam_sbk && seam_sbk < 100u ? (c / 100u * seam_sbk + 4095u) & ~4095u : c; }
+SE_NI u32 sem_pcap(void) { u32 c = SE_PKB ? SE_PKB << 10 : (mem_pressure_active() ? SEM_PSMALL : SEM_PBIG); return seam_sbk && seam_sbk < 100u ? (c / 100u * seam_sbk + 4095u) & ~4095u : c; }
 #else
-SE_NI u32 sem_pcap(void) { return SE_PKB ? SE_PKB << 10 : se_budget() >= (6u << 20) ? SEM_PBIG : SEM_PSMALL; }
+SE_NI u32 sem_pcap(void) { return SE_PKB ? SE_PKB << 10 : (mem_pressure_active() ? SEM_PSMALL : SEM_PBIG); }
 #endif
 /* payload offsets / size from the counts (kind 0 rigid: nn node slots; 1 skinned: nn batches) */
 SE_AI u32 sem_o_f(u32 kind, u32 nn) { return kind ? ((2u * (nn + 1u) + 3u) & ~3u) + 4u * nn : (4u * (nn + 1u) + 3u) & ~3u; }
@@ -463,8 +462,8 @@ SE_NI u32 sem_fsfit(u32 nf)
 {
     u32 b = (5u * nf + 4u + 0xFFFu) & ~0xFFFu, va;
     if (nf <= sem_fsn) return 1;
-    if (se_aused() + b > se_budget() + sem_fsb || !(va = se_kalloc(b, 4u))) return 0;
-    if (sem_fs) GS_KFREE((u32)sem_fs);
+    if (se_aused() + b > se_budget() + sem_fsb || !(va = se_mm_alloc(b, 4u))) return 0;
+    if (sem_fs) se_mm_free((u32)sem_fs);
     se_nodebytes += b - sem_fsb; sem_fs = (float *)va; sem_fsb = b; sem_fsn = (b - 4u) / 5u; sem_fx = (u8 *)va + 4u * sem_fsn; se_apeak();
     return 1;
 }
@@ -489,7 +488,7 @@ SE_NI void sem_move32(u32 *d, const u32 *s, u32 n) { __asm__ volatile("rep movsl
 SE_NI void sem_bfree(u32 k)
 {
     if (sem_blk[k].hole != sem_blk[k].bump - sem_blk[k].va) return;
-    GS_KFREE(sem_blk[k].va); sem_tblk -= sem_blk[k].end - sem_blk[k].va; sem_blk[k] = sem_blk[--sem_nblk];
+    se_mm_free(sem_blk[k].va); sem_tblk -= sem_blk[k].end - sem_blk[k].va; sem_blk[k] = sem_blk[--sem_nblk];
 }
 /* the chunk at *slot leaves the pool (a hole until its block is compacted, or the whole block when nothing else lives in it) */
 SE_NI void sem_tfree(u32 *slot)
@@ -631,7 +630,7 @@ SE_NI u32 sem_talk(u32 *slot, u32 n, u32 wcf)
             if (sem_blk[k].end - sem_blk[k].bump >= t) goto got;
         }
         b = sem_bsize(t);
-        if (sem_nblk < SEM_NBLK && sem_tblk + b <= sem_pcap() && se_aused() + b <= se_budget() && (va = se_kalloc(b, wc ? 0x404u : 4u))) {
+        if (sem_nblk < SEM_NBLK && sem_tblk + b <= sem_pcap() && se_aused() + b <= se_budget() && (va = se_mm_alloc(b, wc ? 0x404u : 4u))) {
             k = sem_nblk++; sem_blk[k].va = sem_blk[k].bump = va; sem_blk[k].end = va + b; sem_blk[k].hole = 0; sem_blk[k].wc = wc; sem_tblk += b;
             goto got;
         }
@@ -659,8 +658,8 @@ SE_NI void sem_reset(void)
     sem_lfree(); se_apeak();                                /* the line staging is sized by the map's largest part */
     sem_bqn = sem_bqoff = sem_bqdefer = 0; sem_tcgen++; sem_gfr = occ_frame_no; sem_pfw = 0; sem_pfwg = 0; SEM_T(se_zero32((u32 *)sem_pfru, sizeof sem_pfru / 4u));
     for (k = 0; k < SEM_AQ; k++) { sem_aq[k].p = 0; if (sem_aq[k].st == 2u) sem_aq[k].st = 0; }   /* (a pending read finishes into its slice: sem_apoll) */
-    if (sem_abuf && !sem_abusy()) { GS_KFREE(sem_abuf); sem_abuf = 0; }
-    for (k = 0; k < sem_nblk; k++) GS_KFREE(sem_blk[k].va);
+    if (sem_abuf && !sem_abusy()) { se_mm_free(sem_abuf); sem_abuf = 0; }
+    for (k = 0; k < sem_nblk; k++) se_mm_free(sem_blk[k].va);
     memset(sem_blk, 0, sizeof sem_blk); sem_nblk = sem_tblk = sem_live = 0;
     seam_hyc[SH_VBB] = seam_hyc[SH_HDB] = 0; semh_ndead = 0;            /* (the S-HYB chunks went with the blocks: their bytes too) */
     se_pfree(&sem_dpool); sem_heads = 0; sem_all = 0; sem_count = 0;
@@ -926,7 +925,7 @@ SE_NI u32 sem_build(struct sem_part *p, const struct sem_rec *r)
     while (whn < 2u * nv) whn <<= 1;
     while (ehn < 6u * ni) ehn <<= 1;
     bytes = 4u * nv + 2u * whn + 4u * ehn + ni * (3u * sizeof(struct sem_re) + sizeof(struct sem_rf) + 8u) + 65540u;   /* (+ 8 B per triangle + 64 KB: the faces' cluster keys, their order, the sort's counts) */
-    scratch = se_kalloc(bytes, 4u); if (!scratch) { seam_rst[SR_SCR]++; reason = 0; goto out; }
+    scratch = se_scratch_acquire(bytes); if (!scratch) { seam_rst[SR_SCR]++; reason = 0; goto out; }
     if (bytes > seam_bst[SB_SCRPEAK]) seam_bst[SB_SCRPEAK] = bytes;
     se_zero32((u32 *)scratch, (bytes + 3u) >> 2);
     weld = (u16 *)scratch; nodes = (u8 *)(scratch + 2u * nv);
@@ -1042,7 +1041,7 @@ SE_NI u32 sem_build(struct sem_part *p, const struct sem_rec *r)
     if (p->had == 1u) seam_rst[SR_RBLD]++;
     reason = 1;
 out:
-    if (scratch) GS_KFREE(scratch);
+    if (scratch) se_scratch_release();
     sem_buildus += (se_tsc() - start) / pf_k();
     if (reason != 1u) p->state = reason;
     return reason;
@@ -1212,23 +1211,25 @@ SE_NI void sem_bqrun(void)
     sem_bqdefer = sem_bqoff > done;
     sem_bqn = sem_bqoff = 0; sem_bctx = 0;
 }
+SE_NI void se_model_release_all(void)
+{
+    if (sem_abuf) { sem_apoll(); if (!sem_abusy()) { se_mm_free(sem_abuf); sem_abuf = 0; sem_charge(); } }
+    sem_lfree();
+    if (sem_frames || sem_any() || sem_lists || sem_fs) {
+        sem_reset();
+        if (sem_frames) se_mm_free((u32)sem_frames);
+        if (sem_lists) se_mm_free(sem_lists);
+        if (sem_fs) se_mm_free((u32)sem_fs);
+        sem_fs = 0; sem_fsn = sem_fsb = 0; sem_fx = 0;
+        sem_frames = 0; sem_lists = 0; sem_tc = 0; sem_tcl = 0; se_nodebytes = 0; se_apeak();
+    }
+}
 SE_NI void se_model_begin(void)
 {
     u32 bytes = (2u * sizeof(struct sem_frame) + 4095u) & ~4095u;
     sem_frame = 0; SEM_T(seam_skip = 0);
     if (!(SE_SRC0 & 14u)) {
-        /* All model-owned storage is CPU-only, so switching to BSP-only can
-         * immediately return its entire arena/ring/list share to the BSP. */
-        if (sem_abuf) { sem_apoll(); if (!sem_abusy()) { GS_KFREE(sem_abuf); sem_abuf = 0; sem_charge(); } }   /* (after a pending read) */
-        if (sem_frames || sem_any()) {
-            sem_reset();
-            if (sem_frames) GS_KFREE((u32)sem_frames);
-            if (sem_lists) GS_KFREE(sem_lists);
-            sem_lfree();
-            if (sem_fs) GS_KFREE((u32)sem_fs);
-            sem_fs = 0; sem_fsn = sem_fsb = 0; sem_fx = 0;
-            sem_frames = 0; sem_lists = 0; sem_tc = 0; sem_tcl = 0; se_nodebytes = 0; se_apeak();
-        }
+        se_model_release_all();
         return;
     }
     if (!(SE_SRC & 14u)) return;                  /* every model source off for the frame (the canary; nothing recorded or drawn; the
@@ -1249,7 +1250,7 @@ SE_NI void se_model_begin(void)
     }
     if (!sem_frames) {
         if (se_aused() + bytes > se_budget()) return;
-        sem_frames = (struct sem_frame *)se_kalloc(bytes, 4u);
+        sem_frames = (struct sem_frame *)se_mm_alloc(bytes, 4u);
         if (!sem_frames) return;
         se_nodebytes = bytes; se_apeak();
     }
@@ -1525,15 +1526,15 @@ SE_NI u32 sem_lfit(u32 n)
 {
     u32 b = (9u * n + 0xFFFu) & ~0xFFFu, va;
     if (n <= sem_lcap) return 1;
-    if (se_aused() + b > se_budget() + sem_lbytes || !(va = se_kalloc(b, 4u))) return 0;
-    if (sem_lab) GS_KFREE((u32)sem_lab);
+    if (se_aused() + b > se_budget() + sem_lbytes || !(va = se_mm_alloc(b, 4u))) return 0;
+    if (sem_lab) se_mm_free((u32)sem_lab);
     se_nodebytes += b - sem_lbytes; sem_lbytes = b; sem_lcap = b / 9u;
     sem_lab = (u32 *)va; sem_lout = sem_lab + sem_lcap; sem_ltg = (u8 *)(sem_lout + sem_lcap); se_apeak();
     return 1;
 }
 SE_NI void sem_lfree(void)
 {
-    if (sem_lab) GS_KFREE((u32)sem_lab);
+    if (sem_lab) se_mm_free((u32)sem_lab);
     se_nodebytes -= sem_lbytes; sem_lab = sem_lout = 0; sem_ltg = 0; sem_lcap = sem_lbytes = 0;
 }
 SE_HOT SE_NI void sem_lpack(u32 ns)
@@ -2104,7 +2105,7 @@ SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)
     if (!sem_lists) {
         u32 bytes = 64u * sizeof(struct sems_nd) + 16u + SEM_TCN * sizeof(struct sem_tc) + 2u * SEM_TCL;   /* (+ the alignment slack of sems_nd;
                                                        * the line lists are sem_lfit's; + the rigid test-list cache: 16 + 16 KB) */
-        if (se_aused() + bytes > se_budget() || !(sem_lists = se_kalloc(bytes, 4u))) return 0;
+        if (se_aused() + bytes > se_budget() || !(sem_lists = se_mm_alloc(bytes, 4u))) return 0;
         se_zero32((u32 *)sem_lists, bytes >> 2);
         se_nodebytes += bytes; se_apeak();
     }

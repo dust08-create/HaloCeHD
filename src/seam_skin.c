@@ -122,7 +122,7 @@ SE_NI u32 sems_build(struct sem_part *p, const struct sem_rec *r)
     while (shn < 6u * ni) shn <<= 1;
     /* weld u16[nv] | wh u16[whn] | eh u32[ehn] | raw edges | per raw edge its set id u32 | set hash u32[shn] | sets u64[3 ni] | gid u8[3 ni] | groups | raw faces */
     bytes = ((2u * nv + 2u * whn + 3u) & ~3u) + 4u * ehn + ni * 3u * (sizeof(struct sem_re) + 8u) + 4u * shn + ni * 3u * 8u + ((ni * 3u + 7u) & ~7u) + 8u * SEMS_MAXB + ni * sizeof(struct sem_rf);
-    scratch = se_kalloc(bytes, 4u); if (!scratch) { seam_kst[SK_SCR]++; seam_rst[SR_SCR]++; reason = 0; goto out; }
+    scratch = se_scratch_acquire(bytes); if (!scratch) { seam_kst[SK_SCR]++; seam_rst[SR_SCR]++; reason = 0; goto out; }
     if (bytes > seam_bst[SB_SCRPEAK]) seam_bst[SB_SCRPEAK] = bytes;
     se_zero32((u32 *)scratch, (bytes + 3u) >> 2);
     weld = (u16 *)scratch; wh = weld + nv; eh = (u32 *)(scratch + ((2u * nv + 2u * whn + 3u) & ~3u));
@@ -243,7 +243,7 @@ SE_NI u32 sems_build(struct sem_part *p, const struct sem_rec *r)
     if (SE_COUNT) { DET_SCOPE(); seam_kst[SK_EDGES] += keep; seam_kst[SK_NBAT] += p->nn; }
     reason = 1;
 out:
-    if (scratch) GS_KFREE(scratch);
+    if (scratch) se_scratch_release();
     sem_buildus += (se_tsc() - start) / pf_k();
     if (reason != 1u) { p->state = reason; if (reason == 3u) SEM_SK(SK_BAD); }
     (void)hash;

@@ -29,7 +29,11 @@ Governor levels select eligible reductions but do not redefine AA eligibility (`
 
 Release map-linked C symbol bytes: 93,505 B across 511 sized symbols; see the attribution method in [ARCHITECTURE](../ARCHITECTURE.md#size-evidence). This is an attributable subset, not a total module allocation; assembly, inlining and unassigned data are accounted separately. Full module release total: not documented.
 
-`SEM_PBIG` caps the model table/VB pool at 1.5 MiB; `se_budget` charges the BSP arena (`src/seam_model.c`, `src/seam.c`). These pools are distinct from the offscreen arena.
+`SEM_PBIG` caps the model table/VB pool at 1.5 MiB (dropping to `SEM_PSMALL` under live `mem_pressure_active()`); `se_budget` is unified under `src/memory.c` contracts (`#1380 Wave B2`, `D-arch-65` — zero 64/128 MB boot split):
+- **`seam_cpu`** (`STEPPED`, `MEM_LIFE_MAP`, `Z_LRU`, `0 -> 256 -> 6144 KiB`, `64 KiB` step, `PQ_SEAM`): CPU-cached GEAA tables (`se_glob`, `s->p`, `s->vh`, `sem_blk[cpu]`, `sem_dpool`, `sem_frames`, `sem_lists`, `sem_fs`, `sem_lab`, `sem_abuf`, `se_w.buf`) backed by `Z:\h720\seam\` `.smm`/`.sm` spill/reload. `0 B` when GEAA is OFF or between maps (`seam_mm_map_end()`).
+- **`seam_gpu_wc`** (`STEPPED`, `MEM_LIFE_MAP`, `LOW_DMA`, `0 -> 128 -> 2048 KiB`, `64 KiB` step, `PQ_SEAM`): write-combined `< 64 MiB` NV2A buffers (`se_mlut`, `se_crb`, `s->vb`, `sem_blk[wc]`). `0 B` when GEAA is OFF (released behind `se_fence()` + clip-ring reports) or between maps.
+- **`seam_build_scratch`** (`STEPPED`, `MEM_LIFE_FRAME`, `HOT_NO_SPILL`, `0 -> 64 -> 2048 KiB`, `64 KiB` step, `PQ_SEAM`): transient single-call bake/cache-load scratch (`se_cload`, `sem_build`, `sems_build`), immediately released at `out:` (`0 B` outside active bake).
+All 16 legacy `se_kalloc` / `GS_KFREE` / `gsurf_perm_alloc` sites across `src/seam.c`, `src/seam_model.c`, `src/seam_model_cache.c`, and `src/seam_skin.c` are retired off `tools/h7/data/mem_exceptions.tsv`.
 Per-frame GPU work is scene-dependent; the comparison table below preserves the documented evidence and its confidence. An accepted release timing budget is not documented.
 
 ## Rules

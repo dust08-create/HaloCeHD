@@ -20,3 +20,6 @@ flr_ring	src/flare.c	FIXED	12	12	12	NONE	0	3x340x12B = 12,240B 3-bank async flar
 gpu_preempt	src/gpu_preempt.c	FIXED	5	5	5	NONE	0	128x32B gp_slots (4096B) + 8x128B gp_fsnap (1024B) = 5,120B fixed GPU preemption tables	#1171
 fb_pool	src/fb_pool.c	STEPPED	18944	18944	43520	NONE	0	#1335/#1189 mode-sized FB/Z/AA pool: 720P/480W/GEAA 18.5 MiB (+24 MiB reclaimed), 720P 2x MSAA 30 MiB (+12.5 MiB), 1080I/4x MSAA 42.5 MiB	#1189
 ip_pools	src/present_pacing.c	CONTINUOUS	160	160	676	NONE	0	#1344 continuous usage-floored interp pools (138KB fixed incl ip_seen + 112B/node scalable pool; 4-scene live max 184 nodes <= 160KB min, saves ~611KB)	#1344
+seam_cpu	src/seam.c	STEPPED	0	256	6144	Z_LRU	6144	#1380 Wave B2 GEAA CPU seam/model tables & frame lists backed by Z:\h720\seam\<map>.smm: 0 B when GEAA OFF/between maps, 64KB-stepped coalescing extents up to 6144KB, dynamic pressure trim	#1380
+seam_gpu_wc	src/seam.c	STEPPED	0	128	2048	NONE	0	#1380 Wave B2 GEAA LOW_DMA WC GPU LUT (32KB), clip ring (48KB), BSP/model line VBs: 0 B when GEAA OFF/between maps, 64KB-stepped non-relocating extents up to 2048KB	#1380
+seam_build_scratch	src/seam.c	STEPPED	0	64	2048	NONE	0	#1380 Wave B2 transient geometry bake/cache-load scratch (seam.c/seam_model.c/seam_skin.c): 0 B outside active bake, immediate mem_release at out:	#1380
