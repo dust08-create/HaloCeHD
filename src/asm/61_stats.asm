@@ -260,23 +260,23 @@ st_font:      dd -1
 st_color:     dd 1.0, 1.0, 1.0, 0.2       ; a, r, g, b (yellow)
 st_bounds:    dw 6, 8, 40, 632            ; y0, x0, y1, x1 (UI space)
 st_cap_bounds: dw 220, 120, 260, 632      ; capture prompt
-st_cap_bounds_w: dw 293, 303, 347, 985    ; same, 1138x640 layout
+st_cap_bounds_w: dw 333, 374, 387, 1056   ; same, 1280x720 layout
 %ifdef PLAYTEST
 st_color_red:      dd 1.0, 1.0, 0.12, 0.12 ; #1367: bright red 64MB SIM OOM alert
 st_crash_bounds:   dw 216, 40, 264, 600   ; #987 PR 3c: dead-center 4:3 (640x480)
-st_crash_bounds_w: dw 296, 169, 344, 969  ; same, 1138x640 widescreen layout
+st_crash_bounds_w: dw 336, 240, 384, 1040 ; same, 1280x720 widescreen layout
 %ifndef SHB_DEV
 st_ab_bounds:      dw 428, 100, 450, 632  ; #1382: live BACK+D-Pad L/R A/B cycle badge
-st_ab_bounds_w:    dw 580, 200, 606, 985  ; same, 1138x640 widescreen layout
+st_ab_bounds_w:    dw 652, 240, 678, 1080 ; same, 1280x720 widescreen layout
 %endif
 %elifdef DEVFLAV
 st_color_red:      dd 1.0, 1.0, 0.12, 0.12 ; #1367: bright red 64MB SIM OOM alert
 st_crash_bounds:   dw 216, 40, 264, 600   ; #987 PR 3c: dead-center 4:3 (640x480)
-st_crash_bounds_w: dw 296, 169, 344, 969  ; same, 1138x640 widescreen layout
+st_crash_bounds_w: dw 336, 240, 384, 1040 ; same, 1280x720 widescreen layout
 %endif
 %ifdef SHB_DEV
 st_shb_bounds:   dw 428, 150, 450, 632    ; task 215: the shadow-batch switch label (bottom, right of the motion sensor; 210d's slot)
-st_shb_bounds_w: dw 580, 240, 606, 985    ; same, 1138x640 layout
+st_shb_bounds_w: dw 652, 280, 678, 1080   ; same, 1280x720 layout
 %endif
 ST_LINE_H     equ 15
 g_st_x1:      dd 632                      ; overlay right edge (dbg_overlay_late)

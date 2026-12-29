@@ -123,26 +123,47 @@ static u16 *ov_seam_line(u16 *d)
 }
 
 #endif                                                    /* OV_DETAIL */
-/* ---- wrap (was st_wrap): a line longer than (x1 - 8) / 8 chars (8 UI units per char) is split at its last space before the limit, continuation lines are
- * indented 4 spaces; rebuilt in st_wbuf (asm-owned, like st_text) and copied back (both OV_TEXT_N wchars; the output is cut at the end, always NUL NUL terminated). ------------------ */
+/* ---- wrap (was st_wrap): #1411 proportional ui\small_ui advance-width wrap up to (x1 - 16) UI units (8 px L/R margin).
+ * Uses branchless ASCII width LUT (narrow 4, std 7, wide 9) matching measured ui\small_ui pitch (~6.8 UI units/char avg),
+ * eliminating premature ~70% screen-width wrapping while preserving 0 clipping on 4:3 (632) and 16:9 HD (1272). -------- */
+static const u8 ov_gw[96] __attribute__((aligned(4))) = {
+    /* 0x20..0x2F: ' ' ! " # $ % & ' ( ) * + , - . / */
+    4,4,5,7,7,9,8,4,4,4,6,7,4,5,4,5,
+    /* 0x30..0x3F: 0 1 2 3 4 5 6 7 8 9 : ; < = > ? */
+    7,5,7,7,7,7,7,7,7,7,4,4,7,7,7,7,
+    /* 0x40..0x4F: @ A B C D E F G H I J K L M N O */
+    9,7,7,7,7,7,7,7,7,4,6,7,6,9,7,7,
+    /* 0x50..0x5F: P Q R S T U V W X Y Z [ \ ] ^ _ */
+    7,7,7,7,7,7,7,9,7,7,7,5,5,5,7,7,
+    /* 0x60..0x6F: ` a b c d e f g h i j k l m n o */
+    5,7,7,7,7,7,5,7,7,4,4,7,4,9,7,7,
+    /* 0x70..0x7F: p q r s t u v w x y z { | } ~ . */
+    7,7,5,7,5,7,7,9,7,7,7,5,4,5,7,7
+};
+static inline u32 ov_ch_w(u16 ch)
+{
+    u32 idx = (u32)ch - 32u;
+    u32 m = -(u32)(idx < 96u);
+    return ((u32)ov_gw[idx & 95u] & m) | (7u & ~m);
+}
 static void ov_wrap(u16 *text)
 {
-    u32 lim = (OV_U32(OVS_X1) - 8u) >> 3, cnt, i;
+    u32 x1 = OV_U32(OVS_X1), m = -(u32)(x1 > 336u), lim = ((x1 - 16u) & m) | (320u & ~m), cnt, i;
     u16 *wb = (u16 *)ov_s[OVS_WBUF], *s = text, *o = wb, *e = wb + (OV_TEXT_N - 8u), *c, *sp;
-    if (lim < 40u) lim = 40u;
 
     while (*s) {                                           /* an empty line ends the text */
-        u32 b = 0;
+        u32 w = 0;
         for (;;) {
-            c = s; sp = 0;                                /* scan up to the limit (or NUL), remember the last space */
+            c = s; sp = 0;                                /* scan up to pixel limit (or NUL), remember last space */
             for (;;) {
                 if (!*c) {                                /* the rest of the line fits: copy it with its NUL */
                     do { if (o >= e) goto end; *o++ = *s++; } while (s[-1]);
                     goto next;
                 }
                 if (*c == ' ') sp = c;
-                c++; b++;
-                if (b > lim) break;
+                w += ov_ch_w(*c);
+                c++;
+                if (w > lim) break;
             }
             if (sp && sp != s) c = sp; else c--;          /* too long: break at the last space (or hard at the limit) */
             while (s < c) { if (o >= e) goto end; *o++ = *s++; }
@@ -151,7 +172,7 @@ static void ov_wrap(u16 *text)
             if (!*s) { s++; goto next; }                  /* (the line ended right after the break) */
             if (o >= e) goto end;
             *o++ = ' '; *o++ = ' '; *o++ = ' '; *o++ = ' ';   /* continuation indent: 4 spaces */
-            b = 4;
+            w = 16u;                                      /* 4 spaces * 4 UI units */
         }
     next:;
     }
