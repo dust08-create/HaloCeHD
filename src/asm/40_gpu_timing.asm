@@ -282,9 +282,10 @@ gm_wb:
     push    eax                               ; every register and EFLAGS kept for the stock window begin
     push    ecx
     push    edx
-    push    g_wb_flag
+    push    dword [esp + 20]                  ; arg1: const u16 *win_p (entry [esp+4]; word +0: 1 mirror, 0 screen)
+    push    g_wb_flag                         ; arg0: u8 *wb_flag
     call    OCC_gm_wb_c
-    add     esp, 4
+    add     esp, 8
     call    OCC_late_sky_on_wb                ; #1192: clear per-window late-sky pending/mode state
     pop     edx
     pop     ecx

@@ -97,17 +97,38 @@ static void vsm_field_shift_y(float *r, u32 parity, u32 ramp_idx)
     r[6] += dy * r[14];
     r[7] += dy * r[15];
 }
+
+/* #1004 Slice 2: Gate 1080I FIELD vertical shift strictly on non-mirror passes
+ * ((win & 0xFFFFu) == 0u: word [0x2FC6C0] == 0 main screen window; 1 = planar mirror pass).
+ * Mirror renders to a progressive quarter RT (Q) with Lengyel oblique Row 2; shifting Row 1
+ * would oscillate Q at 60 Hz and tilt the oblique clip plane in screen-Y. */
+static inline u32 vsm_f540_should_shift(u32 win, u32 res_cur, u32 lock60, u32 loading_seen)
+{
+    return (u32)((win & 0xFFFFu) == 0u) & (u32)(res_cur == 7u) &
+           (u32)(lock60 > 4u) & (u32)(loading_seen == 0u);
+}
+
+/* #1004 Slice 2: Skip VBlank lock stepping during the mirror window pass (win_kind != 0) so
+ * the main window on the same VBlank does not see dvbl == 0 and drop g_f540_lock60. */
+static inline void gm_wb_f540_step(u32 win_kind, u32 vbl, u32 curf, u32 qd)
+{
+    if (win_kind == 0u) {
+        f540_vbl_step(vbl, curf, qd);
+    }
+}
 /* F540_SHIFT_END */
 
-GT_GR void gm_wb_c(u8 *wb_flag)
+GT_GR void gm_wb_c(u8 *wb_flag, const u16 *win_p)
 {
-    u32 vbl, curf, qd;
+    u32 win_kind = win_p ? (u32)win_p[0] : 0u;
     *wb_flag = 1;
     if (arena_act) *(volatile u8 *)0x2E350D = 1;
-    vbl = *(volatile const u32 *)0x1F8C80u;
-    curf = res_field_peek_c();
-    qd = (*(volatile const u32 *)(0x18F800u + 0x2B60u) - *(volatile const u32 *)(0x18F800u + 0x2518u)) & 3u;
-    f540_vbl_step(vbl, curf, qd);
+    if (win_kind == 0u) {
+        u32 vbl = *(volatile const u32 *)0x1F8C80u;
+        u32 curf = res_field_peek_c();
+        u32 qd = (*(volatile const u32 *)(0x18F800u + 0x2B60u) - *(volatile const u32 *)(0x18F800u + 0x2518u)) & 3u;
+        gm_wb_f540_step(win_kind, vbl, curf, qd);
+    }
 }
 
 /* ---- gm_post SEAM visibility ----------------------------------------------------------------
@@ -138,7 +159,7 @@ GT_GR void vsm_hook_c(u32 *rows, u32 z0, u32 z1)
     g_vsm_inf[1] = z1;
     g_vsm_inf[2] = win;
     g_vsm_inf[3]++;
-    if (((u32)(g_res_cur == 7u) & (u32)(g_f540_lock60 > 4u) & (u32)(g_loading_seen == 0u)) != 0u) {
+    if (vsm_f540_should_shift(win, (u32)g_res_cur, (u32)g_f540_lock60, (u32)g_loading_seen) != 0u) {
         vsm_field_shift_y((float *)rows, (u32)g_f540_parity, (u32)(g_f540_lock60 - 4u));
     }
     if (!win && z0 == 0xBF800000u && z1 == z0)   /* (-1.0f, -1.0f): window begin's upload (always unclamped) */
@@ -173,10 +194,18 @@ GT_GR void nup_hook_c(const u32 *ctx)
 /* ---- #1004 Planar mirror Lengyel RH D3D [0,1] oblique near-plane projection -----------------
  * Stock 0x05C5E0 computes mirror column 2 via 1/pz without 1/P00, 1/P11 scaling (collapses at
  * horizontal look pz==0 -> Bungie's 0x05CEEC |dot|<0.0125 normal-tilt pitch jump on c40_reflect_jump).
- * Pure x87 (-Os, no-sse, no-mmx on i386): zero XMM touch, 0 B heap/BSS, mirror-only (z_near==0). */
+ * Pure x87 (-Os, no-sse, no-mmx on i386): zero XMM touch, 0 B heap/BSS, mirror-only (z_near==0).
+ * Slice 2 guards (NaN-safe, preserve c40_reflect_jump horizontal floors where cz == 0):
+ *  - |p00| > 1e-4 && |p11| > 1e-4: live zoomed M00/M11 non-degenerate
+ *  - |n|^2 > 1e-6 && |cw| >= 0.05 wu: reject degenerate normals & camera straddling mirror plane
+ *  - dot_cq > 1e-4 && dot_cq > 0.01 * z_far: prevents Row2 overflow (scale <= 100) as mirror exits frustum
+ *  - scale * (-cw_eff) >= 0.02: exact closed-form Z24 monotonicity floor (dZ_ndc/dt = scale*|cw|/t^2) */
 /* MIRROR_OBLIQUE_SLICE_BEGIN */
 #ifndef MIRROR_PLANE_EPS
 #define MIRROR_PLANE_EPS 0.002f
+#endif
+#ifndef MIRROR_CW_MIN
+#define MIRROR_CW_MIN 0.05f
 #endif
 #ifdef __i386__
 #define MIRROR_NOSSE __attribute__((optimize("Os"), target("no-sse,no-mmx")))
@@ -187,25 +216,38 @@ static MIRROR_NOSSE float mirror_sgnf(float x)
 {
     return (x > 0.0f) ? 1.0f : ((x < 0.0f) ? -1.0f : 0.0f);
 }
+static MIRROR_NOSSE float mirror_absf(float x)
+{
+    return (x < 0.0f) ? -x : x;
+}
 MIRROR_NOSSE int mirror_oblique_fill(float proj[16], const float plane_vs[4],
                                      float p00, float p11, float f1, float f2, float z_far)
 {
     int i;
-    float cx, cy, cz, cw, sx, sy, qx, qy, dot_cq, scale;
+    float cx, cy, cz, cw, qx, qy, dot_cq, scale, n2;
     for (i = 0; i < 16; i++) proj[i] = 0.0f;
-    proj[0] = p00; proj[5] = p11; proj[8] = -f1; proj[9] = -f2; proj[11] = -1.0f;
-    if (z_far <= 0.125f) z_far = 100.0f;
-    cx = -plane_vs[0]; cy = -plane_vs[1]; cz = -plane_vs[2]; cw = plane_vs[3];
-    if (cw > 0.0f) { cx = -cx; cy = -cy; cz = -cz; cw = -cw; }
-    if (cw < -MIRROR_PLANE_EPS) cw += MIRROR_PLANE_EPS;
-    qx = (p00 > 1e-5f || p00 < -1e-5f) ? ((mirror_sgnf(cx) - f1) * z_far / p00) : 0.0f;
-    qy = (p11 > 1e-5f || p11 < -1e-5f) ? ((mirror_sgnf(cy) - f2) * z_far / p11) : 0.0f;
-    dot_cq = cx * qx + cy * qy - cz * z_far + cw;
-    if (dot_cq > 1e-4f) {
-        scale = z_far / dot_cq;
-        proj[2] = cx * scale; proj[6] = cy * scale; proj[10] = cz * scale; proj[14] = cw * scale;
-        return 1;
+    proj[8] = -f1; proj[9] = -f2; proj[11] = -1.0f;
+    if (!(z_far > 0.125f)) z_far = 100.0f;
+    if (!(mirror_absf(p00) > 1e-4f && mirror_absf(p11) > 1e-4f)) {
+        proj[0] = 1.0f; proj[5] = 1.0f;
+        goto stock_near;
     }
+    proj[0] = p00; proj[5] = p11;
+    cx = -plane_vs[0]; cy = -plane_vs[1]; cz = -plane_vs[2]; cw = plane_vs[3];
+    n2 = cx * cx + cy * cy + cz * cz;
+    if (!(n2 > 1e-6f)) goto stock_near;
+    if (cw > 0.0f) { cx = -cx; cy = -cy; cz = -cz; cw = -cw; }
+    if (!(-cw >= MIRROR_CW_MIN)) goto stock_near;
+    cw += MIRROR_PLANE_EPS;
+    qx = (mirror_sgnf(cx) - f1) * z_far / p00;
+    qy = (mirror_sgnf(cy) - f2) * z_far / p11;
+    dot_cq = cx * qx + cy * qy - cz * z_far + cw;
+    if (!(dot_cq > 1e-4f && dot_cq > 0.01f * z_far)) goto stock_near;
+    scale = z_far / dot_cq;
+    if (!(scale * (-cw) >= 0.02f)) goto stock_near;
+    proj[2] = cx * scale; proj[6] = cy * scale; proj[10] = cz * scale; proj[14] = cw * scale;
+    return 1;
+stock_near:
     scale = z_far / (z_far - 0.0625f);
     proj[10] = -scale; proj[14] = -0.0625f * scale;
     return 0;
