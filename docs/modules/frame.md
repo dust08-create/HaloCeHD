@@ -44,7 +44,7 @@ Per-frame GPU work: not documented.
 
 ## Design
 
-Rendering must not leak interpolated transforms into the simulation; snapshot/apply/restore has explicit call boundaries (`src/interp.c`, `emu_interp`). Tick detail and scenery node-matrix skips depend on object type, movement and visibility checks (`src/tick.c`, `emu_nmx`). Attribution separates waits and dev overhead from useful CPU work (`pf_frame`, `pf_window`, `src/frame_waits.c`).
+Rendering must not leak interpolated transforms into the simulation; snapshot/apply/restore has explicit call boundaries (`src/interp.c`, `emu_interp`). Scenery node-matrix skips depend on object type and input/output fingerprints (`src/tick.c`, `emu_nmx`), backed by the `MEM_LIFE_MAP` `STEPPED` `tick_tables` contract (`0 -> 44 KiB` via `mem_bind_client`/`mem_need`/`mem_release`, `0 B` in `ui.map` and auto-released on `mem_map_end`, degrading `44 -> 0 KiB` stock fallback under OOM pressure, `#1380 Wave B1`). Attribution separates waits and dev overhead from useful CPU work (`pf_frame`, `pf_window`, `src/frame_waits.c`).
 Pacing must preserve triple buffering across soft/adaptive modes (`present_hook`), and never use stale frame data as an AA fallback.
 
 ## Window context (fctx, #139)

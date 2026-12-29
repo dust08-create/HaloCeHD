@@ -21,3 +21,4 @@ gpu_preempt	src/gpu_preempt.c	FIXED	5	5	5	NONE	0	128x32B gp_slots (4096B) + 8x12
 fb_pool	src/fb_pool.c	STEPPED	18944	18944	43520	NONE	0	#1335/#1189 mode-sized FB/Z/AA pool: 720P/480W/GEAA 18.5 MiB (+24 MiB reclaimed), 720P 2x MSAA 30 MiB (+12.5 MiB), 1080I/4x MSAA 42.5 MiB	#1189
 ip_pools	src/present_pacing.c	CONTINUOUS	160	160	676	NONE	0	#1344 continuous usage-floored interp pools (138KB fixed incl ip_seen + 112B/node scalable pool; 4-scene live max 184 nodes <= 160KB min, saves ~611KB)	#1344
 ui_scratch	src/ui_inject.c	STEPPED	0	256	256	NONE	0	#1380 Wave A lifecycle-gated ui.map tag array + 131 MOD OPTIONS tags + sv_scan tail: 0 B at boot and during all gameplay (released on map load), 256 KB only while ui.map is resident	#1380
+tick_tables	src/tick.c	STEPPED	0	44	44	NONE	0	#1380 Wave B1 MEM_LIFE_MAP stepped tick tables (44KB nmx_t gameplay, 0B in ui.map/menu, auto-released by mem_map_end, degrades 44->0KB under OOM)	#1380
