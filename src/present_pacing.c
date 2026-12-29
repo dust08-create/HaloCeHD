@@ -158,9 +158,22 @@ void pp_late_up_restore_c(u32 *ir)
  * (time since the vblank interrupt, vbl_hook), where the tear is barely visible. Loading-screen and Bink
  * frames are not game frames: always v-synced, never late. The frame-rate target word is written every frame
  * (30, or 60 with set_fps; never -1, never predicted). */
+/* PP_VSYNC_BEGIN (tools/hosttest/h1386_ui_flash_test.go compiles this block as is) */
+static inline u32 pp_vsync_tear_c(u32 phys_h, u32 res_cur, u32 mode, u32 late, u32 soft_ok)
+{
+    /* #1386: Never issue IMMEDIATE (0x80000000) mid-field flips on regular interlaced 1080i
+     * (phys_h >= 1080 && res_cur != 7): keeps TB_DEV_NUMBUFS = 3, FLIP = 0.0 ms, vbl_mid_neq = 0
+     * without flipping scanout onto retiring NV2A compressed tiles. Progressive modes (480p/720p)
+     * and 1080I FIELD (phys_h == 540, res_cur == 7) keep ADAPTIVE/SOFT tearing. */
+    u32 prog_ok = (u32)(phys_h < 1080u) | (u32)(res_cur == 7u);
+    u32 want = (u32)(mode == 2u) | ((u32)(mode == 1u) & soft_ok);
+    return late & prog_ok & want;
+}
+/* PP_VSYNC_END */
+
 void pp_vsync_apply_c(u32 phys_h, u32 boot_interval, u8 *tl_late)
 {
-    u32 mode = set_vsync, late = 0, tear = 0, interval, soft_lim;
+    u32 mode = set_vsync, late = 0, tear, interval, soft_lim;
     u32 bink = (u32)(*(volatile const u8 *)0x2E3190 != 0u) & (u32)(*(volatile const u32 *)0x2E3198 != 0u);
     u32 bink_or_load = (u32)(g_loading_seen != 0u) | bink;
     if (mode > 2) mode = 0;               /* 0 on, 1 soft, 2 adaptive */
@@ -175,13 +188,9 @@ void pp_vsync_apply_c(u32 phys_h, u32 boot_interval, u8 *tl_late)
     *(volatile u16 *)0x1F8C98 = (g_res_cur == 7u || set_fps) ? 60 : 0;   /* Halo's next-frame throttle target (1080i field locks 60 FPS) */
     g_pw_wait = 0;                        /* limiter/vblank measurement boundary */
     if (tl_late) *tl_late = (u8)late;
-    if (late) {
-        if (mode == 2) tear = 1;          /* ADAPTIVE (progressive only) */
-        else if (mode == 1) {
-            soft_lim = g_vbl_lim;
-            if (soft_lim && pf_now() - g_vbl_tsc < soft_lim) tear = 1;
-        }
-    }
+    soft_lim = g_vbl_lim;
+    tear = pp_vsync_tear_c(phys_h, g_res_cur, mode, late,
+                           (u32)(soft_lim != 0u) & (u32)((pf_now() - g_vbl_tsc) < soft_lim));
     if (tear) {
         PF_COUNT(TEAR);
         interval = 0x80000000;
