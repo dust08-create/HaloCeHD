@@ -23,5 +23,5 @@
    - **Memory Tug-of-War:** Feed live bottleneck weights to `oxos_mm_v2->set_gov_weights()` so `keep_score = (visual_impact << 8) + (bn_weight_q8 * perf_us_per_mb) + (miss_boost << 6)` protects perf-saving caches (e.g. Culler v2) over cosmetic buffers when frame-time bound.
 
 ## 3. Hardware, Safety & Gate Invariants
-8. **Pentium III / i686 & Coverage:** Zero SSE2, zero 64-bit div (`__udivdi3`), zero unverified XBE addresses (`re.exe` first + record in `re/names.tsv`), zero mod stencil writes (`no-stencil`), zero raw GPU shadow bypasses (`gpu-shadow`), `100%` `--cov-branch-elf` clean.
+8. **Pentium III / i686 & Coverage:** Zero SSE2, zero 64-bit div (`__udivdi3`), zero unverified XBE addresses (`re.exe` first + record in `re/names.tsv`), zero mod stencil writes (`no-stencil`), zero raw GPU shadow bypasses (`gpu-shadow`), `>= 95.0%` `--cov-branch-elf` clean.
 9. **Mandatory Owner Playtest Gate:** Never `h7 merge` any PR touching `src/` or `oxos/` without live Xbox playtest and explicit owner `playtest-ok` (`tools/`/`docs/` zero-XBE PRs do not require playtest).

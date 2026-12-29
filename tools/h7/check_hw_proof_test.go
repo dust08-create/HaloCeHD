@@ -306,6 +306,36 @@ func TestJudgeHWProof_BranchCoverageUncoveredAndWaive(t *testing.T) {
 	}
 }
 
+func TestJudgeHWProof_BranchCoverage95PercentTarget(t *testing.T) {
+	paths := []string{"src/late_sky.c"}
+	makeList := func(prefix string, start, n int) string {
+		parts := make([]string, n)
+		for i := 0; i < n; i++ {
+			parts[i] = xsp(`"%s:%d"`, prefix, start+i)
+		}
+		return strings.Join(parts, ",")
+	}
+	// 19/20 (95.0%) passes.
+	ok95 := `{"verdict":"PASS","commit":"662084aa","hit_blocks":[` + makeList("src/late_sky.c", 1, 19) + `],"missed_blocks":["src/late_sky.c:20"],` + testMotionJSON + `}`
+	if fs := judgeHWProof(branchCovInput(branchCovMsg, paths, nil, map[string]string{"receipts/a.json": ok95})); hasRule(fs, "hw-proof/branch-coverage") {
+		t.Fatalf("19/20 (95.0%%) must pass, got %+v", fs)
+	}
+	// 18/20 (90.0%) fails.
+	fail90 := `{"verdict":"PASS","commit":"662084aa","hit_blocks":[` + makeList("src/late_sky.c", 1, 18) + `],"missed_blocks":["src/late_sky.c:19","src/late_sky.c:20"],` + testMotionJSON + `}`
+	if fs := judgeHWProof(branchCovInput(branchCovMsg, paths, nil, map[string]string{"receipts/a.json": fail90})); !hasRule(fs, "hw-proof/branch-coverage") {
+		t.Fatalf("18/20 (90.0%%) must fail, got %+v", fs)
+	}
+	// 113/119 (94.96% -> 95.0% rounded to 0.1%) passes; 112/119 (94.1%) fails.
+	ok113 := `{"verdict":"PASS","commit":"662084aa","hit_blocks":[` + makeList("src/late_sky.c", 1, 113) + `],"missed_blocks":[` + makeList("src/late_sky.c", 200, 6) + `],` + testMotionJSON + `}`
+	if fs := judgeHWProof(branchCovInput(branchCovMsg, paths, nil, map[string]string{"receipts/a.json": ok113})); hasRule(fs, "hw-proof/branch-coverage") {
+		t.Fatalf("113/119 (95.0%% rounded) must pass, got %+v", fs)
+	}
+	fail112 := `{"verdict":"PASS","commit":"662084aa","hit_blocks":[` + makeList("src/late_sky.c", 1, 112) + `],"missed_blocks":[` + makeList("src/late_sky.c", 200, 7) + `],` + testMotionJSON + `}`
+	if fs := judgeHWProof(branchCovInput(branchCovMsg, paths, nil, map[string]string{"receipts/a.json": fail112})); !hasRule(fs, "hw-proof/branch-coverage") {
+		t.Fatalf("112/119 (94.1%%) must fail, got %+v", fs)
+	}
+}
+
 func TestJudgeHWProof_BranchCoverageNotRequired(t *testing.T) {
 	rc := `{"verdict":"PASS","commit":"662084aa"}`
 	// Closeout touching only src/dev: no branch coverage needed.

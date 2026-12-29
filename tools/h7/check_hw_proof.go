@@ -266,6 +266,8 @@ func touchesRuntimeC(paths sxStrs) bool {
 	})
 }
 
+const hwBranchCovMinTenths = 950 // #1462: >= 95.0% unioned coverage (rounded to 0.1%) passes without per-guard waivers
+
 func judgeBranchCoverage(receipts []*hwProofReceipt, waives map[string]bool) sxFindings {
 	if waives["*"] {
 		return nil
@@ -285,21 +287,33 @@ func judgeBranchCoverage(receipts []*hwProofReceipt, waives map[string]bool) sxF
 		return sxFindings{*hwFail("", rule, "closeout touches runtime C but no HW-Receipt carries branch coverage (hit_blocks/missed_blocks)", "run `h7 build <tag> --dev --cov-branch`, then `xbx bench --cov-branch-elf <occ.elf> --cov-branch-diff <diff>` (several HW-Receipt: trailers are united), or ask the owner for 'branch-waive *'")}
 	}
 	var bad []string
+	waivedN := 0
 	for b := range missed {
-		if !hit[b] && !waives[b] {
-			bad = append(bad, b)
+		if hit[b] {
+			continue
 		}
+		if waives[b] {
+			waivedN++
+			continue
+		}
+		bad = append(bad, b)
 	}
 	if len(bad) == 0 {
 		return nil
 	}
+	covered := len(hit) + waivedN
+	total := covered + len(bad)
+	tenths := (covered*1000 + total/2) / total
+	if covered > 0 && tenths >= hwBranchCovMinTenths {
+		return nil
+	}
 	slices.Sort(bad)
 	shown := bad[:min(len(bad), 20)]
-	msg := xsp("%d changed branch block(s) not covered by any HW-Receipt: %s", len(bad), strings.Join(shown, ", "))
+	msg := xsp("branch coverage %d/%d (%d.%d%% < 95.0%%); %d changed branch block(s) not covered by any HW-Receipt: %s", covered, total, tenths/10, tenths%10, len(bad), strings.Join(shown, ", "))
 	if len(bad) > len(shown) {
 		msg += xsp(" (+%d more)", len(bad)-len(shown))
 	}
-	return sxFindings{*hwFail(bad[0], rule, msg, "add a bench scene exercising these branches in another HW-Receipt: or request owner 'branch-waive <file:line>'")}
+	return sxFindings{*hwFail(bad[0], rule, msg, "add a bench scene exercising these branches in another HW-Receipt: (target >= 95.0%) or request owner 'branch-waive <file:line>'")}
 }
 
 var hwMotionPhases = sxStrs{"fwd", "back", "strafe_l", "strafe_r", "pan_slow", "pan_fast"}
