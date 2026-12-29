@@ -11,7 +11,6 @@ ALIGN 4
 
 ; Kernel pointers (resolved at runtime)
 ptr_HalWriteSMBusValue:     dd 0
-ptr_MmAllocateContiguous:   dd 0
 ptr_HalReturnToFirmware:    dd 0
 ptr_MmQueryStatistics:      dd 0
 static_patch_mismatches:    dd 0
@@ -41,64 +40,22 @@ loading_wrapper_ret:        dd 0
 loading_saved_bounds_0:     dd 0
 loading_saved_bounds_1:     dd 0
 
-; Postgame stats vertex scaling constants
-scale_factor:               dd 0x3FC00000   ; 1.5f  (y: H/480)
-scale_x:                    dd 0x3FC00000   ; 1.5f  (x: UIw/640)
-x_offset:                   dd 0x43200000   ; 160.0f
-
 ; Scaled bounds buffer for cinematic titles
 scaled_title_bounds:        dd 0, 0
 
-; Loading screen UV scaling constants (v144)
-loading_scale:              dd 0x3FC00000   ; 1.5f
-loading_x_off:              dd 0x43200000   ; 160.0f
-
-ALIGN 4
-
-; Viewport for scaled widgets: (160, 0, 960, 720) with pillarbox
-viewport_scaled:
-    dd 160              ; X
-    dd 0                ; Y
-    dd 960              ; Width
-    dd 720              ; Height
-    dd 0x00000000       ; MinZ = 0.0f
-    dd 0x3F800000       ; MaxZ = 1.0f
-
-; Viewport for sniper scope ticks
-viewport_sniper:
-    dd 272              ; X
-    dd 100              ; Y
-    dd 640              ; Width
-    dd 480              ; Height
-    dd 0x00000000       ; MinZ = 0.0f
-    dd 0x3F800000       ; MaxZ = 1.0f
-
-; Viewport for sniper scope numbers - 2px lower
-viewport_sniper_numbers:
-    dd 272              ; X
-    dd 102              ; Y
-    dd 640              ; Width
-    dd 480              ; Height
-    dd 0x00000000       ; MinZ = 0.0f
-    dd 0x3F800000       ; MaxZ = 1.0f
-
-; Viewport for loading screen: pillarbox (160, 0, 960, 720)
-viewport_loading:
-    dd 160              ; X
-    dd 0                ; Y
-    dd 960              ; Width
-    dd 720              ; Height
-    dd 0x00000000       ; MinZ = 0.0f
-    dd 0x3F800000       ; MaxZ = 1.0f
-
-; Viewport for full backbuffer: (0, 0, 1280, 720)
-viewport_full:
-    dd 0                ; X
-    dd 0                ; Y
-    dd 1280             ; Width
-    dd 720              ; Height
-    dd 0x00000000       ; MinZ = 0.0f
-    dd 0x3F800000       ; MaxZ = 1.0f
+; Thin equ aliases for C-owned mode/viewport/scale state (src/res_modes.c) still read by 10_core_hooks / 80_data
+g_hd                        equ OCC_g_hd
+scale_factor                equ OCC_scale_factor
+scale_x                     equ OCC_scale_x
+x_offset                    equ OCC_x_offset
+loading_scale               equ OCC_loading_scale
+loading_x_off               equ OCC_loading_x_off
+viewport_scaled             equ OCC_viewport_scaled
+viewport_sniper             equ OCC_viewport_sniper
+viewport_sniper_numbers     equ OCC_viewport_sniper_numbers
+viewport_loading            equ OCC_viewport_loading
+viewport_full               equ OCC_viewport_full
+constants_vec23_2x          equ OCC_constants_vec23_2x
 
 ; 343GS OVERLAY FIX — v256: X=1/2048 off=0.188, Y=1/640 off=-0.02
 ; ============================================================================
@@ -134,7 +91,7 @@ viewport_full:
 geom_conditional:
     cmp     byte [g_hd], 0                ; stock pass-through in non-HD modes
     jne     .hd
-    test    dword [g_cur_ms], 0x3000      ; ... except with MSAA (stock 480P +
+    test    dword [OCC_g_cur_ms], 0x3000  ; ... except with MSAA (stock 480P +
     jnz     .hd                           ; MSAA broke the 343GS overlay mapping)
     jmp     ZOOM_GEOM_FUNC
 .hd:
@@ -175,10 +132,6 @@ geom_conditional:
 align 4
 saved_ret_geom: dd 0
 saved_param1:   dd 0
-
-constants_vec23_2x:
-    dd 0x3A000000, 0x00000000, 0x00000000, 0x3E408312  ; Vec2: [1/2048, 0, 0, 0.188]
-    dd 0x00000000, 0x3ACCCCCD, 0x00000000, 0xBCA3D70A  ; Vec3: [0, 1/640, 0, -0.02]
 ; ============================================================================
 ; SCOPE OVERLAY RENDER SKIP (v259)
 ; ============================================================================

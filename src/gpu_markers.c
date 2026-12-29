@@ -190,6 +190,9 @@ struct gm_ctx {
 _Static_assert(sizeof(struct gm_ctx) == 0x1BC, "gm_ctx ABI size mismatch");
 #endif
 
+/* Set once by kernel_init (10_core_hooks.asm) so C callers (gpu_hybrid.c) invoke hy_gmark_c directly. */
+const struct gm_ctx *g_gm_ctx;
+
 static inline u32 gm_xchg_zero(u32 *p)
 {
     u32 v = *p;

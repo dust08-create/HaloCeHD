@@ -45,31 +45,21 @@
 #define HYU_SAFE         (STK_RENDER_CAMERA + 0x34u)    /* 0x2FEBC4 */
 
 /* #1217: 480P WIDE Gaussian filter removed; always uses standard linear upscale (RS_FILTER). */
-typedef const volatile u32 hy_cu32;
-struct hy_at {                                /* the table the asm stub builds on the stack (HY_AT_CALL in 35_hybrid_480w.asm): the same order, one dword each */
-    hy_cu32 *ir;                              /* g_ir: internal-resolution (backbuffer scale) active */
-    hy_cu32 *res_w, *res_h, *res_physw, *res_physh;   /* g_res_W / H (logical), g_res_physW / H (physical) */
-    volatile u32 *vp_full, *vp_scaled, *vp_loading, *vp_sniper, *vp_numbers;   /* the mod's viewports (D3DVIEWPORT8, 6 dwords) */
-    hy_cu32 *ui_w;                            /* res_modes[ANA_UI_MODE] logical width: 854 */
-    void *res_compute;                        /* asm: EAX = mode, every register kept */
-    void *gmark;                              /* asm hy_gmark: EAX = 0 before / 1 after the upscale, every register kept */
-    hy_cu32 *pp;                              /* g_pp: the present parameters (+0x10 = MultiSampleType: 0x3000 = AA copy, 0xF0 / 0xF = sample factors x / y) */
-    const volatile float *bbx, *bby;          /* g_bbscale_x / y: logical / physical, applied to the AA-copy texcoords */
-};
-
-/* the asm entries take EAX and keep every register: called through inline asm, no thunk */
-static void hy_arg(void *fn, u32 eax)
-{
-    __asm__ volatile("call *%1" : "+a"(eax) : "r"(fn) : "memory", "cc");
-}
+/* Defined in src/res_modes.c / src/gpu_markers.c (included later in occ.c). */
+extern u32   g_ir, g_pp[16], g_ana;
+extern float g_bbscale_x, g_bbscale_y;
+extern u32   viewport_full[6], viewport_scaled[6], viewport_loading[6], viewport_sniper[6], viewport_sniper_numbers[6];
+extern void  res_compute(u32 mode_idx);
+struct gm_ctx;
+extern const struct gm_ctx *g_gm_ctx;
+extern void  hy_gmark_c(const struct gm_ctx *c, u32 is_end);
 
 u32 g_hy_va;                                  /* the pass-1 temp's pool block (hybrid_alloc / hybrid_free); 0 = none */
 u32 g_hy_pitch;                               /* its pitch */
 u32 g_hy_active;                              /* the UI state is on this frame (hybrid_begin .. hybrid_end) */
 u32 g_hy_surf[6];                             /* the temp's D3DSurface header */
 u32 g_vp_on;                                  /* ANA: Halo viewports are mapped x * g_vp_num / g_vp_den */
-float g_hy_ou, g_hy_ov, g_hy_k;               /* hy_upscale's pass 2 correction: the u / v offset (dynamic resolution) and the scale about the centre (read by the emulator test) */
-u32 g_hy_ok;                                  /* hy_upscale's result for its stub: 1 = done / 0 = no temp surface (late_upscale reads it as EAX) */
+float g_hy_ou, g_hy_ov, g_hy_k;               /* hy_upscale's pass 2 correction: the u / v offset (dynamic resolution) and the scale about the centre */
 u32 g_rtt_count;                              /* render-to-temp frames since boot (telemetry) */
 #ifdef TELEM
 u8  g_hy_rtt = 1;                             /* render the 3D directly into the temp (PC poke; default on) */
@@ -139,36 +129,36 @@ static void vp_scale_xy(volatile u32 *vp)
 }
 
 /* the frame's snapshot of the UI state; the viewport the HUD is drawn into */
-static void hy_enter(const struct hy_at *at)
+static void hy_enter(void)
 {
     hy_snapshot(hyu.scaled);
     g_hy_active = 1;
     hyu.count++;
-    GC_SETVIEWPORT((const u32 *)at->vp_full);
+    GC_SETVIEWPORT(viewport_full);
 }
 
 /* #1189/#1190: Canonical 720p-normalized HUD pass for ALL non-720p physical modes
  * (480P ANA 640x480, 1080I 1920x1080, 1080I FIELD 1920x540): lay out HUD in 1280x720
  * (exact 720p screen-fraction size), then map viewports onto native physical (physW x physH). */
-static void hybrid_hud_720(const struct hy_at *at)
+static void hybrid_hud_720(void)
 {
-    u32 i, rw = *at->res_w, rh = *at->res_h, pw = *at->res_physw, ph = *at->res_physh;
+    u32 i, rw = (u32)g_res_W, rh = (u32)g_res_H, pw = (u32)g_res_physW, ph = (u32)g_res_physH;
     hy_snapshot(hyu.save);
     for (i = 0; i < 6u; i++) {
         volatile u16 *p = hy_pair(i);
         hy_scale_short(p,     720u,  rh);
         hy_scale_short(p + 1, 1280u, rw);
     }
-    hy_arg(at->res_compute, HYU_720_MODE);
+    res_compute(HYU_720_MODE);
     hyu.vp_num  = pw; hyu.vp_den  = 1280u;
     hyu.vp_ynum = ph; hyu.vp_yden = 720u;
-    vp_scale_xy(at->vp_full);
-    vp_scale_xy(at->vp_scaled);
-    vp_scale_xy(at->vp_loading);
-    vp_scale_xy(at->vp_sniper);
-    vp_scale_xy(at->vp_numbers);
+    vp_scale_xy(viewport_full);
+    vp_scale_xy(viewport_scaled);
+    vp_scale_xy(viewport_loading);
+    vp_scale_xy(viewport_sniper);
+    vp_scale_xy(viewport_sniper_numbers);
     g_vp_on = (pw != 1280u || ph != 720u) ? 1u : 0u;
-    hy_enter(at);
+    hy_enter();
 }
 
 /* ---- the pass-1 temp (the fb pool; 480P WIDE / DYN without MSAA: with MSAA the resolve surface serves, no extra 1.6 MB and no extra copy) ---- */
@@ -203,16 +193,16 @@ void hybrid_free(void)
  * targets back before the HUD / Present; sync_screen_alias in the present hook repairs the NEXT parity after the flip rotates Data. No additional GPU copy. */
 static u32 rtt_size, rtt_halo_bb, rtt_alias, rtt_alias_data;   /* the temp's full Size; Halo's screen target; the alias descriptor and the Data it had */
 
-/* gm_wb, before window begin sets the target (the stub keeps g_hy_va = 0 out of here and saves XMM around this call: hy_zoomed is SSE) */
-void GC_STD hy_rtt_begin(const struct hy_at *at)
+/* gm_wb, before window begin sets the target (40_gpu_timing.asm guards g_hy_va != 0 and saves XMM around this call: hy_zoomed is SSE) */
+void hy_rtt_begin(void)
 {
     volatile u32 *const bb = (volatile u32 *)STK_SCREEN_BB;
-    u32 w = *at->res_w, h = *at->res_h, mode = g_res_cur;
+    u32 w = (u32)g_res_W, h = (u32)g_res_H, mode = g_res_cur;
     volatile u32 *d;
-    if (!g_hy_rtt || g_rtt_on || !*at->ir || !g_hy_va || g_resolve_va) return;   /* no MSAA: the AA path resolves into its own surface */
+    if (!g_hy_rtt || g_rtt_on || !g_ir || !g_hy_va || g_resolve_va) return;   /* no MSAA: the AA path resolves into its own surface */
     if (mode != HYU_DYN_MODE && mode != HYU_WIDE_MODE) return;
     if (fc_players(0) >= HYU_SPLIT_MAX) return;   /* single player window only */
-    if (w == *at->res_physw && h == *at->res_physh) return;   /* at the max size: no upscale, render normally */
+    if (w == (u32)g_res_physW && h == (u32)g_res_physH) return;   /* at the max size: no upscale, render normally */
     if (hy_zoomed()) return;                  /* scope convolution reads the back buffer: no render-to-temp this frame (the two-pass path) */
     rtt_size = g_hy_surf[4];                  /* temp Size = current W x H (pitch kept) */
     g_hy_surf[4] = (rtt_size & 0xFF000000u) | ((h - 1u) << 12) | (w - 1u);
@@ -254,13 +244,13 @@ static const float hy_dc_ms[4] = { -0.35f, -0.35f, -0.48f, -0.35f };   /* from U
 static const float hy_dc_scale[11] = { 0.0f, -0.000645f, 0.000261f, 0.001517f, -0.001259f, 0.000068f, 0.001417f, -0.001994f, -0.000305f, 0.001075f, 0.000004f };
 #define HY_DC_SSO 0.53125f                    /* the 3D itself lands +0.53125 internal px off at W 640 / 960 and H 360 (D3D's screen-space offset; every AA mode) */
 
-static u32 hy_upscale(const struct hy_at *at)
+u32 hy_upscale(void)
 {
-    u32 *tmp, *dst, src, ms = at->pp[4], aa = ms & 0x3000u, filter, q, e, i;
-    s32 fx = 1, fy = 1, w = (s32)*at->res_w, h = (s32)*at->res_h, size_save, sz, cu = w >> 1, cv = h >> 1, rect[4];
-    float tsx, tsy, psx = 1.0f, psy = 1.0f, bbx = *at->bbx, bby = *at->bby, *f;
+    u32 *tmp, *dst, src, ms = g_pp[4], aa = ms & 0x3000u, filter, q, e, i;
+    s32 fx = 1, fy = 1, w = g_res_W, h = g_res_H, size_save, sz, cu = w >> 1, cv = h >> 1, rect[4];
+    float tsx, tsy, psx = 1.0f, psy = 1.0f, bbx = g_bbscale_x, bby = g_bbscale_y, *f;
     u32 pass;                                 /* this frame's HUD goes into the 1x composite S (the old aa1x_use: S exists, with MSAA, and the temp is the resolve surface) */
-    if (w == (s32)*at->res_physw && h == (s32)*at->res_physh) return 1;   /* dynamic res at max = no scaling */
+    if (w == g_res_physW && h == g_res_physH) return 1;   /* dynamic res at max = no scaling */
     tmp = g_resolve_va ? g_resolve_surf : g_hy_surf;   /* temp = the resolve surface under MSAA */
     if (!g_resolve_va && !g_hy_va) return 0;
     /* the temp's Size = the CURRENT W x H for the pass (pitch kept): D3D's copy covers the whole target surface, not just the rect (hardware: pass 1 into a
@@ -330,79 +320,70 @@ static u32 hy_upscale(const struct hy_at *at)
     return 1;
 }
 
-/* the stub of hy_upscale (late_upscale at Present): the result goes through g_hy_ok, the stub loads it as EAX */
-void GC_STD hy_upscale_entry(const struct hy_at *at)
+/* present_hook before D3D_PRESENT (hy_rtt_present_hook tests g_rtt_on): the HUD hook never ran this frame, the 3D is still in the temp -> stretch now */
+void hy_rtt_present(void)
 {
-    g_hy_ok = hy_upscale(at);
-}
-
-/* present_hook before D3D_PRESENT (the stub tests g_rtt_on): the HUD hook never ran this frame, the 3D is still in the temp -> stretch now */
-void GC_STD hy_rtt_present(const struct hy_at *at)
-{
-    hy_upscale(at);                           /* (pass 2 only; ends with hy_rtt_end) */
+    hy_upscale();                             /* (pass 2 only; ends with hy_rtt_end) */
     hy_rtt_end();                             /* (if it bailed out) */
 }
 
-/* Start of the 3D view (single player view only): the GPU upscale, then Halo's 2D state -> 720P. ANA branches to hybrid_ana. Undone by hybrid_end. */
-void GC_STD hybrid_begin(const struct hy_at *at)
+/* Start of the 3D view (single player view only): the GPU upscale, then Halo's 2D state -> 720P. ANA/1080I/1080F branch to hybrid_hud_720. Undone by hybrid_end. */
+void hybrid_begin(void)
 {
     u32 mode = g_res_cur, ok = 0, i, xn, xd, yn, yd;
     if (g_hy_active) return;
     if (fc_players(0) >= HYU_SPLIT_MAX) return;   /* single player window only */
-    if (mode == HYU_ANA_MODE || mode == HYU_1080F_MODE || mode == 4u) { hybrid_hud_720(at); return; }
+    if (mode == HYU_ANA_MODE || mode == HYU_1080F_MODE || mode == 4u) { hybrid_hud_720(); return; }
     if (mode != HYU_DYN_MODE && mode != HYU_WIDE_MODE) return;
-    if (!*at->ir) return;
-    hy_arg(at->gmark, 0);                             /* GPU time of the upscale (two report slots) */
-    ok = hy_upscale(at);
-    hy_arg(at->gmark, 1);
+    if (!g_ir) return;
+    if (g_gm_ctx) hy_gmark_c(g_gm_ctx, 0u);   /* GPU time of the upscale (two report slots) */
+    ok = hy_upscale();
+    if (g_gm_ctx) hy_gmark_c(g_gm_ctx, 1u);
     if (!ok) return;
     /* ---- 2D state -> 720P */
     hy_snapshot(hyu.save);
-    xn = *at->res_physw;                      /* factors for re-scaling the rects */
-    xd = *at->res_w;
-    yn = *at->res_physh;
-    yd = *at->res_h;
+    xn = (u32)g_res_physW;                    /* factors for re-scaling the rects */
+    xd = (u32)g_res_W;
+    yn = (u32)g_res_physH;
+    yd = (u32)g_res_H;
     for (i = 0; i < 6u; i++) {                /* g_screen_bounds_0 / _1 = y0 | x0, y1 | x1 (shorts: y @+0, x @+2); window rect, safe rect */
         volatile u16 *p = hy_pair(i);
         hy_scale_short(p, yn, yd);
         hy_scale_short(p + 1, xn, xd);
     }
-    if (mode == HYU_DYN_MODE) {               /* title-safe rect straight from the physical size: scaling the low-res one (3/40 W truncated, then x phys/W
-                                               * truncated) put the HUD 1-2 px off at most levels (H612: y0 52 vs 54, x0 95 vs 96) */
+    if (mode == HYU_DYN_MODE) {               /* title-safe rect straight from the physical size */
         volatile u16 *s = (volatile u16 *)HYU_SAFE;
-        s[0] = (u16)(*at->res_physh * 3u / 40u);          /* y0 */
-        s[1] = (u16)(*at->res_physw * 3u / 40u);          /* x0 */
-        s[2] = (u16)(*at->res_physh * 37u / 40u);         /* y1 */
-        s[3] = (u16)(*at->res_physw * 37u / 40u);         /* x1 */
+        s[0] = (u16)((u32)g_res_physH * 3u / 40u);        /* y0 */
+        s[1] = (u16)((u32)g_res_physW * 3u / 40u);        /* x0 */
+        s[2] = (u16)((u32)g_res_physH * 37u / 40u);       /* y1 */
+        s[3] = (u16)((u32)g_res_physW * 37u / 40u);       /* x1 */
     }
-    hy_arg(at->res_compute, HYU_720_MODE);            /* 720P hook variables (before the snapshot below and the viewport: it rewrites both) */
+    res_compute(HYU_720_MODE);                /* 720P hook variables (before the snapshot below and the viewport: it rewrites both) */
     g_resolve_push = 0;                       /* the resolve surface serves as the temp */
-    hy_enter(at);                             /* (0, 0, 1280, 720) */
+    hy_enter();                               /* (0, 0, 1280, 720) */
 }
 
-/* Once per frame from the present hook (the stub tests g_hy_active): put back what hybrid_begin saved, so the next frame starts from the 854x480 logical state. */
-void GC_STD hybrid_end(const struct hy_at *at)
+/* Once per frame from the present hook: put back what hybrid_begin saved, so the next frame starts from the logical state. */
+void hybrid_end(void)
 {
     HYSYM(g_hy_save, save); HYSYM(g_hy_scaled, scaled); HYSYM(g_hy_count, count);
     HYSYM(g_vp_num, vp_num); HYSYM(g_vp_den, vp_den); HYSYM(g_vp_buf, vp_buf);
+    if (!g_hy_active) return;
     g_hy_active = 0;
     g_vp_on = 0;
     hy_apply(hyu.save);
-    hy_arg(at->res_compute, g_res_cur);
+    res_compute(g_res_cur);
 }
 
-/* CINEMATIC OVERLAY WINDOW 0x5D340 (letterbox bars + chapter title) copies the window desc into 0x2FEB90.. (window rect 0x2FEBBC, safe 0x2FEBC4) and
- * then draws 0x11A3A0, with no HUD: apply the hybrid UI state (480W 720p UI / ANA 16:9 layout) even without HUD drawing. When it is already on,
- * 0x5D340 also reset g_screen_bounds and (0x800E0 -> 0x7E8A0) the viewport from them -> bars / title clipped to 75% (ANA) / 66% (480W):
- * put the scaled bounds and rects back, and the full viewport. */
-void GC_STD cine_overlay(const struct hy_at *at)
+/* CINEMATIC OVERLAY WINDOW 0x5D340 (letterbox bars + chapter title): apply or re-apply the hybrid UI state. */
+void cine_overlay(void)
 {
-    if (!g_hy_active) { hybrid_begin(at); return; }
+    if (!g_hy_active) { hybrid_begin(); return; }
     hy_apply(hyu.scaled);
-    GC_SETVIEWPORT((const u32 *)at->vp_full);
+    GC_SETVIEWPORT(viewport_full);
 }
 
-/* CALL at 0x7E98D (rasterizer_set_render_target -> SetViewport), ANA UI state, the screen case: the viewport Halo built, x * 640 / 854 */
+/* CALL at 0x7E98D (rasterizer_set_render_target -> SetViewport), UI state, screen case: map canonical 720p viewport to physW x physH. */
 void GC_STD vp_halo(const u32 *vp)
 {
     u32 i;
@@ -410,5 +391,67 @@ void GC_STD vp_halo(const u32 *vp)
     vp_scale_xy(hyu.vp_buf);
     GC_SETVIEWPORT(hyu.vp_buf);
 }
+
+#ifdef __i386__
+/* #55 Wave 2: retired src/asm/35_hybrid_480w.asm trampolines (module-scope asm: zero --cov-branch instrumentation). */
+__asm__(".text\n"
+        ".globl hybrid_begin_hook\n"
+        "hybrid_begin_hook:\n"
+        "    cmpl $0, g_hy_active\n"
+        "    jne  1f\n"
+        "    pushal\n"
+        "    cld\n"
+        "    call hybrid_begin\n"
+        "    popal\n"
+        "1:  ret\n"
+        ".globl hy_rtt_present_hook\n"
+        "hy_rtt_present_hook:\n"
+        "    cmpb $0, g_rtt_on\n"
+        "    je   1f\n"
+        "    pushal\n"
+        "    cld\n"
+        "    call hy_rtt_present\n"
+        "    popal\n"
+        "1:  ret\n"
+        ".globl cine_overlay_hook\n"
+        "cine_overlay_hook:\n"
+        "    pushal\n"
+        "    cld\n"
+        "    call cine_overlay\n"
+        "    popal\n"
+        "    jmp  0x0011A3A0\n"
+        ".globl vp_halo_hook\n"
+        "vp_halo_hook:\n"
+        "    cmpl  $0, g_vp_on\n"
+        "    je    1f\n"
+        "    testw %di, %di\n"
+        "    jnz   1f\n"
+        "    jmp   vp_halo\n"
+        "1:  jmp   0x001817F0\n"
+        ".globl flare_ana_hook\n"
+        "flare_ana_hook:\n"
+        "    cmpl  $0, g_ana\n"
+        "    je    2f\n"
+        "    testl %eax, %eax\n"
+        "    jnz   1f\n"
+        "    movl  $0x3F800000, g_flare_s+4\n"
+        "    flds  g_ana_k\n"
+        "    jmp   3f\n"
+        "1:  pushl 4(%eax)\n"
+        "    popl  g_flare_s+4\n"
+        "    flds  (%eax)\n"
+        "    fmuls g_ana_k\n"
+        "3:  fstps g_flare_s\n"
+        "    movl  $g_flare_s, %eax\n"
+        "2:  flds  8(%esp)\n"
+        "    subl  $0x18, %esp\n"
+        "    jmp   0x00063E87\n"
+        ".globl sun_ray_stub\n"
+        "sun_ray_stub:\n"
+        "    fsts  0x1C(%esp)\n"
+        "    fmuls g_ana_k\n"
+        "    fstps 0x24(%esp)\n"
+        "    jmp   0x001846C0\n");
+#endif
 
 #pragma GCC pop_options

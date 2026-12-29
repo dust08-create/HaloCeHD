@@ -208,4 +208,60 @@ void tile1080_apply(void)
                      :: "i"(STK_INITFB_COLOR_TILE), "i"(STK_INITFB_DEPTH_TILE) : "ecx", "edx", "memory", "cc");
 }
 
+#ifdef TELEM
+void (*rt74_tex_fn)(void);                    /* 62_telem.asm rt74_tex probe (wired in telem_boot) */
+#endif
+extern u32 g_pp[16];                          /* res_modes.c: active D3DPRESENT_PARAMETERS */
+
+/* Direct C helper called by screen_tex_hook when push pointer moved since last resolve. */
+void msaa_resolve_cur(void)
+{
+    msaa_resolve(g_pp[4], (u32)g_res_W, (u32)g_res_H);
+}
+
+#ifdef __i386__
+/* #55 Wave 2: retired src/asm/34_msaa_resolve.asm trampolines (module-scope asm: zero --cov-branch instrumentation). */
+__asm__(".text\n"
+        ".globl aa1x_present_hook\n"
+        "aa1x_present_hook:\n"
+        "    cmpb $0, g_aa1x_on\n"
+        "    je   1f\n"
+        "    pushal\n"
+        "    cld\n"
+        "    call aa1x_present\n"
+        "    popal\n"
+        "1:  ret\n"
+        ".globl screen_tex_hook\n"
+        "screen_tex_hook:\n"
+#ifdef TELEM
+        "    cmpl $0, rt74_tex_fn\n"
+        "    je   1f\n"
+        "    call *rt74_tex_fn\n"
+        "1:\n"
+#endif
+        "    cmpl $3, 4(%esp)\n"
+        "    jae  2f\n"
+        "    pushl %eax\n"
+        "    movl 8(%esp), %eax\n"
+        "    movb $0, g_zoom_mask(%eax)\n"
+        "    popl %eax\n"
+        "2:  testw %cx, %cx\n"
+        "    jnz  3f\n"
+        "    cmpl $0, g_resolve_va\n"
+        "    je   3f\n"
+        "    pushl %eax\n"
+        "    movl 0x0018F800, %eax\n"
+        "    cmpl g_resolve_push, %eax\n"
+        "    popl %eax\n"
+        "    je   3f\n"
+        "    cld\n"
+        "    pushal\n"
+        "    call msaa_resolve_cur\n"
+        "    popal\n"
+        "3:  pushl %ecx\n"
+        "    pushl %esi\n"
+        "    movswl %cx, %ecx\n"
+        "    jmp  0x0007E795\n");
+#endif
+
 #pragma GCC pop_options

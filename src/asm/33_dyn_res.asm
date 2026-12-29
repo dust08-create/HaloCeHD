@@ -29,38 +29,13 @@ g_dyn_tcount   equ OCC_g_dyn_tcount
 g_dyn_tseq     equ OCC_g_dyn_tseq
 g_tsc_per_us   equ OCC_gov_tsc_us         ; one variable: the C time base pf_tsc_us (src/pf.c, measured at boot by pf_cal_boot, 733 until then)
 
-ALIGN 4
-dyn_bridge_tab:                           ; struct dyn_bridge (src/dyn_res.c)
-    dd res_mode_dyn, g_halo_noq, g_cur_dynH, g_res_W, g_res_H, g_res_tmp
-    dd dyn_res_compute_tramp, res_halo_apply, take_screenshot
-dyn_res_compute_tramp:                    ; res_compute's contract is EAX = mode, not cdecl
-    mov     eax, [esp + 4]
-    jmp     res_compute                   ; pushad there; its ret lands in the C caller
-
-; called inside res_request_for_map (pushad frame there, after ui_map_pick): EBX = mode in/out.
-; The asm body kept EAX / ECX (and ESI / EDI / EBP, callee-saved in C); EDX is kept here too.
-dyn_request:
-    push    eax
-    push    ecx
-    push    edx
-    push    dyn_bridge_tab
-    push    ebx                           ; mode in
-    call    OCC_dyn_request_c
-    add     esp, 8
-    mov     ebx, eax                      ; mode out
-    pop     edx
-    pop     ecx
-    pop     eax
-    ret
-
 ; EAX = new H -> apply without a D3D reset (pushad: every register kept)
 dyn_set_level:
     pushad
     mov     eax, [esp + 28]               ; the pushed EAX (new H)
-    push    dyn_bridge_tab
     push    eax
     call    OCC_dyn_set_level_c
-    add     esp, 8
+    add     esp, 4
     popad
     ret
 
@@ -85,16 +60,14 @@ dyn_clock:                                ; EAX = TSC low (own label: emu stub);
 ; sweep = shot at MAX, every level down to MIN (36-line steps), MAX again (pushad)
 dyn_test_shot:
     pushad
-    push    dyn_bridge_tab
     call    OCC_dyn_test_shot_c
-    add     esp, 4
     popad
     ret
 
 ; DYNAMIC RESOLUTION test-sweep hook, once per frame from present_hook (pushad).
 dyn_tick:
     pushad
-    push    dyn_bridge_tab
+    push    take_screenshot
     call    OCC_dyn_tick_c
     add     esp, 4
     popad

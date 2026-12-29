@@ -227,7 +227,7 @@ dbg_present_tick:
 .shot:
     cmp     dword [g_dyn_test], 0         ; A/B pair across levels
     je      .plain
-    cmp     dword [g_res_cur], 6          ; DYN_MODE
+    cmp     dword [OCC_g_res_cur], 6      ; DYN_MODE
     jne     .plain
     cmp     dword [g_dyn_tcount], 0       ; previous pair still pending
     jne     .nopad
@@ -472,9 +472,9 @@ take_screenshot:
     shr     ecx, 12
     and     ecx, 0xFFF
     inc     ecx
-    cmp     ecx, [g_cur_physH]            ; 1080I surfaces are 1088 rows (padding)
+    cmp     ecx, [OCC_g_cur_physH]        ; 1080I surfaces are 1088 rows (padding)
     jbe     .hok
-    mov     ecx, [g_cur_physH]
+    mov     ecx, [OCC_g_cur_physH]
 .hok:
     mov     [edi + 4], ecx
     shr     eax, 24
@@ -483,11 +483,11 @@ take_screenshot:
     mov     [edi + 8], eax
     jmp     .dims
 .physdims:
-    mov     eax, [g_res_physW]
+    mov     eax, [OCC_g_res_physW]
     mov     [edi], eax
     shl     eax, 2
     mov     [edi + 8], eax
-    mov     eax, [g_res_physH]
+    mov     eax, [OCC_g_res_physH]
     mov     [edi + 4], eax
 .dims:
     ; sanity: 32bpp rows fit the pitch, buffer inside 128MB
@@ -622,7 +622,7 @@ take_screenshot:
     test    eax, eax
     jz      .notemp
     push    eax
-    call    fb_pool_free                  ; pool or kernel
+    call    OCC_fb_pool_free              ; pool or kernel
 .notemp:
     mov     eax, [g_shot_surf]
     test    eax, eax
@@ -765,7 +765,7 @@ shot_gpu_copy:
     push    0x07FFAFFF
     push    0
     push    eax
-    call    fb_pool_alloc                 ; pool first (1080: 8MB contiguous from
+    call    OCC_fb_pool_alloc             ; pool first (1080: 8MB contiguous from
     test    eax, eax                      ; the kernel failed -> tiled garbage), else kernel
     jz      .x
     mov     [g_shot_tva], eax
@@ -795,14 +795,18 @@ shot_gpu_copy:
     and     eax, 0xFFFF0000
     or      eax, 0x100                    ; high refcount (never destroyed by D3D)
     mov     [edi], eax
-    GOWN_B  GOR_SHOT                      ; one gpu_own.c region (D3D's AA-copy protocol)
-    VSK_KEEP                              ;
-    push    g_resolve_state
+    push    GOR_SHOT                      ; one gpu_own.c region (D3D's AA-copy protocol)
+    call    OCC_gown_begin
+    add     esp, 4
+    push    OCC_g_vsk
+    call    OCC_gpu_vs_keep
+    add     esp, 4
+    push    OCC_g_resolve_state
     call    D3D_STATE_SAVE
     push    2
     push    dword [g_shot_surf]           ; src (tiled front buffer as texture)
     push    g_shot_tsurf                  ; dst (linear)
-    push    g_resolve_state
+    push    OCC_g_resolve_state
     call    D3D_AACOPY_SETUP
     push    D3D_DEV
     call    D3D_STARTPUSH
@@ -812,10 +816,15 @@ shot_gpu_copy:
     push    eax
     call    D3D_AA_QUAD
     mov     [D3D_DEV], eax
-    push    g_resolve_state
+    push    OCC_g_resolve_state
     call    D3D_STATE_RESTORE
-    VSK_FIX                               ; Halo's shader / cache / hw 0-1
-    GOWN_E  GOR_SHOT, GO_COPY | GO_KEEPRT
+    push    OCC_g_vsk                     ; Halo's shader / cache / hw 0-1
+    call    OCC_gpu_vs_fix
+    add     esp, 4
+    push    GO_COPY | GO_KEEPRT
+    push    GOR_SHOT
+    call    OCC_gown_end
+    add     esp, 8
     call    gpu_idle                      ; copy finished before the CPU reads it
 .x: popad
     ret
@@ -986,11 +995,11 @@ ini_load:
     inc     esi
     jmp     .num
 .numend:
-    cmp     eax, SEAM_RETIRED_IDX             ; an AA row's 10 (the retired SEAM ADAPTIVE) loads as SEAM (9); the next save writes 9
+    cmp     eax, 10                       ; SEAM_RETIRED_IDX: retired SEAM ADAPTIVE loads as SEAM (9); next save writes 9
     jne     .nr10
     cmp     dword [mod_options + edx + 4], AA_LIST_ID
     jne     .nr10
-    mov     al, SEAM_IDX
+    mov     al, 9                         ; SEAM_IDX
 .nr10:
     ; clamp to list count
     mov     ecx, [mod_options + edx + 4]

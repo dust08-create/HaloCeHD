@@ -13,6 +13,7 @@ kernel_init:
 
     mov     dword [OCC_vc_s], vc_s_buf
     mov     dword [OCC_htab], htab_buf
+    mov     dword [OCC_g_gm_ctx], gm_ctx
 
     ; #976: Run the boot-only kernel switch FIRST (before resolve_kernel_exports or mod_menu_boot_init),
     ; so StellarOS (which strips 0x80010000's PE export table) swaps to OXOS cleanly without ever
@@ -41,7 +42,7 @@ kernel_init:
 %endif
 
     ; resolution site table for the boot mode (720P),
-    call    res_boot_init
+    call    OCC_res_boot_init
 
     ; Install memory handler patch
     call    install_mem_handler_patch
@@ -52,7 +53,7 @@ kernel_init:
     ; Stock texture_cache_init owns the 22 MB texture cache.
 
     ; reserve the D3D frame buffer pool (see PART 3)
-    call    fb_pool_init
+    call    OCC_fb_pool_init
 
     ; Install cold boot handler (not on OXOS, #770: its HalReturnToFirmware(2) is a quick reboot that keeps memory and the launch page)
     cmp     dword [OCC_g_oxos], 0
@@ -128,8 +129,6 @@ resolve_kernel_exports:
 .tbl:
     db ORDINAL_HalWriteSMBusValue
     dd ptr_HalWriteSMBusValue
-    db ORDINAL_MmAllocateContiguous
-    dd ptr_MmAllocateContiguous
     db ORDINAL_HalReturnToFirmware
     dd ptr_HalReturnToFirmware
     db ORDINAL_MmQueryStatistics
@@ -261,7 +260,7 @@ text_uv_inset_hook:
     ; inset per axis, from the effective glyph magnification (UI scale
     ; x MSAA sample factor, res_compute -> g_uv_inset_u/v). Also active in
     ; 480P when MSAA is on (hw: glyph cell borders bled at 480/ANA/480W w/ MSAA).
-    cmp     dword [g_uv_inset_on], 0
+    cmp     dword [OCC_g_uv_inset_on], 0
     jne     .inset
     mov     eax, d3d_draw_textured_quad
     jmp     eax
@@ -271,7 +270,7 @@ text_uv_inset_hook:
     pushad
     pushfd
     mov     esi, [esp + 0x28]
-    fld     dword [g_uv_inset_u]
+    fld     dword [OCC_g_uv_inset_u]
     fld     dword [esi + 0x08]      ; u0 += iu
     fadd    st0, st1
     fstp    dword [esi + 0x08]
@@ -285,7 +284,7 @@ text_uv_inset_hook:
     fadd    st0, st1
     fstp    dword [esi + 0x44]
     fstp    st0
-    fld     dword [g_uv_inset_v]
+    fld     dword [OCC_g_uv_inset_v]
     fld     dword [esi + 0x0C]      ; v0 += iv
     fadd    st0, st1
     fstp    dword [esi + 0x0C]
@@ -523,11 +522,11 @@ widget_scale_entry:
     ; dynamic res draws widgets after the upscale -> the window rect
     ; must be the scaled (physical) one, else full-screen widgets (pause menu
     ; dim) cover only H x 1.5 rows (640x360 -> 540 of 720)
-    cmp     dword [g_res_cur], 6        ; DYN_MODE
+    cmp     dword [OCC_g_res_cur], 6        ; DYN_MODE
     jne     .wr
-    cmp     dword [g_hy_active], 0
+    cmp     dword [OCC_g_hy_active], 0
     je      .wr
-    mov     edx, g_hy_scaled + 8
+    mov     edx, OCC_g_hy_scaled + 8
 .wr:
     push    edx
     push    edi
@@ -593,7 +592,7 @@ cinematic_title_hook:
 
     ; Scale short[0] (y0): y * 1.5
     movsx   eax, word [scaled_title_bounds]
-    imul    eax, [g_res_H]                  ; * H/480 (+xoff for x)
+    imul    eax, [OCC_g_res_H]              ; * H/480 (+xoff for x)
     cdq
     mov     ecx, 480
     idiv    ecx
@@ -601,16 +600,16 @@ cinematic_title_hook:
 
     ; Scale short[1] (x0): x * 1.5 + 160
     movsx   eax, word [scaled_title_bounds + 2]
-    imul    eax, [g_res_UIw]                ; x * UIw/640 + xoff
+    imul    eax, [OCC_g_res_UIw]            ; x * UIw/640 + xoff
     cdq
     mov     ecx, 640
     idiv    ecx
-    add     eax, [g_res_xoff]
+    add     eax, [OCC_g_res_xoff]
     mov     [scaled_title_bounds + 2], ax
 
     ; Scale short[2] (y1): y * 1.5
     movsx   eax, word [scaled_title_bounds + 4]
-    imul    eax, [g_res_H]                  ; * H/480 (+xoff for x)
+    imul    eax, [OCC_g_res_H]              ; * H/480 (+xoff for x)
     cdq
     mov     ecx, 480
     idiv    ecx
@@ -618,11 +617,11 @@ cinematic_title_hook:
 
     ; Scale short[3] (x1): x * 1.5 + 160
     movsx   eax, word [scaled_title_bounds + 6]
-    imul    eax, [g_res_UIw]                ; x * UIw/640 + xoff
+    imul    eax, [OCC_g_res_UIw]            ; x * UIw/640 + xoff
     cdq
     mov     ecx, 640
     idiv    ecx
-    add     eax, [g_res_xoff]
+    add     eax, [OCC_g_res_xoff]
     mov     [scaled_title_bounds + 6], ax
 
     pop     edx
@@ -800,7 +799,7 @@ meter_wrapper:
 hud_draw_hook:
     ; 480P WIDE -> upscale 3D, HUD/UI at 720p.  480P ANA -> HUD/UI in
     ; a 16:9 854x480 layout squeezed by the viewport
-    call    hybrid_begin
+    call    OCC_hybrid_begin_hook
     jmp     HUD_DRAW
 
 ALIGN 4
@@ -869,7 +868,10 @@ scope_text_gate:
 ; ---------------------------------------------------------------------------
 
 loading_screen_wrapper:
-    call    loading_override_tick           ; loading screen always 720P-style
+    pushad
+    cld
+    call    OCC_loading_tick                ; loading screen always 720P-style
+    popad
     cmp     byte [g_hd], 0                ; stock pass-through in non-HD modes
     jne     .hd
     jmp     update_loading_screen           ; tail call, stack untouched

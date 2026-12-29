@@ -62,16 +62,19 @@ u8  ip_alloc_failed;                      /* an interpolation pool allocation fa
 extern u32 g_res_cur, g_res_pending;      /* gpu_res.c */
 extern u8  g_loading_seen;                /* gpu_res.c: the loading screen drew this frame */
 extern u32 g_hy_active;                   /* gpu_hybrid.c: the hybrid UI state is on this frame */
+extern u32 hy_upscale(void);              /* gpu_hybrid.c */
 extern u32 g_resolve_push;                /* gpu_resolve.c */
 extern u32 g_resolve_frame_n, g_resolve_last_n;
+extern u32 g_boot_pp[16], g_pp[16], g_ir, g_cur_physH, viewport_full[6]; /* res_modes.c */
+extern u8  g_hd;                          /* res_modes.c */
 extern u8  set_vsync, set_fps, set_pstats;/* ui_opts.c (effective values) */
 extern u8  pf_ov_lv;                      /* pf_ov.c: the live stats level (asm st_lv) */
 
 /* CreateDevice hook: capture Halo's present parameters (16 dwords) before the stock call. */
-void pp_createdevice_c(const u32 *pp, u32 *boot_pp)
+void pp_createdevice_c(const u32 *pp)
 {
     struct pp_block { u32 w[16]; };
-    *(struct pp_block *)boot_pp = *(const struct pp_block *)pp;
+    *(struct pp_block *)g_boot_pp = *(const struct pp_block *)pp;
 }
 
 /* The overlay CPU bracket of present_hook: net draw time (TSC minus the GPU waits inside it, clamped at zero)
@@ -93,15 +96,13 @@ void pp_ovl_end_c(const u32 *wait_run, u32 *ovl_fr)
 }
 
 /* The debug overlay at Present, after cinematic letterbox 0x5D340. 4:3 modes: 640x480 UI bounds; HD modes:
- * 854x480 layout on the full 16:9 viewport. draw is 61_stats.asm's dbg_draw_overlay, pt_flags the playtest
- * notice/tag test (0 in other flavours), st_x1 / viewport_full / cap_state / hd the asm cells of 61 / 30 / 60 / 30. */
-void pp_dbg_overlay_late_c(void (*draw)(void), u32 (*pt_flags)(void), u32 hd, u32 cap_state, u32 *st_x1,
-                           const u32 *viewport_full)
+ * 1280x720 layout on the full 16:9 viewport. */
+void pp_dbg_overlay_late_c(void (*draw)(void), u32 (*pt_flags)(void), u32 cap_state, u32 *st_x1)
 {
     if (!cap_state) {                     /* no capture prompt: only the playtest notice or the stats overlay draws */
         if (!(pt_flags && pt_flags()) && !(pf_ov_lv | set_pstats)) return;
     }
-    if (!hd) {
+    if (!g_hd) {
         *st_x1 = 632;
         draw();
         return;
@@ -121,27 +122,25 @@ void pp_dbg_overlay_late_c(void (*draw)(void), u32 (*pt_flags)(void), u32 hd, u3
 }
 
 /* Split screen in 480P WIDE / DYN (the hybrid path did not run because there are 2+ views): stretch the logical
- * image to the full screen once, right before presenting. hy_upscale is the 35_hybrid_480w.asm stub (EAX = 1
- * done / 0 no temp surface, every other register kept); ir is 30_res_modes.asm's g_ir, pp_ms g_pp's
- * MultiSampleType word. */
-void pp_late_upscale_c(u32 (*hy_upscale)(void), u32 *ir, u32 pp_ms)
+ * image to the full screen once, right before presenting. */
+void pp_late_upscale_c(void)
 {
     if (g_hy_active) return;              /* hybrid already upscaled (single window) */
     if (g_res_cur != 6 && g_res_cur != 2) return;   /* DYN_MODE / HY_MODE (480P WIDE) only */
-    if (!*ir) return;
-    if (!(pp_ms & 0x1000)) return;        /* multisample only (1x1 copy type is fine) */
+    if (!g_ir) return;
+    if (!(g_pp[4] & 0x1000u)) return;     /* multisample only (1x1 copy type is fine) */
     if (!hy_upscale()) return;
     g_resolve_push = 0;
-    *ir = 0;                              /* aa_copy_hook: no texcoord scaling this Present */
+    g_ir = 0;                             /* aa_copy_hook: no texcoord scaling this Present */
     g_late_up = 1;
 }
 
 /* After Present copied 1:1, back to IR state. */
-void pp_late_up_restore_c(u32 *ir)
+void pp_late_up_restore_c(void)
 {
     if (g_late_up) {
         g_late_up = 0;
-        *ir = 1;
+        g_ir = 1;
     }
 }
 
@@ -170,8 +169,9 @@ static inline u32 pp_vsync_tear_c(u32 phys_h, u32 res_cur, u32 mode, u32 late, u
 }
 /* PP_VSYNC_END */
 
-void pp_vsync_apply_c(u32 phys_h, u32 boot_interval, u8 *tl_late)
+void pp_vsync_apply_c(u8 *tl_late)
 {
+    u32 phys_h = g_cur_physH, boot_interval = g_boot_pp[12];
     u32 mode = set_vsync, late = 0, tear, interval, soft_lim;
     u32 bink = (u32)(*(volatile const u8 *)0x2E3190 != 0u) & (u32)(*(volatile const u32 *)0x2E3198 != 0u);
     u32 bink_or_load = (u32)(g_loading_seen != 0u) | bink;
@@ -238,12 +238,12 @@ void pp_frame_end_c(void)
     occ_arena_end_frame();
     mem_frame_tick();
 }
-s32 pp_res_take_c(u32 boot_pp0)           /* a pending mode switch: return mode (>= 0), or -1 if none / no boot_pp */
+s32 pp_res_take_c(void)                   /* a pending mode switch: return mode (>= 0), or -1 if none / no boot_pp */
 {
     u32 m = g_res_pending;
     if (m == 0xFFFFFFFFu) return -1;
     g_res_pending = 0xFFFFFFFFu;
-    return boot_pp0 ? (s32)m : -1;        /* never captured -> can't reset */
+    return g_boot_pp[0] ? (s32)m : -1;    /* never captured -> can't reset */
 }
 #ifdef PLAYTEST
 u32 pp_wd_beat_arg_c(void)                /* #763 S2 heartbeat: a loading screen or a Bink movie = the long limit */

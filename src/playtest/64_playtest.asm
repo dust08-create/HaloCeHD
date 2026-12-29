@@ -95,38 +95,38 @@ put_mod_state:
     mov     esi, .ms_state
     call    str_copy
     mov     esi, s_k_mode
-    mov     eax, [g_res_cur]
+    mov     eax, [OCC_g_res_cur]
     call    put_kv
     mov     esi, s_k_ms
-    mov     eax, [g_cur_ms]
+    mov     eax, [OCC_g_cur_ms]
     call    put_kv
     mov     esi, s_k_seam                 ; SEAM on (1) / off (0)
     movzx   eax, byte [OCC_g_seam_on]
     call    put_kv
     mov     esi, s_k_bb
-    mov     eax, [g_cur_bbcount]
+    mov     eax, [OCC_g_cur_bbcount]
     call    put_kv
     mov     esi, s_k_phys
-    mov     eax, [g_cur_physW]
+    mov     eax, [OCC_g_cur_physW]
     shl     eax, 16
-    or      eax, [g_cur_physH]
+    or      eax, [OCC_g_cur_physH]
     call    put_kv
     mov     esi, s_k_pool
-    mov     eax, [g_fbpool_bump]
-    sub     eax, [g_fbpool_base]
+    mov     eax, [OCC_g_fbpool_bump]
+    sub     eax, [OCC_g_fbpool_base]
     call    put_kv
     mov     esi, s_k_live
-    mov     eax, [g_fbpool_live]
+    mov     eax, [OCC_g_fbpool_live]
     call    put_kv
     mov     esi, s_k_kern
-    mov     eax, [g_fbpool_kernel]
+    mov     eax, [OCC_g_fbpool_kernel]
     call    put_kv
     call    crlf
     mov     esi, s_k_resolve
-    mov     eax, [g_resolve_va]
+    mov     eax, [OCC_g_resolve_va]
     call    put_kv
     mov     esi, s_k_resolves
-    mov     eax, [g_resolve_count]
+    mov     eax, [OCC_g_resolve_count]
     call    put_kv
     mov     esi, s_k_map
     movzx   eax, word [MAP_TYPE_ADDR]
@@ -135,13 +135,13 @@ put_mod_state:
     mov     eax, [0x1F8C70]
     call    put_kv
     mov     esi, s_k_switches
-    mov     eax, [g_res_switches]
+    mov     eax, [OCC_g_res_switches]
     call    put_kv
     mov     esi, s_k_hr
-    mov     eax, [g_res_last_hr]
+    mov     eax, [OCC_g_res_last_hr]
     call    put_kv
     mov     esi, s_k_loading
-    mov     eax, [g_loading_override]
+    mov     eax, [OCC_g_loading_override]
     call    put_kv
     call    crlf
     ret
@@ -172,8 +172,8 @@ s_k_loading: db ' loading=', 0
 pt_new_folder:
     pushad
     mov     dword [g_pt_deleted], 0
-    mov     edx, [g_res_physW]            ; screen.bmp + core.bin + state.txt and notes
-    imul    edx, [g_res_physH]
+    mov     edx, [OCC_g_res_physW]        ; screen.bmp + core.bin + state.txt and notes
+    imul    edx, [OCC_g_res_physH]
     shl     edx, 2
     add     edx, 512 + PT_CORE_SIZE + 0x10000
     call    occ_xsave
@@ -361,7 +361,7 @@ pt_in_gameplay:
     je      .no
     cmp     byte [g_pt_loading], 0        ; a loading-screen frame this frame
     jne     .no
-    cmp     dword [g_loading_override], 0
+    cmp     dword [OCC_g_loading_override], 0
     jne     .no
     cmp     byte [0x2E369D], 0            ; map change requested (main loop 0xBD5DD -> 0xBCF10)
     jne     .no
