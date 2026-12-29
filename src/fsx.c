@@ -41,6 +41,7 @@
 #define FX_DEV        1                    /* dev / playtest flavours: the D:\aa cleanup. A release build has no such D: path. */
 #endif
 #define FZ_NTAB       64u                  /* cache files tracked (more are deleted: disposable) */
+#define FZ_NPINS      8u                   /* multi-client active pin slots (#238/#1206 S6: 0=.smm, 1=.occ, 2..7 future) */
 #define FZ_LEAF       44u
 #define FX_INI_SIZE   4000u                /* the ini file: fixed size, body padded with spaces, then "sum=XXXXXXXX\r\n" */
 #define FX_INI_BODY   (FX_INI_SIZE - 14u)
@@ -291,7 +292,6 @@ done:
 struct fz_ent { char name[FZ_LEAF]; u32 size; unsigned long long stamp; };
 static struct fz_ent fz_tab[FZ_NTAB];
 static unsigned long long fz_clock;
-static char fz_pin[FZ_LEAF];                 /* the loaded map's model file (.smm): never evicted (D-arch-63); set by fz_mok */
 /* P2b uses these entry points for v4 pages; unused attributes also permit cache-free experimental builds. */
 static const char fz_root[] = "\\??\\Z:\\", fz_home[] = "\\??\\Z:\\h720", fz_dir[] = "\\??\\Z:\\h720\\seam";
 static u32 fz_dirp(const char *leaf)      /* fx_pb = Z:\h720\seam\<leaf> (or the folder alone: leaf 0) */
@@ -305,8 +305,8 @@ static void fz_drop(u32 i) { fz_total -= fz_tab[i].size; fz_tab[i] = fz_tab[--fz
 static u32 fz_loading(void) { return *(volatile u8 *)0x2E2CE0; }       /* Halo's precache / cache thread decompressing (M): no mod Z: I/O meanwhile */
 static u32 fz_busy(void) { return fz_loading(); }
 
-/* the walk of Z:\h720\seam (mode 0: .sm and .smm files into the table, .s~ leftovers and files beyond the table collected for deletion;
- * mode 1: every file collected; mode 2 (D:\aa, dev builds): .sm and .smm files collected) */
+/* the walk of Z:\h720\seam (mode 0: .sm/.smm/.occ files into the table, .s~/.o~ leftovers and files beyond the table collected for deletion;
+ * mode 1: every file collected; mode 2 (D:\aa, dev builds): .sm/.smm/.occ files collected) */
 struct fz_scanctx { char del[FZ_NTAB][FZ_LEAF]; u32 ndel, mode; };
 static struct fz_scanctx fz_c;
 static u32 fz_sfx(const char *s, u32 n, const char *x)       /* the name (n chars) ends with x (case-insensitive) */
@@ -314,6 +314,48 @@ static u32 fz_sfx(const char *s, u32 n, const char *x)       /* the name (n char
     u32 k = fx_len(x);
     return n > k && fx_ieq(s + n - k, x);
 }
+
+/* FZ_MULTIPIN_BEGIN (tools/hosttest/fsx_multipin_test.go compiles this block directly) */
+/* #238/#1206 S6: Multi-client Z:\h720\ pin table (fz_pins[8]) & tracked-extension classifier.
+ * Keeps active map's GEAA (.smm, slot 0) and culler (.occ, slot 1) pinned simultaneously under
+ * shared FZ_BUDGET (47 MiB) and FZ_FLOOR (4 MiB) without clobbering each other on fz_mok(). */
+static char fz_pins[FZ_NPINS][FZ_LEAF];
+
+static u32 fz_is_tracked(const char *leaf, u32 nl)
+{
+    return fz_sfx(leaf, nl, ".sm") || fz_sfx(leaf, nl, ".smm") || fz_sfx(leaf, nl, ".occ");
+}
+
+static u32 fz_is_temp(const char *leaf, u32 nl)
+{
+    return fz_sfx(leaf, nl, ".s~") || fz_sfx(leaf, nl, ".o~");
+}
+
+static u32 fz_slot_for_leaf(const char *leaf)
+{
+    u32 nl = fx_len(leaf);
+    if (fz_sfx(leaf, nl, ".occ")) return 1u;
+    return 0u; /* slot 0: GEAA .smm (and default fallback) */
+}
+
+static void fz_pin_set(u32 slot, const char *leaf)
+{
+    u32 i = 0u;
+    if (slot >= FZ_NPINS) return;
+    if (!leaf) { fz_pins[slot][0] = 0; return; }
+    while (i + 1u < FZ_LEAF && leaf[i]) { fz_pins[slot][i] = leaf[i]; i++; }
+    fz_pins[slot][i] = 0;
+}
+
+static u32 fz_is_pinned(const char *leaf)
+{
+    u32 s;
+    for (s = 0u; s < FZ_NPINS; s++)
+        if (fz_pins[s][0] && fx_ieq(fz_pins[s], leaf)) return 1u;
+    return 0u;
+}
+/* FZ_MULTIPIN_END */
+
 static u32 fz_scan_cb(const u8 *e, void *ctx)
 {
     struct fz_scanctx *c = (struct fz_scanctx *)ctx; u32 nl = FXE_NLEN(e), i; const char *nm = FXE_NAME(e);
@@ -322,7 +364,7 @@ static u32 fz_scan_cb(const u8 *e, void *ctx)
     for (i = 0; i < nl; i++) leaf[i] = nm[i];
     leaf[nl] = 0;
     {
-        u32 sm = fz_sfx(leaf, nl, ".sm") || fz_sfx(leaf, nl, ".smm");
+        u32 sm = fz_is_tracked(leaf, nl);
         if (c->mode == 0u) {
             if (sm && fz_n < FZ_NTAB) {
                 struct fz_ent *t = &fz_tab[fz_n++];
@@ -331,7 +373,7 @@ static u32 fz_scan_cb(const u8 *e, void *ctx)
                 if (t->stamp > fz_clock) fz_clock = t->stamp;
                 return 0;
             }
-            if (!sm && !fz_sfx(leaf, nl, ".s~")) return 0;      /* a foreign name: left alone */
+            if (!sm && !fz_is_temp(leaf, nl)) return 0;      /* a foreign name: left alone */
         } else if (c->mode == 2u && !sm) return 0;
     }
     if (c->ndel < FZ_NTAB) { for (i = 0; i <= nl; i++) c->del[c->ndel][i] = leaf[i]; c->ndel++; }
@@ -399,7 +441,7 @@ static u32 fz_evict_one(const char *keep)
 {
     u32 i, b = 0xFFFFFFFFu, k;
     for (i = 0; i < fz_n; i++)
-        if (!(keep && fx_ieq(fz_tab[i].name, keep)) && !(fz_pin[0] && fx_ieq(fz_tab[i].name, fz_pin)) && (b == 0xFFFFFFFFu || fz_tab[i].stamp < fz_tab[b].stamp)) b = i;
+        if (!(keep && fx_ieq(fz_tab[i].name, keep)) && !fz_is_pinned(fz_tab[i].name) && (b == 0xFFFFFFFFu || fz_tab[i].stamp < fz_tab[b].stamp)) b = i;
     if (b == 0xFFFFFFFFu) return 0;
     k = fz_dirp(fz_tab[b].name);
     if (fx_rm(fx_pb, k, 0)) return 0;
@@ -478,7 +520,7 @@ static __attribute__((unused, noinline, noclone)) u32 fz_mok(const char *leaf)
 {
     u32 i;
     if (fz_loading() || fx_corrupt || !fz_init()) return 0;
-    for (i = 0; (fz_pin[i] = leaf[i]) != 0; i++) ;
+    fz_pin_set(fz_slot_for_leaf(leaf), leaf);
     i = fz_find(leaf);
     if (i != 0xFFFFFFFFu) fz_tab[i].stamp = ++fz_clock;
     return 1;
