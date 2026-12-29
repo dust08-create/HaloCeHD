@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"regexp"
 	"strings"
 )
 
@@ -10,7 +9,7 @@ import (
 // before them (D-proc-152: a load asked for while the attract video plays is lost, so the main
 // menu is made sure of first: one pad press ends the video).
 
-var levelRe = regexp.MustCompile(`^[a-z][a-z0-9_]{1,15}$`)
+var levelRe = xre(`^[a-z][a-z0-9_]{1,15}$`)
 
 // levelOf is the short level name of a map argument: "a30" or "levels\a30\a30".
 func levelOf(arg string) (string, error) {
@@ -35,7 +34,7 @@ func diffOf(s string) (uint32, error) {
 	return 0, xef("difficulty %q: want easy, normal, hard or legendary", s)
 }
 
-var sceneNameRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
+var sceneNameRe = xre(`^[A-Za-z0-9_-]{1,32}$`)
 
 // sceneEntry builds the SCENE entry: name[33] and map[64], b = difficulty.
 func sceneEntry(mode byte, name, mapPath string, diff uint32) (qEntry, error) {
@@ -57,20 +56,15 @@ type LoadRes struct {
 func (s *Session) jobWait() (xdur, error) { return s.Timings.Seconds("scene_wait_s") }
 
 // runJob queues one heavy entry and waits for its result (the console's job).
-func (s *Session) runJob(e qEntry) (*LoadRes, error) {
-	cfg, err := s.driveCfg()
-	if err != nil {
-		return nil, err
-	}
-	w, err := s.jobWait()
-	if err != nil {
-		return nil, err
-	}
+func (s *Session) runJob(e qEntry) (_r0 *LoadRes, err error) {
+	defer catch(&err)
+	cfg := try(s.driveCfg())
+	w := try(s.jobWait())
 	if s.Timeout > w {
 		w = s.Timeout
 	}
 	t0 := xnow()
-	if _, err := s.X.Queue([]qEntry{e}, s.Soon()); err != nil {
+	if _, err := s.queue([]qEntry{e}); err != nil {
 		return nil, err
 	}
 	r, _, err := s.X.WaitResult(e.ID, qWait{Poll: cfg.Poll}, xnow().Add(w))
@@ -82,7 +76,7 @@ func (s *Session) runJob(e qEntry) (*LoadRes, error) {
 		if e.Kind == qkMap {
 			kind = "map load"
 		}
-		return nil, xef("the console's %s failed: %s", kind, qResultText(e.Kind, r.St))
+		bail("the console's %s failed: %s", kind, qResultText(e.Kind, r.St))
 	}
 	return &LoadRes{Millis: r.Val, Wall: xsince(t0).Seconds()}, nil
 }
@@ -108,7 +102,7 @@ func (s *Session) requireMenuUp() error {
 // requireMenuUp (#963). Poll the same screen check until a widget is up or the map leaves ui,
 // bounded by deploy_boot_s; a console stuck without a widget is a clean error, not a lost load.
 func (s *Session) waitMenuUp() error {
-	in, err := s.Timings.Ints("deploy_boot_s", "screen_poll_ms")
+	in, err := s.Timings.Ints("deploy_boot_s screen_poll_ms")
 	if err != nil {
 		return err
 	}
@@ -121,7 +115,7 @@ func waitMenuReady(screen func() (Screen, error), wait, poll xdur) error {
 		if err == nil && (sc.Map != "ui" || sc.ID != "") {
 			return nil
 		}
-		if err != nil && !errors.Is(err, errTimeout) || !xnow().Before(end) {
+		if err != nil && !xis(err, errTimeout) || !xnow().Before(end) {
 			if err != nil {
 				return err
 			}
@@ -142,14 +136,10 @@ func (s *Session) DirectMap(level string, diff uint32) (*LoadRes, error) {
 }
 
 // SceneLoad loads scene name; mapPath "" = the current map, else the level is loaded first.
-func (s *Session) SceneLoad(name, mapPath string, diff uint32) (*LoadRes, error) {
-	if err := s.requireMenuUp(); err != nil {
-		return nil, err
-	}
-	e, err := sceneEntry('L', name, mapPath, diff)
-	if err != nil {
-		return nil, err
-	}
+func (s *Session) SceneLoad(name, mapPath string, diff uint32) (_r0 *LoadRes, err error) {
+	defer catch(&err)
+	tryOK(s.requireMenuUp())
+	e := try(sceneEntry('L', name, mapPath, diff))
 	return s.runJob(e)
 }
 
@@ -166,24 +156,19 @@ func (s *Session) SceneSave(name string) (*LoadRes, error) {
 // When it is not (an attract video plays, or the known bad state "ui map, no menu widget") one press
 // is sent (the route "ensure" of data/menus.tsv: it ends a video, D-proc-152) and the widget is
 // looked for again; still none = refused (recovery: xbx launch). Inside a level there is nothing to do.
-func (s *Session) EnsureMenu(pm PadMap, ticket string) (string, error) {
-	sc, err := s.Screen()
-	if err != nil {
-		return "", err
-	}
+func (s *Session) EnsureMenu(pm PadMap, ticket string) (_r0 string, err error) {
+	defer catch(&err)
+	sc := try(s.Screen())
 	if sc.Map != "ui" {
 		return "in level " + sc.Map + ": no menu to check", nil
 	}
 	if sc.ID != "" {
 		return "the menu is up (" + sc.ID + ")", nil
 	}
-	m, err := loadMenus()
-	if err != nil {
-		return "", err
-	}
+	m := try(loadMenus())
 	route := m["ensure"]
 	if len(route) == 0 {
-		return "", xef("data/menus.tsv has no route %q (the press that ends an attract video)", "ensure")
+		bail("data/menus.tsv has no route %q (the press that ends an attract video)", "ensure")
 	}
 	if _, err := s.WalkMenu(pm, ticket, route, false, nil); err != nil {
 		return "", err

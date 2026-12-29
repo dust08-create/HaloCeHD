@@ -1,8 +1,6 @@
 package main
 
 import (
-	"errors"
-	"regexp"
 	"strconv"
 	"strings"
 )
@@ -21,18 +19,19 @@ type cond struct {
 	Width int
 }
 
-var condRe = regexp.MustCompile(`^\s*([^=!<>\s]+)\s*(==|!=|>=|<=|>|<)\s*(.+?)\s*$`)
+var condRe = xre(`^\s*([^=!<>\s]+)\s*(==|!=|>=|<=|>|<)\s*(.+?)\s*$`)
 
-func parseCond(s string) (cond, error) {
+func parseCond(s string) (_r0 cond, err error) {
+	defer catch(&err)
 	m := condRe.FindStringSubmatch(s)
 	if m == nil {
-		return cond{}, xef("condition %q: want NAME OP VALUE with OP one of == != >= <= > < (for example frame>=600 or map==b30)", s)
+		bail("condition %q: want NAME OP VALUE with OP one of == != >= <= > < (for example frame>=600 or map==b30)", s)
 	}
 	c := cond{Text: s, Name: m[1], Op: m[2], RHS: m[3]}
 	if _, _, _, ok := (StatusInfo{}).field(c.Name); ok {
 		if c.Name == "map" {
 			if c.Op != "==" && c.Op != "!=" {
-				return cond{}, xef("condition %q: map compares with == or != only", s)
+				bail("condition %q: map compares with == or != only", s)
 			}
 			return c, nil
 		}
@@ -41,160 +40,130 @@ func parseCond(s string) (cond, error) {
 		if i := strings.LastIndex(c.Name, ":"); i >= 0 {
 			w, ok := map[string]int{"u8": 1, "u16": 2, "u32": 4}[c.Name[i+1:]]
 			if !ok {
-				return cond{}, xef("condition %q: width %q: want u8, u16 or u32", s, c.Name[i+1:])
+				bail("condition %q: width %q: want u8, u16 or u32", s, c.Name[i+1:])
 			}
 			c.Spec, c.Width = c.Name[:i], w
 		}
 	}
 	v, err := xpu(c.RHS, 0, 32)
 	if err != nil {
-		return cond{}, xef("condition %q: %q is not a number", s, c.RHS)
+		bail("condition %q: %q is not a number", s, c.RHS)
 	}
 	c.RHSVal = v
 	return c, nil
 }
 
 func compare(op string, a, b uint64) bool {
-	switch op {
-	case "==":
-		return a == b
-	case "!=":
-		return a != b
-	case ">=":
-		return a >= b
-	case "<=":
-		return a <= b
-	case ">":
-		return a > b
-	case "<":
-		return a < b
-	}
-	return false
+	return map[string]bool{"==": a == b, "!=": a != b, ">=": a >= b, "<=": a <= b, ">": a > b, "<": a < b}[op]
 }
 
-// eval gives whether the condition holds and the value it looked at.
 func (c cond) eval(st StatusInfo, mem uint32) (bool, string) {
 	if c.Mem {
 		return compare(c.Op, uint64(mem), c.RHSVal), strconv.FormatUint(uint64(mem), 10)
 	}
-	n, str, isStr, _ := st.field(c.Name)
-	if isStr {
-		eq := str == c.RHS
-		return (c.Op == "==") == eq, str
+	if n, str, isStr, _ := st.field(c.Name); isStr {
+		return (c.Op == "==") == (str == c.RHS), str
+	} else {
+		return compare(c.Op, uint64(n), c.RHSVal), strconv.FormatUint(uint64(n), 10)
 	}
-	return compare(c.Op, uint64(n), c.RHSVal), strconv.FormatUint(uint64(n), 10)
 }
 
 func init() {
-	register(&Cmd{
-		Name:  "wait",
-		Short: "wait until status fields or memory meet conditions",
-		Usage: "xbx --ticket N wait [--timeout D] COND...",
-		Help: `
+	regR("wait", "wait until status fields or memory meet conditions", "xbx --ticket N wait [--timeout D] COND...", `
 Polls status fields or memory (SPEC[:u8|u16|u32] OP VALUE) at 20 Hz until all conditions hold or timeout.
-
-Arguments:
-  --timeout D  max wait duration
-
 Example:
   xbx --ticket 628 wait --timeout 30s presents>=200 map==a10
 
-Exit codes: 0 all held; 1 timeout; 2 refused; 3 console down.`,
-		Run: func(c *Ctx, pos xss) int {
-			if len(pos) == 0 {
-				return c.Refuse("no-condition", "give at least one condition, for example frame>=600 (see: xbx wait --help)")
+Exit codes: 0 all held; 1 timeout; 2 refused; 3 console down.`, func(c *Ctx, pos xss) int {
+		if len(pos) == 0 {
+			return c.Refuse("no-condition", "give at least one condition, for example frame>=600 (see: xbx wait --help)")
+		}
+		var conds []cond
+		for _, p := range pos {
+			cd, err := parseCond(p)
+			mustROK("bad-condition", err)
+			conds = append(conds, cd)
+		}
+		return c.withSession(func(s *Session) int {
+			poll := must(s.Timings.Millis("wait_poll_ms"))
+			var specs xss
+			for _, cd := range conds {
+				if cd.Mem {
+					specs = append(specs, cd.Spec)
+				}
 			}
-			var conds []cond
-			for _, p := range pos {
-				cd, err := parseCond(p)
+			sym, rc := c.needSyms(s, specs...)
+			if rc != 0 {
+				return rc
+			}
+			var reqs []PeekReq
+			var memIdx []int
+			for i, cd := range conds {
+				if !cd.Mem {
+					continue
+				}
+				a, err := parseAddr(cd.Spec, sym)
+				mustROK("bad-condition", err)
+				reqs = append(reqs, PeekReq{Addr: a, Len: cd.Width})
+				memIdx = append(memIdx, i)
+			}
+			start := xnow()
+			end := start.Add(s.Timeout)
+			answered, silent := false, false
+			var vals xss
+			var holds []bool
+			for {
+				st, _, err := s.X.Status(end)
+				var pk []PeekRes
+				if err == nil && len(reqs) > 0 {
+					pk, err = s.X.Peek(reqs, end)
+				}
 				if err != nil {
-					return c.RefuseErr("bad-condition", err)
-				}
-				conds = append(conds, cd)
-			}
-			return c.withSession(func(s *Session) int {
-				poll := must(s.Timings.Millis("wait_poll_ms"))
-				var specs xss
-				for _, cd := range conds {
-					if cd.Mem {
-						specs = append(specs, cd.Spec)
+					if !xis(err, errTimeout) {
+						return c.FailErr(err)
 					}
+					silent = true
+					break
 				}
-				sym, rc := c.needSyms(s, specs...)
-				if rc != 0 {
-					return rc
+				answered = true
+				all := true
+				vals, holds = vals[:0], holds[:0]
+				mem := map[int]uint32{}
+				unread := ""
+				for k, i := range memIdx {
+					if pk[k].Status != 0 {
+						unread = conds[i].Spec
+					}
+					mem[i], _ = leValue(pk[k].Data)
 				}
-				var reqs []PeekReq
-				var memIdx []int
 				for i, cd := range conds {
-					if !cd.Mem {
-						continue
+					ok, v := cd.eval(st, mem[i])
+					if unread != "" && cd.Mem && cd.Spec == unread {
+						ok, v = false, "unreadable"
 					}
-					a, err := parseAddr(cd.Spec, sym)
-					if err != nil {
-						return c.RefuseErr("bad-condition", err)
-					}
-					reqs = append(reqs, PeekReq{Addr: a, Len: cd.Width})
-					memIdx = append(memIdx, i)
+					vals, holds = append(vals, v), append(holds, ok)
+					all = all && ok
 				}
-				start := xnow()
-				end := start.Add(s.Timeout)
-				answered, silent := false, false
-				var vals xss
-				var holds []bool
-				for {
-					st, _, err := s.X.Status(end)
-					var pk []PeekRes
-					if err == nil && len(reqs) > 0 {
-						pk, err = s.X.Peek(reqs, end)
-					}
-					if err != nil {
-						if !errors.Is(err, errTimeout) {
-							return c.FailErr(err)
-						}
-						silent = true
-						break
-					}
-					answered = true
-					all := true
-					vals, holds = vals[:0], holds[:0]
-					mem := map[int]uint32{}
-					unread := ""
-					for k, i := range memIdx {
-						if pk[k].Status != 0 {
-							unread = conds[i].Spec
-						}
-						mem[i], _ = leValue(pk[k].Data)
-					}
-					for i, cd := range conds {
-						ok, v := cd.eval(st, mem[i])
-						if unread != "" && cd.Mem && cd.Spec == unread {
-							ok, v = false, "unreadable"
-						}
-						vals, holds = append(vals, v), append(holds, ok)
-						all = all && ok
-					}
-					if all {
-						return c.waitDone(conds, vals, holds, xsince(start), true, s)
-					}
-					if xnow().Add(poll).After(end) {
-						break
-					}
-					xslp(poll)
+				if all {
+					return c.waitDone(conds, vals, holds, xsince(start), true, s)
 				}
-				if !answered {
-					return c.Down(s, "unicast "+s.Plan.Conf.ConsoleIP)
+				if xnow().Add(poll).After(end) {
+					break
 				}
-				if silent {
-					c.Errorf("xbx: the console went silent before the timeout\n")
-				}
-				code := c.waitDone(conds, vals, holds, xsince(start), false, s)
-				if silent {
-					return ExitDown
-				}
-				return code
-			})
-		},
+				xslp(poll)
+			}
+			if !answered {
+				return c.Down(s, "unicast "+s.Plan.Conf.ConsoleIP)
+			}
+			if silent {
+				c.Errorf("xbx: the console went silent before the timeout\n")
+			}
+			code := c.waitDone(conds, vals, holds, xsince(start), false, s)
+			if silent {
+				return ExitDown
+			}
+			return code
+		})
 	})
 }
 
@@ -212,8 +181,7 @@ func (c *Ctx) waitDone(conds []cond, vals xss, holds []bool, took xdur, ok bool,
 	c.Detail = xsp("took=%.2fs ok=%v", took.Seconds(), ok)
 	if ok {
 		xfp(&b, "all conditions held after %.2f s\n", took.Seconds())
-		c.Emit(M{"ok": true, "waited_s": took.Seconds(), "conditions": rows}, b.String())
-		return ExitOK
+		return c.ok(M{"waited_s": took.Seconds(), "conditions": rows}, b.String())
 	}
 	xfp(&b, "timed out after %.1f s\n", took.Seconds())
 	if c.JSON {

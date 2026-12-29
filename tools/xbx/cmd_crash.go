@@ -38,9 +38,7 @@ func crashStatus(c *Ctx, pos xss, live bool) int {
 		var addrs xus
 		for i, name := range crashSyms {
 			va, err := sym(name)
-			if err != nil {
-				return c.RefuseErr("no-symbols", err)
-			}
+			mustROK("no-symbols", err)
 			n := 1
 			if i == 0 {
 				n = rbWords
@@ -93,19 +91,14 @@ func crashLive(c *Ctx) int {
 		for _, n := range liveSyms {
 			if sym == nil {
 				missing = append(missing, n)
-				continue
-			}
-			va, err := sym(n)
-			if err != nil {
+			} else if va, err := sym(n); err != nil {
 				missing = append(missing, n)
-				continue
+			} else {
+				reqs, names = append(reqs, PeekReq{va, 4}), append(names, n)
 			}
-			reqs = append(reqs, PeekReq{Addr: va, Len: 4})
-			names = append(names, n)
 		}
 		for _, rg := range liveRegs {
-			reqs = append(reqs, PeekReq{Addr: rg.a, Len: 4})
-			names = append(names, rg.n)
+			reqs, names = append(reqs, PeekReq{rg.a, 4}), append(names, rg.n)
 		}
 		res := mustS(s.X.Peek(reqs, s.Deadline))
 		code, txt := ExitOK, ""
@@ -113,8 +106,7 @@ func crashLive(c *Ctx) int {
 		for i, r := range res {
 			m := M{"name": names[i], "addr": xsp("0x%08x", r.Addr)}
 			if r.Status != 0 || len(r.Data) < 4 {
-				code = ExitFailed
-				m["error"] = "unreadable"
+				code, m["error"] = ExitFailed, "unreadable"
 				txt += xsp("%-18s 0x%08x  unreadable\n", names[i], r.Addr)
 			} else {
 				v := le32(r.Data, 0)
@@ -134,42 +126,22 @@ func crashLive(c *Ctx) int {
 }
 
 func init() {
-	register(&Cmd{
-		Name:  "crash status",
-		Short: "show the recovery block and recovery-shell state",
-		Usage: "xbx --ticket N crash status [--live]",
-		Help: `
+	regS("crash status", "show the recovery block and recovery-shell state", "xbx --ticket N crash status [--live]", `
 Decodes H7RB recovery block & shell state, or takes a batched --live health snapshot (dev globals + NV2A regs).
 Example: xbx --ticket 628 crash status --live --json
-Exit codes: 0 ok; 1 unreadable; 2 refused; 3 console down.`,
-		Setup: func(fs xfs) xrun {
-			live := fs.Bool("live", false, "one batched Peek() health snapshot of dev globals and NV2A PFIFO/PGRAPH")
-			return func(c *Ctx, pos xss) int { return crashStatus(c, pos, *live) }
-		},
+Exit codes: 0 ok; 1 unreadable; 2 refused; 3 console down.`, func(fs xfs) xrun {
+		live := fs.Bool("live", false, "batched Peek snapshot of dev globals + NV2A regs")
+		return func(c *Ctx, pos xss) int { return crashStatus(c, pos, *live) }
 	})
-	register(&Cmd{
-		Name:  "crash dump",
-		Short: "decode a saved H7CR crash record file (offline)",
-		Usage: "xbx crash dump FILE",
-		Help: `
+	regR("crash dump", "decode a saved H7CR crash record file (offline)", "xbx crash dump FILE", `
 Validates and prints a saved 1024-byte H7CR crash record locally (offline).
 Example: xbx crash dump crash.bin --json
-Exit codes: 0 decoded; 1 invalid/unreadable; 2 refused.`,
-		Run: func(c *Ctx, pos xss) int {
-			if len(pos) != 1 {
-				return c.Refuse("bad-args", "crash dump takes one FILE argument (see: xbx crash dump --help)")
-			}
-			b, err := xrf(pos[0])
-			if err != nil {
-				return c.Fail(xsp("crash dump: %v", err))
-			}
-			d, err := decodeCrashDump(b)
-			if err != nil {
-				return c.Fail(err.Error())
-			}
-			c.Detail = xsp("trigger=%d eip=0x%08x crumbs=%d", d.Trigger, d.Regs[8], len(d.Crumbs))
-			c.Emit(M{"ok": true, "dump": d}, d.text())
-			return ExitOK
-		},
+Exit codes: 0 decoded; 1 invalid/unreadable; 2 refused.`, func(c *Ctx, pos xss) int {
+		if len(pos) != 1 {
+			return c.Refuse("bad-args", "crash dump takes one FILE argument (see: xbx crash dump --help)")
+		}
+		d := must(decodeCrashDump(must(xrf(pos[0]))))
+		c.Detail = xsp("trigger=%d eip=0x%08x crumbs=%d", d.Trigger, d.Regs[8], len(d.Crumbs))
+		return c.ok(M{"dump": d}, d.text())
 	})
 }

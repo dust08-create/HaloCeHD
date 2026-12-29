@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"hash/crc32"
 	"math"
@@ -59,20 +58,20 @@ type CrashVerifyReport struct {
 
 func leF32(b xbs, o int) float32 { return math.Float32frombits(le32(b, o)) }
 
-func decodeCrashExt(b xbs) (CrashExt, error) {
-	var e CrashExt
+func decodeCrashExt(b xbs) (e CrashExt, err error) {
+	defer catch(&err)
 	if len(b) < pktExtSize {
-		return e, xef("crash ext: %d bytes, want at least %d", len(b), pktExtSize)
+		bail("crash ext: %d bytes, want at least %d", len(b), pktExtSize)
 	}
 	b = b[:pktExtSize]
 	if m := le32(b, 0); m != pktExtMagic {
-		return e, xef("crash ext: bad magic 0x%08x", m)
+		bail("crash ext: bad magic 0x%08x", m)
 	}
 	if v, sz := le16(b, 4), le16(b, 6); v != pktExtVersion || sz != pktExtSize {
-		return e, xef("crash ext: version %d size %d", v, sz)
+		bail("crash ext: version %d size %d", v, sz)
 	}
 	if got, want := crc32.ChecksumIEEE(b[0x10:]), le32(b, 8); got != want {
-		return e, xef("crash ext: crc32 0x%08x != 0x%08x", got, want)
+		bail("crash ext: crc32 0x%08x != 0x%08x", got, want)
 	}
 	e.ReportID, e.BSPIdx, e.SceneFlags, e.GovAllow, e.GovResSteps = le32(b, 0x0C), le32(b, 0x78), le32(b, 0x7C), le32(b, 0x98), le32(b, 0x9C)
 	e.MapName, e.BuildTag = xtrr(string(b[0x10:0x30]), "\x00"), xtrr(string(b[0x30:0x40]), "\x00")
@@ -86,7 +85,7 @@ func decodeCrashExt(b xbs) (CrashExt, error) {
 	for i := range e.FrameTimesMS {
 		e.FrameTimesMS[i] = le32(b, 0xA0+4*i)
 	}
-	return e, nil
+	return
 }
 
 type verifyCrashOpts struct {
@@ -118,7 +117,7 @@ func verifyCrashPacket(raw xbs, opts verifyCrashOpts) (rep CrashVerifyReport, re
 		fail("%s", err)
 		return
 	}
-	if !bytes.Equal(raw[0x024:0x034], raw[crashSize+0x030:crashSize+0x040]) {
+	if !xbeq(raw[0x024:0x034], raw[crashSize+0x030:crashSize+0x040]) {
 		fail("seal mismatch: ext.build_tag != rec.build_tag")
 		return
 	}
@@ -180,52 +179,32 @@ func (r CrashVerifyReport) summary(rec CrashDump) string {
 }
 
 func init() {
-	register(&Cmd{
-		Name:  "verify-crash",
-		Short: "verify a pulled 1536-byte H7PK CRASH.BIN offline and emit receipt JSON",
-		Usage: "xbx verify-crash --in CRASH.BIN [--case NAME] [--expect-vector N] [--expect-cr2] [--expect-map SUBSTR] [--out receipt.json]",
-		Help: `
-Decodes a 1536-byte H7PK crash packet (1024 B H7CR v1 + 512 B H7CP repro trailer),
-validates magic, version, size, and both IEEE CRC-32 checksums, checks optional
-cause/scene expectations, prints a diagnostic + scene summary, and optionally
-writes a JSON receipt entry compatible with tools/h7/check_hw_proof.go.
-
-Offline: no seat, no console.
+	regS("verify-crash", "verify a pulled 1536-byte H7PK CRASH.BIN offline and emit receipt JSON", "xbx verify-crash --in CRASH.BIN [--case NAME] [--expect-vector N] [--expect-cr2] [--expect-map SUBSTR] [--out receipt.json]", `
+Decodes and validates a 1536-byte H7PK crash packet offline and writes receipt JSON.
 Example: xbx verify-crash --in CRASH.BIN --case pf_null --expect-vector 14 --expect-cr2 --out pf_null.json
-Exit codes: 0 valid and expectations met; 1 invalid packet or failed expectation; 2 bad arguments.`,
-		Setup: func(fs xfs) xrun {
-			inPath := fs.String("in", "", "path to pulled 1536-byte H7PK CRASH.BIN")
-			caseName := fs.String("case", "", "logical crash case name for receipt output")
-			expectVec := fs.Int("expect-vector", -1, "expected x86 exception vector (negative disables check)")
-			expectCR2 := fs.Bool("expect-cr2", false, "require non-zero CR2 faulting linear address")
-			expectMap := fs.String("expect-map", "", "require H7CP map_name to contain substring")
-			outPath := fs.String("out", "", "optional path to write JSON receipt report")
-			return func(c *Ctx, pos xss) int {
-				if len(pos) > 0 || *inPath == "" {
-					return c.Refuse("bad-args", "verify-crash requires --in CRASH.BIN (see: xbx verify-crash --help)")
-				}
-				raw, err := xrf(*inPath)
-				if err != nil {
-					return c.Fail(xsp("verify-crash: %v", err))
-				}
-				rep, rec, _ := verifyCrashPacket(raw, verifyCrashOpts{*caseName, *inPath, *expectMap, *expectVec, *expectCR2})
-				if *outPath != "" {
-					jb, mErr := json.MarshalIndent(rep, "", "  ")
-					if mErr != nil {
-						return c.Fail(xsp("verify-crash: marshal receipt: %v", mErr))
-					}
-					if wErr := xwf(*outPath, append(jb, '\n'), 0644); wErr != nil {
-						return c.Fail(xsp("verify-crash: write receipt: %v", wErr))
-					}
-				}
-				ok := len(rep.Errors) == 0
-				c.Detail = xsp("case=%s ok=%t vec=%d eip=%s map=%q", rep.Case, ok, rep.Vector, rep.EIP, rep.MapName)
-				c.Emit(M{"ok": ok, "report": rep}, rep.summary(rec))
-				if !ok {
-					return ExitFailed
-				}
-				return ExitOK
+Exit codes: 0 valid and expectations met; 1 invalid packet or failed expectation; 2 bad arguments.`, func(fs xfs) xrun {
+		inPath := fs.String("in", "", "path to CRASH.BIN")
+		caseName := fs.String("case", "", "case name")
+		expectVec := fs.Int("expect-vector", -1, "expected vector")
+		expectCR2 := fs.Bool("expect-cr2", false, "require non-zero CR2")
+		expectMap := fs.String("expect-map", "", "expected map substring")
+		outPath := fs.String("out", "", "receipt JSON path")
+		return func(c *Ctx, pos xss) int {
+			if len(pos) > 0 || *inPath == "" {
+				return c.Refuse("bad-args", "verify-crash requires --in CRASH.BIN (see: xbx verify-crash --help)")
 			}
-		},
+			raw := must(xrf(*inPath))
+			rep, rec, _ := verifyCrashPacket(raw, verifyCrashOpts{*caseName, *inPath, *expectMap, *expectVec, *expectCR2})
+			if *outPath != "" {
+				mustOK(xwf(*outPath, append(must(json.MarshalIndent(rep, "", "  ")), '\n'), 0644))
+			}
+			ok := len(rep.Errors) == 0
+			c.Detail = xsp("case=%s ok=%t vec=%d eip=%s map=%q", rep.Case, ok, rep.Vector, rep.EIP, rep.MapName)
+			c.Emit(M{"ok": ok, "report": rep}, rep.summary(rec))
+			if !ok {
+				return ExitFailed
+			}
+			return ExitOK
+		}
 	})
 }

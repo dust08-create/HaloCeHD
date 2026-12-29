@@ -1,7 +1,5 @@
 package main
 
-import ()
-
 // The screen id: which widget (menu page) is on top, read from the console's memory with peeks.
 // The UI keeps a list of open widgets at the cell screen_top_addr (RE ledger: widget_render_all
 // DAT_002e4000; q_is_string_equal 0xCEC30 compares the top widget's name with "the_main_menu" when
@@ -9,14 +7,12 @@ import ()
 // The addresses are rows of data/timings.tsv, not Go code.
 
 // Addr reads an address key (a number, 0x hex allowed).
-func (t Timings) Addr(key string) (uint32, error) {
-	v, err := t.raw(key)
-	if err != nil {
-		return 0, err
-	}
+func (t Timings) Addr(key string) (_r0 uint32, err error) {
+	defer catch(&err)
+	v := try(t.raw(key))
 	n, err := xpu(v, 0, 32)
 	if err != nil {
-		return 0, xef("data/timings.tsv key %q: %v", key, err)
+		bail("data/timings.tsv key %q: %v", key, err)
 	}
 	return uint32(n), nil
 }
@@ -44,52 +40,30 @@ func (sc Screen) String() string {
 }
 
 // Screen reads the id of the top widget with up to three peeks (the map name comes from status).
-func (s *Session) Screen() (Screen, error) {
-	var sc Screen
-	topA, err := s.Timings.Addr("screen_top_addr")
-	if err != nil {
-		return sc, err
-	}
-	actA, err := s.Timings.Addr("screen_active_addr")
-	if err != nil {
-		return sc, err
-	}
-	st, _, err := s.X.Status(s.Soon())
-	if err != nil {
-		return sc, err
-	}
+func (s *Session) Screen() (sc Screen, err error) {
+	defer catch(&err)
+	topA, actA := try(s.Timings.Addr("screen_top_addr")), try(s.Timings.Addr("screen_active_addr"))
+	st, _ := try2(s.status())
 	sc.Map = st.Map
 	rememberLevel(st.Map)
-	if err := s.checkBoot(st.Boot, "the menu walk"); err != nil {
-		return sc, err
-	}
-	r, err := s.X.Peek([]PeekReq{{topA, 4}, {actA, 1}}, s.Soon())
-	if err != nil {
-		return sc, err
-	}
+	tryOK(s.checkBoot(st.Boot, "the menu walk"))
+	r := try(s.X.Peek(xpr{{topA, 4}, {actA, 1}}, s.Soon()))
 	if r[0].Status != 0 || r[1].Status != 0 {
 		sc.Note = "the widget cells are not readable"
-		return sc, nil
+		return
 	}
 	sc.Top, sc.Active = le32(r[0].Data, 0), r[1].Data[0] == 1
 	if sc.Top == 0 || !sc.Active {
-		return sc, nil
+		return
 	}
-	d, ok, err := s.X.peek1(sc.Top+4, 4, s.Soon())
-	if err != nil {
-		return sc, err
-	}
+	d, ok := try2(s.peek1(sc.Top+4, 4))
 	if !ok || le32(d, 0) == 0 {
 		sc.Note = "the top widget has no name"
-		return sc, nil
+		return
 	}
-	d, ok, err = s.X.peek1(le32(d, 0), 48, s.Soon())
-	if err != nil {
-		return sc, err
-	}
-	if !ok {
+	if d, ok = try2(s.peek1(le32(d, 0), 48)); !ok {
 		sc.Note = "the widget name is not readable"
-		return sc, nil
+		return
 	}
 	sc.ID = cstr(d)
 	for _, ch := range sc.ID {
@@ -98,7 +72,7 @@ func (s *Session) Screen() (Screen, error) {
 			break
 		}
 	}
-	return sc, nil
+	return
 }
 
 // WaitScreen polls the screen id until it is want (any non-empty screen when want is "*") or the wait is over.

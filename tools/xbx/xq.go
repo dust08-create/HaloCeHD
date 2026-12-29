@@ -11,32 +11,23 @@ import (
 // script line and a live command are the same thing. The wire format is in the xq.c header; the
 // numbers below are its.
 
-// Entry kinds.
 const (
-	qkPad   = 1
-	qkShot  = 2
-	qkScene = 3
-	qkMap   = 4
+	qkPad = iota + 1
+	qkShot
+	qkScene
+	qkMap
 	qkFlush = 7
 )
-
-// Entry flags.
 const (
-	qfRel       = 1 // frame is relative to the console's Present counter now
-	qfMask      = 2 // PAD: also set the port's fake-pad mask bit (the console has no real pad)
-	qfRelease   = 4 // PAD: release the port now
-	qfClearMask = 8 // PAD with qfRelease: also clear port's fake-pad mask bit
+	qfRel = 1 << iota
+	qfMask
+	qfRelease
+	qfClearMask
 )
-
-// Shot sizes (the entry's a field).
 const (
-	shotHalf = 0 // 640x360 at 720p
-	shotTiny = 1 // 320x180
-	shotFull = 2
-)
-
-// Console status words of the queue ops.
-const (
+	shotHalf = iota
+	shotTiny
+	shotFull
 	qeFull   = 0x50
 	qeNoGrab = 0x51
 )
@@ -76,22 +67,17 @@ type QueueAck struct {
 
 // Queue puts up to 16 entries into the console's table. The console refuses a full table whole.
 func (x *XL) Queue(es []qEntry, deadline xtm) (a QueueAck, err error) {
+	defer catch(&err)
 	if len(es) == 0 || len(es) > 16 {
-		return a, xef("queue: %d entries (1 to 16 per datagram)", len(es))
+		bail("queue: %d entries (1 to 16 per datagram)", len(es))
 	}
-	res, err := x.callNamed("queue", encodeQueue(es), deadline)
-	if err != nil {
-		return
-	}
+	res := try(x.callNamed("queue", encodeQueue(es), deadline))
 	if len(res.Payload) >= 4 && le32(res.Payload, 0) == qeFull {
-		return a, xef("the console's frame queue is full (64 entries waiting): wait, or flush it")
+		bail("the console's frame queue is full (64 entries waiting): wait, or flush it")
 	}
-	p, err := check(res.Op, res)
-	if err != nil {
-		return
-	}
+	p := try(check(res.Op, res))
 	if len(p) < 16 {
-		return a, xef("queue reply of %d bytes is too short", len(p))
+		bail("queue reply of %d bytes is too short", len(p))
 	}
 	return QueueAck{le32(p, 4), le32(p, 8), le32(p, 12)}, nil
 }
@@ -114,11 +100,9 @@ func parseQstat(p xbs) (*QInfo, error) {
 	if len(p) < 72 {
 		return nil, xef("qstat reply of %d bytes is too short (want 72)", len(p))
 	}
-	q := &QInfo{Presents: le32(p, 4), Depth: le32(p, 8), Act: le32(p, 12), Attr: le32(p, 16), Rn: le32(p, 20),
-		GID: le32(p, 24), GState: le32(p, 28), GW: le32(p, 32), GH: le32(p, 36), GMode: le32(p, 40),
-		GBytes: le32(p, 44), GFrame: le32(p, 48), GTag: le32(p, 52), GpuUS: le32(p, 56), CpuUS: le32(p, 60), TotUS: le32(p, 64)}
-	n := int(le32(p, 68))
-	for i := 0; i < n && 72+20*i+20 <= len(p); i++ {
+	w := func(i int) uint32 { return le32(p, 4+4*i) }
+	q := &QInfo{w(0), w(1), w(2), w(3), w(4), w(5), w(6), w(7), w(8), w(9), w(10), w(11), w(12), w(13), w(14), w(15), nil}
+	for i, n := 0, int(w(16)); i < n && 92+20*i <= len(p); i++ {
 		o := 72 + 20*i
 		q.Res = append(q.Res, QRes{le32(p, o), le32(p, o+4), le32(p, o+8), le32(p, o+12), le32(p, o+16)})
 	}
@@ -206,14 +190,12 @@ type grabCfg struct {
 
 // FetchGrab pulls grab gid (total bytes in blocks of bs) with op gblk and collects the gdata
 // datagrams: asks in runs, at most Inflight blocks out, asks again for what is missing.
-func (x *XL) FetchGrab(gid uint32, total, bs int, cfg grabCfg) (xbs, error) {
+func (x *XL) FetchGrab(gid uint32, total, bs int, cfg grabCfg) (_r0 xbs, err error) {
+	defer catch(&err)
 	if bs <= 0 {
 		bs = 1280
 	}
-	sink, closeSink, err := x.openSink("gdata", "gblk", 4096)
-	if err != nil {
-		return nil, err
-	}
+	sink, closeSink := try2(x.openSink("gdata", "gblk", 4096))
 	defer closeSink()
 	dataOp, reqOp := sink.dataOp, sink.reqOp
 	nb := (total + bs - 1) / bs
@@ -226,7 +208,7 @@ func (x *XL) FetchGrab(gid uint32, total, bs int, cfg grabCfg) (xbs, error) {
 	defer timer.Stop()
 	for ngot < nb {
 		if xnow().After(end) {
-			return nil, xef("picture fetch: %d of %d blocks after %v", ngot, nb, cfg.Total)
+			bail("picture fetch: %d of %d blocks after %v", ngot, nb, cfg.Total)
 		}
 		now := xnow()
 		resendable := func(i int) bool { return !got[i] && (asked[i].IsZero() || now.Sub(asked[i]) >= cfg.Resend) }

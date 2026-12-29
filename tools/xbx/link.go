@@ -14,7 +14,7 @@ import (
 var errPortBusy = errors.New("port busy")
 
 func isAddrInUse(err error) bool {
-	if errors.Is(err, syscall.EADDRINUSE) {
+	if xis(err, syscall.EADDRINUSE) {
 		return true
 	}
 	// Windows: WSAEADDRINUSE 10048 ("Only one usage of each socket address").
@@ -55,7 +55,7 @@ func startRx(conn net.PacketConn) <-chan rxPkt {
 		for {
 			n, from, err := conn.ReadFrom(buf)
 			if err != nil {
-				if errors.Is(err, net.ErrClosed) {
+				if xis(err, net.ErrClosed) {
 					return
 				}
 				continue // Windows reports ICMP port-unreachable here; keep reading
@@ -83,10 +83,8 @@ type linkPlan struct {
 // planLink reads agent/config.json and picks the adapter on the console's subnet.
 // A refusal (bad ip, no adapter) comes back as refuseCode != "".
 func planLink(bind string) (p linkPlan, refuseCode string, err error) {
-	cfg, err := loadConfig()
-	if err != nil {
-		return p, "", err
-	}
+	defer catch(&err)
+	cfg := try(loadConfig())
 	cip := net.ParseIP(cfg.ConsoleIP).To4()
 	if cip == nil {
 		return p, "bad-ip", xef("console_ip %q is not an IPv4 address", cfg.ConsoleIP)
@@ -94,10 +92,7 @@ func planLink(bind string) (p linkPlan, refuseCode string, err error) {
 	if bind == "" {
 		bind = cfg.Bind
 	}
-	ads, err := listAdapters()
-	if err != nil {
-		return p, "", err
-	}
+	ads := try(listAdapters())
 	l, err := selectLink(ads, cip, bind)
 	if err != nil {
 		return p, "no-adapter", err

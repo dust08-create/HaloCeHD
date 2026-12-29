@@ -57,16 +57,10 @@ type Session struct {
 // dialXL loads timings, resolves the console link, binds the UDP socket (retrying port-busy when
 // waitBusy is true), and returns an open XL link. If refusal != "", refusal is the refusal code.
 func dialXL(bind string, waitBusy bool) (t Timings, plan linkPlan, port int, x *XL, refusal string, err error) {
-	if t, err = loadTimings(); err != nil {
-		return
-	}
-	rc, err := loadRTOCfg(t)
-	if err != nil {
-		return
-	}
-	if port, err = t.Int("xl_port"); err != nil {
-		return
-	}
+	defer catch(&err)
+	t = try(loadTimings())
+	rc := try(loadRTOCfg(t))
+	port = try(t.Int("xl_port"))
 	var (
 		conn     net.PacketConn
 		uni, bcA *net.UDPAddr
@@ -81,11 +75,7 @@ func dialXL(bind string, waitBusy bool) (t Timings, plan linkPlan, port int, x *
 		}
 		conn, err = bindUDP(plan.Link.Local, port)
 		if waitBusy && xis(err, errPortBusy) {
-			in, ierr := t.Ints("port_busy_retries", "port_busy_ms")
-			if ierr != nil {
-				err = ierr
-				return
-			}
+			in := try(t.Ints("port_busy_retries port_busy_ms"))
 			// The previous xbx command may still be closing its socket (seen on hardware, back to back): ask again.
 			for i := 0; i < in[0] && xis(err, errPortBusy); i++ {
 				xslp(xdur(in[1]) * xms)
@@ -96,9 +86,7 @@ func dialXL(bind string, waitBusy bool) (t Timings, plan linkPlan, port int, x *
 				return
 			}
 		}
-		if err != nil {
-			return
-		}
+		tryOK(err)
 		uni, bcA = &net.UDPAddr{IP: plan.CIP, Port: port}, &net.UDPAddr{IP: net.IPv4bcast, Port: port}
 	}
 	return t, plan, port, newXL(conn, plan.CIP, uni, bcA, rc), "", nil
@@ -215,7 +203,22 @@ var linkOverride func(port int) (conn net.PacketConn, plan linkPlan, uni, bc *ne
 
 // Soon is a fresh deadline of one --timeout from now: each step of a longer command (a chain of
 // jobs, a transfer's closing wait) gets its own, instead of sharing the one set at open.
-func (s *Session) Soon() xtm { return xnow().Add(s.Timeout) }
+func (s *Session) Soon() xtm                             { return xnow().Add(s.Timeout) }
+func (s *Session) status() (StatusInfo, xlResult, error) { return s.X.Status(s.Soon()) }
+func (s *Session) pull(si StreamInfo, a int, b uint32) (PullRes, error) {
+	return s.X.Pull(si, a, b, s.Soon())
+}
+func (s *Session) queue(es []qEntry) (QueueAck, error)      { return s.X.Queue(es, s.Soon()) }
+func (s *Session) peek1(a uint32, n int) (xbs, bool, error) { return s.X.peek1(a, n, s.Soon()) }
+func (s *Session) poke1(a uint32, d xbs, tag string) error  { return s.X.poke1(a, d, tag, s.Soon()) }
+func (s *Session) pokeU32(a, v uint32, tag string) error    { return s.poke1(a, appendU32(nil, v), tag) }
+func (s *Session) peekU32(a uint32) (uint32, bool, error) {
+	b, ok, err := s.peek1(a, 4)
+	if err != nil || !ok || len(b) != 4 {
+		return 0, false, err
+	}
+	return le32(b, 0), true, nil
+}
 
 // errorsIsDown: the error is "no reply" (the console is down), not a refusal by the console.
 func errorsIsDown(err error) bool { return xis(err, errTimeout) }

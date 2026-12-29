@@ -62,14 +62,12 @@ func (s *Session) RenameDir(from, to string, deadline time.Time) error {
 }
 
 // RmTree deletes a file, or a folder with everything below it.
-func (s *Session) RmTree(e LsEntry) error {
+func (s *Session) RmTree(e LsEntry) (err error) {
+	defer catch(&err)
 	if !e.Dir {
 		return s.Rm(e.Path, false, s.Soon())
 	}
-	es, err := s.Walk(e.Path, s.Soon())
-	if err != nil {
-		return err
-	}
+	es := try(s.Walk(e.Path, s.Soon()))
 	for _, x := range es { // nothing of a tree that holds a saves folder is deleted, not even the files around it: the caller reports it as left
 		if err := s.savesGuard(x.Path); err != nil {
 			return xef("left alone, not deleted: %w", err)
@@ -77,9 +75,7 @@ func (s *Session) RmTree(e LsEntry) error {
 	}
 	slices.SortFunc(es, func(a, b LsEntry) int { return len(b.Path) - len(a.Path) }) // deepest first
 	for _, x := range es {
-		if err := s.Rm(x.Path, x.Dir, s.Soon()); err != nil {
-			return err
-		}
+		tryOK(s.Rm(x.Path, x.Dir, s.Soon()))
 	}
 	return s.Rm(e.Path, true, s.Soon())
 }
@@ -88,7 +84,7 @@ func (s *Session) runningScratch(e LsEntry) bool {
 	if e.Dir || s.Hello.Tag == "" {
 		return false
 	}
-	return strings.EqualFold(path.Base(normRemote(e.Path)), s.Hello.Tag+".xbe")
+	return xeq(path.Base(normRemote(e.Path)), s.Hello.Tag+".xbe")
 }
 
 func sceneProtected(prot xmb, f DevFolder, e LsEntry) bool {
@@ -179,28 +175,20 @@ func (s *Session) MakeRoom(name string, count int, bytes int64, prot xmb) (*Swee
 	return res, nil
 }
 
-// Sweep runs the four steps above.
-func (s *Session) Sweep(o SweepOpts) (*SweepResult, error) {
-	res := &SweepResult{}
-	root, err := s.Ls("", s.Soon())
-	if err != nil {
-		return nil, err
-	}
-	mirror := mirrorNames()
-	legacyKept := 0
-	for _, e := range root {
+func (s *Session) Sweep(o SweepOpts) (res *SweepResult, err error) {
+	defer catch(&err)
+	res = &SweepResult{}
+	mirror, legacyKept := mirrorNames(), 0
+	for _, e := range try(s.Ls("", s.Soon())) {
 		cls, to := classifyRoot(e.Path, e.Dir, mirror)
-		it := RootItem{Name: e.Path, Size: e.Size, Dir: e.Dir, Class: cls, To: to}
+		it := RootItem{e.Path, e.Size, e.Dir, cls, to}
 		res.Root = append(res.Root, it)
-		switch cls {
-		case clsStray:
+		if cls == clsStray {
 			res.Strays = append(res.Strays, it)
-		case clsLegacy:
-			if !s.NewLayout() { // the running build still writes and reads these names: moving them would strand them (rollout, #700 review)
+		} else if cls == clsLegacy {
+			if !s.NewLayout() {
 				legacyKept++
-				continue
-			}
-			if !s.moveLegacy(e, to, o, res) {
+			} else if !s.moveLegacy(e, to, o, res) {
 				it.Class = clsStray
 				res.Strays = append(res.Strays, it)
 			}
@@ -209,39 +197,36 @@ func (s *Session) Sweep(o SweepOpts) (*SweepResult, error) {
 	if legacyKept > 0 {
 		res.Notes = append(res.Notes, xsp("%d old-layout file(s) stay in the root: the running build predates the h720dev folders (its symbols have no dd_room); the move runs once a build with #700 is deployed", legacyKept))
 	}
-	// orphans a cut copy leaves in the owned folders, then the caps
-	if es, err := s.Ls("core", s.Soon()); err == nil {
+	if es, e := s.Ls("core", s.Soon()); e == nil {
 		for _, e := range es {
-			if !e.Dir && strings.EqualFold(e.Path, "core/core.tmp") {
+			if !e.Dir && xeq(e.Path, "core/core.tmp") {
 				s.removeOrphan(e, o, res)
 			}
 		}
-	} else if !missingFolder(err) {
-		return res, err
+	} else if !missingFolder(e) {
+		return res, e
 	}
 	for _, f := range devFolders {
-		es, err := s.Ls(devRoot+"/"+f.Name, s.Soon())
-		if err != nil {
-			if missingFolder(err) {
+		es, e := s.Ls(devRoot+"/"+f.Name, s.Soon())
+		if e != nil {
+			if missingFolder(e) {
 				continue
 			}
-			return res, err
+			return res, e
 		}
 		var keep []LsEntry
 		for _, e := range es {
 			if !e.Dir && xsuf(xlow(e.Path), ".tmp") {
 				s.removeOrphan(e, o, res)
-				continue
+			} else {
+				keep = append(keep, e)
 			}
-			keep = append(keep, e)
 		}
 		if f.Name == "xbx" && o.Wipe {
 			for _, e := range keep {
 				if s.runningScratch(e) {
 					res.Notes = append(res.Notes, xsp("kept running scratch image %s (build %s)", e.Path, s.Hello.Tag))
-					continue
-				}
-				if s.rmNote(e, o.Dry, res) {
+				} else if s.rmNote(e, o.Dry, res) {
 					res.Wiped++
 				}
 			}
@@ -249,13 +234,13 @@ func (s *Session) Sweep(o SweepOpts) (*SweepResult, error) {
 		}
 		s.rotateDev(f, keep, f.Entries, f.Bytes, o, res)
 	}
-	if free, _, err := s.Df(s.Soon()); err == nil {
+	if free, _, e := s.Df(s.Soon()); e == nil {
 		res.Free = free
 		if free < devFloor {
 			s.underFloor(o, res)
 		}
 	}
-	return res, nil
+	return
 }
 
 func (s *Session) removeOrphan(e LsEntry, o SweepOpts, res *SweepResult) {
@@ -310,8 +295,8 @@ func (s *Session) underFloor(o SweepOpts, res *SweepResult) {
 		res.Notes = append(res.Notes, xsp("the volume has %d MiB free, under the %d MiB floor: a real run drops the oldest dev files", res.Free>>20, devFloor>>20))
 		return
 	}
-	for _, name := range (xss{"xbx", "burst", "telem", "rec", "boot"}) {
-		for i := 0; i < 64; i++ {
+	for _, name := range xfields("xbx burst telem rec boot") {
+		for range 64 {
 			es, err := s.Ls(devRoot+"/"+name, s.Soon())
 			if err != nil || len(es) == 0 {
 				break

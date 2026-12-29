@@ -40,45 +40,40 @@ func physToKVA(p uint32) uint32 {
 	return 0x80000000 | p&0x07FFFFFF
 }
 
-func evalAudioHealth(peek func(addr uint32, n int) (xbs, bool, error), sleep func(xdur), window xdur, allowSilent bool) (AudioReport, error) {
-	rep := AudioReport{Errors: xss{}}
+func evalAudioHealth(peek func(uint32, int) (xbs, bool, error), sleep func(xdur), window xdur, allowSilent bool) (rep AudioReport, err error) {
+	defer catch(&err)
+	rep.Errors = xss{}
 	addErr := func(f string, a ...any) { rep.Errors = append(rep.Errors, xsp(f, a...)) }
-	rd := func(a ...uint32) (xus, bool, error) {
+	rd := func(a ...uint32) (xus, bool) {
 		o := make(xus, len(a))
 		for i, x := range a {
-			b, ok, err := peek(x, 4)
-			if err != nil || !ok || len(b) < 4 {
-				return nil, false, err
+			b, ok := try2(peek(x, 4))
+			if !ok || len(b) < 4 {
+				return nil, false
 			}
 			o[i] = le32(b, 0)
 		}
-		return o, true, nil
+		return o, true
 	}
-	r, ok, err := rd(ac97GlobCnt, ac97GlobSta, ac97PCMOutBDBAR, ac97PCMOutCIV, ac97PCMOutPICB)
+	r, ok := rd(ac97GlobCnt, ac97GlobSta, ac97PCMOutBDBAR, ac97PCMOutCIV, ac97PCMOutPICB)
 	if !ok {
-		if err == nil {
-			addErr("AC97 MMIO registers unreadable (0xFEC00110..0xFEC00130)")
-		}
-		return rep, err
+		addErr("AC97 MMIO registers unreadable (0xFEC00110..0xFEC00130)")
+		return
 	}
 	rep.GlobCnt, rep.GlobSta, rep.BDBAR = r[0], r[1], r[2]
 	rep.CIV0, rep.LVI, rep.PICB0 = uint8(r[3]&0x1F), uint8(r[3]>>8&0x1F), uint16(r[4])
 	sr0, cr0 := uint16(r[3]>>16), uint8(r[4]>>24)
-	rep.AC97Ready = r[0]&2 != 0 && r[1]&0x100 != 0
-	if !rep.AC97Ready {
+	if rep.AC97Ready = r[0]&2 != 0 && r[1]&0x100 != 0; !rep.AC97Ready {
 		addErr("AC97 link/codec not ready (glob_cnt=%#x glob_sta=%#x)", r[0], r[1])
 	}
 	sleep(window)
-	r2, ok, err := rd(ac97PCMOutCIV, ac97PCMOutPICB)
+	r2, ok := rd(ac97PCMOutCIV, ac97PCMOutPICB)
 	if !ok {
-		if err == nil {
-			addErr("AC97 second DMA sample unreadable")
-		}
-		return rep, err
+		addErr("AC97 second DMA sample unreadable")
+		return
 	}
 	rep.CIV1, rep.PICB1 = uint8(r2[0]&0x1F), uint16(r2[1])
-	sr1, cr1 := uint16(r2[0]>>16), uint8(r2[1]>>24)
-	bdOK := r[2] > 0 && r[2] < 0x08000000
+	sr1, cr1, bdOK := uint16(r2[0]>>16), uint8(r2[1]>>24), r[2] > 0 && r[2] < 0x08000000
 	rep.DMARunning = cr0&1 != 0 && cr1&1 != 0 && sr1&1 == 0 && bdOK
 	rep.DMAAdvancing = rep.DMARunning && (rep.CIV0 != rep.CIV1 || rep.PICB0 != rep.PICB1)
 	if !rep.DMARunning {
@@ -88,15 +83,11 @@ func evalAudioHealth(peek func(addr uint32, n int) (xbs, bool, error), sleep fun
 	}
 	if bdOK {
 		ba := physToKVA(r[2]&^7 + uint32(rep.CIV1)*8)
-		if bd, ok, err := peek(ba, 8); err != nil {
-			return rep, err
-		} else if !ok || len(bd) < 8 {
+		if bd, ok := try2(peek(ba, 8)); !ok || len(bd) < 8 {
 			addErr("BDL entry unreadable at %#x", ba)
 		} else if bp, sc := le32(bd, 0), int(le16(bd, 4)); bp == 0 || bp >= 0x08000000 || sc < 1 {
 			addErr("invalid BDL buffer (phys=%#x samples=%d)", bp, sc)
-		} else if pcm, ok, err := peek(physToKVA(bp), min(sc*2, ac97MaxSampleB)); err != nil {
-			return rep, err
-		} else if !ok || len(pcm) < 2 {
+		} else if pcm, ok := try2(peek(physToKVA(bp), min(sc*2, ac97MaxSampleB))); !ok || len(pcm) < 2 {
 			addErr("PCM buffer unreadable at %#x", physToKVA(bp))
 		} else {
 			var sq float64
@@ -113,41 +104,35 @@ func evalAudioHealth(peek func(addr uint32, n int) (xbs, bool, error), sleep fun
 		}
 	}
 	rep.OK = len(rep.Errors) == 0
-	return rep, nil
+	return
 }
 
 func init() {
-	register(&Cmd{
-		Name:  "audio-check",
-		Short: "verify AC97 link, PCM-out DMA progress and non-zero PCM energy",
-		Usage: "xbx --ticket N audio-check [--window-ms 150] [--allow-silent]",
-		Help:  "Checks AC97 primary codec (0xFEC0012C/130), PCM-out DMA progress, and active BDL PCM energy (#1174) without pausing.",
-		Setup: func(fs xfs) xrun {
-			winMS := fs.Int("window-ms", 150, "DMA sample window ms (10..5000)")
-			allowSilent := fs.Bool("allow-silent", false, "allow zero PCM energy")
-			return func(c *Ctx, pos xss) int {
-				if len(pos) > 0 || *winMS < 10 || *winMS > 5000 {
-					return c.Refuse("bad-args", "--window-ms must be in 10..5000")
-				}
-				if code, ok := c.RequireSeat(); !ok {
-					return code
-				}
-				return c.withSession(func(s *Session) int {
-					rep := mustS(evalAudioHealth(func(a uint32, n int) (xbs, bool, error) { return s.X.peek1(a, n, s.Deadline) }, xslp, xdur(*winMS)*xms, *allowSilent))
-					rep.BuildTag = s.Hello.Tag
-					code, st := ExitOK, "OK"
-					if !rep.OK {
-						code, st = ExitFailed, "FAIL"
-					}
-					txt := xsp("audio-check %s tag=%s ac97=%v dma_run=%v dma_adv=%v civ=%d->%d picb=%d->%d peak=%d rms=%.2f\n", st, rep.BuildTag, rep.AC97Ready, rep.DMARunning, rep.DMAAdvancing, rep.CIV0, rep.CIV1, rep.PICB0, rep.PICB1, rep.PCMPeak, rep.PCMRMS)
-					for _, e := range rep.Errors {
-						txt += "  error: " + e + "\n"
-					}
-					c.Detail = xsp("%s peak=%d", st, rep.PCMPeak)
-					c.Emit(rep, txt)
-					return code
-				})
+	regS("audio-check", "verify AC97 link, PCM-out DMA progress and non-zero PCM energy", "xbx --ticket N audio-check [--window-ms 150] [--allow-silent]", "Checks AC97 primary codec (0xFEC0012C/130), PCM-out DMA progress, and active BDL PCM energy (#1174) without pausing.", func(fs xfs) xrun {
+		winMS := fs.Int("window-ms", 150, "DMA sample window ms (10..5000)")
+		allowSilent := fs.Bool("allow-silent", false, "allow zero PCM energy")
+		return func(c *Ctx, pos xss) int {
+			if len(pos) > 0 || *winMS < 10 || *winMS > 5000 {
+				return c.Refuse("bad-args", "--window-ms must be in 10..5000")
 			}
-		},
+			if code, ok := c.RequireSeat(); !ok {
+				return code
+			}
+			return c.withSession(func(s *Session) int {
+				rep := mustS(evalAudioHealth(func(a uint32, n int) (xbs, bool, error) { return s.X.peek1(a, n, s.Deadline) }, xslp, xdur(*winMS)*xms, *allowSilent))
+				rep.BuildTag = s.Hello.Tag
+				code, st := ExitOK, "OK"
+				if !rep.OK {
+					code, st = ExitFailed, "FAIL"
+				}
+				txt := xsp("audio-check %s tag=%s ac97=%v dma_run=%v dma_adv=%v civ=%d->%d picb=%d->%d peak=%d rms=%.2f\n", st, rep.BuildTag, rep.AC97Ready, rep.DMARunning, rep.DMAAdvancing, rep.CIV0, rep.CIV1, rep.PICB0, rep.PICB1, rep.PCMPeak, rep.PCMRMS)
+				for _, e := range rep.Errors {
+					txt += "  error: " + e + "\n"
+				}
+				c.Detail = xsp("%s peak=%d", st, rep.PCMPeak)
+				c.Emit(rep, txt)
+				return code
+			})
+		}
 	})
 }

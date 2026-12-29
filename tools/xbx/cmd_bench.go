@@ -2,24 +2,17 @@ package main
 
 import (
 	"bytes"
-	"cmp"
 	"crypto/sha1"
 	"debug/elf"
 	"encoding/json"
 	"errors"
 	"maps"
 	"os"
-	"os/exec"
-	"regexp"
 	"slices"
 	"strings"
-	"time"
 )
 
-// xbx bench: noise-proof console benchmark runner for #936. Measures per-scene frame time (median,
-// p95, cross-sample noise band) and CPU active time (cpu_ms median/p95, #993, so CPU regressions
-// cannot hide behind GPU-bound scenes) via the frame telemetry ring, and Release peak RAM via dv_avail_*
-// and dv_mem / dv_img (dv_mem.c), enforcing the hard Release RAM ceiling (default 118 MB).
+// xbx bench: noise-proof console benchmark runner for #936.
 
 const (
 	defaultBenchScenes = "a10_owner1,b30_warthog,dropship_shadow,c40_battle"
@@ -30,10 +23,10 @@ const (
 	benchMotionProfile = "walk_strafe_pan_v1"
 )
 
-var benchMemPressSettle = 200 * time.Millisecond
+var benchMemPressSettle = 200 * xms
 
 var (
-	benchMotionPhases = xss{"fwd", "back", "strafe_l", "strafe_r", "pan_slow", "pan_fast"}
+	benchMotionPhases = xfields("fwd back strafe_l strafe_r pan_slow pan_fast")
 	benchMotionSticks = [6][3]float64{{0, 1}, {0, -1}, {-1}, {1}, {0, 0, 0.35}, {0, 0, -1}} // LS.X, LS.Y, RS.X
 )
 
@@ -108,683 +101,549 @@ type sceneAcc struct {
 	peakMB, freeMB                           float64
 }
 
+func lookupAny(lkp func(string) (uint32, error), a, b string) (uint32, error) {
+	if v, err := lkp(a); err == nil {
+		return v, nil
+	}
+	return lkp(b)
+}
+
+func (s *Session) armGown(lkp func(string) (uint32, error), pfx string) (gcA, gfA uint32, err error) {
+	defer func() {
+		if err != nil {
+			err = xef("%s: gown_chk=2 arm: %w", pfx, err)
+		}
+	}()
+	defer catch(&err)
+	gcA = try(lookupAny(lkp, "OCC_gown_chk", "gown_chk"))
+	gfA = try(lookupAny(lkp, "OCC_gown_first", "gown_first"))
+	tryOK(s.pokeU32(gfA+28, 0, pfx+" gown_first[7] reset"))
+	tryOK(s.pokeU32(gcA, 2, pfx+" gown_chk=2"))
+	return gcA, gfA, nil
+}
+
+func (s *Session) checkGown(gfA uint32, pfx string, total *uint32) error {
+	b, ok, err := s.peek1(gfA, 32)
+	if err != nil || !ok || len(b) != 32 {
+		return xef("%s: peek gown_first failed: ok=%v len=%d err=%v", pfx, ok, len(b), err)
+	}
+	if tot := le32(b, 28); tot > 0 {
+		*total += tot
+		return xef("%s: gown_chk=2 violation: total=%d kind=%d region=%d method=%#x val=%#x",
+			pfx, tot, le32(b, 0), le32(b, 4), le32(b, 8), le32(b, 12))
+	}
+	return nil
+}
+
+func (s *Session) runSmoke1080i(pm PadMap, ticket string, tg benchTarget, gownTotal *uint32) (err error) {
+	defer func() {
+		if err != nil && !xpre(err.Error(), "smoke-1080i:") {
+			err = xef("smoke-1080i: %w", err)
+		}
+	}()
+	defer catch(&err)
+	lkp := tableLookup(try(s.Symbols()))
+	rpA, phA := try(lkp("g_res_pending")), try(lkp("g_cur_physH"))
+	gcA, gfA := try2(s.armGown(lkp, "smoke-1080i"))
+	defer func() { _ = s.pokeU32(gcA, 0, "1080i gown_chk=0") }()
+	prevRes := uint32(3)
+	if rcA, e := lookupAny(lkp, "OCC_g_res_cur", "g_res_cur"); e == nil {
+		if cur, ok, e2 := s.peekU32(rcA); e2 == nil && ok {
+			prevRes = cur
+		}
+	}
+	vblA, vblErr := lookupAny(lkp, "OCC_vbl_mid_neq", "vbl_mid_neq")
+	if vblErr == nil {
+		tryOK(s.pokeU32(vblA, 0, "1080i vbl_mid_neq reset"))
+	}
+	tryOK(s.pokeU32(rpA, 4, "res_pending=1080i"))
+	defer func() {
+		_ = s.pokeU32(rpA, prevRes, "res_pending=restore")
+		xslp(600 * xms)
+	}()
+	xslp(900 * xms)
+	if gotH, ok, perr := s.peekU32(phA); perr != nil || !ok || gotH != 1080 {
+		bail("expected g_cur_physH=1080, got %d (ok=%v err=%v)", gotH, ok, perr)
+	}
+	try(s.EnsureMenu(pm, ticket))
+	try(s.SceneLoad(tg.name, mapPathOf(tg.level), tg.diff))
+	xslp(600 * xms)
+	tryOK(s.checkGown(gfA, "smoke-1080i", gownTotal))
+	if vblErr == nil {
+		if neq, ok, perr := s.peekU32(vblA); perr != nil || !ok {
+			bail("peek vbl_mid_neq failed: ok=%v err=%v", ok, perr)
+		} else if neq > 0 {
+			bail("vbl_mid_neq=%d (>0)", neq)
+		}
+	}
+	return nil
+}
+
 func init() {
-	register(&Cmd{
-		Name:  "bench",
-		Short: "benchmark frame/CPU time and peak RAM on saved scenes",
-		Usage: "xbx --ticket N bench [--scenes a,b] [--samples N] [--frames N] [--ram-cap-mb 118] [--base FILE --head FILE [--cover-funcs a,b | --cover-file F]]",
-		Help: `
-Benchmarks frame/CPU/GPU time (ms) and Release peak/free RAM (MiB) on saved scenes.
-Without --base/--head benchmarks the running build; with both alternates base/head passes (ABBA).
-
-Arguments:
-  --scenes a,b         saved scenes (default: a10_owner1,b30_warthog,dropship_shadow,c40_battle)
-  --motion             drive scripted player movement + camera pan during each scene (default: true)
-  --expect-res WxH     expected logical resolution (default: 1280x720; --allow-res skips)
-  --baseline-receipt F compare single-mode run against saved JSON receipt
-  --no-perf-fail       do not fail on perf regression
-  --samples N / --frames N / --ram-cap-mb F  passes (3), frames/pass (60), RAM cap (118)
-  --base/--head        dev .xbe files for A/B mode
-  --cover-funcs/--cover-file  arm entry probes in --head (A/B)
-  --cov-branch-elf/--cov-branch-diff  branch coverage against occ.elf and diff
-  --head-sha SHA / --save-receipt  stamp SHA and save receipt under H7_STATE/receipts/
-
-Example:
-  xbx --ticket 941 bench --scenes a30_sun,b30_battle --samples 3 --frames 60 --json
-
-Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRASHED.`,
-		Setup: func(fs xfs) xrun {
-			scenesFlag := fs.String("scenes", defaultBenchScenes, "saved scene names")
-			samples := fs.Int("samples", 3, "passes")
-			frames := fs.Int("frames", 60, "frames per scene")
-			ramCap := fs.Float64("ram-cap-mb", 118, "RAM cap MiB")
-			baseXBE := fs.String("base", "", "base dev .xbe")
-			headXBE := fs.String("head", "", "head dev .xbe")
-			headSHA := fs.String("head-sha", "", "head commit SHA")
-			saveReceipt := fs.Bool("save-receipt", false, "save JSON receipt")
-			coverFuncs := fs.String("cover-funcs", "", "functions to arm")
-			coverFile := fs.String("cover-file", "", "file of functions to arm")
-			covElf := fs.String("cov-branch-elf", "", "dev occ.elf for branch cov")
-			covDiff := fs.String("cov-branch-diff", "", "git diff -U0 for missed_blocks")
-			expectRes := fs.String("expect-res", defaultExpectRes, "expected WxH")
-			allowRes := fs.Bool("allow-res", false, "skip res check")
-			stockCPU := fs.Bool("stock-cpu", true, "simulate stock 733 MHz CPU via g_slow_pm when console CPU > 900 MHz")
-			motion := fs.Bool("motion", true, "drive scripted player movement + camera pan during each scene")
-			baselineReceipt := fs.String("baseline-receipt", "", "baseline receipt JSON")
-			noPerfFail := fs.Bool("no-perf-fail", false, "ignore perf regression")
-			memPressure := fs.Bool("mem-pressure", false, "force max memory pressure via mem_press_force")
-			gownChk := fs.Bool("gown-chk", true, "enable OCC_gown_chk=2 and fail closed on any GOK_* violation (#1383)")
-			visualOracle := fs.Bool("visual-oracle", true, "in A/B mode, capture still-camera base-vs-head PNG diff + flicker burst (#1383)")
-			smoke1080i := fs.Bool("smoke-1080i", false, "run 1080i smoke pass with gown_chk=2 and physH==1080 check (#1383)")
-			return func(c *Ctx, pos xss) int {
-				usage := func(msg string) int { return c.use(msg) }
-				badFile := func(err error) int { return c.RefuseErr("bad-file", err) }
-				wantW, wantH, resErr := parseExpectRes(*expectRes)
-				switch {
-				case len(pos) > 0:
-					return usage("bench takes flags only (see: xbx bench --help)")
-				case *samples < 1 || *frames < 1 || *ramCap <= 0:
-					return usage("--samples and --frames must be >= 1, --ram-cap-mb > 0")
-				case *motion && *frames < len(benchMotionSticks):
-					return usage(xsp("--frames must be >= %d when --motion is enabled (or pass --motion=false)", len(benchMotionSticks)))
-				case (*baseXBE == "") != (*headXBE == ""):
-					return usage("give both --base and --head for A/B mode, or neither")
-				case *covDiff != "" && *covElf == "":
-					return usage("--cov-branch-diff needs --cov-branch-elf (the dev occ.elf that maps PCs to lines)")
-				case resErr != nil && !*allowRes:
-					return usage(resErr.Error())
+	regS("bench", "benchmark frame/CPU time and peak RAM on saved scenes", "xbx --ticket N bench [--scenes a,b] [--samples N] [--frames N] [--ram-cap-mb 118] [--base FILE --head FILE [--cover-funcs a,b | --cover-file F]]", `
+Benchmarks frame/CPU/GPU time (ms) and Release peak/free RAM (MiB) on saved scenes; with --base/--head runs ABBA A/B.
+Example: xbx --ticket 941 bench --scenes a30_sun,b30_battle --samples 3 --frames 60 --json
+Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRASHED.`, func(fs xfs) xrun {
+		scenesFlag := fs.String("scenes", defaultBenchScenes, "scenes")
+		samples := fs.Int("samples", 3, "passes")
+		frames := fs.Int("frames", 60, "frames")
+		ramCap := fs.Float64("ram-cap-mb", 118, "RAM cap MiB")
+		baseXBE := fs.String("base", "", "base .xbe")
+		headXBE := fs.String("head", "", "head .xbe")
+		headSHA := fs.String("head-sha", "", "head SHA")
+		saveReceipt := fs.Bool("save-receipt", false, "save receipt")
+		coverFuncs := fs.String("cover-funcs", "", "funcs to arm")
+		coverFile := fs.String("cover-file", "", "funcs file")
+		covElf := fs.String("cov-branch-elf", "", "occ.elf")
+		covDiff := fs.String("cov-branch-diff", "", "diff for missed_blocks")
+		expectRes := fs.String("expect-res", defaultExpectRes, "expected WxH")
+		allowRes := fs.Bool("allow-res", false, "skip res check")
+		stockCPU := fs.Bool("stock-cpu", true, "simulate 733 MHz CPU")
+		motion := fs.Bool("motion", true, "scripted motion")
+		baselineReceipt := fs.String("baseline-receipt", "", "baseline receipt")
+		noPerfFail := fs.Bool("no-perf-fail", false, "ignore perf regression")
+		memPressure := fs.Bool("mem-pressure", false, "force max memory pressure")
+		gownChk := fs.Bool("gown-chk", true, "enable gown_chk=2 fail-closed")
+		visualOracle := fs.Bool("visual-oracle", true, "A/B PNG diff + flicker burst")
+		smoke1080i := fs.Bool("smoke-1080i", false, "1080i smoke pass")
+		return func(c *Ctx, pos xss) int {
+			badFile := func(err error) int { return c.RefuseErr("bad-file", err) }
+			wantW, wantH, resErr := parseExpectRes(*expectRes)
+			switch {
+			case len(pos) > 0:
+				return c.use("bench takes flags only (see: xbx bench --help)")
+			case *samples < 1 || *frames < 1 || *ramCap <= 0:
+				return c.use("--samples and --frames must be >= 1, --ram-cap-mb > 0")
+			case *motion && *frames < len(benchMotionSticks):
+				return c.use(xsp("--frames must be >= %d when --motion is enabled (or pass --motion=false)", len(benchMotionSticks)))
+			case (*baseXBE == "") != (*headXBE == ""):
+				return c.use("give both --base and --head for A/B mode, or neither")
+			case *covDiff != "" && *covElf == "":
+				return c.use("--cov-branch-diff needs --cov-branch-elf (the dev occ.elf that maps PCs to lines)")
+			case resErr != nil && !*allowRes:
+				return c.use(resErr.Error())
+			}
+			funcs, err := hitCoverList(*coverFuncs, *coverFile)
+			if err != nil {
+				return badFile(err)
+			}
+			if len(funcs) > 0 && *headXBE == "" {
+				return c.use("--cover-funcs/--cover-file need A/B mode: only an uploaded --head can be armed")
+			}
+			var covChanged xmb
+			if *covDiff != "" {
+				b, err := xrf(*covDiff)
+				if err == nil {
+					covChanged = parseCovDiff(string(b))
 				}
-				funcs, err := hitCoverList(*coverFuncs, *coverFile)
+				if err == nil && len(covChanged) > 0 {
+					var inst xmb
+					if inst, err = covInstrLines(*covElf); err == nil {
+						err = covFilterInstr(covChanged, inst, *covElf)
+					}
+				}
 				if err != nil {
 					return badFile(err)
 				}
-				if len(funcs) > 0 && *headXBE == "" {
-					return usage("--cover-funcs/--cover-file need A/B mode: only an uploaded --head can be armed")
-				}
-				var covChanged xmb
-				if *covDiff != "" {
-					b, err := xrf(*covDiff)
-					if err == nil {
-						covChanged = parseCovDiff(string(b))
-					}
-					if err == nil && len(covChanged) > 0 {
-						var inst xmb
-						if inst, err = covInstrLines(*covElf); err == nil {
-							err = covFilterInstr(covChanged, inst, *covElf)
-						}
-					}
-					if err != nil {
-						return badFile(err)
-					}
-				}
-				if *headSHA = benchSHA(*headSHA); *saveReceipt && *headSHA == "" {
-					return usage("--save-receipt requires a head_sha (give --head-sha)")
-				}
-				rows := must(loadScenes())
-				var targets []benchTarget
-				for _, raw := range xsplit(*scenesFlag, ",") {
-					if name := xtrim(raw); name != "" {
-						lvl, d, code, msg := resolveScene(rows, name, "", "")
-						if code != "" {
-							return c.Refuse(code, msg)
-						}
-						targets = append(targets, benchTarget{name, lvl, d})
-					}
-				}
-				if len(targets) == 0 {
-					return usage("give at least one scene in --scenes")
-				}
-				pm := must(loadPads())
-				rems, srcs, ab := [2]string{devRoot + "/xbx/bench_base.xbe", devRoot + "/xbx/bench_head.xbe"}, [2]string{*baseXBE, *headXBE}, *baseXBE != ""
-				var putFiles []PutFile
-				var ftags [2]string
-				var arm *hitArm
-				for i, src := range srcs {
-					if !ab {
-						break
-					}
-					ftag := xbeTag(src)
-					if ftag == "" {
-						return c.Refuse("bad-file", src+": want a .xbe file")
-					}
-					if has, known := buildHasLink(ftag); !has {
-						return c.Refuse("no-link", noLinkMsg(ftag, known))
-					}
-					ftags[i] = ftag
-					local := src
-					if i == 1 && len(funcs) > 0 {
-						if arm, err = armHits(local, xtsuf(local, ".xbe")+".nm", funcs); err != nil {
-							return badFile(err)
-						}
-						defer os.RemoveAll(xpdir(arm.Path))
-						local = arm.Path
-					}
-					fl, err := localFiles(local, rems[i], false)
-					if err != nil {
-						return badFile(err)
-					}
-					putFiles = append(putFiles, fl...)
-				}
-				return c.withSession(func(s *Session) int {
-					if ab {
-						if _, _, rc := c.putWithRoom(s, putFiles, true); rc != ExitOK {
-							return rc
-						}
-						for i, f := range srcs {
-							keepDeploySyms(xpdir(f), ftags[i])
-						}
-					}
-					covPCs := map[uint32]bool{}
-					var covOverflow uint32
-					peekCov := func() error {
-						if *covElf == "" {
-							return nil
-						}
-						t, err := s.Symbols()
-						if err != nil {
-							return err
-						}
-						addr, err := tableLookup(t)("dv_cov_tbl")
-						if err != nil {
-							return xef("dv_cov_tbl missing: running build is not a --cov-branch dev build (%v)", err)
-						}
-						msg := xsp("dv_cov_tbl peek failed at %#x", addr)
-						hdr, err := s.X.peekMust(addr, 8, s.Soon(), msg)
-						if err != nil {
-							return err
-						}
-						n := le32(hdr, 0)
-						if n > covN {
-							return xef("dv_cov_tbl n=%d exceeds DV_COV_N=%d (running build not the coverage build?)", n, covN)
-						}
-						tbl, err := s.X.peekMust(addr, 8+4*int(n), s.Soon(), msg)
-						if err != nil {
-							return err
-						}
-						pcs, overflow, err := parseCovTable(tbl)
-						for _, pc := range pcs {
-							covPCs[pc] = true
-						}
-						covOverflow = max(covOverflow, overflow)
-						return err
-					}
-					var gownTotal uint32
-					runPass := func(acc []sceneAcc, envOut **BenchEnv, checkGown bool) error {
-						infos, err := s.X.Streams(s.Soon())
-						if err != nil {
-							return err
-						}
-						fr, ok := findStream(infos, "frame")
-						if !ok {
-							return xef("no frame stream on console (has: %s)", streamNames(infos))
-						}
-						t, err := s.Symbols()
-						if err != nil {
-							return err
-						}
-						lookup := tableLookup(t)
-						poke := func(a uint32, d xbs, tag string) error { return s.X.poke1(a, d, tag, s.Soon()) }
-						poke32 := func(a, v uint32, tag string) error { return poke(a, appendU32(nil, v), tag) }
-						lookupAny := func(a, b string) (uint32, error) {
-							if v, e := lookup(a); e == nil {
-								return v, nil
-							}
-							return lookup(b)
-						}
-						var addrs [6]uint32
-						for i, name := range xsplit("dv_avail_tot,dv_avail_min,dv_avail_now,dv_mem,dv_img,telem_vp", ",") {
-							if addrs[i], err = lookup(name); err != nil {
-								return err
-							}
-						}
-						ramAddrs, vpAddr := [5]uint32(addrs[:5]), addrs[5]
-						if err = poke(vpAddr, xbs{15, 15}, "vpad on"); err != nil {
-							return err
-						}
-						defer func() { _ = poke(vpAddr, xbs{0, 0}, "vpad off") }()
-						if tscA, e1 := lookup("g_tsc_per_us"); *stockCPU && e1 == nil {
-							if pmA, e2 := lookup("g_slow_pm"); e2 == nil {
-								if b, ok, err := s.X.peek1(tscA, 4, s.Soon()); err == nil && ok && len(b) == 4 {
-									if tsc := le32(b, 0); tsc > 900 && tsc <= 4000 {
-										if err = poke32(pmA, min(max((tsc*1000+366)/733, 1000), 4000), "g_slow_pm"); err != nil {
-											return err
-										}
-									}
-								}
-							}
-						}
-						var mpAddr uint32
-						if *memPressure {
-							if mpAddr, err = lookup("mem_press_force"); err != nil {
-								return xef("mem_press_force: %v", err)
-							}
-							defer func() { _ = poke32(mpAddr, 0, "mp off") }()
-						}
-						var gownChkA, gownFirstA uint32
-						if *gownChk && checkGown {
-							if gownChkA, err = lookupAny("OCC_gown_chk", "gown_chk"); err != nil {
-								return xef("gown-chk: lookup gown_chk failed: %v", err)
-							}
-							if gownFirstA, err = lookupAny("OCC_gown_first", "gown_first"); err != nil {
-								return xef("gown-chk: lookup gown_first failed: %v", err)
-							}
-							if err = poke32(gownFirstA+28, 0, "gown_first[7] reset"); err != nil {
-								return xef("gown-chk: reset gown_first[7]: %v", err)
-							}
-							if err = poke32(gownChkA, 2, "gown_chk=2"); err != nil {
-								return xef("gown-chk: enable gown_chk=2: %v", err)
-							}
-							defer func() { _ = poke32(gownChkA, 0, "gown_chk=0") }()
-						}
-						med := func(d *xfl, v xfl) {
-							if len(v) > 0 {
-								xsort(v)
-								*d = append(*d, pct(v, 50))
-							}
-						}
-						for i, tg := range targets {
-							if *memPressure {
-								if err = poke32(mpAddr, 1, "mp on"); err != nil {
-									return err
-								}
-								time.Sleep(benchMemPressSettle)
-							}
-							fms, cms, gms, peakMB, freeMB, err := s.benchScene(pm, c.Ticket, infos, fr, tg, *frames, ramAddrs, *motion)
-							if err != nil {
-								return err
-							}
-							if envOut != nil && *envOut == nil {
-								*envOut = s.readBenchEnv(lookup)
-							}
-							a := &acc[i]
-							a.frames, a.cpu, a.gpu, a.peakMB = append(a.frames, fms...), append(a.cpu, cms...), append(a.gpu, gms...), max(a.peakMB, peakMB)
-							if freeMB > 0 {
-								a.freeMB = min(cmp.Or(a.freeMB, freeMB), freeMB)
-							}
-							med(&a.meds, fms)
-							med(&a.cpuMeds, cms)
-							med(&a.gpuMeds, gms)
-						}
-						if *gownChk && checkGown {
-							b, ok, perr := s.X.peek1(gownFirstA, 32, s.Soon())
-							if perr != nil || !ok || len(b) != 32 {
-								return xef("gown-chk: peek gown_first failed: ok=%v len=%d err=%v", ok, len(b), perr)
-							}
-							if tot := le32(b, 28); tot > 0 {
-								gownTotal += tot
-								return xef("gown_chk=2 violation: total=%d kind=%d region=%d method=%#x val=%#x",
-									tot, le32(b, 0), le32(b, 4), le32(b, 8), le32(b, 12))
-							}
-						}
-						return nil
-					}
-					var cover, baseTag, headTag string
-					var visualDiffs []VisualDiffResult
-					var smoke1080iOK bool
-					ran := xmb{}
-					captureStill := func(tag string, tg benchTarget, burst int) ([]string, error) {
-						if _, err := s.EnsureMenu(pm, c.Ticket); err != nil {
-							return nil, err
-						}
-						if _, err := s.SceneLoad(tg.name, mapPathOf(tg.level), tg.diff); err != nil {
-							return nil, err
-						}
-						if err := s.godOn(); err != nil {
-							return nil, err
-						}
-						time.Sleep(400 * time.Millisecond)
-						dir, err := os.MkdirTemp("", "xbx-vis-*")
-						if err != nil {
-							return nil, err
-						}
-						paths := make([]string, 0, burst)
-						for bi := range burst {
-							outp := xsp("%s/%s_%s_%d.png", dir, tag, tg.name, bi)
-							if _, err := s.Step(pm, c.Ticket, StepOpts{Size: "half", Out: outp}); err != nil {
-								return nil, err
-							}
-							paths = append(paths, outp)
-							if bi+1 < burst {
-								time.Sleep(150 * time.Millisecond)
-							}
-						}
-						return paths, nil
-					}
-					emit := func(detail string, base *BenchBuild, head BenchBuild, extra M, cmpBase *BenchBuild, baseErr error) int {
-						c.Detail = detail
-						gateOK, gateNote := true, ""
-						failG := func(k string, e error) { gateOK, extra[k], gateNote = false, e.Error(), gateNote+e.Error()+"\n" }
-						if err := checkBenchRes(head.Env, wantW, wantH); !*allowRes && err != nil {
-							failG("res_error", err)
-						}
-						if *gownChk {
-							extra["gown_violations"] = gownTotal
-							if gownTotal > 0 {
-								failG("gown_error", xef("gown_chk=2 reported %d violation(s)", gownTotal))
-							}
-						}
-						if *smoke1080i {
-							extra["smoke_1080i"] = smoke1080iOK
-							if !smoke1080iOK {
-								failG("smoke_1080i_error", xef("1080i smoke pass did not complete cleanly"))
-							}
-						}
-						if len(visualDiffs) > 0 {
-							extra["visual_diffs"] = visualDiffs
-							for _, vd := range visualDiffs {
-								if !vd.OK {
-									failG("visual_error", xef("visual oracle failed on %s: %s", vd.Scene, vd.Reason))
-									break
-								}
-							}
-						}
-						if baseErr != nil {
-							failG("baseline_error", baseErr)
-						} else if cmpBase != nil {
-							okCmp, noteCmp := applyBenchCompare(cmpBase, &head, extra, *noPerfFail)
-							gateOK, gateNote = gateOK && okCmp, gateNote+noteCmp
-						}
-						ok := head.RAMOK && gateOK
-						m := M{"ok": ok, "ram_cap_mb": *ramCap, "samples": *samples, "frames": *frames, "ram_ok": head.RAMOK, "vpad_exclusive": true, "god_mode": true}
-						if *headSHA != "" {
-							m["head_sha"] = *headSHA
-						}
-						if *memPressure {
-							m["mem_pressure"] = true
-						}
-						if *motion {
-							m["motion_profile"], m["motion_phases"] = benchMotionProfile, benchMotionPhaseNames()
-						}
-						maps.Copy(m, extra)
-						note, rerr := "", error(nil)
-						if *saveReceipt {
-							var p string
-							if p, rerr = saveBenchReceipt(*headSHA, m); rerr == nil {
-								m["receipt_path"], note = p, "receipt saved: "+p+"\n"
-							}
-						}
-						c.Emit(m, formatBench(base, head, *samples, *frames, *ramCap)+gateNote+cover+note)
-						if rerr != nil {
-							c.Errorf("receipt: %v", rerr)
-						}
-						if !ok || rerr != nil {
-							return ExitFailed
-						}
-						return ExitOK
-					}
-					addCov := func(extra M) error {
-						if *covElf == "" {
-							return nil
-						}
-						pcs := slices.Sorted(maps.Keys(covPCs))
-						hitLines, err := covAddr2line(*covElf, pcs)
-						if err != nil {
-							return err
-						}
-						hit, missed := covBlocks(covChanged, hitLines)
-						extra["hit_blocks"], extra["missed_blocks"], extra["cov_overflow"], extra["cov_table_hits"] = hit, missed, covOverflow, len(pcs)
-						cover += xsp("branch coverage: %d hit blocks, %d missed, overflow %d, %d table hits\n", len(hit), len(missed), covOverflow, len(pcs))
-						if len(missed) > 0 {
-							cover += "missed_blocks: " + xjoin(missed, ",") + "\n"
-						}
-						return nil
-					}
-					headAcc := make([]sceneAcc, len(targets))
-					var baseEnv, headEnv *BenchEnv
-					if !ab {
-						for range *samples {
-							mustSOK(runPass(headAcc, &headEnv, true))
-							mustSOK(peekCov())
-						}
-						r := summarizeBench(s.Hello.Tag, targets, headAcc, *ramCap)
-						r.Env = headEnv
-						extra := M{"mode": "single", "build_tag": r.Tag, "median_ms": r.MedianMS, "p95_ms": r.P95MS, "noise_ms": r.NoiseMS, "peak_ram_mb": r.PeakRAMMB, "scenes": r.Scenes}
-						if headEnv != nil {
-							extra["env"] = headEnv
-						}
-						tri := func(p string, a, b, n float64) {
-							if a > 0 {
-								extra[p+"_ms"], extra[p+"_p95_ms"], extra[p+"_noise_ms"] = a, b, n
-							}
-						}
-						tri("cpu", r.CPUMedianMS, r.CPUP95MS, r.CPUNoiseMS)
-						tri("gpu", r.GPUMedianMS, r.GPUP95MS, r.GPUNoiseMS)
-						if r.FreeRAMMB > 0 {
-							extra["free_ram_mb"] = r.FreeRAMMB
-						}
-						mustSOK(addCov(extra))
-						br, bpath, berr := loadBaselineReceipt(*baselineReceipt)
-						if berr == nil && br != nil {
-							extra["baseline_receipt"] = bpath
-						}
-						return emit(xsp("med=%.2fms cpu=%.2fms p95=%.2fms ram=%.1fMB", r.MedianMS, r.CPUMedianMS, r.P95MS, r.PeakRAMMB), nil, r, extra, br, berr)
-					}
-					baseAcc := make([]sceneAcc, len(targets))
-					baseShots := make([]string, len(targets))
-					headBursts := make([][]string, len(targets))
-					accs, tags := [2][]sceneAcc{baseAcc, headAcc}, [2]*string{&baseTag, &headTag}
-					for i := range *samples {
-						for j := range rems {
-							k := j ^ i&1
-							r, err := s.Relaunch(rems[k], "", 0, 0)
-							if err == nil {
-								err = s.waitMenuUp()
-							}
-							if err == nil {
-								if ftags[k] != "" && r.Hello.Tag != "" {
-									keepDeploySyms("", ftags[k], r.Hello.Tag)
-								}
-								*tags[k] = r.Hello.Tag
-								if *visualOracle && i == 0 {
-									for ti, tg := range targets {
-										burst := 1
-										if k == 1 {
-											burst = 3
-										}
-										ps, serr := captureStill(*tags[k], tg, burst)
-										if serr != nil {
-											err = serr
-											break
-										}
-										if k == 0 {
-											baseShots[ti] = ps[0]
-										} else {
-											headBursts[ti] = ps
-										}
-									}
-								}
-								if err == nil {
-									err = runPass(accs[k], [2]**BenchEnv{&baseEnv, &headEnv}[k], k == 1)
-								}
-							}
-							if err == nil && k == 1 && *smoke1080i && i == *samples-1 {
-								symT, serr := s.Symbols()
-								if serr != nil {
-									err = xef("smoke-1080i: symbols: %v", serr)
-								} else {
-									lkp := tableLookup(symT)
-									rpA, rerr := lkp("g_res_pending")
-									phA, phErr := lkp("g_cur_physH")
-									gcA, gcErr := lkp("OCC_gown_chk")
-									if gcErr != nil {
-										gcA, gcErr = lkp("gown_chk")
-									}
-									gfA, gfErr := lkp("OCC_gown_first")
-									if gfErr != nil {
-										gfA, gfErr = lkp("gown_first")
-									}
-									switch {
-									case rerr != nil:
-										err = xef("smoke-1080i: lookup g_res_pending: %v", rerr)
-									case phErr != nil:
-										err = xef("smoke-1080i: lookup g_cur_physH: %v", phErr)
-									case gcErr != nil || gfErr != nil:
-										err = xef("smoke-1080i: lookup gown_chk/gown_first: %v / %v", gcErr, gfErr)
-									default:
-										err = s.X.poke1(gfA+28, appendU32(nil, 0), "1080i gown_first[7] reset", s.Soon())
-										if err == nil {
-											err = s.X.poke1(gcA, appendU32(nil, 2), "1080i gown_chk=2", s.Soon())
-										}
-										if err == nil {
-											err = s.X.poke1(rpA, appendU32(nil, 4), "res_pending=1080i", s.Soon())
-										}
-										if err == nil {
-											time.Sleep(900 * time.Millisecond)
-											b, ok, perr := s.X.peek1(phA, 4, s.Soon())
-											if perr != nil || !ok || len(b) != 4 || le32(b, 0) != 1080 {
-												gotH := uint32(0)
-												if len(b) == 4 {
-													gotH = le32(b, 0)
-												}
-												err = xef("smoke-1080i: expected g_cur_physH=1080, got %d (ok=%v err=%v)", gotH, ok, perr)
-											}
-										}
-										if err == nil {
-											_, err = s.EnsureMenu(pm, c.Ticket)
-										}
-										if err == nil {
-											_, err = s.SceneLoad(targets[0].name, mapPathOf(targets[0].level), targets[0].diff)
-										}
-										if err == nil {
-											time.Sleep(600 * time.Millisecond)
-											b, ok, perr := s.X.peek1(gfA, 32, s.Soon())
-											if perr != nil || !ok || len(b) != 32 {
-												err = xef("smoke-1080i: peek gown_first failed: ok=%v err=%v", ok, perr)
-											} else if tot := le32(b, 28); tot > 0 {
-												gownTotal += tot
-												err = xef("smoke-1080i: gown_chk=2 reported %d violation(s) (kind=%d region=%d method=%#x)",
-													tot, le32(b, 0), le32(b, 4), le32(b, 8))
-											} else {
-												smoke1080iOK = true
-											}
-										}
-										_ = s.X.poke1(gcA, appendU32(nil, 0), "1080i gown_chk=0", s.Soon())
-										_ = s.X.poke1(rpA, appendU32(nil, 3), "res_pending=720p", s.Soon())
-										time.Sleep(600 * time.Millisecond)
-									}
-								}
-							}
-							if err == nil && k == 1 {
-								if arm != nil {
-									var tbl xbs
-									if tbl, err = s.X.peekMust(arm.TableVA, 4+len(arm.VAs)*hitEnt, s.Soon(), xsp("dv_hit peek failed at %#x", arm.TableVA)); err == nil {
-										err = arm.mark(tbl, ran)
-									}
-								}
-								if err == nil {
-									err = peekCov()
-								}
-							}
-							mustSOK(err)
-						}
-					}
-					if *visualOracle {
-						for ti, tg := range targets {
-							if baseShots[ti] != "" && len(headBursts[ti]) > 0 {
-								vd, verr := ComparePNGs(tg.name, baseShots[ti], headBursts[ti][0])
-								if verr != nil {
-									vd = VisualDiffResult{Scene: tg.name, OK: false, Reason: verr.Error()}
-								}
-								visualDiffs = append(visualDiffs, vd)
-								if len(headBursts[ti]) >= 2 {
-									fb, ferr := CheckFlickerBurst(tg.name+"_flicker", headBursts[ti])
-									if ferr != nil {
-										fb = VisualDiffResult{Scene: tg.name + "_flicker", OK: false, Reason: ferr.Error()}
-									}
-									visualDiffs = append(visualDiffs, fb)
-								}
-							}
-						}
-					}
-					baseRes, headRes := summarizeBench(baseTag, targets, baseAcc, *ramCap), summarizeBench(headTag, targets, headAcc, *ramCap)
-					baseRes.Env, headRes.Env = baseEnv, headEnv
-					dMS := headRes.MedianMS - baseRes.MedianMS
-					extra := M{"mode": "ab", "base": baseRes, "head": headRes, "delta_ms": dMS, "delta_ram_mb": headRes.PeakRAMMB - baseRes.PeakRAMMB}
-					addD := func(k string, b, h float64) {
-						if b > 0 && h > 0 {
-							extra[k] = h - b
-						}
-					}
-					addD("delta_cpu_ms", baseRes.CPUMedianMS, headRes.CPUMedianMS)
-					addD("delta_gpu_ms", baseRes.GPUMedianMS, headRes.GPUMedianMS)
-					addD("delta_free_ram_mb", baseRes.FreeRAMMB, headRes.FreeRAMMB)
-					if (baseRes.Env == nil) != (headRes.Env == nil) {
-						return emit("env lock failed", &baseRes, headRes, extra, nil, xef("A/B environment lock failed: env missing on one build"))
-					}
-					if arm != nil {
-						hit, missed := arm.split(ran)
-						extra["hit_funcs"], cover = hit, xsp("coverage: %d hit, %d missed, %d unarmed\n", len(hit), len(missed), len(arm.Unarmed))
-						addL := func(k string, v xss) {
-							if len(v) > 0 {
-								extra[k], cover = v, cover+k+": "+xjoin(v, ",")+"\n"
-							}
-						}
-						addL("missed_funcs", missed)
-						addL("unarmed_funcs", arm.Unarmed)
-					}
-					mustSOK(addCov(extra))
-					return emit(xsp("delta=%+.2fms cpu_delta=%+.2fms ram=%.1fMB", dMS, headRes.CPUMedianMS-baseRes.CPUMedianMS, headRes.PeakRAMMB), &baseRes, headRes, extra, &baseRes, nil)
-				})
 			}
-		},
+			if *headSHA = benchSHA(*headSHA); *saveReceipt && *headSHA == "" {
+				return c.use("--save-receipt requires a head_sha (give --head-sha)")
+			}
+			rows := must(loadScenes())
+			var targets []benchTarget
+			for _, raw := range xsplit(*scenesFlag, ",") {
+				if name := xtrim(raw); name != "" {
+					lvl, d, code, msg := resolveScene(rows, name, "", "")
+					if code != "" {
+						return c.Refuse(code, msg)
+					}
+					targets = append(targets, benchTarget{name, lvl, d})
+				}
+			}
+			if len(targets) == 0 {
+				return c.use("give at least one scene in --scenes")
+			}
+			pm := must(loadPads())
+			rems, srcs, ab := [2]string{devRoot + "/xbx/bench_base.xbe", devRoot + "/xbx/bench_head.xbe"}, [2]string{*baseXBE, *headXBE}, *baseXBE != ""
+			var putFiles []PutFile
+			var ftags [2]string
+			var arm *hitArm
+			for i, src := range srcs {
+				if !ab {
+					break
+				}
+				ftag := xbeTag(src)
+				if ftag == "" {
+					return c.Refuse("bad-file", src+": want a .xbe file")
+				}
+				if has, known := buildHasLink(ftag); !has {
+					return c.Refuse("no-link", noLinkMsg(ftag, known))
+				}
+				ftags[i] = ftag
+				local := src
+				if i == 1 && len(funcs) > 0 {
+					if arm, err = armHits(local, xtsuf(local, ".xbe")+".nm", funcs); err != nil {
+						return badFile(err)
+					}
+					defer os.RemoveAll(xpdir(arm.Path))
+					local = arm.Path
+				}
+				fl, err := localFiles(local, rems[i], false)
+				if err != nil {
+					return badFile(err)
+				}
+				putFiles = append(putFiles, fl...)
+			}
+			return c.withSession(func(s *Session) int {
+				if ab {
+					if _, _, rc := c.putWithRoom(s, putFiles, true); rc != ExitOK {
+						return rc
+					}
+					for i, f := range srcs {
+						keepDeploySyms(xpdir(f), ftags[i])
+					}
+				}
+				covPCs := map[uint32]bool{}
+				var covOverflow, gownTotal uint32
+				peekCov := func() {
+					if *covElf == "" {
+						return
+					}
+					addr, err := tableLookup(mustS(s.Symbols()))("dv_cov_tbl")
+					if err != nil {
+						mustSOK(xef("dv_cov_tbl missing: running build is not a --cov-branch dev build (%v)", err))
+					}
+					msg := xsp("dv_cov_tbl peek failed at %#x", addr)
+					n := le32(mustS(s.X.peekMust(addr, 8, s.Soon(), msg)), 0)
+					if n > covN {
+						mustSOK(xef("dv_cov_tbl n=%d exceeds DV_COV_N=%d (running build not the coverage build?)", n, covN))
+					}
+					pcs, overflow, err := parseCovTable(mustS(s.X.peekMust(addr, 8+4*int(n), s.Soon(), msg)))
+					mustSOK(err)
+					for _, pc := range pcs {
+						covPCs[pc] = true
+					}
+					covOverflow = max(covOverflow, overflow)
+				}
+				runPass := func(acc []sceneAcc, envOut **BenchEnv, checkGown bool) {
+					infos := mustS(s.X.Streams(s.Soon()))
+					fr, ok := findStream(infos, "frame")
+					if !ok {
+						mustSOK(xef("no frame stream on console (has: %s)", streamNames(infos)))
+					}
+					lookup := tableLookup(mustS(s.Symbols()))
+					var addrs [6]uint32
+					for i, name := range xsplit("dv_avail_tot,dv_avail_min,dv_avail_now,dv_mem,dv_img,telem_vp", ",") {
+						addrs[i] = mustS(lookup(name))
+					}
+					ramAddrs, vpAddr := [5]uint32(addrs[:5]), addrs[5]
+					mustSOK(s.poke1(vpAddr, xbs{15, 15}, "vpad on"))
+					defer func() { _ = s.poke1(vpAddr, xbs{0, 0}, "vpad off") }()
+					if tscA, e1 := lookup("g_tsc_per_us"); *stockCPU && e1 == nil {
+						if pmA, e2 := lookup("g_slow_pm"); e2 == nil {
+							if tsc, ok, e3 := s.peekU32(tscA); e3 == nil && ok && tsc > 900 && tsc <= 4000 {
+								mustSOK(s.pokeU32(pmA, min(max((tsc*1000+366)/733, 1000), 4000), "g_slow_pm"))
+							}
+						}
+					}
+					var mpAddr, gownChkA, gownFirstA uint32
+					if *memPressure {
+						mpAddr, err = lookup("mem_press_force")
+						if err != nil {
+							mustSOK(xef("mem_press_force: %v", err))
+						}
+						defer func() { _ = s.pokeU32(mpAddr, 0, "mp off") }()
+					}
+					if *gownChk && checkGown {
+						gownChkA, gownFirstA = mustS2(s.armGown(lookup, "gown-chk"))
+						defer func() { _ = s.pokeU32(gownChkA, 0, "gown_chk=0") }()
+					}
+					med := func(d *xfl, v xfl) {
+						if len(v) > 0 {
+							xsort(v)
+							*d = append(*d, pct(v, 50))
+						}
+					}
+					for i, tg := range targets {
+						if *memPressure {
+							mustSOK(s.pokeU32(mpAddr, 1, "mp on"))
+							xslp(benchMemPressSettle)
+						}
+						fms, cms, gms, peakMB, freeMB, err := s.benchScene(pm, c.Ticket, infos, fr, tg, *frames, ramAddrs, *motion)
+						mustSOK(err)
+						if envOut != nil && *envOut == nil {
+							*envOut = s.readBenchEnv(lookup)
+						}
+						a := &acc[i]
+						a.frames, a.cpu, a.gpu, a.peakMB = append(a.frames, fms...), append(a.cpu, cms...), append(a.gpu, gms...), max(a.peakMB, peakMB)
+						if freeMB > 0 {
+							a.freeMB = min(xor(a.freeMB, freeMB), freeMB)
+						}
+						med(&a.meds, fms)
+						med(&a.cpuMeds, cms)
+						med(&a.gpuMeds, gms)
+					}
+					if *gownChk && checkGown {
+						mustSOK(s.checkGown(gownFirstA, "gown-chk", &gownTotal))
+					}
+				}
+				var cover, baseTag, headTag string
+				var visualDiffs []VisualDiffResult
+				var smoke1080iOK bool
+				ran := xmb{}
+				captureStill := func(tag string, tg benchTarget, burst int) xss {
+					mustS(s.EnsureMenu(pm, c.Ticket))
+					mustS(s.SceneLoad(tg.name, mapPathOf(tg.level), tg.diff))
+					mustSOK(s.godOn())
+					xslp(400 * xms)
+					dir := mustS(os.MkdirTemp("", "xbx-vis-*"))
+					paths := make(xss, 0, burst)
+					for bi := range burst {
+						outp := xsp("%s/%s_%s_%d.png", dir, tag, tg.name, bi)
+						mustS(s.Step(pm, c.Ticket, StepOpts{Size: "half", Out: outp}))
+						paths = append(paths, outp)
+						if bi+1 < burst {
+							xslp(150 * xms)
+						}
+					}
+					return paths
+				}
+				emit := func(detail string, base *BenchBuild, head BenchBuild, extra M, cmpBase *BenchBuild, baseErr error) int {
+					c.Detail = detail
+					gateOK, gateNote := true, ""
+					failG := func(k string, e error) { gateOK, extra[k], gateNote = false, e.Error(), gateNote+e.Error()+"\n" }
+					if err := checkBenchRes(head.Env, wantW, wantH); !*allowRes && err != nil {
+						failG("res_error", err)
+					}
+					if *gownChk {
+						extra["gown_violations"] = gownTotal
+						if gownTotal > 0 {
+							failG("gown_error", xef("gown_chk=2 reported %d violation(s)", gownTotal))
+						}
+					}
+					if *smoke1080i {
+						extra["smoke_1080i"] = smoke1080iOK
+						if !smoke1080iOK {
+							failG("smoke_1080i_error", xef("1080i smoke pass did not complete cleanly"))
+						}
+					}
+					if len(visualDiffs) > 0 {
+						extra["visual_diffs"] = visualDiffs
+						for _, vd := range visualDiffs {
+							if !vd.OK {
+								failG("visual_error", xef("visual oracle failed on %s: %s", vd.Scene, vd.Reason))
+								break
+							}
+						}
+					}
+					if baseErr != nil {
+						failG("baseline_error", baseErr)
+					} else if cmpBase != nil {
+						okCmp, noteCmp := applyBenchCompare(cmpBase, &head, extra, *noPerfFail)
+						gateOK, gateNote = gateOK && okCmp, gateNote+noteCmp
+					}
+					ok := head.RAMOK && gateOK
+					m := M{"ok": ok, "ram_cap_mb": *ramCap, "samples": *samples, "frames": *frames, "ram_ok": head.RAMOK, "vpad_exclusive": true, "god_mode": true}
+					if *headSHA != "" {
+						m["head_sha"] = *headSHA
+					}
+					if *memPressure {
+						m["mem_pressure"] = true
+					}
+					if *motion {
+						m["motion_profile"], m["motion_phases"] = benchMotionProfile, benchMotionPhaseNames()
+					}
+					maps.Copy(m, extra)
+					note, rerr := "", error(nil)
+					if *saveReceipt {
+						if p, e := saveBenchReceipt(*headSHA, m); e == nil {
+							m["receipt_path"], note = p, "receipt saved: "+p+"\n"
+						} else {
+							rerr = e
+						}
+					}
+					c.Emit(m, formatBench(base, head, *samples, *frames, *ramCap)+gateNote+cover+note)
+					if rerr != nil {
+						c.Errorf("receipt: %v", rerr)
+					}
+					if !ok || rerr != nil {
+						return ExitFailed
+					}
+					return ExitOK
+				}
+				addCov := func(extra M) {
+					if *covElf == "" {
+						return
+					}
+					pcs := slices.Sorted(maps.Keys(covPCs))
+					hit, missed := covBlocks(covChanged, mustS(covAddr2line(*covElf, pcs)))
+					extra["hit_blocks"], extra["missed_blocks"], extra["cov_overflow"], extra["cov_table_hits"] = hit, missed, covOverflow, len(pcs)
+					cover += xsp("branch coverage: %d hit blocks, %d missed, overflow %d, %d table hits\n", len(hit), len(missed), covOverflow, len(pcs))
+					if len(missed) > 0 {
+						cover += "missed_blocks: " + xjoin(missed, ",") + "\n"
+					}
+				}
+				headAcc := make([]sceneAcc, len(targets))
+				var baseEnv, headEnv *BenchEnv
+				if !ab {
+					for range *samples {
+						runPass(headAcc, &headEnv, true)
+						peekCov()
+					}
+					r := summarizeBench(s.Hello.Tag, targets, headAcc, *ramCap)
+					r.Env = headEnv
+					extra := M{"mode": "single", "build_tag": r.Tag, "median_ms": r.MedianMS, "p95_ms": r.P95MS, "noise_ms": r.NoiseMS, "peak_ram_mb": r.PeakRAMMB, "scenes": r.Scenes}
+					if headEnv != nil {
+						extra["env"] = headEnv
+					}
+					tri := func(p string, a, b, n float64) {
+						if a > 0 {
+							extra[p+"_ms"], extra[p+"_p95_ms"], extra[p+"_noise_ms"] = a, b, n
+						}
+					}
+					tri("cpu", r.CPUMedianMS, r.CPUP95MS, r.CPUNoiseMS)
+					tri("gpu", r.GPUMedianMS, r.GPUP95MS, r.GPUNoiseMS)
+					if r.FreeRAMMB > 0 {
+						extra["free_ram_mb"] = r.FreeRAMMB
+					}
+					addCov(extra)
+					br, bpath, berr := loadBaselineReceipt(*baselineReceipt)
+					if berr == nil && br != nil {
+						extra["baseline_receipt"] = bpath
+					}
+					return emit(xsp("med=%.2fms cpu=%.2fms p95=%.2fms ram=%.1fMB", r.MedianMS, r.CPUMedianMS, r.P95MS, r.PeakRAMMB), nil, r, extra, br, berr)
+				}
+				baseAcc := make([]sceneAcc, len(targets))
+				baseShots, headBursts := make(xss, len(targets)), make([]xss, len(targets))
+				accs, tags := [2][]sceneAcc{baseAcc, headAcc}, [2]*string{&baseTag, &headTag}
+				for i := range *samples {
+					for j := range rems {
+						k := j ^ i&1
+						r := mustS(s.Relaunch(rems[k], "", 0, 0))
+						mustSOK(s.waitMenuUp())
+						if ftags[k] != "" && r.Hello.Tag != "" {
+							keepDeploySyms("", ftags[k], r.Hello.Tag)
+						}
+						*tags[k] = r.Hello.Tag
+						if *visualOracle && i == 0 {
+							for ti, tg := range targets {
+								ps := captureStill(*tags[k], tg, 1+2*k)
+								if k == 0 {
+									baseShots[ti] = ps[0]
+								} else {
+									headBursts[ti] = ps
+								}
+							}
+						}
+						runPass(accs[k], [2]**BenchEnv{&baseEnv, &headEnv}[k], k == 1)
+						if k == 1 && *smoke1080i && i == *samples-1 {
+							mustSOK(s.runSmoke1080i(pm, c.Ticket, targets[0], &gownTotal))
+							smoke1080iOK = true
+						}
+						if k == 1 {
+							if arm != nil {
+								tbl := mustS(s.X.peekMust(arm.TableVA, 4+len(arm.VAs)*hitEnt, s.Soon(), xsp("dv_hit peek failed at %#x", arm.TableVA)))
+								mustSOK(arm.mark(tbl, ran))
+							}
+							peekCov()
+						}
+					}
+				}
+				if *visualOracle {
+					addVD := func(sc string, vd VisualDiffResult, verr error) {
+						if verr != nil {
+							vd = VisualDiffResult{Scene: sc, Reason: verr.Error()}
+						}
+						visualDiffs = append(visualDiffs, vd)
+					}
+					for ti, tg := range targets {
+						if baseShots[ti] != "" && len(headBursts[ti]) > 0 {
+							vd, verr := ComparePNGs(tg.name, baseShots[ti], headBursts[ti][0])
+							addVD(tg.name, vd, verr)
+							if len(headBursts[ti]) >= 2 {
+								fb, ferr := CheckFlickerBurst(tg.name+"_flicker", headBursts[ti])
+								addVD(tg.name+"_flicker", fb, ferr)
+							}
+						}
+					}
+				}
+				baseRes, headRes := summarizeBench(baseTag, targets, baseAcc, *ramCap), summarizeBench(headTag, targets, headAcc, *ramCap)
+				baseRes.Env, headRes.Env = baseEnv, headEnv
+				dMS := headRes.MedianMS - baseRes.MedianMS
+				extra := M{"mode": "ab", "base": baseRes, "head": headRes, "delta_ms": dMS, "delta_ram_mb": headRes.PeakRAMMB - baseRes.PeakRAMMB}
+				addD := func(k string, b, h float64) {
+					if b > 0 && h > 0 {
+						extra[k] = h - b
+					}
+				}
+				addD("delta_cpu_ms", baseRes.CPUMedianMS, headRes.CPUMedianMS)
+				addD("delta_gpu_ms", baseRes.GPUMedianMS, headRes.GPUMedianMS)
+				addD("delta_free_ram_mb", baseRes.FreeRAMMB, headRes.FreeRAMMB)
+				if (baseRes.Env == nil) != (headRes.Env == nil) {
+					return emit("env lock failed", &baseRes, headRes, extra, nil, xef("A/B environment lock failed: env missing on one build"))
+				}
+				if arm != nil {
+					hit, missed := arm.split(ran)
+					extra["hit_funcs"], cover = hit, xsp("coverage: %d hit, %d missed, %d unarmed\n", len(hit), len(missed), len(arm.Unarmed))
+					addL := func(k string, v xss) {
+						if len(v) > 0 {
+							extra[k], cover = v, cover+k+": "+xjoin(v, ",")+"\n"
+						}
+					}
+					addL("missed_funcs", missed)
+					addL("unarmed_funcs", arm.Unarmed)
+				}
+				addCov(extra)
+				return emit(xsp("delta=%+.2fms cpu_delta=%+.2fms ram=%.1fMB", dMS, headRes.CPUMedianMS-baseRes.CPUMedianMS, headRes.PeakRAMMB), &baseRes, headRes, extra, &baseRes, nil)
+			})
+		}
 	})
 }
 
 func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr StreamInfo, tg benchTarget, wantFrames int, ramAddrs [5]uint32, motion bool) (us, cpu, gpu xfl, mb, freeMB float64, err error) {
-	err = s.X.poke1(ramAddrs[1], xbs("\xff\xff\xff\xff"), "dv_avail_min reset", s.Soon())
-	if err == nil {
-		_, err = s.EnsureMenu(pm, ticket)
-	}
-	if err == nil {
-		_, err = s.SceneLoad(tg.name, mapPathOf(tg.level), tg.diff)
-	}
-	if err == nil {
-		err = s.godOn()
-	}
-	if err != nil {
-		return
-	}
-	poll, maxb, err := s.telemCfg()
-	if err != nil {
-		return
-	}
+	defer catch(&err)
+	tryOK(s.poke1(ramAddrs[1], xbs("\xff\xff\xff\xff"), "dv_avail_min reset"))
+	try(s.EnsureMenu(pm, ticket))
+	try(s.SceneLoad(tg.name, mapPathOf(tg.level), tg.diff))
+	tryOK(s.godOn())
+	poll, maxb := try2(s.telemCfg())
 	_, stopCap, cleanCap, err := s.beginCapture(infos, true)
-	if err != nil {
-		return
-	}
+	tryOK(err)
 	defer cleanCap()
-	cur, err := s.ringCursor(fr, true)
-	if err != nil {
-		return
-	}
+	cur := try(s.ringCursor(fr, true))
 	if motion {
 		seg := max(wantFrames/len(benchMotionSticks), 1)
 		es := make([]qEntry, len(benchMotionSticks)+1)
 		for i, st := range benchMotionSticks {
-			var d xbs
-			if d, err = pm.encode(PadState{LS: Stick{st[0], st[1]}, RS: Stick{st[2], 0}}); err != nil {
-				return
-			}
-			es[i] = qEntry{Frame: uint32(1 + i*seg), ID: nextQID(), Kind: qkPad, Fl: qfRel | qfMask, B: uint32(seg), D: d}
+			es[i] = qEntry{Frame: uint32(1 + i*seg), ID: nextQID(), Kind: qkPad, Fl: qfRel | qfMask, B: uint32(seg), D: try(pm.encode(PadState{LS: Stick{st[0], st[1]}, RS: Stick{st[2], 0}}))}
 		}
-		rel := qEntry{Frame: uint32(1 + len(benchMotionSticks)*seg), ID: nextQID(), Kind: qkPad, Fl: qfRel | qfRelease}
-		es[len(benchMotionSticks)] = rel
-		if _, err = s.X.Queue(es, s.Soon()); err != nil {
-			return
-		}
+		es[len(benchMotionSticks)] = qEntry{Frame: uint32(1 + len(benchMotionSticks)*seg), ID: nextQID(), Kind: qkPad, Fl: qfRel | qfRelease}
+		try(s.queue(es))
 		defer func() {
 			for _, e := range []qEntry{{Kind: qkFlush, Fl: qfRel}, {Kind: qkPad, Fl: qfRel | qfRelease}} {
 				e.ID = nextQID()
-				if _, qerr := s.X.Queue([]qEntry{e}, s.Soon()); qerr == nil {
+				if _, qerr := s.queue([]qEntry{e}); qerr == nil {
 					_, _, _ = s.X.WaitResult(e.ID, qWait{Poll: 10 * xms}, s.Soon())
 				}
 			}
 		}()
 	} else if d, perr := pm.encode(PadState{}); perr == nil {
-		_, _ = s.X.Queue([]qEntry{{Frame: 1, ID: nextQID(), Kind: qkPad, Fl: qfRel, B: 1, D: d}}, s.Soon())
+		_, _ = s.queue([]qEntry{{Frame: 1, ID: nextQID(), Kind: qkPad, Fl: qfRel, B: 1, D: d}})
 	}
 	var recs []xbs
-	end := xnow().Add(max(s.Timeout, xdur(wantFrames)*100*xms))
-	for len(recs) < wantFrames && xnow().Before(end) {
-		var rp RingPull
-		if rp, err = s.X.PullRing(fr, cur, maxb, s.Soon()); err != nil {
-			return
-		}
+	for end := xnow().Add(max(s.Timeout, xdur(wantFrames)*100*xms)); len(recs) < wantFrames && xnow().Before(end); {
+		rp := try(s.X.PullRing(fr, cur, maxb, s.Soon()))
 		cur, recs = rp.Next, append(recs, rp.Recs...)
 		if len(recs) < wantFrames {
 			xslp(poll)
 		}
 	}
 	if motion && len(recs) < wantFrames {
-		err = xef("scene %s: collected %d/%d frames before timeout (incomplete motion sequence)", tg.name, len(recs), wantFrames)
-		return
+		bail("scene %s: collected %d/%d frames before timeout (incomplete motion sequence)", tg.name, len(recs), wantFrames)
 	}
-	if err = stopCap(); err != nil {
-		return
-	}
+	tryOK(stopCap())
 	if us = column(fr, recs, "frame_us"); len(us) == 0 {
-		err = xef("scene %s: collected 0 frame_us records", tg.name)
-		return
+		bail("scene %s: collected 0 frame_us records", tg.name)
 	}
 	if cpu = column(fr, recs, "cpu_us"); len(cpu) != len(us) {
 		cpu = nil
@@ -793,29 +652,24 @@ func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr St
 		gpu = nil
 	}
 	for _, p := range [3]*xfl{&us, &cpu, &gpu} {
-		v := *p
-		v = v[max(0, len(v)-wantFrames):]
+		v := (*p)[max(0, len(*p)-wantFrames):]
 		for i := range v {
 			v[i] /= 1000
 		}
 		*p = v
 	}
-	v, bad, err := s.X.peekU32s(ramAddrs[:], s.Soon())
-	if err != nil {
-		return
-	}
+	v, bad := try2(s.X.peekU32s(ramAddrs[:], s.Soon()))
 	if bad >= 0 {
-		err = xef("peak RAM peek failed at %#x", ramAddrs[bad])
-		return
+		bail("peak RAM peek failed at %#x", ramAddrs[bad])
 	}
-	mb, err = calcReleasePeakRAMMB(v[0], v[1], v[2], v[3], v[4])
-	freeMB = float64(cmp.Or(v[1]+1, v[2]+1)-1) / 256
+	mb = try(calcReleasePeakRAMMB(v[0], v[1], v[2], v[3], v[4]))
+	freeMB = float64(xor(v[1]+1, v[2]+1)-1) / 256
 	return
 }
 
 // calcReleasePeakRAMMB computes Release peak RAM in MiB: total - avail_min*4K - (dv_mem + dv_img).
 func calcReleasePeakRAMMB(tot, availMin, availNow, dvMem, dvImg uint32) (float64, error) {
-	avail := cmp.Or(availMin+1, availNow+1) - 1
+	avail := xor(availMin+1, availNow+1) - 1
 	used, dev := int64(tot-avail)*4096, int64(dvMem)+int64(dvImg)
 	if tot == 0 || avail > tot || used <= dev {
 		return 0, xef("impossible RAM reading: dv_avail_tot=%d avail=%d dv_mem+dv_img=%d", tot, avail, dev)
@@ -836,21 +690,22 @@ func summarizeBench(tag string, targets []benchTarget, acc []sceneAcc, ramCap fl
 		}
 		return pct(v, 50), pct(v, 95), n
 	}
+	add := func(dst *xfl, v float64) {
+		if v > 0 {
+			*dst = append(*dst, v)
+		}
+	}
 	for i, tg := range targets {
 		a := acc[i]
-		sc := BenchScene{Scene: tg.name, Level: tg.level, Frames: len(a.frames), PeakRAMMB: a.peakMB, FreeRAMMB: a.freeMB}
+		sc := BenchScene{Scene: tg.name, Level: tg.level, Frames: len(a.frames), benchMetrics: benchMetrics{PeakRAMMB: a.peakMB, FreeRAMMB: a.freeMB}}
 		sc.MedianMS, sc.P95MS, sc.NoiseMS = stat(a.frames, a.meds)
 		sc.CPUMedianMS, sc.CPUP95MS, sc.CPUNoiseMS = stat(a.cpu, a.cpuMeds)
 		sc.GPUMedianMS, sc.GPUP95MS, sc.GPUNoiseMS = stat(a.gpu, a.gpuMeds)
 		out.Scenes[i], allMeds = sc, append(allMeds, sc.MedianMS)
-		if sc.CPUMedianMS > 0 {
-			cpuMeds = append(cpuMeds, sc.CPUMedianMS)
-		}
-		if sc.GPUMedianMS > 0 {
-			gpuMeds = append(gpuMeds, sc.GPUMedianMS)
-		}
+		add(&cpuMeds, sc.CPUMedianMS)
+		add(&gpuMeds, sc.GPUMedianMS)
 		if sc.FreeRAMMB > 0 {
-			out.FreeRAMMB = min(cmp.Or(out.FreeRAMMB, sc.FreeRAMMB), sc.FreeRAMMB)
+			out.FreeRAMMB = min(xor(out.FreeRAMMB, sc.FreeRAMMB), sc.FreeRAMMB)
 		}
 		out.P95MS, out.CPUP95MS, out.GPUP95MS = max(out.P95MS, sc.P95MS), max(out.CPUP95MS, sc.CPUP95MS), max(out.GPUP95MS, sc.GPUP95MS)
 		out.NoiseMS, out.CPUNoiseMS, out.GPUNoiseMS, out.PeakRAMMB = max(out.NoiseMS, sc.NoiseMS), max(out.CPUNoiseMS, sc.CPUNoiseMS), max(out.GPUNoiseMS, sc.GPUNoiseMS), max(out.PeakRAMMB, sc.PeakRAMMB)
@@ -864,51 +719,42 @@ func summarizeBench(tag string, targets []benchTarget, acc []sceneAcc, ramCap fl
 
 // benchGitSHA is git's full HEAD, or "" outside a checkout (tests stub it).
 var benchGitSHA = func() string {
-	if b, err := exec.Command("git", "rev-parse", "HEAD").Output(); err == nil {
+	if b, err := xex("git", "rev-parse", "HEAD").Output(); err == nil {
 		return xtrim(string(b))
 	}
 	return ""
 }
 
 // benchSHA is the explicit --head-sha, else the auto-detected one.
-func benchSHA(flag string) string { return cmp.Or(flag, benchGitSHA()) }
+func benchSHA(flag string) string { return xor(flag, benchGitSHA()) }
 
 // saveBenchReceipt atomically writes m as indented JSON to receipts/<sha[:8]>.json under
 // $H7_STATE, else %LOCALAPPDATA%/h7/state, and returns the path.
-func saveBenchReceipt(sha string, m M) (string, error) {
-	if sha == "" || sha == "." || sha == ".." || strings.ContainsAny(sha, "/\\:\x00 \t\r\n\v\f") {
-		return "", xef("head_sha %q is not a file name", sha)
+func saveBenchReceipt(sha string, m M) (p string, err error) {
+	defer catch(&err)
+	if sha == "" || sha == "." || sha == ".." || xany(sha, "/\\:\x00 \t\r\n\v\f") {
+		bail("head_sha %q is not a file name", sha)
 	}
 	dir, la := xenv("H7_STATE"), xenv("LOCALAPPDATA")
-	if dir != "" {
-		dir = pjoin(dir, "receipts")
-	} else if la != "" {
-		dir = pjoin(la, "h7", "state", "receipts")
-	} else {
-		return "", xef("no H7_STATE or LOCALAPPDATA")
+	if dir == "" && la == "" {
+		bail("no H7_STATE or LOCALAPPDATA")
 	}
-	b, err := json.MarshalIndent(m, "", "  ")
-	if err == nil {
-		err = xmk(dir, 0o755)
+	if dir == "" {
+		dir = pjoin(la, "h7", "state")
 	}
-	if err != nil {
-		return "", err
-	}
-	f, err := os.CreateTemp(dir, ".receipt-*.tmp")
-	if err != nil {
-		return "", err
-	}
+	dir = pjoin(dir, "receipts")
+	b := try(json.MarshalIndent(m, "", "  "))
+	tryOK(xmk(dir, 0o755))
+	f := try(os.CreateTemp(dir, ".receipt-*.tmp"))
 	defer xrm(f.Name())
 	f.Chmod(0o644)
 	_, err = f.Write(append(b, '\n'))
-	if err = errors.Join(err, f.Close()); err != nil {
-		return "", err
-	}
+	tryOK(errors.Join(err, f.Close()))
 	suf := ".json"
 	if mp, _ := m["mem_pressure"].(bool); mp {
 		suf = "_mempress.json"
 	}
-	p := pjoin(dir, sha[:min(8, len(sha))]+suf)
+	p = pjoin(dir, sha[:min(8, len(sha))]+suf)
 	return p, xrn(f.Name(), p)
 }
 
@@ -916,30 +762,26 @@ func formatBench(base *BenchBuild, head BenchBuild, samples, frames int, capMB f
 	var b xsb
 	verdict := xsp("RAM %s %.1f MB)", map[bool]string{true: "OK (<=", false: "EXCEEDED (>"}[head.RAMOK], capMB)
 	if base == nil {
-		xfp(&b, "bench single (tag=%s, %d samples x %d frames, RAM cap %.1f MB):\nscene                  frames median_ms  p95_ms   cpu_ms cpu_p95_ms noise_ms peak_ram_mb\n",
-			head.Tag, samples, frames, capMB)
+		xfp(&b, "bench single (tag=%s, %d samples x %d frames, RAM cap %.1f MB):\nscene                  frames median_ms  p95_ms   cpu_ms cpu_p95_ms noise_ms peak_ram_mb\n", head.Tag, samples, frames, capMB)
 	} else {
-		xfp(&b, "bench A/B (base=%s head=%s, %d samples x %d frames, RAM cap %.1f MB):\nscene                   base_ms  head_ms delta_ms   cpu_ms delta_cpu_ms noise_ms head_ram_mb\n",
-			base.Tag, head.Tag, samples, frames, capMB)
+		xfp(&b, "bench A/B (base=%s head=%s, %d samples x %d frames, RAM cap %.1f MB):\nscene                   base_ms  head_ms delta_ms   cpu_ms delta_cpu_ms noise_ms head_ram_mb\n", base.Tag, head.Tag, samples, frames, capMB)
 	}
 	row := func(name string, n int, bm, hm benchMetrics, tail string) {
 		if base == nil {
 			xfp(&b, "%-22s %6d %9.2f %7.2f %8.2f %10.2f %8.2f %11.2f%s\n", name, n, hm.MedianMS, hm.P95MS, hm.CPUMedianMS, hm.CPUP95MS, hm.NoiseMS, hm.PeakRAMMB, tail)
 		} else {
-			xfp(&b, "%-22s %8.2f %8.2f %+8.2f %8.2f %+10.2f %8.2f %11.2f%s\n",
-				name, bm.MedianMS, hm.MedianMS, hm.MedianMS-bm.MedianMS, hm.CPUMedianMS, hm.CPUMedianMS-bm.CPUMedianMS, max(bm.NoiseMS, hm.NoiseMS), hm.PeakRAMMB, tail)
+			xfp(&b, "%-22s %8.2f %8.2f %+8.2f %8.2f %+10.2f %8.2f %11.2f%s\n", name, bm.MedianMS, hm.MedianMS, hm.MedianMS-bm.MedianMS, hm.CPUMedianMS, hm.CPUMedianMS-bm.CPUMedianMS, max(bm.NoiseMS, hm.NoiseMS), hm.PeakRAMMB, tail)
 		}
 	}
-	tot := 0
+	tot, bm := 0, head.benchMetrics
 	for i, hs := range head.Scenes {
 		tot += hs.Frames
-		bm := hs.benchMetrics
+		sbm := hs.benchMetrics
 		if base != nil {
-			bm = base.Scenes[i].benchMetrics
+			sbm = base.Scenes[i].benchMetrics
 		}
-		row(hs.Scene, hs.Frames, bm, hs.benchMetrics, "")
+		row(hs.Scene, hs.Frames, sbm, hs.benchMetrics, "")
 	}
-	bm := head.benchMetrics
 	if base != nil {
 		bm = base.benchMetrics
 	}
@@ -977,8 +819,8 @@ func hitCoverList(funcs, file string) (xss, error) {
 			ChangedFuncs xss `json:"changed_funcs"`
 		}
 		switch {
-		case json.Unmarshal(b, &l) == nil:
-		case json.Unmarshal(b, &o) == nil:
+		case xju(b, &l) == nil:
+		case xju(b, &o) == nil:
 			l = o.ChangedFuncs
 		default:
 			for _, ln := range xsplit(string(b), "\n") {
@@ -1010,30 +852,24 @@ func hitDigest(raw xbs) [20]byte {
 // armHits writes an armed copy of xbe: each function in funcs starts with `call dv_hit_stub`
 // (E8 rel32) and dv_hit holds its va and original 5 bytes. The input file is never written.
 // If the .cave header holds the valid digest of its section, the copy's digest is recomputed.
-func armHits(xbe, nm string, funcs xss) (*hitArm, error) {
-	img, err := xrf(xbe)
-	if err != nil {
-		return nil, err
-	}
-	symsList, err := readNM(nm)
-	if err != nil {
-		return nil, err
-	}
+func armHits(xbe, nm string, funcs xss) (a *hitArm, err error) {
+	defer catch(&err)
+	img, symsList := try(xrf(xbe)), try(readNM(nm))
 	if len(img) < 0x124 || string(img[:4]) != "XBEH" {
-		return nil, xef("%s: not an XBE image", xbe)
+		bail("%s: not an XBE image", xbe)
 	}
 	secs := parseXBESections(img)
 	ci := slices.IndexFunc(secs, func(sec XSection) bool { return sec.Name == ".cave" })
 	if ci < 0 {
-		return nil, xef("%s: no .cave section", xbe)
+		bail("%s: no .cave section", xbe)
 	}
 	cave := secs[ci]
 	h, cva, raw, rs := cave.hdrOff, cave.VA, cave.Raw, cave.RawSize
 	if uint64(raw)+uint64(rs) > uint64(len(img)) {
-		return nil, xef("%s: .cave runs past the end of the file", xbe)
+		bail("%s: .cave runs past the end of the file", xbe)
 	}
 	sec := img[raw : raw+rs]
-	off := func(va, n uint32) (uint32, bool) { // offset in sec of [va, va+n), if all of it is in the file
+	off := func(va, n uint32) (uint32, bool) {
 		return va - cva, va >= cva && uint64(va-cva)+uint64(n) <= uint64(rs)
 	}
 	var tva, stub uint32
@@ -1047,7 +883,6 @@ func armHits(xbe, nm string, funcs xss) (*hitArm, error) {
 			stub = s.Addr
 		}
 		addrs = append(addrs, s.Addr)
-		// The probe itself cannot be probed: dv_hit* names are never armed.
 		if b := hitStrip(s.Name); isCodeSym(s) && !xpre(b, "dv_hit") && xhas(funcs, b) {
 			byName[b] = append(byName[b], s.Addr)
 		}
@@ -1055,13 +890,12 @@ func armHits(xbe, nm string, funcs xss) (*hitArm, error) {
 	to, ok := off(tva, hitTblLen)
 	_, stubOK := off(stub, 1)
 	if tva == 0 || stub == 0 || !ok || !stubOK {
-		return nil, xef("%s: dv_hit/dv_hit_stub missing or outside the file's .cave bytes (dev build?)", xbe)
+		bail("%s: dv_hit/dv_hit_stub missing or outside the file's .cave bytes (dev build?)", xbe)
 	}
 	d0 := hitDigest(sec)
-	digOK := h+0x38 <= len(img) && bytes.Equal(img[h+0x24:h+0x38], d0[:])
+	digOK := h+0x38 <= len(img) && xbeq(img[h+0x24:h+0x38], d0[:])
 	xsort(addrs)
-
-	a := &hitArm{TableVA: tva}
+	a = &hitArm{TableVA: tva}
 	for i, f := range funcs {
 		if xhas(funcs[:i], f) {
 			continue
@@ -1071,18 +905,16 @@ func armHits(xbe, nm string, funcs xss) (*hitArm, error) {
 		armed := false
 		for _, va := range vas {
 			o, in := off(va, 5)
-			next, _ := slices.BinarySearch(addrs, va+1) // first symbol past va: arming needs 5 bytes of room
+			next, _ := slices.BinarySearch(addrs, va+1)
 			if xhas(a.VAs, va) || !in || (next < len(addrs) && addrs[next]-va < 5) || len(a.VAs) == hitN {
 				continue
 			}
 			e := sec[to+4+uint32(len(a.VAs))*hitEnt:]
 			le.PutUint32(e, va)
 			copy(e[4:8], sec[o:o+4])
-			e[8], e[9] = sec[o+4], 0
-			sec[o] = 0xE8
+			e[8], e[9], sec[o] = sec[o+4], 0, 0xE8
 			le.PutUint32(sec[o+1:], stub-(va+5))
-			armed = true
-			a.VAs, a.Names = append(a.VAs, va), append(a.Names, f)
+			armed, a.VAs, a.Names = true, append(a.VAs, va), append(a.Names, f)
 		}
 		if !armed {
 			a.Unarmed = append(a.Unarmed, f)
@@ -1093,12 +925,9 @@ func armHits(xbe, nm string, funcs xss) (*hitArm, error) {
 		d := hitDigest(sec)
 		copy(img[h+0x24:], d[:])
 	}
-	dir, err := os.MkdirTemp("", "xbx-hit-")
-	if err != nil {
-		return nil, err
-	}
+	dir := try(os.MkdirTemp("", "xbx-hit-"))
 	a.Path = pjoin(dir, xfb(xbe))
-	if err := xwf(a.Path, img, 0o644); err != nil {
+	if err = xwf(a.Path, img, 0o644); err != nil {
 		os.RemoveAll(dir)
 		return nil, err
 	}
@@ -1142,15 +971,16 @@ const covN = 4096 // DV_COV_N
 
 // parseCovTable decodes a dv_cov_tbl read-back: n, overflow, then n PCs.
 func parseCovTable(tbl xbs) (pcs xus, overflow uint32, err error) {
+	defer catch(&err)
 	if len(tbl) < 8 {
-		return nil, 0, xef("dv_cov_tbl read-back is %d bytes, want at least 8", len(tbl))
+		bail("dv_cov_tbl read-back is %d bytes, want at least 8", len(tbl))
 	}
 	n, ov := le32(tbl, 0), le32(tbl, 4)
 	switch {
 	case n > covN:
-		return nil, 0, xef("dv_cov_tbl n=%d exceeds DV_COV_N=%d", n, covN)
+		bail("dv_cov_tbl n=%d exceeds DV_COV_N=%d", n, covN)
 	case len(tbl) < 8+4*int(n):
-		return nil, 0, xef("dv_cov_tbl read-back is %d bytes, want %d for n=%d", len(tbl), 8+4*n, n)
+		bail("dv_cov_tbl read-back is %d bytes, want %d for n=%d", len(tbl), 8+4*n, n)
 	}
 	for i := range int(n) {
 		pcs = append(pcs, le32(tbl, 8+4*i))
@@ -1159,9 +989,9 @@ func parseCovTable(tbl xbs) (pcs xus, overflow uint32, err error) {
 }
 
 var (
-	covHunkRe = regexp.MustCompile(`^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@`)
-	covDevRe  = regexp.MustCompile(`^#\s*(ifdef|if\s+defined)\W*(TELEM|DETCTR)\b`)
-	covIfRe   = regexp.MustCompile(`^#\s*(if|endif|else|elif)`)
+	covHunkRe = xre(`^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@`)
+	covDevRe  = xre(`^#\s*(ifdef|if\s+defined)\W*(TELEM|DETCTR)\b`)
+	covIfRe   = xre(`^#\s*(if|endif|else|elif)`)
 )
 
 // covDev tracks the #if depth of a dev-only (TELEM/DETCTR) block seen in a diff.
@@ -1223,18 +1053,12 @@ func covExecutableLine(s string) bool {
 // covInstrLines maps every `call __sanitizer_cov_trace_pc` site in the ELF to its
 // source line: the only lines that own a basic block. Fails closed if the ELF has
 // no coverage call sites or resolves to zero DWARF lines.
-func covInstrLines(path string) (xmb, error) {
-	f, err := elf.Open(path)
-	if err != nil {
-		return nil, err
-	}
+func covInstrLines(path string) (inst xmb, err error) {
+	defer catch(&err)
+	f := try(elf.Open(path))
 	defer f.Close()
-	syms, err := f.Symbols()
-	if err != nil {
-		return nil, err
-	}
 	var pcs xus
-	for _, s := range syms {
+	for _, s := range try(f.Symbols()) {
 		if s.Name != "__sanitizer_cov_trace_pc" {
 			continue
 		}
@@ -1252,16 +1076,12 @@ func covInstrLines(path string) (xmb, error) {
 		break
 	}
 	if len(pcs) == 0 {
-		return nil, xef("%s has no __sanitizer_cov_trace_pc call sites (not a --cov-branch ELF?)", path)
+		bail("%s has no __sanitizer_cov_trace_pc call sites (not a --cov-branch ELF?)", path)
 	}
-	inst, err := covAddr2line(path, pcs)
-	if err != nil {
-		return nil, err
+	if inst = try(covAddr2line(path, pcs)); len(inst) == 0 {
+		bail("%s has no DWARF line info for %d coverage call sites", path, len(pcs))
 	}
-	if len(inst) == 0 {
-		return nil, xef("%s has no DWARF line info for %d coverage call sites", path, len(pcs))
-	}
-	return inst, nil
+	return
 }
 
 // covFilterInstr prunes non-instrumented lines from changed, failing closed if any
@@ -1292,7 +1112,7 @@ func normalizeCovPath(p string) string {
 	return xtpre(p, "./")
 }
 
-var covLineRe = regexp.MustCompile(`^(.+):(\d+)(?: \(discriminator \d+\))?$`)
+var covLineRe = xre(`^(.+):(\d+)(?: \(discriminator \d+\))?$`)
 
 func parseAddr2line(out string) xmb {
 	lines := xmb{}
@@ -1323,12 +1143,12 @@ func covAddr2line(elf string, pcs xus) (xmb, error) {
 	if exe, err := os.Executable(); err == nil {
 		add(xpdir(exe))
 	}
-	for _, d := range (xss{"toolchain", pjoin("..", "toolchain"), pjoin("..", "..", "toolchain")}) {
+	for _, d := range xfields("toolchain ../toolchain ../../toolchain") {
 		add(pjoin(d, "bin"))
 	}
 	var lastErr error
 	for _, prog := range append(progs, "i686-elf-addr2line", "i686-w64-mingw32-addr2line", "addr2line") {
-		cmd := exec.Command(prog, "-a", "-f", "-i", "-e", elf)
+		cmd := xex(prog, "-a", "-f", "-i", "-e", elf)
 		cmd.Stdin = strings.NewReader(in.String())
 		if out, err := cmd.Output(); err == nil {
 			return parseAddr2line(string(out)), nil
@@ -1340,7 +1160,7 @@ func covAddr2line(elf string, pcs xus) (xmb, error) {
 }
 
 func isCodeSym(s Sym) bool {
-	return (s.Src == "nm" && strings.ContainsAny(s.Kind, "TtWw")) || (s.Src == "map" && s.Kind == "label") || (s.Src == "names" && s.Kind == "func")
+	return (s.Src == "nm" && xany(s.Kind, "TtWw")) || (s.Src == "map" && s.Kind == "label") || (s.Src == "names" && s.Kind == "func")
 }
 
 type XSection struct {
@@ -1408,15 +1228,16 @@ func (e *BenchEnv) slots() []benchEnvSlot {
 	}
 }
 
-func parseExpectRes(s string) (uint32, uint32, error) {
+func parseExpectRes(s string) (_r0 uint32, _r1 uint32, err error) {
+	defer catch(&err)
 	ws, hs, ok := xcut(xlow(xtrim(s)), "x")
 	if !ok {
-		return 0, 0, xef("bad --expect-res %q: want WxH (e.g. 1280x720)", s)
+		bail("bad --expect-res %q: want WxH (e.g. 1280x720)", s)
 	}
 	wv, e1 := xpu(ws, 10, 32)
 	hv, e2 := xpu(hs, 10, 32)
 	if e1 != nil || e2 != nil || wv == 0 || hv == 0 {
-		return 0, 0, xef("bad --expect-res %q: want positive WxH", s)
+		bail("bad --expect-res %q: want positive WxH", s)
 	}
 	return uint32(wv), uint32(hv), nil
 }
@@ -1425,7 +1246,7 @@ func (s *Session) readBenchEnv(lookup func(string) (uint32, error)) *BenchEnv {
 	env, any := &BenchEnv{}, false
 	for _, sl := range env.slots() {
 		if addr, err := lookup(sl.sym); err == nil {
-			if b, ok, err := s.X.peek1(addr, sl.n, s.Soon()); err == nil && ok && len(b) >= sl.n {
+			if b, ok, err := s.peek1(addr, sl.n); err == nil && ok && len(b) >= sl.n {
 				v := uint32(b[0])
 				if sl.n == 4 {
 					v = le32(b, 0)
@@ -1472,18 +1293,16 @@ func loadBaselineReceipt(path string) (*BenchBuild, string, error) {
 		}
 	}
 	b, err := xrf(path)
+	var bb BenchBuild
+	if err == nil {
+		err = xju(b, &bb)
+	}
 	if err != nil {
 		return nil, path, xef("baseline receipt %s: %v", path, err)
 	}
-	var bb BenchBuild
-	if err := json.Unmarshal(b, &bb); err != nil {
-		return nil, path, xef("baseline receipt %s: %v", path, err)
-	}
 	if len(bb.Scenes) == 0 {
-		var ab struct {
-			Head *BenchBuild `json:"head"`
-		}
-		if json.Unmarshal(b, &ab) == nil && ab.Head != nil && len(ab.Head.Scenes) > 0 {
+		var ab struct{ Head *BenchBuild }
+		if xju(b, &ab) == nil && ab.Head != nil && len(ab.Head.Scenes) > 0 {
 			return ab.Head, path, nil
 		}
 	}
@@ -1506,46 +1325,36 @@ func applyBenchCompare(base, head *BenchBuild, extra M, noPerfFail bool) (bool, 
 	var deltas []BenchSceneDelta
 	var regressed xss
 	var bestWinMS float64
-	var sysFrame, sysCPU, sysGPU int
+	var sys [3]int // gpu, cpu, frame
 	for _, hs := range head.Scenes {
 		bs, ok := byName[hs.Scene]
 		if !ok {
 			continue
 		}
-		dMed, noise := hs.MedianMS-bs.MedianMS, max(bs.NoiseMS, hs.NoiseMS)
-		cNoise := max(bs.CPUNoiseMS, hs.CPUNoiseMS)
-		gNoise := max(bs.GPUNoiseMS, hs.GPUNoiseMS)
+		dMed, noise, cNoise, gNoise := hs.MedianMS-bs.MedianMS, max(bs.NoiseMS, hs.NoiseMS), max(bs.CPUNoiseMS, hs.CPUNoiseMS), max(bs.GPUNoiseMS, hs.GPUNoiseMS)
 		thresh := max(noise, benchPerfMinMS)
-		d := BenchSceneDelta{
-			Scene: hs.Scene, DeltaMedianMS: dMed,
-			NoiseMS: noise, CPUNoiseMS: cNoise, GPUNoiseMS: gNoise,
-			Regressed: dMed > thresh,
-		}
+		d := BenchSceneDelta{Scene: hs.Scene, DeltaMedianMS: dMed, NoiseMS: noise, CPUNoiseMS: cNoise, GPUNoiseMS: gNoise, Regressed: dMed > thresh}
 		addR := func(f string, a ...any) { d.Regressed, regressed = true, append(regressed, xsp(f, a...)) }
 		if dMed > thresh {
 			regressed = append(regressed, xsp("%s %+.2fms (>%.2fms)", hs.Scene, dMed, thresh))
 		}
 		if dMed > benchSysMinMS {
-			sysFrame++
+			sys[2]++
+		}
+		chk := func(lbl string, bv, hv, ns float64, idx int, dst *float64) {
+			*dst = hv - bv
+			if th := max(ns, benchQuietMinMS); *dst > th {
+				addR("%s %s %+.2fms (>%.2fms)", hs.Scene, lbl, *dst, th)
+			}
+			if *dst > benchSysMinMS {
+				sys[idx]++
+			}
 		}
 		if bs.CPUMedianMS > 0 && hs.CPUMedianMS > 0 {
-			d.DeltaCPUMS = hs.CPUMedianMS - bs.CPUMedianMS
-			if cth := max(cNoise, benchQuietMinMS); d.DeltaCPUMS > cth {
-				addR("%s cpu %+.2fms (>%.2fms)", hs.Scene, d.DeltaCPUMS, cth)
-			}
-			if d.DeltaCPUMS > benchSysMinMS {
-				sysCPU++
-			}
+			chk("cpu", bs.CPUMedianMS, hs.CPUMedianMS, cNoise, 1, &d.DeltaCPUMS)
 		}
 		if bs.GPUMedianMS > 0 && hs.GPUMedianMS > 0 {
-			d.DeltaGPUMS = hs.GPUMedianMS - bs.GPUMedianMS
-			// #1383: judge each scene against its OWN GPU noise band (never let noisy combat scene mask quiet scenes).
-			if gth := max(gNoise, benchQuietMinMS); d.DeltaGPUMS > gth {
-				addR("%s gpu %+.2fms (>%.2fms)", hs.Scene, d.DeltaGPUMS, gth)
-			}
-			if d.DeltaGPUMS > benchSysMinMS {
-				sysGPU++
-			}
+			chk("gpu", bs.GPUMedianMS, hs.GPUMedianMS, gNoise, 0, &d.DeltaGPUMS)
 		} else if (bs.GPUMedianMS > 0) != (hs.GPUMedianMS > 0) {
 			addR("%s gpu_ms missing on one side", hs.Scene)
 		}
@@ -1555,15 +1364,10 @@ func applyBenchCompare(base, head *BenchBuild, extra M, noPerfFail bool) (bool, 
 		deltas = append(deltas, d)
 	}
 	if n := len(deltas); n >= 2 {
-		maj := n/2 + 1
-		if sysGPU >= maj {
-			regressed = append(regressed, xsp("systematic gpu regression on %d/%d scenes (>%.2fms)", sysGPU, n, benchSysMinMS))
-		}
-		if sysCPU >= maj {
-			regressed = append(regressed, xsp("systematic cpu regression on %d/%d scenes (>%.2fms)", sysCPU, n, benchSysMinMS))
-		}
-		if sysFrame >= maj {
-			regressed = append(regressed, xsp("systematic frame regression on %d/%d scenes (>%.2fms)", sysFrame, n, benchSysMinMS))
+		for i, k := range xfields("gpu cpu frame") {
+			if sys[i] >= n/2+1 {
+				regressed = append(regressed, xsp("systematic %s regression on %d/%d scenes (>%.2fms)", k, sys[i], n, benchSysMinMS))
+			}
 		}
 	}
 	if len(deltas) > 0 {

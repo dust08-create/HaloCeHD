@@ -58,7 +58,9 @@ var registry = map[string]*Cmd{}
 func setOf(words ...string) xmb {
 	m := xmb{}
 	for _, w := range words {
-		m[w] = true
+		for _, s := range xfields(w) {
+			m[s] = true
+		}
 	}
 	return m
 }
@@ -66,7 +68,37 @@ func setOf(words ...string) xmb {
 type (
 	bailFail struct{ err error }
 	bailSess struct{ err error }
+	bailRef  struct{ code, msg string }
+	tryErr   struct{ err error }
 )
+
+func catch(err *error) {
+	if r := recover(); r != nil {
+		if e, ok := r.(tryErr); ok {
+			*err = e.err
+			return
+		}
+		panic(r)
+	}
+}
+func try[T any](v T, err error) T {
+	if err != nil {
+		panic(tryErr{err})
+	}
+	return v
+}
+func try2[T, U any](a T, b U, err error) (T, U) {
+	if err != nil {
+		panic(tryErr{err})
+	}
+	return a, b
+}
+func tryOK(err error) {
+	if err != nil {
+		panic(tryErr{err})
+	}
+}
+func bail(f string, a ...any) { panic(tryErr{xef(f, a...)}) }
 
 func wrapBail(fn xrun) xrun {
 	if fn == nil {
@@ -75,14 +107,23 @@ func wrapBail(fn xrun) xrun {
 	return func(c *Ctx, pos xss) (rc int) {
 		defer func() {
 			if r := recover(); r != nil {
-				if b, ok := r.(bailFail); ok {
+				switch b := r.(type) {
+				case bailFail:
 					rc = c.FailErr(b.err)
-					return
+				case bailRef:
+					rc = c.Refuse(b.code, b.msg)
+				default:
+					panic(r)
 				}
-				panic(r)
 			}
 		}()
 		return fn(c, pos)
+	}
+}
+
+func mustROK(code string, err error) {
+	if err != nil {
+		panic(bailRef{code, err.Error()})
 	}
 }
 
@@ -140,6 +181,13 @@ func register(c *Cmd) {
 	registry[c.Name] = c
 }
 
+func regS(name, short, usage, help string, setup func(xfs) xrun) {
+	register(&Cmd{name, short, usage, help, setup, nil})
+}
+func regR(name, short, usage, help string, run xrun) {
+	register(&Cmd{name, short, usage, help, nil, run})
+}
+
 func sortedNames() xss { return slices.Sorted(maps.Keys(registry)) }
 
 // Printf writes to the command's stdout.
@@ -162,7 +210,7 @@ func withBootNote(b xbs, note string) xbs {
 	if note == "" || len(b) < 2 || b[0] != '{' {
 		return b
 	}
-	nb, _ := json.Marshal(note)
+	nb, _ := xjm(note)
 	out := xtrr(string(b[:len(b)-1]), " \t\r\n")
 	if !xsuf(out, "{") {
 		out += ","
@@ -174,7 +222,7 @@ func withBootNote(b xbs, note string) xbs {
 // console restarted since xbx last looked.
 func (c *Ctx) Emit(v any, text string) {
 	if c.JSON {
-		b, err := json.Marshal(v)
+		b, err := xjm(v)
 		if err != nil {
 			c.Errorf("xbx: json: %v\n", err)
 			return
@@ -207,6 +255,15 @@ func (c *Ctx) emitXfer(n int, skipped xss, st xferStats, m M, b *xsb) int {
 	return ExitOK
 }
 
+func (c *Ctx) okE(v any, text string) int {
+	c.Emit(v, text)
+	return ExitOK
+}
+func (c *Ctx) ok(m M, text string) int {
+	m["ok"] = true
+	return c.okE(m, text)
+}
+
 // Refuse reports a refusal (exit 2: nothing was sent).
 func (c *Ctx) Refuse(code, msg string, extra ...M) int {
 	m := M{"ok": false, "refused": code, "message": msg}
@@ -222,7 +279,7 @@ func (c *Ctx) RefuseErr(code string, err error) int { return c.Refuse(code, err.
 // Fail reports a failure (exit 1), or a crash (exit 4, JSON crashed true) when the message is the
 // CRASHED + relaunched text: a crash is its own signal, never a plain failure.
 func (c *Ctx) Fail(msg string) int {
-	if strings.Contains(msg, crashedMarker) {
+	if xcon(msg, crashedMarker) {
 		return c.Crashed(msg)
 	}
 	return c.errOut(ExitFailed, M{"ok": false, "error": msg}, msg)

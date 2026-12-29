@@ -7,10 +7,6 @@ func init() {
 		{"launch", "xbx --ticket N run LOCAL.xbe   (warm relaunch of a scratch build)"},
 		{"reboot", "xbx --ticket N relaunch   (warm relaunch of the running build)"},
 	} {
-		register(&Cmd{
-			Name: c[0], Short: "removed: cold reboot requires the user", Usage: "xbx " + c[0],
-			Help: "UNAVAILABLE — " + coldRebootRemovedMsg + "\n\nExample:\n  " + c[1],
-			Run:  func(ctx *Ctx, _ xss) int { return ctx.Refuse("unavailable", coldRebootRemovedMsg) },
-		})
+		regR(c[0], "removed: cold reboot requires the user", "xbx "+c[0], "UNAVAILABLE — "+coldRebootRemovedMsg+"\n\nExample:\n  "+c[1], func(ctx *Ctx, _ xss) int { return ctx.Refuse("unavailable", coldRebootRemovedMsg) })
 	}
 }

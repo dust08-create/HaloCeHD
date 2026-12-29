@@ -1,128 +1,106 @@
 package main
 
 func init() {
-	register(&Cmd{
-		Name:  "put",
-		Short: "upload files or a folder to the console disk",
-		Usage: "xbx --ticket N put [--resume] [--dry-run] LOCAL... REMOTE",
-		Help: `
+	regS("put", "upload files or a folder to the console disk", "xbx --ticket N put [--resume] [--dry-run] LOCAL... REMOTE", `
 Uploads files or folders to D:\ on the console via CRC-verified atomic .tmp -> rename.
-
-Arguments:
-  --resume     skip identical files; resume interrupted upload
-  --boot-file  allow dev.xbe/good.xbe/test.xbe/rescue.xbe
-  --dry-run    show plan only
-  --fault F    self-test: crc or abort=N
-
 Example:
   xbx --ticket 630 put builds/tdev.xbe h720dev/xbx/tdev.xbe
 
-Exit codes: 0 sent; 1 failed; 2 refused; 3 console down.`,
-		Setup: func(fs xfs) xrun {
-			resume := fs.Bool("resume", false, "skip identical files, continue an interrupted put")
-			dry := fs.Bool("dry-run", false, "show the plan only")
-			bootOK := fs.Bool("boot-file", false, "allow a put to dev.xbe, good.xbe, test.xbe or rescue.xbe")
-			fault := fs.String("fault", "", "self-test: crc or abort=N (see help)")
-			return func(c *Ctx, pos xss) int {
-				if err := parseFault(*fault); err != nil {
-					return c.RefuseErr("bad-fault", err)
-				}
-				defer parseFault("")
-				if len(pos) < 2 {
-					return c.use("want LOCAL... REMOTE (see: xbx put --help)")
-				}
-				locals, rem := pos[:len(pos)-1], pos[len(pos)-1]
-				trail := xsuf(rem, "/") || xsuf(rem, "\\")
-				remote := normRemote(rem)
-				var files []PutFile
-				seen := xmss{}
-				for _, l := range locals {
-					fi, err := xst(l)
-					if err != nil {
-						return c.RefuseErr("bad-file", err)
-					}
-					var fl []PutFile
-					switch {
-					case fi.IsDir():
-						fl, err = localFiles(l, remote, true)
-					case trail || len(locals) > 1 || remote == "":
-						name := xfb(l)
-						if remote != "" {
-							name = remote + "/" + name
-						}
-						fl, err = localFiles(l, name, false)
-					default:
-						fl, err = localFiles(l, remote, false)
-					}
-					if err != nil {
-						return c.RefuseErr("bad-file", err)
-					}
-					for _, f := range fl {
-						if err := checkRemoteName(f.Remote); err != nil {
-							return c.RefuseErr("bad-name", err)
-						}
-						if err := checkPutName(f.Remote); err != nil {
-							return c.RefuseErr("outside-owning-folder", err)
-						}
-						if o, dup := seen[f.Remote]; dup {
-							return c.Refuse("duplicate", xsp("%s and %s would both be %s on the console", o, f.Local, f.Remote))
-						}
-						seen[f.Remote] = f.Local
-						files = append(files, f)
-					}
-				}
-				if len(files) == 0 {
-					return c.Refuse("nothing", "there is no file to send (empty folder?)")
-				}
-				var total int64
-				for _, f := range files {
-					if bootFile(f.Remote) && !*bootOK {
-						return c.Refuse("boot-file", xsp("%s is a boot file: a raw put could replace what the console boots. --boot-file allows it", f.Remote))
-					}
-					total += f.Size
-				}
-				if *dry {
-					if rc, ok := c.RequireSeat(); !ok { // every console command holds the seat, also the one that sends nothing
-						return rc
-					}
-					b := ""
-					var rows []M
-					for _, f := range files {
-						b += xsp("%s -> %s (%d bytes, crc32 %08x)\n", f.Local, f.Remote, f.Size, f.CRC)
-						rows = append(rows, M{"local": f.Local, "remote": f.Remote, "size": f.Size, "crc32": xsp("%08x", f.CRC)})
-					}
-					b += xsp("%d files, %d bytes; nothing sent (--dry-run)\n", len(files), total)
-					c.Emit(M{"ok": true, "dry_run": true, "files": rows, "bytes": total}, b)
-					return ExitOK
-				}
-				return c.withSession(func(s *Session) int {
-					res, rotated, rc := c.putWithRoom(s, files, *resume)
-					if rc != ExitOK {
-						return rc
-					}
-					var b xsb
-					writeRotated(&b, rotated)
-					for _, k := range res.Skipped {
-						xfp(&b, "skipped %s (already the same on the console)\n", k)
-					}
-					if res.Files == 0 {
-						xfp(&b, "nothing to send: all %d files are already on the console\n", len(files))
-					} else {
-						if res.Resumed {
-							xfp(&b, "continued the put job the console still held\n")
-						}
-						xfp(&b, "put %d files, %d bytes: %s\n", res.Files, res.Stats.Bytes, res.Stats.String())
-					}
-					for _, f := range files { // #823: the symbols of a build on the console stay under agent/syms/<tag>/
-						if t := xbeTag(f.Remote); t != "" && keepDeploySyms(xpdir(f.Local), t) {
-							noteConsoleTag("put:"+xlow(f.Remote), t, t)
-							xfp(&b, "kept the symbols of %s in agent/syms/%s/\n", t, t)
-						}
-					}
-					return c.emitXfer(res.Files, res.Skipped, res.Stats, M{"files": res.Files, "resumed": res.Resumed, "stream_bytes": res.Total}, &b)
-				})
+Exit codes: 0 sent; 1 failed; 2 refused; 3 console down.`, func(fs xfs) xrun {
+		resume := fs.Bool("resume", false, "skip identical files, continue an interrupted put")
+		dry := fs.Bool("dry-run", false, "show the plan only")
+		bootOK := fs.Bool("boot-file", false, "allow a put to dev.xbe, good.xbe, test.xbe or rescue.xbe")
+		fault := fs.String("fault", "", "self-test: crc or abort=N (see help)")
+		return func(c *Ctx, pos xss) int {
+			mustROK("bad-fault", parseFault(*fault))
+			defer parseFault("")
+			if len(pos) < 2 {
+				return c.use("want LOCAL... REMOTE (see: xbx put --help)")
 			}
-		},
+			locals, rem := pos[:len(pos)-1], pos[len(pos)-1]
+			trail := xsuf(rem, "/") || xsuf(rem, "\\")
+			remote := normRemote(rem)
+			var files []PutFile
+			seen := xmss{}
+			for _, l := range locals {
+				fi, err := xst(l)
+				mustROK("bad-file", err)
+				var fl []PutFile
+				switch {
+				case fi.IsDir():
+					fl, err = localFiles(l, remote, true)
+				case trail || len(locals) > 1 || remote == "":
+					name := xfb(l)
+					if remote != "" {
+						name = remote + "/" + name
+					}
+					fl, err = localFiles(l, name, false)
+				default:
+					fl, err = localFiles(l, remote, false)
+				}
+				if err != nil {
+					return c.RefuseErr("bad-file", err)
+				}
+				for _, f := range fl {
+					mustROK("bad-name", checkRemoteName(f.Remote))
+					mustROK("outside-owning-folder", checkPutName(f.Remote))
+					if o, dup := seen[f.Remote]; dup {
+						return c.Refuse("duplicate", xsp("%s and %s would both be %s on the console", o, f.Local, f.Remote))
+					}
+					seen[f.Remote] = f.Local
+					files = append(files, f)
+				}
+			}
+			if len(files) == 0 {
+				return c.Refuse("nothing", "there is no file to send (empty folder?)")
+			}
+			var total int64
+			for _, f := range files {
+				if bootFile(f.Remote) && !*bootOK {
+					return c.Refuse("boot-file", xsp("%s is a boot file: a raw put could replace what the console boots. --boot-file allows it", f.Remote))
+				}
+				total += f.Size
+			}
+			if *dry {
+				if rc, ok := c.RequireSeat(); !ok { // every console command holds the seat, also the one that sends nothing
+					return rc
+				}
+				b := ""
+				var rows []M
+				for _, f := range files {
+					b += xsp("%s -> %s (%d bytes, crc32 %08x)\n", f.Local, f.Remote, f.Size, f.CRC)
+					rows = append(rows, M{"local": f.Local, "remote": f.Remote, "size": f.Size, "crc32": xsp("%08x", f.CRC)})
+				}
+				b += xsp("%d files, %d bytes; nothing sent (--dry-run)\n", len(files), total)
+				return c.ok(M{"dry_run": true, "files": rows, "bytes": total}, b)
+			}
+			return c.withSession(func(s *Session) int {
+				res, rotated, rc := c.putWithRoom(s, files, *resume)
+				if rc != ExitOK {
+					return rc
+				}
+				var b xsb
+				writeRotated(&b, rotated)
+				for _, k := range res.Skipped {
+					xfp(&b, "skipped %s (already the same on the console)\n", k)
+				}
+				if res.Files == 0 {
+					xfp(&b, "nothing to send: all %d files are already on the console\n", len(files))
+				} else {
+					if res.Resumed {
+						xfp(&b, "continued the put job the console still held\n")
+					}
+					xfp(&b, "put %d files, %d bytes: %s\n", res.Files, res.Stats.Bytes, res.Stats.String())
+				}
+				for _, f := range files { // #823: the symbols of a build on the console stay under agent/syms/<tag>/
+					if t := xbeTag(f.Remote); t != "" && keepDeploySyms(xpdir(f.Local), t) {
+						noteConsoleTag("put:"+xlow(f.Remote), t, t)
+						xfp(&b, "kept the symbols of %s in agent/syms/%s/\n", t, t)
+					}
+				}
+				return c.emitXfer(res.Files, res.Skipped, res.Stats, M{"files": res.Files, "resumed": res.Resumed, "stream_bytes": res.Total}, &b)
+			})
+		}
 	})
 }
 

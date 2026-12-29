@@ -84,14 +84,10 @@ func agentPath(parts ...string) (string, error) {
 	return pjoin(append(xss{a}, parts...)...), nil
 }
 
-func copyFile(src, dst string) error {
-	b, err := os.ReadFile(src)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(xpdir(dst), 0o755); err != nil {
-		return err
-	}
+func copyFile(src, dst string) (err error) {
+	defer catch(&err)
+	b := try(os.ReadFile(src))
+	tryOK(os.MkdirAll(xpdir(dst), 0o755))
 	return os.WriteFile(dst, b, 0o644)
 }
 

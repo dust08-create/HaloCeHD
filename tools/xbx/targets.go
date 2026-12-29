@@ -16,32 +16,23 @@ type symLookup func(name string) (uint32, error)
 // detCounterSyms: the symbols that carry detail counters or study switches of GEAA, the culler and the hot-loop studies. A normal dev build (and
 // playtest, release) leaves them off (#779, D-arch-259 / 260): a read would show zeros that look like results, so xbx names the build to use instead.
 var detCounterSyms = setOf(
-	"ocs", "ocs_ph", "t0d_ra", "t0d_sco", "t0d_scn",
-	"seam_slog", "seam_slog_n", "seam_hst", "seam_skip",
-	"seam_rbk", "seam_hmax", "seam_skt",
-	"seam_src", "seam_flags", "seam_tcfd", "seam_nopf", "seam_mbat", "seam_mbud", "seam_vbp", "seam_pfc",
-	"seam_pmv", "seam_pmc", "seam_pmc1", "seam_hysp", "seam_pgoff",
-	"s291_n", "s291_c", "s291_x", "s291_mod", "s291_run", "s291_cmd",
-	"i3_n", "i3_c", "i3_m0", "i3_m1", "i3_x", "i3_en",
-	"ea_skin", "ea_st",
-	// #796: the test code moved out of dev and playtest (probes, the A/B contrast modes, the empty pass, the line smoothing, the frozen-tick stop)
-	"seam_ctr", "seam_cdump", "seam_ccmp", "seam_ccmpq", "seam_ctr_rb", "seam_ctr_lb", "seam_ctr_lbl",
-	"seam_p2", "seam_p2d", "seam_p2r", "seam_np", "seam_lmin", "seam_kb", "seam_ko",
-	"geaa_ls", "geaa_lsa", "geaa_lsw", "geaa_lsst",
-	"gpass_on", "gpass_color", "gpass_n", "gpass_va", "gpass_nomem",
-	"b42_magenta", "b42_stop_tick",
-	"seam_ctrevery", "seam_ctrrpf", "seam_ctrreproj", "seam_ctrmotion", "seam_ctrref", "seam_cfresh",
+	"ocs ocs_ph t0d_ra t0d_sco t0d_scn seam_slog seam_slog_n seam_hst seam_skip seam_rbk seam_hmax seam_skt " +
+		"seam_src seam_flags seam_tcfd seam_nopf seam_mbat seam_mbud seam_vbp seam_pfc seam_pmv seam_pmc seam_pmc1 seam_hysp seam_pgoff " +
+		"s291_n s291_c s291_x s291_mod s291_run s291_cmd i3_n i3_c i3_m0 i3_m1 i3_x i3_en ea_skin ea_st " +
+		"seam_ctr seam_cdump seam_ccmp seam_ccmpq seam_ctr_rb seam_ctr_lb seam_ctr_lbl seam_p2 seam_p2d seam_p2r seam_np seam_lmin seam_kb seam_ko " +
+		"geaa_ls geaa_lsa geaa_lsw geaa_lsst gpass_on gpass_color gpass_n gpass_va gpass_nomem b42_magenta b42_stop_tick " +
+		"seam_ctrevery seam_ctrrpf seam_ctrreproj seam_ctrmotion seam_ctrref seam_cfresh",
 )
 
 // detBitSyms: the symbols that stay on a normal build but whose detail bits the console clears each frame (they read back 0 there). A poke that sets one is refused.
 var detBitSyms = map[string]uint32{"t0d_on": 0x19, "cv0_on": 0x1}
 
 // ovlCounterSyms: release counters that are written only while an overlay is up (se_vis). With the overlay off they read 0 = not measured, so a peek checks se_vis first.
-var ovlCounterSyms = setOf("seam_st", "seam_bst", "seam_rst", "seam_kst", "seam_fv")
+var ovlCounterSyms = setOf("seam_st seam_bst seam_rst seam_kst seam_fv")
 
 // detRowSyms: arrays whose live rows stay on but whose detail-only rows (SEM_T / SC_T statements: seam_rst SR_BWAIT.., SR_CHIT.., SR_AISS.., seam_kst SK_LOD3 / SK_LODI,
 // seam_cst, seam_hyc SH_CWAIT) are 0 on a normal build: a peek says so.
-var detRowSyms = setOf("seam_rst", "seam_kst", "seam_cst", "seam_hyc", "seam_wait")
+var detRowSyms = setOf("seam_rst seam_kst seam_cst seam_hyc seam_wait")
 
 // isDetCtr: flags.det_ctr of the build manifest (false when there is none: callers that must not guess check noManifest first).
 func (t *SymTab) isDetCtr() bool { return !t.NoMan && t.DetCtr }
@@ -109,36 +100,34 @@ func isNumeric(s string) bool {
 }
 
 // parseAddr resolves "0xADDR", "SYM" or "SYM+0xOFF". sym may be nil: then only raw addresses work.
-func parseAddr(spec string, sym symLookup) (uint32, error) {
+func parseAddr(spec string, sym symLookup) (_r0 uint32, err error) {
+	defer catch(&err)
 	base, offs, hasOff := xcut(spec, "+")
 	var a uint64
 	if isNumeric(base) {
 		v, err := xpu(base[2:], 16, 32)
 		if err != nil {
-			return 0, xef("%q is not a 32-bit hex address", base)
+			bail("%q is not a 32-bit hex address", base)
 		}
 		a = v
 	} else {
 		if base == "" {
-			return 0, xef("empty address in %q", spec)
+			bail("empty address in %q", spec)
 		}
 		if sym == nil {
-			return 0, xef("%q is a symbol name (symbols need the console's build map)", base)
+			bail("%q is a symbol name (symbols need the console's build map)", base)
 		}
-		v, err := sym(base)
-		if err != nil {
-			return 0, err
-		}
+		v := try(sym(base))
 		a = uint64(v)
 	}
 	if hasOff {
 		o, err := xpu(xtpre(xlow(offs), "0x"), 16, 32)
 		if err != nil {
-			return 0, xef("offset %q in %q is not hex", offs, spec)
+			bail("offset %q in %q is not hex", offs, spec)
 		}
 		a += o
 		if a > math.MaxUint32 {
-			return 0, xef("%q overflows 32 bits", spec)
+			bail("%q overflows 32 bits", spec)
 		}
 	}
 	return uint32(a), nil
@@ -150,56 +139,55 @@ func needsSymbols(spec string) bool {
 }
 
 // parsePeekSpec: "SPEC" (4 bytes) or "SPEC:LEN" (LEN decimal, or 0x hex).
-func parsePeekSpec(s string, sym symLookup, maxLen int) (PeekReq, error) {
+func parsePeekSpec(s string, sym symLookup, maxLen int) (_r0 PeekReq, err error) {
+	defer catch(&err)
 	spec, ls, hasLen := xcut(s, ":")
 	n := 4
 	if hasLen {
 		v, err := xpu(ls, 0, 32)
 		if err != nil || v == 0 {
-			return PeekReq{}, xef("length %q in %q: want a number of bytes, 1 or more", ls, s)
+			bail("length %q in %q: want a number of bytes, 1 or more", ls, s)
 		}
 		if int(v) > maxLen {
-			return PeekReq{}, xef("length %d in %q is over --max-len %d", v, s, maxLen)
+			bail("length %d in %q is over --max-len %d", v, s, maxLen)
 		}
 		n = int(v)
 	}
-	a, err := parseAddr(spec, sym)
-	if err != nil {
-		return PeekReq{}, err
-	}
+	a := try(parseAddr(spec, sym))
 	return PeekReq{Addr: a, Len: n}, nil
 }
 
 // parseValue: "u8:N", "u16:N", "u32:N", "i32:N", "f32:X" (little-endian, as the console reads them) or "hex:AABB.."
-func parseValue(s string) (xbs, error) {
+func parseValue(s string) (_r0 xbs, err error) {
+	defer catch(&err)
 	kind, v, ok := xcut(s, ":")
 	if !ok {
-		return nil, xef("value %q: want TYPE:VALUE with TYPE u8, u16, u32, i32, f32 or hex (for example u32:1 or hex:90909090)", s)
+		bail("value %q: want TYPE:VALUE with TYPE u8, u16, u32, i32, f32 or hex (for example u32:1 or hex:90909090)", s)
 	}
 	switch kind {
 	case "hex":
 		b, err := hex.DecodeString(xrall(xtpre(v, "0x"), "_", ""))
 		if err != nil || len(b) == 0 {
-			return nil, xef("hex value %q: want an even number of hex digits", v)
+			bail("hex value %q: want an even number of hex digits", v)
 		}
 		return b, nil
 	case "u8", "u16", "u32":
 		bits, _ := xatoi(kind[1:])
 		n, err := xpu(v, 0, bits)
 		if err != nil {
-			return nil, xef("%s value %q: %v", kind, v, err)
+			bail("%s value %q: %v", kind, v, err)
 		}
 		return putUint(n, bits/8), nil
 	case "i32":
-		n, err := strconv.ParseInt(v, 0, 32)
+		n, err := xpi(v, 0, 32)
 		if err != nil {
-			return nil, xef("i32 value %q: %v", v, err)
+			bail("i32 value %q: %v", v, err)
 		}
 		return putUint(uint64(uint32(int32(n))), 4), nil
 	case "f32":
 		f, err := strconv.ParseFloat(v, 32)
 		if err != nil {
-			return nil, xef("f32 value %q: %v", v, err)
+			bail("f32 value %q: %v", v, err)
 		}
 		return putUint(uint64(math.Float32bits(float32(f))), 4), nil
 	}
@@ -213,19 +201,14 @@ func putUint(n uint64, size int) xbs {
 }
 
 // parsePokeSpec: "SPEC=TYPE:VALUE".
-func parsePokeSpec(s string, sym symLookup) (PokeReq, error) {
+func parsePokeSpec(s string, sym symLookup) (_r0 PokeReq, err error) {
+	defer catch(&err)
 	spec, val, ok := xcut(s, "=")
 	if !ok {
-		return PokeReq{}, xef("%q: want SPEC=TYPE:VALUE, for example cm_req=u32:1", s)
+		bail("%q: want SPEC=TYPE:VALUE, for example cm_req=u32:1", s)
 	}
-	data, err := parseValue(val)
-	if err != nil {
-		return PokeReq{}, err
-	}
-	a, err := parseAddr(spec, sym)
-	if err != nil {
-		return PokeReq{}, err
-	}
+	data := try(parseValue(val))
+	a := try(parseAddr(spec, sym))
 	return PokeReq{Addr: a, Data: data}, nil
 }
 

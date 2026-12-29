@@ -3,7 +3,6 @@ package main
 import (
 	"os"
 	"path/filepath"
-	"strconv"
 )
 
 // The seat queue: `seat take --wait N` leaves a file agent/seat.wait.<request-nanos>.<ticket>.<pid>
@@ -38,39 +37,32 @@ func (e seatEnv) waitPath(req int64, ticket string, pid int) string {
 	return pjoin(e.Dir, xsp("%s%019d.%s.%d", seatWaitPrefix, req, ticket, pid))
 }
 
-// waiters lists the live waiters oldest first, deleting dead ones (untouched, or process gone).
-func (e seatEnv) waiters() []waiter {
+func (e seatEnv) waiters() (out []waiter) {
 	names, _ := filepath.Glob(e.waitGlob())
-	var out []waiter
 	for _, p := range names {
 		parts := xsplit(xtpre(xfb(p), seatWaitPrefix), ".")
 		if len(parts) != 3 {
 			continue
 		}
-		req, err := strconv.ParseInt(parts[0], 10, 64)
-		if err != nil {
+		req, e1 := xpi(parts[0], 10, 64)
+		st, e2 := xst(p)
+		if e1 != nil || e2 != nil {
 			continue
 		}
-		pid, _ := xatoi(parts[2])
-		st, err := xst(p)
-		if err != nil {
-			continue
-		}
-		if xsince(st.ModTime()) > waitStale || (pid > 0 && !e.Alive(pid)) {
+		if pid, _ := xatoi(parts[2]); xsince(st.ModTime()) > waitStale || (pid > 0 && !e.Alive(pid)) {
 			xrm(p)
-			continue
+		} else {
+			out = append(out, waiter{req, parts[1], pid, p})
 		}
-		out = append(out, waiter{Req: req, Ticket: parts[1], PID: pid, Path: p})
 	}
-	return out
+	return
 }
 
 // enqueue puts ticket in the queue. A ticket that already waits keeps its place: its entry is
 // renamed to this process, so there is never more than one entry per ticket.
-func (e seatEnv) enqueue(ticket string) (waiter, error) {
-	if err := xmk(e.Dir, 0o755); err != nil {
-		return waiter{}, err
-	}
+func (e seatEnv) enqueue(ticket string) (_r0 waiter, err error) {
+	defer catch(&err)
+	tryOK(xmk(e.Dir, 0o755))
 	var mine []waiter
 	for _, w := range e.waiters() {
 		if w.Ticket == ticket {
@@ -88,9 +80,7 @@ func (e seatEnv) enqueue(ticket string) (waiter, error) {
 		write = true
 	}
 	if write {
-		if err := xwf(p, xbs(ticket+"\n"), 0o644); err != nil {
-			return waiter{}, err
-		}
+		tryOK(xwf(p, xbs(ticket+"\n"), 0o644))
 	}
 	for _, w := range mine[min(1, len(mine)):] {
 		xrm(w.Path) // duplicates left by earlier calls

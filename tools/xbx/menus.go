@@ -3,7 +3,6 @@ package main
 import (
 	"maps"
 	"slices"
-	"strings"
 )
 
 // Menu routes are data (data/menus.tsv): a route is numbered steps, each "when the screen is
@@ -23,31 +22,32 @@ type MenuStep struct {
 	Settle xdur // extra pause once the After screen is up (a screen that slides in ignores input for a while)
 }
 
-func parseMenus(rows []xmss) (map[string][]MenuStep, error) {
+func parseMenus(rows []xmss) (_r0 map[string][]MenuStep, err error) {
+	defer catch(&err)
 	out := map[string][]MenuStep{}
 	for i, r := range rows {
 		where := xsp("data/menus.tsv row %d", i+1)
 		n, err := xatoi(r["step"])
 		if r["route"] == "" || err != nil || n < 1 {
-			return nil, xef("%s: route and a step number from 1 are required", where)
+			bail("%s: route and a step number from 1 are required", where)
 		}
 		st := MenuStep{Route: r["route"], N: n, Expect: r["expect"], After: r["after"], Note: r["note"]}
 		if r["settle"] != "" {
 			ms, err := xatoi(r["settle"])
 			if err != nil || ms < 0 || ms > 20000 {
-				return nil, xef("%s: settle %q: want milliseconds, 0 to 20000", where, r["settle"])
+				bail("%s: settle %q: want milliseconds, 0 to 20000", where, r["settle"])
 			}
 			st.Settle = xdur(ms) * xms
 		}
-		for _, tok := range strings.Fields(r["press"]) {
+		for _, tok := range xfields(r["press"]) {
 			base, rep, hasRep := xcut(tok, "*")
 			k := 1
 			if hasRep {
 				if k, err = xatoi(rep); err != nil || k < 1 || k > 14 {
-					return nil, xef("%s: press %q: want NAME*N with N 1 to 14", where, tok)
+					bail("%s: press %q: want NAME*N with N 1 to 14", where, tok)
 				}
 			}
-			for j := 0; j < k; j++ {
+			for range k {
 				st.Press = append(st.Press, base)
 			}
 		}
@@ -57,7 +57,7 @@ func parseMenus(rows []xmss) (map[string][]MenuStep, error) {
 		slices.SortFunc(v, func(a, b MenuStep) int { return a.N - b.N })
 		for i, s := range v {
 			if s.N != i+1 {
-				return nil, xef("data/menus.tsv route %q: steps must be numbered 1, 2, 3 ... (found %d at position %d)", k, s.N, i+1)
+				bail("data/menus.tsv route %q: steps must be numbered 1, 2, 3 ... (found %d at position %d)", k, s.N, i+1)
 			}
 		}
 	}
@@ -108,35 +108,20 @@ func (e *MenuFail) Error() string {
 	return m
 }
 
-// WalkMenu runs the steps with presses and screen checks. look saves a tiny picture after each step.
-func (s *Session) WalkMenu(pm PadMap, ticket string, steps []MenuStep, look bool, logf func(MenuLog)) ([]MenuLog, error) {
-	cfg, err := s.driveCfg()
-	if err != nil {
-		return nil, err
-	}
-	in, err := s.Timings.Ints("screen_wait_ms", "screen_poll_ms", "menu_after_press_ms", "menu_gap_frames")
-	if err != nil {
-		return nil, err
-	}
-	wait := xdur(in[0]) * xms
-	poll := xdur(in[1]) * xms
-	settle := xdur(in[2]) * xms
-	gap := in[3]
-	var logs []MenuLog
+func (s *Session) WalkMenu(pm PadMap, ticket string, steps []MenuStep, look bool, logf func(MenuLog)) (logs []MenuLog, err error) {
+	defer catch(&err)
+	cfg, in := try(s.driveCfg()), try(s.Timings.Ints("screen_wait_ms screen_poll_ms menu_after_press_ms menu_gap_frames"))
+	wait, poll, settle, gap := xdur(in[0])*xms, xdur(in[1])*xms, xdur(in[2])*xms, in[3]
 	snap := func(label string) string {
-		r, err := s.Step(pm, ticket, StepOpts{Size: "tiny", Label: label, Wait: 0})
-		if err != nil || r.Shot == nil {
-			return ""
+		if r, e := s.Step(pm, ticket, StepOpts{Size: "tiny", Label: label}); e == nil && r.Shot != nil {
+			return r.Shot.Path
 		}
-		return r.Shot.Path
+		return ""
 	}
 	for _, st := range steps {
 		before := ""
 		if st.Expect != "" {
-			sc, ok, err := s.WaitScreen(st.Expect, wait, poll)
-			if err != nil {
-				return logs, err
-			}
+			sc, ok := try2(s.WaitScreen(st.Expect, wait, poll))
 			before = sc.ID
 			if !ok {
 				return logs, &MenuFail{st.Route, st.N, st.Expect, sc.ID, snap(xsp("menufail_%s_%d", st.Route, st.N)), "not on the screen the step starts from"}
@@ -146,35 +131,22 @@ func (s *Session) WalkMenu(pm PadMap, ticket string, steps []MenuStep, look bool
 		for _, p := range st.Press {
 			seq = append(seq, PadState{Buttons: splitButtons(p)})
 		}
-		press := func() error {
-			if _, err := s.PressSeq(pm, ticket, 0, seq, cfg.PressHold, gap, "", 0); err != nil {
-				return err
-			}
+		press := func() {
+			try(s.PressSeq(pm, ticket, 0, seq, cfg.PressHold, gap, "", 0))
 			xslp(settle)
-			return nil
 		}
 		if len(seq) > 0 {
-			if err := press(); err != nil {
-				return logs, err
-			}
+			press()
 		}
 		l := MenuLog{Route: st.Route, Step: st.N, Press: xjoin(st.Press, " "), Before: before}
 		if st.After != "" {
-			sc, ok, err := s.WaitScreen(st.After, wait, poll)
-			if err != nil {
-				return logs, err
+			sc, ok := try2(s.WaitScreen(st.After, wait, poll))
+			if !ok && st.Expect != "" && sc.ID == st.Expect && len(seq) > 0 {
+				press()
+				l.Retried = true
+				sc, ok = try2(s.WaitScreen(st.After, wait, poll))
 			}
 			l.After = sc.ID
-			if !ok && st.Expect != "" && sc.ID == st.Expect && len(seq) > 0 { // the press was not taken (the first input after a boot is): once more
-				if err := press(); err != nil {
-					return logs, err
-				}
-				l.Retried = true
-				if sc, ok, err = s.WaitScreen(st.After, wait, poll); err != nil {
-					return logs, err
-				}
-				l.After = sc.ID
-			}
 			if !ok {
 				return logs, &MenuFail{st.Route, st.N, st.After, sc.ID, snap(xsp("menufail_%s_%d", st.Route, st.N)), "the screen did not change as expected after the press"}
 			}
@@ -190,5 +162,5 @@ func (s *Session) WalkMenu(pm PadMap, ticket string, steps []MenuStep, look bool
 			logf(l)
 		}
 	}
-	return logs, nil
+	return
 }

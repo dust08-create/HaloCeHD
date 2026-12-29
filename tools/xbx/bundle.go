@@ -29,45 +29,40 @@ const (
 	maxStreamBytes = 0x7FFFF000
 )
 
-// checkRemoteName says why the console would refuse the name (before anything is sent).
-func checkRemoteName(n string) error {
+func checkRemoteName(n string) (err error) {
+	defer catch(&err)
 	if n == "" {
 		return errors.New("empty name")
 	}
 	if len(n) > maxRemoteName {
-		return xef("%q is %d bytes, the console takes at most %d", n, len(n), maxRemoteName)
+		bail("%q is %d bytes, the console takes at most %d", n, len(n), maxRemoteName)
 	}
 	if xpre(n, "/") || xsuf(n, "/") || xcon(n, "//") {
-		return xef("%q: no empty path part (use a/b/c, relative to the console's D:\\)", n)
+		bail("%q: no empty path part (use a/b/c, relative to the console's D:\\)", n)
 	}
 	for _, part := range xsplit(n, "/") {
 		if len(part) > maxNamePart {
-			return xef("%q: the part %q is over %d bytes", n, part, maxNamePart)
+			bail("%q: the part %q is over %d bytes", n, part, maxNamePart)
 		}
 		if part[0] == '.' {
-			return xef("%q: a part may not start with a dot", n)
+			bail("%q: a part may not start with a dot", n)
 		}
 	}
 	for _, c := range xbs(n) {
 		if c < 0x20 || c > 0x7E || strings.IndexByte(`:*?"<>|\`, c) >= 0 {
-			return xef("%q: character %q is not allowed on the console", n, c)
+			bail("%q: character %q is not allowed on the console", n, c)
 		}
 	}
-	return nil
+	return
 }
 
-// normRemote turns a user's remote path into the console's form: forward slashes, no leading "./"
-// or "/", no trailing "/".
 func normRemote(p string) string {
-	p = xrall(p, "\\", "/")
-	p = xtpre(p, "D:/")
-	p = xtpre(p, "d:/")
+	p = xtpre(xtpre(xrall(p, "\\", "/"), "D:/"), "d:/")
 	for xpre(p, "./") {
 		p = p[2:]
 	}
-	p = strings.Trim(p, "/")
-	if p == "." {
-		p = ""
+	if p = strings.Trim(p, "/"); p == "." {
+		return ""
 	}
 	return p
 }
@@ -90,7 +85,7 @@ type PutFile struct {
 
 // crcFile computes size and crc32 of a local file.
 func crcFile(path string) (int64, uint32, error) {
-	f, err := os.Open(path)
+	f, err := xopen(path)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -123,7 +118,8 @@ const bundleReadAhead = 256 << 10
 func pad4(n int) int { return (4 - n&3) & 3 }
 
 // newBundle lays out the stream; crc and size of each file must be filled in (crcFile).
-func newBundle(files []PutFile) (*bundleSrc, error) {
+func newBundle(files []PutFile) (_r0 *bundleSrc, err error) {
+	defer catch(&err)
 	b := &bundleSrc{files: files, cfIdx: -1}
 	add := func(m xbs) {
 		if len(m) > 0 {
@@ -132,11 +128,9 @@ func newBundle(files []PutFile) (*bundleSrc, error) {
 		}
 	}
 	for i, f := range files {
-		if err := checkRemoteName(f.Remote); err != nil {
-			return nil, err
-		}
+		tryOK(checkRemoteName(f.Remote))
 		if f.Size >= int64(maxStreamBytes) {
-			return nil, xef("%s is %d bytes: the console takes a stream of less than 2 GiB", f.Local, f.Size)
+			bail("%s is %d bytes: the console takes a stream of less than 2 GiB", f.Local, f.Size)
 		}
 		h := make(xbs, 16, 16+len(f.Remote)+3)
 		copy(h, bundleMagicF)
@@ -160,7 +154,7 @@ func newBundle(files []PutFile) (*bundleSrc, error) {
 	le.PutUint32(e[4:], uint32(len(files)))
 	add(e)
 	if b.total >= int64(maxStreamBytes) {
-		return nil, xef("the stream is %d bytes: the console takes less than 2 GiB per put", b.total)
+		bail("the stream is %d bytes: the console takes less than 2 GiB per put", b.total)
 	}
 	return b, nil
 }
@@ -199,7 +193,7 @@ func (b *bundleSrc) readFile(idx int, off int64, dst xbs) error {
 		if b.cfIdx != idx || off < b.coff || off >= b.coff+int64(len(b.cbuf)) {
 			if b.cfIdx != idx {
 				b.Close()
-				f, err := os.Open(b.files[idx].Local)
+				f, err := xopen(b.files[idx].Local)
 				if err != nil {
 					return err
 				}
@@ -300,7 +294,8 @@ func (s *bundleSink) Write(p xbs) error {
 	return nil
 }
 
-func (s *bundleSink) step() error {
+func (s *bundleSink) step() (err error) {
+	defer catch(&err)
 	switch s.phase {
 	case 0:
 		switch string(s.buf[:4]) {
@@ -325,13 +320,8 @@ func (s *bundleSink) step() error {
 		if !ok {
 			return xef("the console sent %q, which was not asked for", s.name)
 		}
-		if err := xmk(xpdir(local), 0o755); err != nil {
-			return err
-		}
-		f, err := os.Create(local + ".xbxpart")
-		if err != nil {
-			return err
-		}
+		tryOK(xmk(xpdir(local), 0o755))
+		f := try(os.Create(local + ".xbxpart"))
 		s.f, s.local, s.crc, s.left = f, local, 0, s.size
 		if s.size > 0 {
 			s.setPhase(2, 0)
@@ -348,9 +338,7 @@ func (s *bundleSink) step() error {
 		if err != nil {
 			return err
 		}
-		if err := xrn(part, s.local); err != nil {
-			return err
-		}
+		tryOK(xrn(part, s.local))
 		s.Written = append(s.Written, s.local)
 		s.files++
 		s.setPhase(0, 16)

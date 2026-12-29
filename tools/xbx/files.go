@@ -6,8 +6,6 @@ import (
 
 	"path/filepath"
 	"sort"
-
-	"time"
 )
 
 // Session-level file operations on the console's disk (D:\), shared by ls, rm, df, hash, put,
@@ -29,12 +27,10 @@ func filetimeText(ft uint64) string {
 	if sec < 0 {
 		return ""
 	}
-	return time.Unix(sec, 0).UTC().Format("2006-01-02 15:04:05")
+	return xunix(sec, 0).UTC().Format("2006-01-02 15:04:05")
 }
 
-// Ls lists one folder (every page). An empty path is the root.
-func (s *Session) Ls(path string, deadline xtm) ([]LsEntry, error) {
-	var out []LsEntry
+func (s *Session) Ls(path string, deadline xtm) (out []LsEntry, err error) {
 	skip := uint32(0)
 	for {
 		r, err := s.X.RunJob(jobLs, skip, 0, xss{path}, s.Bulk, deadline)
@@ -47,46 +43,39 @@ func (s *Session) Ls(path string, deadline xtm) ([]LsEntry, error) {
 			if o+20+nl > len(d) {
 				break
 			}
-			e := LsEntry{Size: le32(d, o), Attr: le32(d, o+4), MTime: filetimeText(uint64(le32(d, o+12))<<32 | uint64(le32(d, o+8)))}
-			e.Dir = e.Attr&0x10 != 0
+			attr := le32(d, o+4)
 			name := xtrr(string(d[o+20:o+20+nl]), "\x00")
-			if path == "" || path == "." {
-				e.Path = name
-			} else {
-				e.Path = path + "/" + name
+			if path != "" && path != "." {
+				name = path + "/" + name
 			}
-			out = append(out, e)
+			out = append(out, LsEntry{name, le32(d, o), attr, attr&0x10 != 0, filetimeText(uint64(le32(d, o+12))<<32 | uint64(le32(d, o+8)))})
 			o += 20 + (nl+3)&^3
 		}
-		skip += r.V0
-		if r.V1 == 0 || r.V0 == 0 {
+		if skip += r.V0; r.V1 == 0 || r.V0 == 0 {
 			return out, nil
 		}
 	}
 }
 
-// Walk lists path and everything under it (folders first, then their contents, sorted).
-func (s *Session) Walk(path string, deadline xtm) ([]LsEntry, error) {
+func (s *Session) Walk(path string, deadline xtm) (out []LsEntry, err error) {
 	top, err := s.Ls(path, deadline)
 	if err != nil {
-		return nil, err
+		return
 	}
-	var out []LsEntry
 	for _, e := range top {
 		out = append(out, e)
 		if e.Dir {
-			sub, err := s.Walk(e.Path, deadline)
-			if err != nil {
-				return nil, err
+			sub, e2 := s.Walk(e.Path, deadline)
+			if e2 != nil {
+				return nil, e2
 			}
 			out = append(out, sub...)
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Path < out[j].Path })
-	return out, nil
+	return
 }
 
-// IsDir: path lists as a folder on the console (a file or a missing name does not).
 func (s *Session) IsDir(path string, deadline xtm) (bool, error) {
 	_, err := s.Ls(path, deadline)
 	var je *JobError
@@ -96,16 +85,15 @@ func (s *Session) IsDir(path string, deadline xtm) (bool, error) {
 	return err == nil, err
 }
 
-// Hash gives the crc32 and size of a console file.
 func (s *Session) Hash(path string, deadline xtm) (crc, size uint32, err error) {
-	r, err := s.X.RunJob(jobHash, 0, 0, xss{path}, s.Bulk, deadline)
-	if err != nil {
-		return
+	if r, e := s.X.RunJob(jobHash, 0, 0, xss{path}, s.Bulk, deadline); e != nil {
+		err = e
+	} else {
+		crc, size = r.V0, r.V1
 	}
-	return r.V0, r.V1, nil
+	return
 }
 
-// HashIf is Hash, but a file that is not there is (0, 0, false, nil).
 func (s *Session) HashIf(path string, deadline xtm) (crc, size uint32, ok bool, err error) {
 	crc, size, err = s.Hash(path, deadline)
 	var je *JobError
@@ -115,21 +103,17 @@ func (s *Session) HashIf(path string, deadline xtm) (crc, size uint32, ok bool, 
 	return crc, size, err == nil, err
 }
 
-// Df gives free and total bytes of the console's disk.
 func (s *Session) Df(deadline xtm) (free, total uint64, err error) {
-	r, err := s.X.RunJob(jobDf, 0, 0, nil, s.Bulk, deadline)
-	if err != nil {
-		return
-	}
+	defer catch(&err)
+	r := try(s.X.RunJob(jobDf, 0, 0, nil, s.Bulk, deadline))
 	if len(r.Data) < 8 {
-		return 0, 0, xef("df result is too short")
+		bail("df result is too short")
 	}
 	return uint64(r.V1)<<32 | uint64(r.V0), uint64(le32(r.Data, 4))<<32 | uint64(le32(r.Data, 0)), nil
 }
 
-// Rm deletes a file or an empty folder.
 func (s *Session) Rm(path string, dir bool, deadline xtm) error {
-	if err := s.savesGuard(path); err != nil { // #778: the one place every delete goes through (rm, sweep, put caps, wipes)
+	if err := s.savesGuard(path); err != nil {
 		return err
 	}
 	a0 := uint32(0)
@@ -140,13 +124,13 @@ func (s *Session) Rm(path string, dir bool, deadline xtm) error {
 	return err
 }
 
-// Copy copies a console file to another console name (checked by the console's crc).
 func (s *Session) Copy(from, to string, deadline xtm) (crc, size uint32, err error) {
-	r, err := s.X.RunJob(jobCopy, 0, 0, xss{from, to}, s.Bulk, deadline)
-	if err != nil {
-		return
+	if r, e := s.X.RunJob(jobCopy, 0, 0, xss{from, to}, s.Bulk, deadline); e != nil {
+		err = e
+	} else {
+		crc, size = r.V0, r.V1
 	}
-	return r.V0, r.V1, nil
+	return
 }
 
 // ---- put
@@ -215,23 +199,19 @@ func bootFile(remote string) bool {
 // the same size and crc is skipped, and a put job that an earlier, interrupted run left on the
 // console is picked up where it stopped. The console writes each file as <name>.tmp and renames
 // it over the name only when the crc holds: a refused upload leaves the old file.
-func (s *Session) PutFiles(files []PutFile, resume bool) (*PutResult, error) {
-	res := &PutResult{}
-	full := streamKey(files)
+func (s *Session) PutFiles(files []PutFile, resume bool) (res *PutResult, err error) {
+	defer catch(&err)
+	res, full := &PutResult{}, streamKey(files)
 	if resume {
-		// 1. a put the console still holds (a one-job console: look before any other job is sent)
 		if st := loadPutState(); st != nil && st.Full == full {
-			if r, err := s.attach(st, res); r || err != nil {
-				return res, err
+			if try(s.attach(st, res)) {
+				return
 			}
 		}
-		// 2. otherwise: what the console already holds is not sent again
 		var todo []PutFile
 		for _, f := range files {
-			crc, size, ok, err := s.HashIf(f.Remote, s.Soon())
-			if err != nil {
-				return res, err
-			}
+			crc, size, ok, e := s.HashIf(f.Remote, s.Soon())
+			tryOK(e)
 			if ok && int64(size) == f.Size && crc == f.CRC {
 				res.Skipped = append(res.Skipped, f.Remote)
 				continue
@@ -241,24 +221,18 @@ func (s *Session) PutFiles(files []PutFile, resume bool) (*PutResult, error) {
 		files = todo
 	}
 	if len(files) == 0 {
-		return res, nil
+		return
 	}
 	if s.Hello.BulkBS == 0 || s.Hello.BulkRB == 0 {
-		return res, xef("this console build (%q) did not report its bulk block size: it predates the bulk path", s.Hello.Tag)
+		bail("this console build (%q) did not report its bulk block size: it predates the bulk path", s.Hello.Tag)
 	}
-	src, err := newBundle(files)
-	if err != nil {
-		return res, err
-	}
+	src := try(newBundle(files))
 	defer src.Close()
 	id := jobID()
-	// the record first, then the submit: a death between them leaves a record of a job the console
-	// never saw, which the next run finds dead and ignores; the other order could lose a live job
-	st := &putState{Full: full, ID: id, Total: src.total, Taken: xnow().Unix(), Files: files}
-	savePutState(st)
-	if err := s.X.Submit(id, jobPut, uint32(src.total), uint32(len(files)), nil, s.Bulk, s.Soon()); err != nil {
+	savePutState(&putState{full, id, src.total, xnow().Unix(), files})
+	if err = s.X.Submit(id, jobPut, uint32(src.total), uint32(len(files)), nil, s.Bulk, s.Soon()); err != nil {
 		savePutState(nil)
-		return res, err
+		return
 	}
 	return res, s.runPut(src, files, id, res)
 }
@@ -359,17 +333,17 @@ func (s *Session) putAlive(id uint32) bool {
 // GetFiles fetches remote files (names relative to D:\) into local paths given by dest. It
 // batches the names into jobs that fit one request. With resume, a file whose local copy already
 // has the console's size and crc is skipped.
-func (s *Session) GetFiles(remotes xss, dest xmss, resume bool) (*GetResult, error) {
-	res := &GetResult{}
-	todo := remotes
+func (s *Session) GetFiles(remotes xss, dest xmss, resume bool) (res *GetResult, err error) {
+	defer catch(&err)
+	res, todo := &GetResult{}, remotes
 	if resume {
 		todo = nil
 		for _, r := range remotes {
-			crc, size, err := s.Hash(r, s.Soon())
-			if err != nil {
-				return res, xef("%s: %w", r, err)
+			crc, size, e := s.Hash(r, s.Soon())
+			if e != nil {
+				bail("%s: %w", r, e)
 			}
-			if sz, c, err := crcFile(dest[r]); err == nil && sz == int64(size) && c == crc {
+			if sz, c, e := crcFile(dest[r]); e == nil && sz == int64(size) && c == crc {
 				res.Skipped = append(res.Skipped, r)
 				continue
 			}
@@ -377,7 +351,7 @@ func (s *Session) GetFiles(remotes xss, dest xmss, resume bool) (*GetResult, err
 		}
 	}
 	if s.Hello.BulkBS == 0 {
-		return res, xef("this console build (%q) did not report its bulk block size: it predates the bulk path", s.Hello.Tag)
+		bail("this console build (%q) did not report its bulk block size: it predates the bulk path", s.Hello.Tag)
 	}
 	for len(todo) > 0 {
 		n, used := 0, 0
@@ -386,14 +360,12 @@ func (s *Session) GetFiles(remotes xss, dest xmss, resume bool) (*GetResult, err
 			n++
 		}
 		if n == 0 {
-			return res, xef("the name %q is too long for one request", todo[0])
+			bail("the name %q is too long for one request", todo[0])
 		}
-		if err := s.getBatch(todo[:n], dest, res); err != nil {
-			return res, err
-		}
+		tryOK(s.getBatch(todo[:n], dest, res))
 		todo = todo[n:]
 	}
-	return res, nil
+	return
 }
 
 // GetResult is what a get did.
@@ -403,23 +375,21 @@ type GetResult struct {
 	Stats   xferStats
 }
 
-func (s *Session) getBatch(names xss, dest xmss, res *GetResult) error {
-	t0 := xnow()
-	id := jobID()
-	if err := s.X.Submit(id, jobGet, uint32(len(names)), 0, names, s.Bulk, s.Soon()); err != nil {
-		return err
-	}
-	r, err := s.X.WaitJob(id, true, s.Bulk, s.Soon())
-	if err != nil {
+func (s *Session) getBatch(names xss, dest xmss, res *GetResult) (err error) {
+	defer catch(&err)
+	t0, id := xnow(), jobID()
+	tryOK(s.X.Submit(id, jobGet, uint32(len(names)), 0, names, s.Bulk, s.Soon()))
+	r, e := s.X.WaitJob(id, true, s.Bulk, s.Soon())
+	if e != nil {
 		var je *JobError
-		if xas(err, &je) && int(je.V0) < len(names) {
-			return xef("%s: %w", names[je.V0], err)
+		if xas(e, &je) && int(je.V0) < len(names) {
+			bail("%s: %w", names[je.V0], e)
 		}
-		return err
+		return e
 	}
 	total, nf := int(r.V0), int(r.V1)
 	if nf != len(names) {
-		return xef("the console prepared %d files for %d names", nf, len(names))
+		bail("the console prepared %d files for %d names", nf, len(names))
 	}
 	want := xmss{}
 	for _, n := range names {
@@ -427,28 +397,25 @@ func (s *Session) getBatch(names xss, dest xmss, res *GetResult) error {
 	}
 	sink := newBundleSink(func(remote string) (string, bool) { p, ok := want[remote]; return p, ok })
 	var st xferStats
-	if err := s.X.getStream(id, total, s.Hello.BulkBS, s.Bulk, sink.Write, &st, xtm{}); err != nil {
+	if e := s.X.getStream(id, total, s.Hello.BulkBS, s.Bulk, sink.Write, &st, xtm{}); e != nil {
 		sink.Abort()
-		if !xis(err, errTimeout) {
+		if !xis(e, errTimeout) {
 			s.X.JobEnd(id, xnow().Add(2*xsec))
 		}
-		return err
+		return e
 	}
 	if !sink.Done() {
 		sink.Abort()
-		return xef("the stream ended without its END record")
+		bail("the stream ended without its END record")
 	}
 	st.Dur = xsince(t0)
-	if _, err := s.X.WaitJob(id, false, s.Bulk, s.Soon()); err != nil {
-		return err
-	}
+	try(s.X.WaitJob(id, false, s.Bulk, s.Soon()))
 	st.Bytes = sink.Bytes
 	res.Files = append(res.Files, sink.Written...)
 	res.Stats.add(&st)
-	return nil
+	return
 }
 
-// add folds the stats of one batch into a total.
 func (s *xferStats) add(o *xferStats) {
 	s.Bytes += o.Bytes
 	s.Dur += o.Dur
@@ -458,20 +425,17 @@ func (s *xferStats) add(o *xferStats) {
 	s.Lossy += o.Lossy
 	s.Short += o.Short
 	s.NotReady += o.NotReady
-	if o.WMin != 0 && (s.WMin == 0 || o.WMin < s.WMin) {
-		s.WMin = o.WMin
+	if o.WMin != 0 {
+		s.WMin = min(xor(s.WMin, o.WMin), o.WMin)
 	}
-	if o.WMax > s.WMax {
-		s.WMax = o.WMax
-	}
-	s.WEnd = o.WEnd
+	s.WMax, s.WEnd = max(s.WMax, o.WMax), o.WEnd
 	if o.RTTN > 0 {
-		if s.RTTN == 0 || o.RTTMin < s.RTTMin {
+		if s.RTTN == 0 {
 			s.RTTMin = o.RTTMin
+		} else {
+			s.RTTMin = min(s.RTTMin, o.RTTMin)
 		}
-		if o.RTTMax > s.RTTMax {
-			s.RTTMax = o.RTTMax
-		}
+		s.RTTMax = max(s.RTTMax, o.RTTMax)
 		s.RTTSum += o.RTTSum
 		s.RTTN += o.RTTN
 	}
@@ -501,7 +465,7 @@ func localFiles(local, remote string, isDir bool) ([]PutFile, error) {
 		if err != nil {
 			return err
 		}
-		name := filepath.ToSlash(rel)
+		name := xts(rel)
 		if remote != "" {
 			name = remote + "/" + name
 		}

@@ -56,24 +56,18 @@ func loadPadDrive() (pm PadMap, t Timings, cfg driveCfg, err error) {
 	return
 }
 
-func runStep(c *Ctx, f *padFlags, pos xss, needPad, needShot bool, defaultShot bool) int {
+func runStep(c *Ctx, f *padFlags, pos xss, needPad, needShot, defaultShot bool) int {
 	pm, _, cfg, err := loadPadDrive()
 	mustOK(err)
 	st, err := f.state(pos)
-	if err != nil {
-		return c.RefuseErr("bad-input", err)
-	}
+	mustROK("bad-input", err)
 	hasInput := len(st.Buttons) > 0 || *f.ls != "" || *f.rs != ""
 	if needPad && !hasInput {
 		return c.use("nothing to press: give buttons and/or --ls / --rs (names: see data/pads.tsv)")
 	}
-	if _, err := pm.encode(st); err != nil {
-		return c.RefuseErr("bad-button", err)
-	}
-	o := StepOpts{Port: *f.port, Hold: *f.hold, Wait: cfg.StepWait, Done: f.noWait == nil || !*f.noWait}
-	if o.Hold == 0 {
-		o.Hold = cfg.PressHold
-	}
+	_, err = pm.encode(st)
+	mustROK("bad-button", err)
+	o := StepOpts{Port: *f.port, Hold: xor(*f.hold, cfg.PressHold), Wait: cfg.StepWait, Done: f.noWait == nil || !*f.noWait}
 	if f.wait != nil && *f.wait >= 0 {
 		o.Wait = *f.wait
 	}
@@ -85,9 +79,8 @@ func runStep(c *Ctx, f *padFlags, pos xss, needPad, needShot bool, defaultShot b
 		if f.size != nil {
 			o.Size = *f.size
 		}
-		if _, err := sizeCode(o.Size); err != nil {
-			return c.RefuseErr("bad-size", err)
-		}
+		_, err = sizeCode(o.Size)
+		mustROK("bad-size", err)
 		if f.name != nil {
 			o.Name, o.Label = *f.name, *f.label
 		}
@@ -119,8 +112,7 @@ func (c *Ctx) emitStep(r *StepRes, prefix string) int {
 		prefix += xsp("shot %s %dx%d at frame %d (%.0f ms)\n", s.Path, s.W, s.H, s.Frame, s.TotalMS)
 		c.Detail = path
 	}
-	c.Emit(M{"ok": true, "result": r, "path": path, "presents": r.Presents}, prefix)
-	return ExitOK
+	return c.ok(M{"result": r, "path": path, "presents": r.Presents}, prefix)
 }
 
 func padText(st PadState) string {
@@ -138,140 +130,107 @@ const padHelp = `
 Buttons from data/pads.tsv (join with +); sticks --ls/--rs X,Y (-1..1). See: xbx help play.`
 
 func init() {
-	register(&Cmd{
-		Name:  "press",
-		Short: "press pad buttons one after another",
-		Usage: "xbx --ticket N press BUTTONS... [--hold N] [--gap N] [--port N] [--shot SIZE]",
-		Help: `
-Presses buttons sequentially (optional --shot after last release).` + padHelp + `
+	regS("press", "press pad buttons one after another", "xbx --ticket N press BUTTONS... [--hold N] [--gap N] [--port N] [--shot SIZE]", `
+Presses buttons sequentially (optional --shot after last release).`+padHelp+`
 Example: xbx --ticket 632 press DOWN A --shot tiny
-Exit codes: 0 done; 1 failed; 2 refused; 3 console down; 4 CRASHED.`,
-		Setup: func(fs xfs) xrun {
-			f := addPadFlags(fs, false)
-			gap := fs.Int("gap", -1, "Presents between two presses (default: data/timings.tsv press_gap_frames)")
-			shot := fs.String("shot", "", "take a picture after the last press: tiny, half or full")
-			wait := fs.Int("wait", -1, "Presents between the last release and the picture")
-			return func(c *Ctx, pos xss) int {
-				if len(pos) == 0 {
-					return c.use("press needs buttons: xbx press A or xbx press DOWN DOWN A")
-				}
-				pm, t, cfg, err := loadPadDrive()
-				mustOK(err)
-				hold, g := *f.hold, *gap
-				if hold == 0 {
-					hold = cfg.PressHold
-				}
-				if g < 0 {
-					if g, err = t.Int("press_gap_frames"); err != nil {
-						return c.FailErr(err)
-					}
-				}
-				var seq []PadState
-				for _, p := range pos {
-					st := PadState{Buttons: splitButtons(p)}
-					if _, err := pm.encode(st); err != nil {
-						return c.RefuseErr("bad-button", err)
-					}
-					seq = append(seq, st)
-				}
-				if len(seq) > 14 {
-					return c.use("at most 14 presses per call (one queue datagram); use a script for more")
-				}
-				size := *shot
-				if size != "" {
-					if _, err := sizeCode(size); err != nil {
-						return c.RefuseErr("bad-size", err)
-					}
-				}
-				w := cfg.StepWait
-				if *wait >= 0 {
-					w = *wait
-				}
-				return c.withSession(func(s *Session) int {
-					r := mustS(s.PressSeq(pm, c.Ticket, *f.port, seq, hold, g, size, w))
-					return c.emitStep(r, xsp("pressed %s on port %d (%d frames each, %d apart)\n", xjoin(pos, " "), *f.port, hold, g))
-				})
+Exit codes: 0 done; 1 failed; 2 refused; 3 console down; 4 CRASHED.`, func(fs xfs) xrun {
+		f := addPadFlags(fs, false)
+		gap := fs.Int("gap", -1, "Presents between two presses (default: data/timings.tsv press_gap_frames)")
+		shot := fs.String("shot", "", "take a picture after the last press: tiny, half or full")
+		wait := fs.Int("wait", -1, "Presents between the last release and the picture")
+		return func(c *Ctx, pos xss) int {
+			if len(pos) == 0 {
+				return c.use("press needs buttons: xbx press A or xbx press DOWN DOWN A")
 			}
-		},
+			pm, t, cfg, err := loadPadDrive()
+			mustOK(err)
+			hold, g := *f.hold, *gap
+			if hold == 0 {
+				hold = cfg.PressHold
+			}
+			if g < 0 {
+				if g, err = t.Int("press_gap_frames"); err != nil {
+					return c.FailErr(err)
+				}
+			}
+			var seq []PadState
+			for _, p := range pos {
+				st := PadState{Buttons: splitButtons(p)}
+				_, err := pm.encode(st)
+				mustROK("bad-button", err)
+				seq = append(seq, st)
+			}
+			if len(seq) > 14 {
+				return c.use("at most 14 presses per call (one queue datagram); use a script for more")
+			}
+			size := *shot
+			if size != "" {
+				_, err := sizeCode(size)
+				mustROK("bad-size", err)
+			}
+			w := cfg.StepWait
+			if *wait >= 0 {
+				w = *wait
+			}
+			return c.withSession(func(s *Session) int {
+				r := mustS(s.PressSeq(pm, c.Ticket, *f.port, seq, hold, g, size, w))
+				return c.emitStep(r, xsp("pressed %s on port %d (%d frames each, %d apart)\n", xjoin(pos, " "), *f.port, hold, g))
+			})
+		}
 	})
-	register(&Cmd{
-		Name:  "pad",
-		Short: "hold buttons or sticks for N frames",
-		Usage: "xbx --ticket N pad [BUTTONS] [--ls X,Y] [--rs X,Y] [--for N] [--port N] [--no-wait] [--shot SIZE]",
-		Help: `
-Holds buttons/sticks for --for frames (60 fps).` + padHelp + `
+	regS("pad", "hold buttons or sticks for N frames", "xbx --ticket N pad [BUTTONS] [--ls X,Y] [--rs X,Y] [--for N] [--port N] [--no-wait] [--shot SIZE]", `
+Holds buttons/sticks for --for frames (60 fps).`+padHelp+`
 Example: xbx --ticket 632 pad --ls 0,1 --for 60
-Exit codes: 0 done; 1 failed; 2 refused; 3 console down; 4 CRASHED.`,
-		Setup: func(fs xfs) xrun {
-			f := addPadFlags(fs, true)
-			hold := fs.Int("for", 0, "Presents (frames) to hold")
-			f.noWait = fs.Bool("no-wait", false, "return at once, do not wait for the hold to end")
-			shot := fs.String("shot", "", "take a picture after the hold: tiny, half or full")
-			return func(c *Ctx, pos xss) int {
-				if *hold > 0 {
-					*f.hold = *hold
-				}
-				if *shot != "" {
-					*f.size = *shot
-				}
-				return runStep(c, f, pos, true, *shot != "", false)
+Exit codes: 0 done; 1 failed; 2 refused; 3 console down; 4 CRASHED.`, func(fs xfs) xrun {
+		f := addPadFlags(fs, true)
+		hold := fs.Int("for", 0, "Presents (frames) to hold")
+		f.noWait = fs.Bool("no-wait", false, "return at once, do not wait for the hold to end")
+		shot := fs.String("shot", "", "take a picture after the hold: tiny, half or full")
+		return func(c *Ctx, pos xss) int {
+			if *hold > 0 {
+				*f.hold = *hold
 			}
-		},
+			if *shot != "" {
+				*f.size = *shot
+			}
+			return runStep(c, f, pos, true, *shot != "", false)
+		}
 	})
-	register(&Cmd{
-		Name:  "shot",
-		Short: "take a screenshot as a PNG on the PC",
-		Usage: "xbx --ticket N shot [--size tiny|half|full] [--out PATH] [--name FILE]",
-		Help: `
+	regS("shot", "take a screenshot as a PNG on the PC", "xbx --ticket N shot [--size tiny|half|full] [--out PATH] [--name FILE]", `
 Grabs the console front buffer via GPU downscale and saves a PNG.
-
-Arguments:
-  --size S   tiny (320x180), half (640x360), full (1280x720)
-  --out FILE / --name N / --label L  output file options
-
 Example:
   xbx --ticket 631 shot --size half
 
-Exit codes: 0 saved; 1 failed; 2 refused; 3 console down; 4 CRASHED.`,
-		Setup: func(fs xfs) xrun {
-			f := addPadFlags(flag.NewFlagSet("shot", flag.ContinueOnError), true) // the input flags are not offered; the pointers stay valid
-			fs.StringVar(f.size, "size", "tiny", "picture size: tiny 320x180, half 640x360, full 1280x720")
-			fs.StringVar(f.name, "name", "", "PNG file name (default: a fresh name in the screenshots folder)")
-			f.out = fs.String("out", "", "write the PNG to this exact path instead of the screenshots folder")
-			fs.StringVar(f.label, "label", "", "text added to the PNG file name")
-			return func(c *Ctx, pos xss) int {
-				if len(pos) > 0 {
-					return c.use("shot takes no arguments (see: xbx shot --help)")
-				}
-				*f.wait = 0
-				return runStep(c, f, nil, false, true, true)
+Exit codes: 0 saved; 1 failed; 2 refused; 3 console down; 4 CRASHED.`, func(fs xfs) xrun {
+		f := addPadFlags(flag.NewFlagSet("shot", flag.ContinueOnError), true) // the input flags are not offered; the pointers stay valid
+		fs.StringVar(f.size, "size", "tiny", "picture size: tiny 320x180, half 640x360, full 1280x720")
+		fs.StringVar(f.name, "name", "", "PNG file name (default: a fresh name in the screenshots folder)")
+		f.out = fs.String("out", "", "write the PNG to this exact path instead of the screenshots folder")
+		fs.StringVar(f.label, "label", "", "text added to the PNG file name")
+		return func(c *Ctx, pos xss) int {
+			if len(pos) > 0 {
+				return c.use("shot takes no arguments (see: xbx shot --help)")
 			}
-		},
+			*f.wait = 0
+			return runStep(c, f, nil, false, true, true)
+		}
 	})
-	register(&Cmd{
-		Name:  "step",
-		Short: "press, wait N frames, take a shot in one call",
-		Usage: "xbx --ticket N step [BUTTONS] [--ls X,Y] [--rs X,Y] [--hold N] [--wait N] [--size tiny|half|full]",
-		Help: `
-Presses (--hold), waits (--wait), and grabs a PNG.` + padHelp + `
+	regS("step", "press, wait N frames, take a shot in one call", "xbx --ticket N step [BUTTONS] [--ls X,Y] [--rs X,Y] [--hold N] [--wait N] [--size tiny|half|full]", `
+Presses (--hold), waits (--wait), and grabs a PNG.`+padHelp+`
 Example: xbx --ticket 632 step DOWN
-Exit codes: 0 done; 1 failed; 2 refused; 3 console down; 4 CRASHED.`,
-		Setup: func(fs xfs) xrun {
-			f := addPadFlags(fs, true)
-			return func(c *Ctx, pos xss) int { return runStep(c, f, pos, false, true, true) }
-		},
+Exit codes: 0 done; 1 failed; 2 refused; 3 console down; 4 CRASHED.`, func(fs xfs) xrun {
+		f := addPadFlags(fs, true)
+		return func(c *Ctx, pos xss) int { return runStep(c, f, pos, false, true, true) }
 	})
 }
 
 // PressSeq queues presses one after another in one datagram (each hold + gap frames after the
 // previous one) and an optional shot after the last, then waits for the picture or the last release.
-func (s *Session) PressSeq(pm PadMap, ticket string, port int, seq []PadState, hold, gap int, size string, wait int) (*StepRes, error) {
-	cfg, err := s.driveCfg()
-	if err != nil {
-		return nil, err
-	}
+func (s *Session) PressSeq(pm PadMap, ticket string, port int, seq []PadState, hold, gap int, size string, wait int) (_r0 *StepRes, err error) {
+	defer catch(&err)
+	cfg := try(s.driveCfg())
 	if port < 0 || port > 3 || hold < 1 || hold > 0xFFFF {
-		return nil, xef("port %d / hold %d out of range", port, hold)
+		bail("port %d / hold %d out of range", port, hold)
 	}
 	t0 := xnow()
 	var es []qEntry
@@ -279,10 +238,7 @@ func (s *Session) PressSeq(pm PadMap, ticket string, port int, seq []PadState, h
 	var lastID uint32
 	var lastEnd uint32
 	for _, p := range seq {
-		d, err := pm.encode(p)
-		if err != nil {
-			return nil, err
-		}
+		d := try(pm.encode(p))
 		lastID = nextQID()
 		es = append(es, qEntry{Frame: at, ID: lastID, Kind: qkPad, Fl: qfRel | qfMask, A: uint16(port), B: uint32(hold), D: d})
 		lastEnd = at + uint32(hold)
@@ -290,19 +246,13 @@ func (s *Session) PressSeq(pm PadMap, ticket string, port int, seq []PadState, h
 	}
 	var shotID uint32
 	if size != "" {
-		code, err := sizeCode(size)
-		if err != nil {
-			return nil, err
-		}
+		code := try(sizeCode(size))
 		shotID = nextQID()
 		es = append(es, qEntry{Frame: lastEnd + uint32(wait), ID: shotID, Kind: qkShot, Fl: qfRel, A: code, B: shotID})
 		lastID = shotID
 	}
 	dl := s.Soon().Add(xdur(at+uint32(wait))*xsec/xdur(cfg.PresentHz) + cfg.HoldSlack)
-	ack, err := s.X.Queue(es, dl)
-	if err != nil {
-		return nil, err
-	}
+	ack := try(s.X.Queue(es, dl))
 	r, q, err := s.X.WaitResult(lastID, qWait{Poll: cfg.Poll}, dl)
 	if err != nil {
 		return nil, s.crashOr(err, "the presses")
@@ -310,15 +260,12 @@ func (s *Session) PressSeq(pm PadMap, ticket string, port int, seq []PadState, h
 	for _, x := range q.Res {
 		for _, e := range es {
 			if x.ID == e.ID && x.St != 0 {
-				return nil, xef("the console refused an entry: %s", qResultText(e.Kind, x.St))
+				bail("the console refused an entry: %s", qResultText(e.Kind, x.St))
 			}
 		}
 	}
 	res := &StepRes{PadFrame: ack.Presents}
-	res.Shot, res.Presents, err = s.finishDrive(cfg, q, r, shotID != 0, ack.Presents+lastEnd, true, size, "", "", "", ticket, t0, dl)
-	if err != nil {
-		return nil, err
-	}
+	res.Shot, res.Presents = try2(s.finishDrive(cfg, q, r, shotID != 0, ack.Presents+lastEnd, true, size, "", "", "", ticket, t0, dl))
 	res.Millis = ms(xsince(t0))
 	return res, nil
 }

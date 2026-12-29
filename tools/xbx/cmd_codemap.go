@@ -2,12 +2,9 @@ package main
 
 import (
 	"bytes"
-	"cmp"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
-	"sort"
 )
 
 // codemap: the code map of the build the console runs (#753, slice S8 of #734; owner D-proc-232 Q3). h7 map writes the
@@ -15,112 +12,89 @@ import (
 // tag of `xbx status`), finds that map and prints where to read it. When the tag has no map yet it asks h7 to make it
 // (from builds/<tag>.* or the owner's FTP build agent/ftp/default.*).
 
-var moduleNameRe = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+var moduleNameRe = xre(`^[A-Za-z0-9_-]+$`)
 
 func init() {
-	register(&Cmd{
-		Name:  "codemap",
-		Short: "the code map of the build the console runs: where to read it",
-		Usage: "xbx codemap [MODULE] [--tag TAG] [--print] [--no-make] [--root DIR]",
-		Help: `
+	regS("codemap", "the code map of the build the console runs: where to read it", "xbx codemap [MODULE] [--tag TAG] [--print] [--no-make] [--root DIR]", `
 Prints the code map path (builds/codemap/<tag>/index.md or modules/MODULE.md) for the running build (or --tag), running h7 map if absent.
-
-Arguments:
-  MODULE     module page instead of index.md
-  --tag TAG  use tag directly (no console)
-  --print    print page contents
-  --no-make  refuse if missing
-  --root DIR checkout for h7 map
-
 Example:
   xbx codemap memory --print
 
-Exit codes: 0 ok; 1 h7 map failed; 2 refused; 3 console down.`,
-		Setup: func(fs xfs) xrun {
-			tagF := fs.String("tag", "", "build tag (skips the console)")
-			show := fs.Bool("print", false, "also print the page")
-			noMake := fs.Bool("no-make", false, "do not run h7 map")
-			root := fs.String("root", "", "the checkout h7 map runs in")
-			return func(c *Ctx, pos xss) int {
-				if len(pos) > 1 {
-					return c.use("want: codemap [MODULE]")
-				}
-				page := "index.md"
-				if len(pos) == 1 {
-					if !moduleNameRe.MatchString(pos[0]) {
-						return c.Refuse("bad-module", xsp("%q is not a module name", pos[0]))
-					}
-					page = "modules/" + pos[0] + ".md"
-				}
-				tag, fromConsole := *tagF, false
-				if tag == "" {
-					s, rc := c.Open()
-					if s == nil {
-						return rc
-					}
-					tag, fromConsole = s.Hello.Tag, true
-					s.Close()
-					if tag == "" {
-						return c.Refuse("no-tag", "the console reports no build tag: name one with --tag")
-					}
-				}
-				if !validTag.MatchString(tag) {
-					return c.Refuse("bad-tag", xsp("build tag %q: only letters, digits, '.', '_' and '-' are allowed", tag))
-				}
-				dir := findCodemapDir(tag)
-				made := false
-				if dir == "" {
-					if *noMake {
-						return c.Refuse("no-map", xsp("no map of %s under builds/codemap/ (run: h7 map %s)", tag, tag), M{"tag": tag})
-					}
-					d, out, code := makeCodemap(tag, *root)
-					if code != ExitOK {
-						if code == ExitRefused {
-							return c.Refuse("no-h7", out, M{"tag": tag})
-						}
-						return c.Fail(xsp("h7 map %s failed: %s", tag, out))
-					}
-					dir, made = d, true
-				}
-				p := pjoin(dir, filepath.FromSlash(page))
-				if !exists(p) {
-					return c.Refuse("no-module", xsp("no page %s in %s; the modules are: %s", page, dir, xjoin(modulePages(dir), " ")), M{"tag": tag, "dir": filepath.ToSlash(dir)})
-				}
-				entry := filepath.ToSlash(pjoin(dir, "index.md"))
-				who := "the build named by --tag"
-				if fromConsole {
-					who = "the build the console runs"
-				}
-				text := xsp("code map of %s (%s): %s\n(%s)\n", who, tag, filepath.ToSlash(p), mapNote(dir))
-				if page != "index.md" {
-					text += "entry page: " + entry + "\n"
-				}
-				if *show {
-					b := must(xrf(p))
-					text += "\n" + string(b)
-				}
-				c.Detail = "tag=" + tag
-				c.Emit(M{"ok": true, "tag": tag, "console": fromConsole, "made": made, "entry": entry, "page": filepath.ToSlash(p), "made_from": mapNote(dir)}, text)
-				return ExitOK
+Exit codes: 0 ok; 1 h7 map failed; 2 refused; 3 console down.`, func(fs xfs) xrun {
+		tagF := fs.String("tag", "", "build tag (skips the console)")
+		show := fs.Bool("print", false, "also print the page")
+		noMake := fs.Bool("no-make", false, "do not run h7 map")
+		root := fs.String("root", "", "the checkout h7 map runs in")
+		return func(c *Ctx, pos xss) int {
+			if len(pos) > 1 {
+				return c.use("want: codemap [MODULE]")
 			}
-		},
+			page := "index.md"
+			if len(pos) == 1 {
+				if !moduleNameRe.MatchString(pos[0]) {
+					return c.Refuse("bad-module", xsp("%q is not a module name", pos[0]))
+				}
+				page = "modules/" + pos[0] + ".md"
+			}
+			tag, fromConsole := *tagF, false
+			if tag == "" {
+				s, rc := c.Open()
+				if s == nil {
+					return rc
+				}
+				tag, fromConsole = s.Hello.Tag, true
+				s.Close()
+				if tag == "" {
+					return c.Refuse("no-tag", "the console reports no build tag: name one with --tag")
+				}
+			}
+			if !validTag.MatchString(tag) {
+				return c.Refuse("bad-tag", xsp("build tag %q: only letters, digits, '.', '_' and '-' are allowed", tag))
+			}
+			dir := findCodemapDir(tag)
+			made := false
+			if dir == "" {
+				if *noMake {
+					return c.Refuse("no-map", xsp("no map of %s under builds/codemap/ (run: h7 map %s)", tag, tag), M{"tag": tag})
+				}
+				d, out, code := makeCodemap(tag, *root)
+				if code != ExitOK {
+					if code == ExitRefused {
+						return c.Refuse("no-h7", out, M{"tag": tag})
+					}
+					return c.Fail(xsp("h7 map %s failed: %s", tag, out))
+				}
+				dir, made = d, true
+			}
+			p := pjoin(dir, filepath.FromSlash(page))
+			if !exists(p) {
+				return c.Refuse("no-module", xsp("no page %s in %s; the modules are: %s", page, dir, xjoin(modulePages(dir), " ")), M{"tag": tag, "dir": xts(dir)})
+			}
+			entry := xts(pjoin(dir, "index.md"))
+			who := "the build named by --tag"
+			if fromConsole {
+				who = "the build the console runs"
+			}
+			text := xsp("code map of %s (%s): %s\n(%s)\n", who, tag, xts(p), mapNote(dir))
+			if page != "index.md" {
+				text += "entry page: " + entry + "\n"
+			}
+			if *show {
+				text += "\n" + string(must(xrf(p)))
+			}
+			c.Detail = "tag=" + tag
+			return c.ok(M{"tag": tag, "console": fromConsole, "made": made, "entry": entry, "page": xts(p), "made_from": mapNote(dir)}, text)
+		}
 	})
 }
 
-// mapMeta is what map.json of a map folder says (commit, source), "" when unreadable.
-func mapMeta(dir string) (commit, source string) {
-	var m struct {
-		Commit string `json:"commit"`
-		Source string `json:"source"`
-	}
+func mapMeta(dir string) (string, string) {
+	var m struct{ Commit, Source string }
 	readJSON(pjoin(dir, "map.json"), &m)
 	return m.Commit, m.Source
 }
 
-// findCodemapDir finds the map folder builds/codemap/<tag>/ (with its index.md and map.json) in the working directory's
-// checkout, in the project's HaloCeHD checkout, then in any worktree wt/*/. When agent/ftp/default.json names the tag
-// the map must have been made from that build's commit (else "": make it again); otherwise the newest map wins.
-func findCodemapDir(tag string) string {
+func findCodemapDir(tag string) (best string) {
 	rel := pjoin("builds", "codemap", tag)
 	var cands xss
 	if wd, err := os.Getwd(); err == nil {
@@ -135,7 +109,6 @@ func findCodemapDir(tag string) string {
 		}
 	}
 	ft, fc := ftpMeta()
-	var best string
 	var bestT int64
 	for _, d := range cands {
 		st, err := xst(pjoin(d, "index.md"))
@@ -151,24 +124,22 @@ func findCodemapDir(tag string) string {
 			best, bestT = d, t
 		}
 	}
-	return best
+	return
 }
 
-// mapNote is "commit X, source Y" of a map folder.
 func mapNote(dir string) string {
 	c, s := mapMeta(dir)
-	c, s = cmp.Or(c, "unknown"), cmp.Or(s, "unknown")
+	c, s = xor(c, "unknown"), xor(s, "unknown")
 	return "commit " + c[:min(12, len(c))] + ", source " + s
 }
 
-func modulePages(dir string) xss {
+func modulePages(dir string) (out xss) {
 	ms, _ := filepath.Glob(pjoin(dir, "modules", "*.md"))
-	var out xss
 	for _, m := range ms {
 		out = append(out, xtsuf(xfb(m), ".md"))
 	}
-	sort.Strings(out)
-	return out
+	xsort(out)
+	return
 }
 
 // makeCodemap runs h7 map for the tag in a checkout and returns the map folder. A refusal code means h7 was not found.
@@ -177,12 +148,12 @@ func makeCodemap(tag, root string) (dir, out string, code int) {
 	if err != nil {
 		return "", err.Error(), ExitRefused
 	}
-	root = cmp.Or(root, checkoutRoot())
+	root = xor(root, checkoutRoot())
 	if root == "" {
 		return "", "no checkout found (no docs/modules/modules.json above the working directory or in the project's HaloCeHD): pass --root", ExitRefused
 	}
 	var b bytes.Buffer
-	cmd := exec.Command(h7, "map", tag, "--root", root)
+	cmd := xex(h7, "map", tag, "--root", root)
 	cmd.Stdout, cmd.Stderr = &b, &b
 	if err := cmd.Run(); err != nil {
 		return "", xtrim(b.String()), ExitFailed

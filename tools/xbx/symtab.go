@@ -4,10 +4,8 @@ import (
 	"bufio"
 	"cmp"
 	"os"
-	"regexp"
 	"slices"
 	"sort"
-	"strings"
 )
 
 // Symbols come from builds/<tag>.nm, builds/<tag>.map (the NASM map of the cave) and the
@@ -20,72 +18,51 @@ type Sym struct {
 	Kind string `json:"kind"` // nm type letter, or the ledger kind
 }
 
-var mapLine = regexp.MustCompile(`^([0-9A-Fa-f]{8})\s+(\S+)\s*$`)
+var mapLine = xre(`^([0-9A-Fa-f]{8})\s+(\S+)\s*$`)
 
 // mapSection is a row of a NASM map section ("Real Virtual Name"): an asm label and its virtual address.
-var mapSection = regexp.MustCompile(`^\s+[0-9A-Fa-f]+\s+([0-9A-Fa-f]+)\s+(\S+)\s*$`)
+var mapSection = xre(`^\s+[0-9A-Fa-f]+\s+([0-9A-Fa-f]+)\s+(\S+)\s*$`)
 
 // validTag is every build tag that may become a file name under builds/ or agent/syms/.
-var validTag = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9._-]*$`)
+var validTag = xre(`^[A-Za-z0-9_-][A-Za-z0-9._-]*$`)
 
-// parseNM reads `nm` output: "003d2000 t slw_nop".
-func parseNM(sc *bufio.Scanner) []Sym {
-	var out []Sym
+func parseNM(sc *bufio.Scanner) (out []Sym) {
 	for sc.Scan() {
-		f := strings.Fields(sc.Text())
-		if len(f) != 3 || len(f[1]) != 1 {
-			continue
-		}
-		a, err := xpu(f[0], 16, 32)
-		if err != nil {
-			continue
-		}
-		out = append(out, Sym{Addr: uint32(a), Name: f[2], Src: "nm", Kind: f[1]})
-	}
-	return out
-}
-
-// parseMap reads the "Symbols" part of a NASM map: lines "0001D000  OCC_OFF".
-func parseMap(sc *bufio.Scanner) []Sym {
-	var out []Sym
-	in := false
-	for sc.Scan() {
-		line := sc.Text()
-		if xpre(line, "-- Symbols") {
-			in = true
-			continue
-		}
-		if !in {
-			continue
-		}
-		if m := mapLine.FindStringSubmatch(line); m != nil && m[2] != "Name" {
-			a, _ := xpu(m[1], 16, 32)
-			out = append(out, Sym{Addr: uint32(a), Name: m[2], Src: "map"})
-		} else if m := mapSection.FindStringSubmatch(line); m != nil && !xcon(m[2], ".") {
-			// the asm labels (kernel_init, cold_boot_handler, ...) live in the section rows; a local label (name.sub) is skipped
-			if a, err := xpu(m[1], 16, 32); err == nil {
-				out = append(out, Sym{Addr: uint32(a), Name: m[2], Src: "map", Kind: "label"})
+		if f := xfields(sc.Text()); len(f) == 3 && len(f[1]) == 1 {
+			if a, err := xpu(f[0], 16, 32); err == nil {
+				out = append(out, Sym{uint32(a), f[2], "nm", f[1]})
 			}
 		}
 	}
-	return out
+	return
 }
 
-// parseNames reads re/names.tsv: columns addr, name, ..., kind.
-func parseNames(sc *bufio.Scanner) ([]Sym, error) {
-	rows, err := parseTSV(sc, "re/names.tsv")
-	if err != nil {
-		return nil, err
-	}
-	var out []Sym
-	for _, r := range rows {
-		a, err := xpu(xtpre(xlow(r["addr"]), "0x"), 16, 32)
-		if err != nil || r["name"] == "" {
-			continue
+func parseMap(sc *bufio.Scanner) (out []Sym) {
+	for in := false; sc.Scan(); {
+		line := sc.Text()
+		if xpre(line, "-- Symbols") {
+			in = true
+		} else if !in {
+		} else if m := mapLine.FindStringSubmatch(line); m != nil && m[2] != "Name" {
+			a, _ := xpu(m[1], 16, 32)
+			out = append(out, Sym{uint32(a), m[2], "map", ""})
+		} else if m := mapSection.FindStringSubmatch(line); m != nil && !xcon(m[2], ".") {
+			if a, err := xpu(m[1], 16, 32); err == nil {
+				out = append(out, Sym{uint32(a), m[2], "map", "label"})
+			}
 		}
-		out = append(out, Sym{Addr: uint32(a), Name: r["name"], Src: "names", Kind: r["kind"]})
 	}
-	return out, nil
+	return
+}
+
+func parseNames(sc *bufio.Scanner) (out []Sym, err error) {
+	rows, err := parseTSV(sc, "re/names.tsv")
+	for _, r := range rows {
+		if a, e := xpu(xtpre(xlow(r["addr"]), "0x"), 16, 32); e == nil && r["name"] != "" {
+			out = append(out, Sym{uint32(a), r["name"], "names", r["kind"]})
+		}
+	}
+	return
 }
 
 type SymTab struct {
@@ -98,7 +75,7 @@ type SymTab struct {
 
 func (t *SymTab) finish() {
 	slices.SortStableFunc(t.Syms, func(a, b Sym) int {
-		return cmp.Or(cmp.Compare(a.Addr, b.Addr), cmp.Compare(a.Name, b.Name))
+		return xor(cmp.Compare(a.Addr, b.Addr), cmp.Compare(a.Name, b.Name))
 	})
 	// drop exact duplicates (same address and name from several sources keep the first)
 	out := t.Syms[:0]
@@ -148,11 +125,9 @@ func (t *SymTab) Nearest(addr uint32) (Sym, uint32, bool) {
 	return s, addr - s.Addr, true
 }
 
-func newestTag(dir string) (string, error) {
-	ents, err := os.ReadDir(dir)
-	if err != nil {
-		return "", err
-	}
+func newestTag(dir string) (_r0 string, err error) {
+	defer catch(&err)
+	ents := try(xrd(dir))
 	var best string
 	var bestT int64
 	for _, e := range ents {
@@ -164,13 +139,13 @@ func newestTag(dir string) (string, error) {
 		}
 	}
 	if best == "" {
-		return "", xef("no *.nm file in %s", dir)
+		bail("no *.nm file in %s", dir)
 	}
 	return best, nil
 }
 
 func scanFile(path string, f func(*bufio.Scanner) error) error {
-	fh, err := os.Open(path)
+	fh, err := xopen(path)
 	if err != nil {
 		return err
 	}
@@ -188,7 +163,8 @@ func readNM(path string) ([]Sym, error) {
 
 // loadSymTab loads builds/<tag>.nm and .map plus re/names.tsv. A missing .map or names.tsv is
 // skipped (and reported in Sources); a missing .nm and .map both is an error.
-func loadSymTab(tag string) (*SymTab, error) {
+func loadSymTab(tag string) (_r0 *SymTab, err error) {
+	defer catch(&err)
 	bd, err := buildsDir()
 	if err != nil {
 		// no builds/ folder here: the durable copies and the owner's FTP build can still answer
@@ -206,7 +182,7 @@ func loadSymTab(tag string) (*SymTab, error) {
 		}
 	}
 	if !validTag.MatchString(tag) { // the tag is joined into builds/<tag>.nm: never a path (#634 F5)
-		return nil, xef("build tag %q: only letters, digits, '.', '_' and '-' are allowed", tag)
+		bail("build tag %q: only letters, digits, '.', '_' and '-' are allowed", tag)
 	}
 	t := &SymTab{Tag: tag}
 	t.DetCtr, t.NoMan = detCtrManifest(symFile(bd, tag, ".json"))
@@ -221,17 +197,14 @@ func loadSymTab(tag string) (*SymTab, error) {
 		}
 	}
 	if got == 0 {
-		return nil, xef("no builds/%s.nm or .map in %s, and agent/ftp/default.json is not that tag", tag, bd)
+		bail("no builds/%s.nm or .map in %s, and agent/ftp/default.json is not that tag", tag, bd)
 	}
 	if p, err := repoFile(xfj("re", "names.tsv")); err == nil {
-		err := scanFile(p, func(sc *bufio.Scanner) error {
+		tryOK(scanFile(p, func(sc *bufio.Scanner) error {
 			s, err := parseNames(sc)
 			t.Syms = append(t.Syms, s...)
 			return err
-		})
-		if err != nil {
-			return nil, err
-		}
+		}))
 		t.Sources = append(t.Sources, "re/names.tsv")
 	}
 	t.finish()
@@ -258,7 +231,7 @@ func symFile(buildsDir, tag, ext string) string {
 	if exists(xfj(buildsDir, tag+".nm")) || exists(xfj(buildsDir, tag+".map")) {
 		return p
 	}
-	return cmp.Or(ftpFile(tag, ext), p)
+	return xor(ftpFile(tag, ext), p)
 }
 
 // detCtrManifest reads flags.det_ctr of a build manifest (h7 build writes it). missing = the file could not be read or parsed.
@@ -308,7 +281,8 @@ func ftpFile(tag, ext string) string {
 
 // keepSymbols copies builds/<fileTag>.nm and .map to agent/syms/<tag>/<tag>.* for the file's tag
 // and the tag the image reports. It refuses when neither file exists.
-func keepSymbols(bd, fileTag string, tags ...string) error {
+func keepSymbols(bd, fileTag string, tags ...string) (err error) {
+	defer catch(&err)
 	var have xss
 	for _, ext := range symExts {
 		if _, err := xst(xfj(bd, fileTag+ext)); err == nil {
@@ -319,14 +293,9 @@ func keepSymbols(bd, fileTag string, tags ...string) error {
 		return xef("no builds/%s.nm or builds/%s.map in %s: a deployed build without symbols cannot be decoded after a crash (build it with the build tool, which writes them)", fileTag, fileTag, bd)
 	}
 	for _, tag := range append(xss{fileTag}, tags...) {
-		d, err := symsDir(tag)
-		if err != nil {
-			return err
-		}
+		d := try(symsDir(tag))
 		for _, ext := range have {
-			if err := copyFile(xfj(bd, fileTag+ext), xfj(d, tag+ext)); err != nil {
-				return err
-			}
+			tryOK(copyFile(xfj(bd, fileTag+ext), xfj(d, tag+ext)))
 		}
 	}
 	return nil

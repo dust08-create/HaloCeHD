@@ -2,10 +2,8 @@ package main
 
 import (
 	"bufio"
-	"cmp"
 	"os"
 
-	"regexp"
 	"sort"
 )
 
@@ -17,9 +15,9 @@ const kernelImageBase = 0x80010000
 
 var (
 	// "Start Length Name Class" rows: " 0001:00000000 00028650H .text CODE"
-	kmapSecRe = regexp.MustCompile(`^\s*([0-9A-Fa-f]{4}):[0-9A-Fa-f]{8}\s+[0-9A-Fa-f]+H\s+\S+\s+(CODE|DATA)\s*$`)
+	kmapSecRe = xre(`^\s*([0-9A-Fa-f]{4}):[0-9A-Fa-f]{8}\s+[0-9A-Fa-f]+H\s+\S+\s+(CODE|DATA)\s*$`)
 	// a Publics row: "0001:000001c8  name  0000000080010548  obj"
-	kmapPubRe = regexp.MustCompile(`^\s*([0-9A-Fa-f]{4}):[0-9A-Fa-f]{8}\s+(\S+)\s+([0-9A-Fa-f]{8,16})(?:\s|$)`)
+	kmapPubRe = xre(`^\s*([0-9A-Fa-f]{4}):[0-9A-Fa-f]{8}\s+(\S+)\s+([0-9A-Fa-f]{8,16})(?:\s|$)`)
 )
 
 // parseKernelMap reads the symbols of an lld-link map (Publics by Value): the address is the Rva+Base column, the kind is code or data by the class of the section.
@@ -29,7 +27,7 @@ func parseKernelMap(sc *bufio.Scanner) []Sym {
 	for sc.Scan() {
 		line := sc.Text()
 		if m := kmapSecRe.FindStringSubmatch(line); m != nil {
-			class[xlow(m[1])] = cmp.Or(class[xlow(m[1])], xlow(m[2]))
+			class[xlow(m[1])] = xor(class[xlow(m[1])], xlow(m[2]))
 			continue
 		}
 		m := kmapPubRe.FindStringSubmatch(line)
@@ -46,11 +44,11 @@ func parseKernelMap(sc *bufio.Scanner) []Sym {
 }
 
 // firstTab is the first table that exists (the build's, else the kernel's).
-var firstTab = cmp.Or[*SymTab]
+var firstTab = xor[*SymTab]
 
 // kernelStoreDir is h7's local store of kernels and their maps (the same folder as tools/h7/kernel.go).
 func kernelStoreDir() string {
-	l := os.Getenv("LOCALAPPDATA")
+	l := xenv("LOCALAPPDATA")
 	if l == "" {
 		c, err := os.UserCacheDir()
 		if err != nil {
@@ -90,7 +88,7 @@ func kernelMapFor(dir, pin string, idw uint32, hasIdw bool) (path, sha, why stri
 	note := "no ks_idw given (xbx peek ks_idw, then --idw 0x...): "
 	if hasIdw {
 		pre := xsp("%08x", idw)
-		ents, _ := os.ReadDir(dir)
+		ents, _ := xrd(dir)
 		var names xss
 		for _, e := range ents {
 			n := e.Name()
@@ -123,18 +121,16 @@ func kernelMapFor(dir, pin string, idw uint32, hasIdw bool) (path, sha, why stri
 }
 
 // loadKernelSyms loads the symbols of the running kernel; the line it returns says which kernel and why.
-func loadKernelSyms(idw uint32, hasIdw bool) (*SymTab, string, error) {
+func loadKernelSyms(idw uint32, hasIdw bool) (_r0 *SymTab, _r1 string, err error) {
+	defer catch(&err)
 	p, sha, why, err := kernelMapFor(kernelStoreDir(), pinnedKernelSHA(), idw, hasIdw)
 	if err != nil {
 		return nil, "", err
 	}
 	t := &SymTab{Tag: "kernel"}
-	err = scanFile(p, func(sc *bufio.Scanner) error { t.Syms = append(t.Syms, parseKernelMap(sc)...); return sc.Err() })
-	if err != nil {
-		return nil, "", err
-	}
+	tryOK(scanFile(p, func(sc *bufio.Scanner) error { t.Syms = append(t.Syms, parseKernelMap(sc)...); return sc.Err() }))
 	if len(t.Syms) == 0 {
-		return nil, "", xef("%s has no symbols (Publics by Value)", p)
+		bail("%s has no symbols (Publics by Value)", p)
 	}
 	t.Sources = xss{"kernel " + sha[:8] + ".map"}
 	t.finish()

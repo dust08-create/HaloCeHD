@@ -1,11 +1,8 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
 	"io/fs"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -95,7 +92,7 @@ func (e seatEnv) HeldSeconds(l *Lock) int64 {
 var errNoLock = xef("no seat lock")
 
 func (e seatEnv) read() (*Lock, xbs, error) {
-	for i := 0; i < 3; i++ { // a taker may be mid-write
+	for range 3 { // a taker may be mid-write
 		b, err := xrf(e.path())
 		if xis(err, fs.ErrNotExist) {
 			return nil, nil, errNoLock
@@ -104,7 +101,7 @@ func (e seatEnv) read() (*Lock, xbs, error) {
 			return nil, nil, err
 		}
 		var l Lock
-		if json.Unmarshal(b, &l) == nil && l.Holder != "" {
+		if xju(b, &l) == nil && l.Holder != "" {
 			return &l, b, nil
 		}
 		if st, err := xst(e.path()); err == nil && e.Now().Sub(st.ModTime()) >= e.JunkAge {
@@ -135,7 +132,7 @@ func (e seatEnv) claim(raw xbs) (tmp string, ok bool, err error) {
 		return "", false, err
 	}
 	got, err := xrf(tmp)
-	if err == nil && bytes.Equal(got, raw) {
+	if err == nil && xbeq(got, raw) {
 		return tmp, true, nil
 	}
 	e.restore(tmp) // we grabbed a lock that was just replaced: put it back
@@ -172,72 +169,57 @@ func (e seatEnv) Take(want Lock, book BookFunc) (takeResult, error) {
 // takeAs is Take for the waiter whose file is self ("" = not queued). While another waiter is
 // at the head of the queue, only a live renewal by the current holder goes through; anything
 // else comes back with Queue set.
-func (e seatEnv) takeAs(want Lock, book BookFunc, self string) (takeResult, error) {
-	var res takeResult
-	if err := xmk(e.Dir, 0o755); err != nil {
-		return res, err
-	}
-	for attempt := 0; attempt < 4; attempt++ {
+func (e seatEnv) takeAs(want Lock, book BookFunc, self string) (res takeResult, err error) {
+	defer catch(&err)
+	tryOK(xmk(e.Dir, 0o755))
+	for range 4 {
 		if ws := e.waiters(); len(ws) > 0 && ws[0].Path != self {
-			cur, _ := e.Read()
-			if cur == nil || cur.Holder != want.Holder || cur.Ticket != want.Ticket || e.StaleReason(cur) != "" {
-				res.Queue = &ws[0]
+			if cur, _ := e.Read(); cur == nil || cur.Holder != want.Holder || cur.Ticket != want.Ticket || e.StaleReason(cur) != "" {
 				if cur != nil && e.StaleReason(cur) == "" {
 					res.Held = cur
-					res.Queue = nil
+				} else {
+					res.Queue = &ws[0]
 				}
-				return res, nil
+				return
 			}
 		}
-		f, err := os.OpenFile(e.path(), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
-		if err == nil {
+		f, oerr := os.OpenFile(e.path(), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+		if oerr == nil {
 			want.Active = want.Taken
-			b, _ := json.Marshal(want)
+			b, _ := xjm(want)
 			_, err = f.Write(append(b, '\n'))
 			if cerr := f.Close(); err == nil {
 				err = cerr
 			}
 			res.Lock = want
-			return res, err
+			return
 		}
-		if !xis(err, fs.ErrExist) {
-			return res, err
+		if !xis(oerr, fs.ErrExist) {
+			return res, oerr
 		}
 		cur, raw, rerr := e.read()
 		if xis(rerr, errNoLock) {
-			continue // released between our attempts
+			continue
 		}
-		if rerr != nil {
-			return res, rerr
-		}
+		tryOK(rerr)
 		why := e.StaleReason(cur)
 		if why == "" && cur.Holder == want.Holder && cur.Ticket == want.Ticket {
-			want.Taken = cur.Taken // renewing keeps the original start: console time is not reset
-			want.Active = e.Now().Unix()
-			want.Expires = max(want.Expires, cur.Expires) // a take never shortens the lease
-			if err := e.rewrite(want); err != nil {
-				return res, err
-			}
+			want.Taken, want.Active, want.Expires = cur.Taken, e.Now().Unix(), max(want.Expires, cur.Expires)
+			tryOK(e.rewrite(want))
 			res.Lock, res.Renewed = want, true
-			return res, nil
+			return
 		}
-		if why == "" {
-			why = e.idleStale(cur)
-		}
-		if why == "" {
+		if why = xor(why, e.idleStale(cur)); why == "" {
 			res.Held = cur
-			return res, nil
+			return
 		}
-		tmp, won, err := e.claim(raw)
-		if err != nil {
-			return res, err
-		}
+		tmp, won := try2(e.claim(raw))
 		if !won {
 			continue
 		}
-		if err := book(cur, "taken-over:"+why); err != nil {
+		if berr := book(cur, "taken-over:"+why); berr != nil {
 			e.restore(tmp)
-			return res, err
+			return res, berr
 		}
 		xrm(tmp)
 		res.Evicted, res.Reason = cur, why
@@ -248,7 +230,7 @@ func (e seatEnv) takeAs(want Lock, book BookFunc, self string) (takeResult, erro
 // rewrite replaces the lock with l by writing a temp file and renaming it over.
 func (e seatEnv) rewrite(l Lock) error {
 	tmp := xsp("%s.new.%d.%d", e.path(), os.Getpid(), xnow().UnixNano())
-	b, _ := json.Marshal(l)
+	b, _ := xjm(l)
 	if err := xwf(tmp, append(b, '\n'), 0o644); err != nil {
 		return err
 	}
@@ -262,6 +244,7 @@ func (e seatEnv) rewrite(l Lock) error {
 // Release removes the lock. force releases someone else's live lock. The time is booked
 // before the lock goes; if booking fails the lock stays and the error comes back.
 func (e seatEnv) Release(holder, ticket string, force bool, book BookFunc) (released *Lock, held *Lock, err error) {
+	defer catch(&err)
 	cur, raw, rerr := e.read()
 	if xis(rerr, errNoLock) {
 		return nil, nil, nil
@@ -272,12 +255,9 @@ func (e seatEnv) Release(holder, ticket string, force bool, book BookFunc) (rele
 	if !force && (cur.Holder != holder || cur.Ticket != ticket) && e.StaleReason(cur) == "" {
 		return nil, cur, nil
 	}
-	tmp, won, err := e.claim(raw)
-	if err != nil {
-		return nil, nil, err
-	}
+	tmp, won := try2(e.claim(raw))
 	if !won {
-		return nil, nil, xef("seat.lock changed while releasing: look at `xbx seat status` and try again")
+		bail("seat.lock changed while releasing: look at `xbx seat status` and try again")
 	}
 	why := "release"
 	if r := e.StaleReason(cur); r != "" {
@@ -303,9 +283,9 @@ func consoleSeconds(entries []logEntry) map[string]int64 {
 		}
 		var secs int64 = -1
 		id := ""
-		for _, f := range strings.Fields(en.Detail) {
+		for _, f := range xfields(en.Detail) {
 			if v, ok := strings.CutPrefix(f, "secs="); ok {
-				if n, err := strconv.ParseInt(v, 10, 64); err == nil {
+				if n, err := xpi(v, 10, 64); err == nil {
 					secs = n
 				}
 			} else if v, ok := strings.CutPrefix(f, "id="); ok {
@@ -327,19 +307,11 @@ func consoleSeconds(entries []logEntry) map[string]int64 {
 }
 
 func realSeatEnv() (env seatEnv, err error) {
-	d, err := agentDir()
-	if err != nil {
-		return
-	}
-	t, err := loadTimings()
-	if err != nil {
-		return
-	}
-	in, err := t.Ints("seat_junk_s", "seat_idle_min")
-	if err != nil {
-		return
-	}
-	return seatEnv{Dir: d, Now: xnow, Alive: pidAlive, JunkAge: xdur(in[0]) * xsec, IdleAfter: xdur(in[1]) * time.Minute, Silent: consoleSilent}, nil
+	defer catch(&err)
+	d := try(agentDir())
+	t := try(loadTimings())
+	in := try(t.Ints("seat_junk_s seat_idle_min"))
+	return seatEnv{Dir: d, Now: xnow, Alive: pidAlive, JunkAge: xdur(in[0]) * xsec, IdleAfter: xdur(in[1]) * xmin, Silent: consoleSilent}, nil
 }
 
 // bookSeat writes the hold time of l to the log (error if the log cannot be written).
@@ -359,7 +331,7 @@ func seatTTL() (xdur, error) {
 		return 0, err
 	}
 	m, err := t.Int("seat_ttl_min")
-	return xdur(m) * time.Minute, err
+	return xdur(m) * xmin, err
 }
 
 // Renew pushes the expiry of the live lock of ticket to now + ttl (never earlier than it was).
@@ -380,11 +352,11 @@ func (e seatEnv) Renew(ticket string, ttl xdur) error {
 	n := *cur
 	n.Active = e.Now().Unix() // the holder is working: the lease runs from now, whoever waits
 	n.Expires = max(n.Expires, e.Now().Add(ttl).Unix())
-	if again, err := xrf(e.path()); err != nil || !bytes.Equal(again, raw) {
+	if again, err := xrf(e.path()); err != nil || !xbeq(again, raw) {
 		return nil // the lock changed under us: leave the newer one alone
 	}
 	var werr error
-	for try := 0; try < 5; try++ {
+	for range 5 {
 		if werr = e.rewrite(n); werr == nil || !xis(werr, fs.ErrPermission) {
 			break
 		}

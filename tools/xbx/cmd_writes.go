@@ -44,9 +44,8 @@ func resolveWritesOn(s *Session) (addr uint32, level byte, refusal string, err e
 		return 0, 0, err.Error(), nil
 	}
 	peek := func(a uint32, n int, why string) xbs {
-		var ok bool
-		var b xbs
-		if b, ok, err = s.X.peek1(a, n, s.Deadline); err == nil && !ok {
+		b, ok, e := s.X.peek1(a, n, s.Deadline)
+		if err = e; err == nil && !ok {
 			refusal = why
 		}
 		return b
@@ -64,18 +63,14 @@ func resolveWritesOn(s *Session) (addr uint32, level byte, refusal string, err e
 	if err != nil || refusal != "" {
 		return
 	}
-	magic, size := le32(h, 0), le32(h, 4)
-	if magic != statsMagic {
+	if magic, size := le32(h, 0), le32(h, 4); magic != statsMagic {
 		refusal = xsp("ks_stats points at %#x but the header there reads %#08x, not the stats magic %#08x: refusing to write", blk, magic, uint32(statsMagic))
-		return
-	}
-	if size < statsMinSize {
+	} else if size < statsMinSize {
 		refusal = xsp("the stats block at %#x says it is %#x bytes, too short to hold WritesOn (needs %#x): refusing to write", blk, size, statsMinSize)
-		return
-	}
-	addr = blk + writesOnOff
-	if l := peek(addr, 1, xsp("WritesOn (%#x) is not readable", addr)); err == nil && refusal == "" {
-		level = l[0]
+	} else if addr = blk + writesOnOff; true {
+		if l := peek(addr, 1, xsp("WritesOn (%#x) is not readable", addr)); err == nil && refusal == "" {
+			level = l[0]
+		}
 	}
 	return
 }
@@ -105,134 +100,123 @@ func setWriteLevel(s *Session, want byte) (addr uint32, old, now byte, refusal s
 }
 
 func init() {
-	register(&Cmd{
-		Name:  "writes",
-		Short: "show or set the kernel's disk write level (1 or 2)",
-		Usage: "xbx --ticket N writes [1|2] [--for \"COMMAND ARGS\"]",
-		Help: `
+	regS("writes", "show or set the kernel's disk write level (1 or 2)", "xbx --ticket N writes [1|2] [--for \"COMMAND ARGS\"]", `
 Shows or sets OXOS disk WritesOn (1 = cache only, 2 = proven partitions) via ks_stats + 0x158.
-
-Arguments:
-  --for "CMD"   temporarily apply level while running an xbx command, then restore
-
 Example:
   xbx --ticket 825 writes
 
-Exit codes: 0 ok; 1 failed; 2 refused; 3 console down.`,
-		Setup: func(fs xfs) xrun {
-			forCmd := fs.String("for", "", "command to run at the raised level")
-			return func(c *Ctx, pos xss) int {
-				var want byte
-				switch {
-				case len(pos) == 0 && *forCmd == "":
-				case len(pos) == 1 && (pos[0] == "1" || pos[0] == "2"):
-					want = pos[0][0] - '0'
-				default:
-					return c.use("want: writes [1|2] [--for \"COMMAND\"] (see: xbx writes --help)")
+Exit codes: 0 ok; 1 failed; 2 refused; 3 console down.`, func(fs xfs) xrun {
+		forCmd := fs.String("for", "", "command to run at the raised level")
+		return func(c *Ctx, pos xss) int {
+			var want byte
+			switch {
+			case len(pos) == 0 && *forCmd == "":
+			case len(pos) == 1 && (pos[0] == "1" || pos[0] == "2"):
+				want = pos[0][0] - '0'
+			default:
+				return c.use("want: writes [1|2] [--for \"COMMAND\"] (see: xbx writes --help)")
+			}
+			if *forCmd != "" && want == 0 {
+				return c.use("--for needs the level to run at: writes 2 --for \"put ...\"")
+			}
+			var inner xss
+			if *forCmd != "" {
+				var qerr error
+				inner, qerr = splitQuoted(*forCmd)
+				if qerr != nil {
+					return c.use("--for: " + qerr.Error())
 				}
-				if *forCmd != "" && want == 0 {
-					return c.use("--for needs the level to run at: writes 2 --for \"put ...\"")
+				if len(inner) == 0 || inner[0] == "writes" {
+					return c.use("--for wants another xbx command, for example \"put a b\"")
 				}
-				var inner xss
-				if *forCmd != "" {
-					var qerr error
-					inner, qerr = splitQuoted(*forCmd)
-					if qerr != nil {
-						return c.use("--for: " + qerr.Error())
-					}
-					if len(inner) == 0 || inner[0] == "writes" {
-						return c.use("--for wants another xbx command, for example \"put a b\"")
-					}
-				}
-				s, rc := c.Open()
-				if s == nil {
-					return rc
-				}
-				if want == 0 {
-					defer s.Close()
-					addr, lvl, why, err := resolveWritesOn(s)
-					mustSOK(err)
-					if why != "" {
-						return c.Refuse("no-write-level", why)
-					}
-					c.Detail = xsp("level %d", lvl)
-					c.Emit(M{"ok": true, "level": lvl, "addr": xsp("%#08x", addr), "build_tag": s.Hello.Tag}, xsp("write level %d (WritesOn at %#08x)\n", lvl, addr))
-					return ExitOK
-				}
-				addr, old, now, why, err := setWriteLevel(s, want)
-				tag := s.Hello.Tag
-				if err != nil {
-					defer s.Close()
-					return c.Fatal(s, err)
-				}
-				s.Close()
+			}
+			s, rc := c.Open()
+			if s == nil {
+				return rc
+			}
+			if want == 0 {
+				defer s.Close()
+				addr, lvl, why, err := resolveWritesOn(s)
+				mustSOK(err)
 				if why != "" {
 					return c.Refuse("no-write-level", why)
 				}
-				if now != want {
-					c.Detail = xsp("wanted %d read %d", want, now)
-					return c.Fail(xsp("writes: wrote %d to WritesOn (%#x) but it reads back %d (was %d)", want, addr, now, old))
-				}
-				c.Detail = xsp("%d -> %d", old, now)
-				c.Emit(M{"ok": true, "old": old, "new": now, "addr": xsp("%#08x", addr), "build_tag": tag},
-					xsp("write level %d -> %d (WritesOn at %#08x, read back)\n", old, now, addr))
-				if inner == nil {
-					return ExitOK
-				}
-				// run the command, then put the level back whatever it did
-				args := xss{"--ticket", c.Ticket}
-				if c.JSON {
-					args = append(args, "--json")
-				}
-				if c.Timeout > 0 {
-					args = append(args, "--timeout", c.Timeout.String())
-				}
-				args = append(args, inner...)
-				if old == want {
-					return forRun(args, c.Out, c.Err)
-				}
-				// The restore runs once, whichever comes first: the command ends, it panics, or Ctrl-C / SIGTERM arrives.
-				var once sync.Once
-				restoreFailed := false
-				restore := func(why string) {
-					once.Do(func() {
-						s2, _ := c.Open()
-						if s2 == nil {
-							restoreFailed = true
-							c.Errorf("xbx: writes: %s but the console could not be reopened to set the level back to %d: DO THIS NOW: xbx --ticket %s writes %d\n", why, old, c.Ticket, old)
-							return
-						}
-						_, _, back, why2, err2 := setWriteLevel(s2, old)
-						s2.Close()
-						if err2 != nil || why2 != "" || back != old {
-							restoreFailed = true
-							c.Errorf("xbx: writes: %s but the level could NOT be set back to %d (%v %s read %d): run xbx --ticket %s writes %d\n", why, old, err2, why2, back, c.Ticket, old)
-							return
-						}
-						c.Printf("write level %d -> %d (restored)\n", want, back)
-					})
-				}
-				sigs, stop := forSignals()
-				defer stop()
-				go func() {
-					if sg, ok := <-sigs; ok {
-						restore("interrupted by " + sg.String())
-						forExit(130)
-					}
-				}()
-				defer func() {
-					if r := recover(); r != nil {
-						restore("the command panicked")
-						panic(r)
-					}
-				}()
-				code := forRun(args, c.Out, c.Err)
-				restore(xsp("the command ended (exit %d)", code))
-				if restoreFailed {
-					return ExitFailed
-				}
-				return code
+				c.Detail = xsp("level %d", lvl)
+				return c.ok(M{"level": lvl, "addr": xsp("%#08x", addr), "build_tag": s.Hello.Tag}, xsp("write level %d (WritesOn at %#08x)\n", lvl, addr))
 			}
-		},
+			addr, old, now, why, err := setWriteLevel(s, want)
+			tag := s.Hello.Tag
+			if err != nil {
+				defer s.Close()
+				return c.Fatal(s, err)
+			}
+			s.Close()
+			if why != "" {
+				return c.Refuse("no-write-level", why)
+			}
+			if now != want {
+				c.Detail = xsp("wanted %d read %d", want, now)
+				return c.Fail(xsp("writes: wrote %d to WritesOn (%#x) but it reads back %d (was %d)", want, addr, now, old))
+			}
+			c.Detail = xsp("%d -> %d", old, now)
+			c.Emit(M{"ok": true, "old": old, "new": now, "addr": xsp("%#08x", addr), "build_tag": tag},
+				xsp("write level %d -> %d (WritesOn at %#08x, read back)\n", old, now, addr))
+			if inner == nil {
+				return ExitOK
+			}
+			// run the command, then put the level back whatever it did
+			args := xss{"--ticket", c.Ticket}
+			if c.JSON {
+				args = append(args, "--json")
+			}
+			if c.Timeout > 0 {
+				args = append(args, "--timeout", c.Timeout.String())
+			}
+			args = append(args, inner...)
+			if old == want {
+				return forRun(args, c.Out, c.Err)
+			}
+			// The restore runs once, whichever comes first: the command ends, it panics, or Ctrl-C / SIGTERM arrives.
+			var once sync.Once
+			restoreFailed := false
+			restore := func(why string) {
+				once.Do(func() {
+					s2, _ := c.Open()
+					if s2 == nil {
+						restoreFailed = true
+						c.Errorf("xbx: writes: %s but the console could not be reopened to set the level back to %d: DO THIS NOW: xbx --ticket %s writes %d\n", why, old, c.Ticket, old)
+						return
+					}
+					_, _, back, why2, err2 := setWriteLevel(s2, old)
+					s2.Close()
+					if err2 != nil || why2 != "" || back != old {
+						restoreFailed = true
+						c.Errorf("xbx: writes: %s but the level could NOT be set back to %d (%v %s read %d): run xbx --ticket %s writes %d\n", why, old, err2, why2, back, c.Ticket, old)
+						return
+					}
+					c.Printf("write level %d -> %d (restored)\n", want, back)
+				})
+			}
+			sigs, stop := forSignals()
+			defer stop()
+			go func() {
+				if sg, ok := <-sigs; ok {
+					restore("interrupted by " + sg.String())
+					forExit(130)
+				}
+			}()
+			defer func() {
+				if r := recover(); r != nil {
+					restore("the command panicked")
+					panic(r)
+				}
+			}()
+			code := forRun(args, c.Out, c.Err)
+			restore(xsp("the command ended (exit %d)", code))
+			if restoreFailed {
+				return ExitFailed
+			}
+			return code
+		}
 	})
 }
