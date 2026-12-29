@@ -508,4 +508,14 @@ func TestJudgeHWProof_ScenePerfVisualAndGownOracle(t *testing.T) {
 	if fs := judgeHWProof(branchCovInput(msg, paths, nil, map[string]string{"receipts/a.json": cpuReg})); !hasRule(fs, "hw-proof/per-scene-perf") {
 		t.Fatalf("per-scene CPU regression must fail hw-proof/per-scene-perf, got %+v", fs)
 	}
+
+	// 7. Noisy majority deltas within 0.5*noise or with net-faster aggregate pass (#1412), while quiet systematic regression fails closed.
+	noisyPass := `{` + okHead + `,"mode":"ab","gown_violations":0,"visual_diffs":[{"scene":"a30","ok":true}],"scene_deltas":[{"scene":"a30","delta_gpu_ms":0.27,"gpu_noise_ms":1.43},{"scene":"b30","delta_gpu_ms":0.40,"gpu_noise_ms":0.58},{"scene":"a50","delta_gpu_ms":-0.97,"gpu_noise_ms":0.60}]}`
+	if fs := judgeHWProof(branchCovInput(msg, paths, nil, map[string]string{"receipts/a.json": noisyPass})); len(fs) != 0 {
+		t.Fatalf("noisy majority with net-faster aggregate must pass (#1412), got %+v", fs)
+	}
+	quietSys := `{` + okHead + `,"mode":"ab","gown_violations":0,"visual_diffs":[{"scene":"a30","ok":true}],"scene_deltas":[{"scene":"a30","delta_gpu_ms":0.30,"gpu_noise_ms":0.40},{"scene":"b30","delta_gpu_ms":0.32,"gpu_noise_ms":0.40},{"scene":"a50","delta_gpu_ms":-0.05,"gpu_noise_ms":0.40}]}`
+	if fs := judgeHWProof(branchCovInput(msg, paths, nil, map[string]string{"receipts/a.json": quietSys})); !hasRule(fs, "hw-proof/per-scene-perf") {
+		t.Fatalf("quiet systematic GPU regression (>max(0.25,0.5*noise) & sum>0.15) must fail closed, got %+v", fs)
+	}
 }

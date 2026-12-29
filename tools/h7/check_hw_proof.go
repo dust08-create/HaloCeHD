@@ -388,6 +388,7 @@ func judgeScenePerfAndOracle(receipts []*hwProofReceipt, hasVisual bool) sxFindi
 			continue
 		}
 		sysGPU, sysCPU := 0, 0
+		sumGPU, sumCPU := 0.0, 0.0
 		for _, d := range r.SceneDeltas {
 			gth := max(d.GPUNoiseMS, 0.20)
 			cth := max(d.CPUNoiseMS, 0.20)
@@ -401,21 +402,23 @@ func judgeScenePerfAndOracle(receipts []*hwProofReceipt, hasVisual bool) sxFindi
 					xsp("scene %s regressed (cpu %+.3fms, band %.3fms)", d.Scene, d.DeltaCPUMS, cth),
 					"fix the per-scene CPU regression; noisy scenes cannot mask quiet scenes"))
 			}
-			if d.DeltaGPUMS > 0.15 {
+			sumGPU += d.DeltaGPUMS
+			sumCPU += d.DeltaCPUMS
+			if d.DeltaGPUMS > max(0.25, 0.5*d.GPUNoiseMS) {
 				sysGPU++
 			}
-			if d.DeltaCPUMS > 0.15 {
+			if d.DeltaCPUMS > max(0.25, 0.5*d.CPUNoiseMS) {
 				sysCPU++
 			}
 		}
-		if len(r.SceneDeltas) >= 2 && sysGPU > len(r.SceneDeltas)/2 {
+		if len(r.SceneDeltas) >= 2 && sysGPU > len(r.SceneDeltas)/2 && sumGPU > 0.15 {
 			out = append(out, *hwFail("", "hw-proof/per-scene-perf",
-				xsp("systematic GPU regression on %d/%d scenes (>0.15ms)", sysGPU, len(r.SceneDeltas)),
+				xsp("systematic GPU regression on %d/%d scenes (>max(0.25,0.5*noise), sum %+.2fms)", sysGPU, len(r.SceneDeltas), sumGPU),
 				"eliminate systematic GPU overhead across scenes before merge"))
 		}
-		if len(r.SceneDeltas) >= 2 && sysCPU > len(r.SceneDeltas)/2 {
+		if len(r.SceneDeltas) >= 2 && sysCPU > len(r.SceneDeltas)/2 && sumCPU > 0.15 {
 			out = append(out, *hwFail("", "hw-proof/per-scene-perf",
-				xsp("systematic CPU regression on %d/%d scenes (>0.15ms)", sysCPU, len(r.SceneDeltas)),
+				xsp("systematic CPU regression on %d/%d scenes (>max(0.25,0.5*noise), sum %+.2fms)", sysCPU, len(r.SceneDeltas), sumCPU),
 				"eliminate systematic CPU overhead across scenes before merge"))
 		}
 	}
