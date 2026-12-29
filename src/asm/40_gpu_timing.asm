@@ -598,4 +598,21 @@ nup_hook:
     pop     eax
     jmp     0x183F90
 
+; #1004: planar mirror oblique near-plane hook (jumped from 0x05CCAB in render_camera_build_frustum
+; ONLY when z_near == 0.0f; non-mirror frames jump over 0x05CCAB via 0x05CC9A jp 0x05CCB9 with 0 cost).
+; OCC_mirror_oblique_build is target("no-sse,no-mmx") so XMM0..7 are untouched (zero xsave overhead);
+; finishes 0x05C5E0's exact epilogue (pop edi/ebp/ebx; add esp, 0x54; ret 4).
+mirror_oblique_hook:
+    mov     eax, esp
+    push    eax                               ; arg2: const float *esp_frame
+    push    edi                               ; arg1: const u8 *cam_edi
+    push    esi                               ; arg0: u8 *frustum_esi
+    call    OCC_mirror_oblique_build
+    add     esp, 12
+    pop     edi
+    pop     ebp
+    pop     ebx
+    add     esp, 0x54
+    ret     4
+
 ; ---------------------------------------------------------------------------

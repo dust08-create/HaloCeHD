@@ -169,3 +169,66 @@ GT_GR void nup_hook_c(const u32 *ctx)
     rows = n * 3u;
     if (rows > g_c36[0]) g_c36[0] = rows;
 }
+
+/* ---- #1004 Planar mirror Lengyel RH D3D [0,1] oblique near-plane projection -----------------
+ * Stock 0x05C5E0 computes mirror column 2 via 1/pz without 1/P00, 1/P11 scaling (collapses at
+ * horizontal look pz==0 -> Bungie's 0x05CEEC |dot|<0.0125 normal-tilt pitch jump on c40_reflect_jump).
+ * Pure x87 (-Os, no-sse, no-mmx on i386): zero XMM touch, 0 B heap/BSS, mirror-only (z_near==0). */
+/* MIRROR_OBLIQUE_SLICE_BEGIN */
+#ifndef MIRROR_PLANE_EPS
+#define MIRROR_PLANE_EPS 0.002f
+#endif
+#ifdef __i386__
+#define MIRROR_NOSSE __attribute__((optimize("Os"), target("no-sse,no-mmx")))
+#else
+#define MIRROR_NOSSE
+#endif
+static MIRROR_NOSSE float mirror_sgnf(float x)
+{
+    return (x > 0.0f) ? 1.0f : ((x < 0.0f) ? -1.0f : 0.0f);
+}
+MIRROR_NOSSE int mirror_oblique_fill(float proj[16], const float plane_vs[4],
+                                     float p00, float p11, float f1, float f2, float z_far)
+{
+    int i;
+    float cx, cy, cz, cw, sx, sy, qx, qy, dot_cq, scale;
+    for (i = 0; i < 16; i++) proj[i] = 0.0f;
+    proj[0] = p00; proj[5] = p11; proj[8] = -f1; proj[9] = -f2; proj[11] = -1.0f;
+    if (z_far <= 0.125f) z_far = 100.0f;
+    cx = -plane_vs[0]; cy = -plane_vs[1]; cz = -plane_vs[2]; cw = plane_vs[3];
+    if (cw > 0.0f) { cx = -cx; cy = -cy; cz = -cz; cw = -cw; }
+    if (cw < -MIRROR_PLANE_EPS) cw += MIRROR_PLANE_EPS;
+    qx = (p00 > 1e-5f || p00 < -1e-5f) ? ((mirror_sgnf(cx) - f1) * z_far / p00) : 0.0f;
+    qy = (p11 > 1e-5f || p11 < -1e-5f) ? ((mirror_sgnf(cy) - f2) * z_far / p11) : 0.0f;
+    dot_cq = cx * qx + cy * qy - cz * z_far + cw;
+    if (dot_cq > 1e-4f) {
+        scale = z_far / dot_cq;
+        proj[2] = cx * scale; proj[6] = cy * scale; proj[10] = cz * scale; proj[14] = cw * scale;
+        return 1;
+    }
+    scale = z_far / (z_far - 0.0625f);
+    proj[10] = -scale; proj[14] = -0.0625f * scale;
+    return 0;
+}
+/* MIRROR_OBLIQUE_SLICE_END */
+
+#ifdef TELEM
+u32 mirror_oblique_cnt;
+#endif
+MIRROR_NOSSE void mirror_oblique_build(u8 *frustum_esi, const u8 *cam_edi, const float *esp_frame)
+{
+    float f1   = esp_frame[0x10 / 4];
+    float f2   = esp_frame[0x14 / 4];
+    float p00  = esp_frame[0x18 / 4];
+    float p11  = esp_frame[0x1C / 4];
+    float vp_w = esp_frame[0x28 / 4];
+    float vp_h = esp_frame[0x2C / 4];
+    float zf   = *(const float *)(cam_edi + 0x40);
+    (void)mirror_oblique_fill((float *)(frustum_esi + 0x144), esp_frame + (0x50 / 4), p00, p11, f1, f2, zf);
+    frustum_esi[0x140] = 1u;
+    *(float *)(frustum_esi + 0x184) = p00 * vp_w * 0.5f;
+    *(float *)(frustum_esi + 0x188) = p11 * vp_h * 0.5f;
+#ifdef TELEM
+    mirror_oblique_cnt++;
+#endif
+}
