@@ -304,29 +304,35 @@ func TestSmoke1080iRestoresPrevResAndChecksVblMidNeq(t *testing.T) {
 }
 
 func TestCaptureStillDisablesAndRestoresPStats(t *testing.T) {
-	const aPStats = fakeBase + 0x260
+	const aPStats, aStats = fakeBase + 0x260, fakeBase + 0x264
 	bf := newBenchFake(t)
 	syms := rlSyms(map[string]uint32{
 		"telem_on": fakeBase + 0x200, "dv_avail_tot": fakeBase + 0x204, "dv_avail_min": fakeBase + 0x208,
 		"dv_avail_now": fakeBase + 0x20C, "dv_mem": fakeBase + 0x210, "dv_img": fakeBase + 0x214,
 		"telem_vp": fakeBase + 0x218, "xl_tick": fakeBase + 0x300,
 		"OCC_gown_chk": fakeBase + 0x224, "OCC_gown_first": fakeBase + 0x228,
-		"OCC_set_pstats": aPStats,
+		"OCC_set_pstats": aPStats, "set_stats": aStats,
 	})
 	bf.env.nm("tbase", syms)
 	bf.env.nm("thead", syms)
 	bf.env.f.mem[aPStats-fakeBase] = 1
+	bf.env.f.mem[aStats-fakeBase] = 3
 
 	pokes := map[string][]byte{}
+	statPokes := map[string][]byte{}
 	origPoke := bf.env.f.onPoke
 	bf.env.f.onPoke = func(addr uint32, d []byte) {
 		origPoke(addr, d)
-		if addr == aPStats && len(d) == 1 {
-			pokes[bf.env.f.tag] = append(pokes[bf.env.f.tag], d[0])
+		if len(d) == 1 {
+			if addr == aPStats {
+				pokes[bf.env.f.tag] = append(pokes[bf.env.f.tag], d[0])
+			} else if addr == aStats {
+				statPokes[bf.env.f.tag] = append(statPokes[bf.env.f.tag], d[0])
+			}
 		}
 	}
 	var grabs int
-	var maxDuringGrab byte
+	var maxDuringGrab, maxStatsDuringGrab byte
 	origExtra := bf.env.f.extra
 	bf.env.f.extra = func(f *fakeXL, op byte, session, seq uint32, q []byte, reply func(byte, []byte) []byte) ([][]byte, bool) {
 		if op == fqGblk {
@@ -334,14 +340,20 @@ func TestCaptureStillDisablesAndRestoresPStats(t *testing.T) {
 			if v := f.mem[aPStats-fakeBase]; v > maxDuringGrab {
 				maxDuringGrab = v
 			}
+			if v := f.mem[aStats-fakeBase]; v > maxStatsDuringGrab {
+				maxStatsDuringGrab = v
+			}
 		}
 		return origExtra(f, op, session, seq, q, reply)
 	}
-	var minDuringTimed byte = 0xff
+	var minDuringTimed, minStatsDuringTimed byte = 0xff, 0xff
 	origFrame := bf.frameUS
 	bf.frameUS = func(tag string, seq uint32) uint32 {
 		if v := bf.env.f.mem[aPStats-fakeBase]; v < minDuringTimed {
 			minDuringTimed = v
+		}
+		if v := bf.env.f.mem[aStats-fakeBase]; v < minStatsDuringTimed {
+			minStatsDuringTimed = v
 		}
 		return origFrame(tag, seq)
 	}
@@ -353,16 +365,20 @@ func TestCaptureStillDisablesAndRestoresPStats(t *testing.T) {
 	if code != ExitOK {
 		t.Fatalf("bench failed: exit=%d\nout=%s\nerr=%s", code, out, errs)
 	}
-	if grabs < 4 || maxDuringGrab != 0 {
-		t.Fatalf("expected >=4 screenshot grab blocks with set_pstats=0, got grabs=%d maxDuringGrab=%d", grabs, maxDuringGrab)
+	if grabs < 4 || maxDuringGrab != 0 || maxStatsDuringGrab != 0 {
+		t.Fatalf("expected >=4 screenshot grab blocks with set_stats=0 & set_pstats=0, got grabs=%d maxPStats=%d maxStats=%d",
+			grabs, maxDuringGrab, maxStatsDuringGrab)
 	}
-	if minDuringTimed != 1 || bf.env.f.mem[aPStats-fakeBase] != 1 {
-		t.Fatalf("expected set_pstats restored to 1 for timed pass and exit, got minDuringTimed=%d final=%d",
-			minDuringTimed, bf.env.f.mem[aPStats-fakeBase])
+	if minDuringTimed != 1 || bf.env.f.mem[aPStats-fakeBase] != 1 || minStatsDuringTimed != 3 || bf.env.f.mem[aStats-fakeBase] != 3 {
+		t.Fatalf("expected stats restored (1/3) for timed pass and exit, got pstats=%d/%d stats=%d/%d",
+			minDuringTimed, bf.env.f.mem[aPStats-fakeBase], minStatsDuringTimed, bf.env.f.mem[aStats-fakeBase])
 	}
 	for _, tag := range []string{"tbase", "thead"} {
 		if got := pokes[tag]; len(got) != 2 || got[0] != 0 || got[1] != 1 {
 			t.Fatalf("pokes[%s] = %v, want [0 1]", tag, got)
+		}
+		if got := statPokes[tag]; len(got) != 2 || got[0] != 0 || got[1] != 3 {
+			t.Fatalf("statPokes[%s] = %v, want [0 3]", tag, got)
 		}
 	}
 }

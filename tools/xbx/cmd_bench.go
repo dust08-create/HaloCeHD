@@ -394,10 +394,13 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 				}
 				captureStill := func(tag string, tg benchTarget, burst int) xss {
 					mustSOK(s.loadBenchScene(pm, c.Ticket, tg, true))
-					if pa, err := lookupOCC(sym(), "set_pstats"); err == nil {
-						if b, ok, _ := s.peek1(pa, 1); ok && len(b) == 1 && b[0] != 0 {
-							mustSOK(s.poke1(pa, xbs{0}, "pstats off"))
-							defer s.poke1(pa, b[:1], "pstats on")
+					for _, nm := range [...]string{"set_stats", "set_pstats"} {
+						if pa, err := lookupOCC(sym(), nm); err == nil {
+							if b, ok, _ := s.peek1(pa, 1); ok && len(b) == 1 && b[0] != 0 {
+								saved := b[0]
+								mustSOK(s.poke1(pa, xbs{0}, nm+" off"))
+								defer s.poke1(pa, xbs{saved}, nm+" on")
+							}
 						}
 					}
 					xslp(400 * xms)
