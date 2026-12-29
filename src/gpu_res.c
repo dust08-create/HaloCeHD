@@ -4,6 +4,12 @@
  * Integer-only (no SSE / MMX): sync_screen_alias is called from the present hook like the asm routine it replaces (eax / ecx / edx change);
  * loading_tick / loading_present are called through register-preserving stubs in 51_fb_pool.asm, which also make the two asm calls
  * (bc_add, res_request_for_map) their results ask for. */
+#ifdef H7_ZOOM_HOSTTEST
+#include <stdint.h>
+typedef uint8_t  u8;
+typedef int32_t  s32;
+typedef uint32_t u32;
+#else
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")
 #pragma GCC optimize("Os")
@@ -125,21 +131,38 @@ float g_sun_hx = 32.0f;
 float g_flare_s[2] = { 1.0f, 1.0f };
 
 static inline u32 fbits_m(const float *p) { u32 u; __builtin_memcpy(&u, p, 4); return u; }
+#endif /* !H7_ZOOM_HOSTTEST */
 
-void GC_FAST zoom_scale_c(float *rows)
+#ifdef H7_ZOOM_HOSTTEST
+static inline u32 fbits_m(const float *p) { u32 u; __builtin_memcpy(&u, p, 4); return u; }
+#endif
+
+/* #35: Artist-intended 480p scope-mask UV scale (kx, ky) for every display/DynRes mode.
+ * Stock zoom_geometry (0x06B490) maps swizzled scope masks 1:1 in screen pixels (1/mask_w,
+ * 1/mask_h), shrinking the scope circle at >480p (33% smaller at 720p). Scaling by
+ * base_k = 480/physH preserves the exact 480p vertical screen fraction across 480p, 480p wide,
+ * 720p, DynRes (down to 240p), 1080i, and 1080i field (1920x540, ana_ik=0.5), keeping circles
+ * round on 16:9 displays and invariant under 2P/4P split-screen. */
+void zoom_compute_mask_scale(u32 res_cur, s32 w, s32 h, s32 physW, s32 physH, float ana_ik,
+                             float *out_kx, float *out_ky)
 {
-    float kx = g_ana_ik, ky = 1.0f, xc, yc;
-    volatile const s16 *b = (volatile const s16 *)0x2FC6F4;   /* y0, x0, y1, x1 */
-    u32 s;
-    if (g_res_cur == 6u) {                                    /* DYN_MODE */
-        kx = g_ana_ik * ((float)g_res_physW / (float)g_res_W);
-        ky = (float)g_res_physH / (float)g_res_H;
+    float base_k = (physH > 0) ? (480.0f / (float)physH) : 1.0f;
+    float kx = ana_ik * base_k;
+    float ky = base_k;
+    if (res_cur == 6u && w > 0 && h > 0) {                    /* DYN_MODE */
+        kx = ana_ik * ((float)physW / (float)w) * base_k;
+        ky = 480.0f / (float)h;                               /* (physH / h) * (480 / physH) */
     }
+    *out_kx = kx;
+    *out_ky = ky;
+}
+
+void zoom_apply_mask_rows(float *rows, const u8 mask[4], float xc, float yc, float kx, float ky)
+{
+    u32 s;
     if (fbits_m(&kx) == 0x3F800000u && fbits_m(&ky) == 0x3F800000u) return;
-    xc = (float)((s32)b[1] + (s32)b[3]) * 0.5f;
-    yc = (float)((s32)b[0] + (s32)b[2]) * 0.5f;
     for (s = 0; s < 3u; s++, rows += 8) {
-        if (!g_zoom_mask[s]) continue;
+        if (!mask[s]) continue;
         if (fbits_m(&rows[0]) != 0x3F800000u) {               /* u: c3 += c0*xc*(1-kx); c0 *= kx */
             rows[3] += (1.0f - kx) * rows[0] * xc;
             rows[0] *= kx;
@@ -149,6 +172,18 @@ void GC_FAST zoom_scale_c(float *rows)
             rows[5] *= ky;
         }
     }
+}
+
+#ifndef H7_ZOOM_HOSTTEST
+void GC_FAST zoom_scale_c(float *rows)
+{
+    float kx, ky, xc, yc;
+    volatile const s16 *b = (volatile const s16 *)0x2FC6F4;   /* y0, x0, y1, x1 */
+    zoom_compute_mask_scale(g_res_cur, g_res_W, g_res_H, g_res_physW, g_res_physH, g_ana_ik, &kx, &ky);
+    if (fbits_m(&kx) == 0x3F800000u && fbits_m(&ky) == 0x3F800000u) return;
+    xc = (float)((s32)b[1] + (s32)b[3]) * 0.5f;
+    yc = (float)((s32)b[0] + (s32)b[2]) * 0.5f;
+    zoom_apply_mask_rows(rows, g_zoom_mask, xc, yc, kx, ky);
 }
 
 /* #55 Wave 1A: retired src/asm/48_alpha_test.asm and src/asm/50_zoom.asm trampolines.
@@ -194,3 +229,4 @@ __asm__(".text\n"
         "    jmp  0x181950\n");
 
 #pragma GCC pop_options
+#endif /* !H7_ZOOM_HOSTTEST */
