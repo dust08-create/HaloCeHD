@@ -310,15 +310,43 @@ int main(void) {
 		}
 	}
 
-	/* 6f. EWMA anti-noise guards: reject intra_trimmed and orthogonal scene-cut drift (> 1200 us). */
+	/* 6f. EWMA anti-noise guards: steady-state intra-frame trim commits cleanly; mid-window
+	 *     trim_mask change (0 -> GOV2_TRIM_LTRI or LTRI -> LTRI|PTL) and orthogonal scene-cut
+	 *     drift (> 1200 us) reject the contaminated sample. */
+	/* Steady-state over-budget intra-frame trim (e.g. heavy 34-45 ms Xbox scenes with
+	 * trim_mask == GOV2_TRIM_LTRI continuously): differential measurement is uncontaminated
+	 * and MUST commit EWMA Gain ID cleanly! */
+	gov2_init(&g);
+	g.base_lv[GK2_TFILT] = 4u; /* 1 step to max_step=5 so 4f settle has no overlapping second shed */
+	gov2_set_live_est(&g, GK2_TFILT, 350u);
+	for (int f = 0; f < 10 && g.base_lv[GK2_TFILT] == 4u; f++)
+		gov2_step_inter(&g, 6000u, 35000u, 2000, 16667u, (uint16_t)(1u << GK2_TFILT), GOV2_TRIM_LTRI);
+	for (int f = 0; f < 6; f++)
+		gov2_step_inter(&g, 6000u, 33900u, 2000, 16667u, (uint16_t)(1u << GK2_TFILT), GOV2_TRIM_LTRI);
+	check("hw1456_gid_commits_under_steady_intra_trim",
+	      g.gid.obs_cnt[GK2_TFILT] == 1u && g.knobs[GK2_TFILT].step_save_us == 1100u);
+
+	/* Mid-window trim_mask change (0 -> GOV2_TRIM_LTRI) during 4f settle rejects sample. */
 	gov2_init(&g);
 	gov2_set_live_est(&g, GK2_TFILT, 400u);
-	/* Trigger a shed of GK2_TFILT, then inject intra_trimmed=1 during the 4-frame settle window. */
 	for (int f = 0; f < 10 && g.base_lv[GK2_TFILT] == 0u; f++)
 		gov2_step_inter(&g, 6000u, 20000u, 2000, 16667u, (uint16_t)(1u << GK2_TFILT), 0u);
 	for (int f = 0; f < 6; f++)
-		gov2_step_inter(&g, 6000u, 15000u, 2000, 16667u, (uint16_t)(1u << GK2_TFILT), (uint8_t)(f == 1));
+		gov2_step_inter(&g, 6000u, 15000u, 2000, 16667u, (uint16_t)(1u << GK2_TFILT),
+		                (uint8_t)(f == 1 ? GOV2_TRIM_LTRI : 0u));
 	check("hw1456_gid_rejects_intra_trimmed",
+	      g.gid.obs_cnt[GK2_TFILT] == 0u && g.knobs[GK2_TFILT].step_save_us == 400u);
+
+	/* Mid-window trim_mask change (LTRI -> LTRI|PTL) during 4f settle also rejects sample. */
+	gov2_init(&g);
+	g.base_lv[GK2_TFILT] = 4u;
+	gov2_set_live_est(&g, GK2_TFILT, 400u);
+	for (int f = 0; f < 10 && g.base_lv[GK2_TFILT] == 4u; f++)
+		gov2_step_inter(&g, 6000u, 35000u, 2000, 16667u, (uint16_t)(1u << GK2_TFILT), GOV2_TRIM_LTRI);
+	for (int f = 0; f < 6; f++)
+		gov2_step_inter(&g, 6000u, 33900u, 2000, 16667u, (uint16_t)(1u << GK2_TFILT),
+		                (uint8_t)(f == 2 ? (GOV2_TRIM_LTRI | GOV2_TRIM_PTL) : GOV2_TRIM_LTRI));
+	check("hw1456_gid_rejects_mid_window_trim_change",
 	      g.gid.obs_cnt[GK2_TFILT] == 0u && g.knobs[GK2_TFILT].step_save_us == 400u);
 
 	/* Trigger a shed of GK2_TFILT, then inject a +2500 us CPU orthogonal scene cut during settle. */

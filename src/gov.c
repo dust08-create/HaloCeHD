@@ -1003,7 +1003,7 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
         c_in = snap.n1_cpu_total_us;
         lead_in = snap.n1_submit_tsc ? snap.n_plus_1_lead_us : 0;
         act = seam_hyb_pend ? 0 : gov2_step_inter(&g_gov2, c_in, g_in, lead_in, target_us,
-                                                  gov2_allow_mask(gov_gpu_lim), (u8)(g_gov2.trim_mask != 0u));
+                                                  gov2_allow_mask(gov_gpu_lim), g_gov2.trim_mask);
         if (act != 0) {
             gov_probes++;
             if (act > 0) { gov_kept++; gov_last_state = 3u; }

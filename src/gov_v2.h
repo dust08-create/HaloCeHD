@@ -96,7 +96,8 @@ typedef struct gov2_gid_s {
 	uint8_t  wait_fr;              /*  1 B: settle countdown */
 	uint8_t  trim_seen;            /*  1 B: intra_trimmed latched during settle */
 	uint8_t  dirty_fr;             /*  1 B: pipeline/med3 settle lockout across rapid steps */
-	uint8_t  rsv[3];               /*  3 B: 4-byte struct alignment */
+	uint8_t  pre_trim_mask;        /*  1 B: intra-frame trim_mask at step arm (stationarity check) */
+	uint8_t  rsv[2];               /*  2 B: 4-byte struct alignment */
 } gov2_gid_t;
 
 _Static_assert(sizeof(gov2_gid_t) == 76u, "gov2_gid_t <= 128B");

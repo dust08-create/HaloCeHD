@@ -45,6 +45,7 @@ void gov2_gid_reset(gov2_state_t *g)
 	g->gid.wait_fr = 0u;
 	g->gid.trim_seen = 0u;
 	g->gid.dirty_fr = 0u;
+	g->gid.pre_trim_mask = 0u;
 }
 
 void gov2_set_live_est(gov2_state_t *g, uint32_t k, uint32_t est_us)
@@ -117,7 +118,8 @@ uint8_t gov2_intra_eval(gov2_state_t *g, uint32_t cp, uint32_t elapsed_us,
 	return g->trim_mask;
 }
 
-static void gov2_gid_arm(gov2_state_t *g, uint8_t k, int8_t dir, uint32_t mc, uint32_t mg)
+static void gov2_gid_arm(gov2_state_t *g, uint8_t k, int8_t dir,
+                         uint32_t mc, uint32_t mg, uint8_t trim_mask)
 {
 	uint32_t is_gpu;
 	/* Reject overlapping multi-knob/rapid-churn bursts: if a prior step has not cleared
@@ -135,16 +137,19 @@ static void gov2_gid_arm(gov2_state_t *g, uint8_t k, int8_t dir, uint32_t mc, ui
 	g->gid.pre_other_us = is_gpu ? mc : mg;
 	g->gid.wait_fr = GOV2_GID_SETTLE_FR;
 	g->gid.dirty_fr = GOV2_GID_SETTLE_FR;
+	g->gid.pre_trim_mask = trim_mask;
 	g->gid.trim_seen = 0u;
 }
 
-static void gov2_gid_tick(gov2_state_t *g, uint32_t mc, uint32_t mg, uint8_t intra_trimmed)
+static void gov2_gid_tick(gov2_state_t *g, uint32_t mc, uint32_t mg, uint8_t trim_mask)
 {
 	uint32_t i;
 	if (g->gid.dirty_fr != 0u)
 		g->gid.dirty_fr--;
 	if (g->gid.pend_knob < GOV2_KNOB_N) {
-		if (intra_trimmed)
+		/* Steady-state intra-frame trim (same bitmask before & during settle) preserves
+		 * clean differential attribution; only a mid-window trim CHANGE contaminates d. */
+		if (trim_mask != g->gid.pre_trim_mask)
 			g->gid.trim_seen = 1u;
 		if (g->gid.wait_fr > 1u) {
 			g->gid.wait_fr--;
@@ -328,7 +333,7 @@ int gov2_step_inter(gov2_state_t *g, uint32_t cpu_us, uint32_t gpu_us,
 			g->rest_chain = 0u;
 			g->pi_i = 0;
 			g->last_knob = (uint8_t)best;
-			gov2_gid_arm(g, (uint8_t)best, 1, mc, mg);
+			gov2_gid_arm(g, (uint8_t)best, 1, mc, mg, intra_trimmed);
 			return 1;
 		}
 		return 0; /* anti-windup: saturated */
@@ -357,7 +362,7 @@ int gov2_step_inter(gov2_state_t *g, uint32_t cpu_us, uint32_t gpu_us,
 			g->rest_chain = 1u;
 			g->pi_i = (g->knobs[best].flags & GOV2_KF_SMOOTH_DWELL) ? 0 : -512;
 			g->last_knob = (uint8_t)best;
-			gov2_gid_arm(g, (uint8_t)best, -1, mc, mg);
+			gov2_gid_arm(g, (uint8_t)best, -1, mc, mg, intra_trimmed);
 			return -1;
 		}
 		return 0; /* anti-windup: held by dwell/headroom or at 0 */
