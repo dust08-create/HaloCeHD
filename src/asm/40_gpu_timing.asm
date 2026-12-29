@@ -283,7 +283,7 @@ gm_wb:
     push    eax                               ; every register and EFLAGS kept for the stock window begin
     push    ecx
     push    edx
-    push    g_wb_flag
+    push    OCC_g_wb_flag
     call    OCC_gm_wb_c
     add     esp, 4
     call    OCC_late_sky_on_wb                ; #1192: clear per-window late-sky pending/mode state
@@ -331,7 +331,7 @@ gm_wb:
     push    dword GM_WB
     jmp     gm_common
 gm_sky:
-    mov     byte [g_wb_flag], 0
+    mov     byte [OCC_g_wb_flag], 0
 %ifdef TELEM
     T0D_PT  OCC_t0d_pt_a                      ; candidate (a), right after window begin
 %endif
@@ -374,13 +374,13 @@ gm_sky_wrap:
     call    OCC_late_sky_begin_early
     cmp     byte [OCC_g_late_sky_pend], 0
     jne     .defer_clr
-    call    clr_fix                           ; #1324 (#1287): clear BEFORE early sky (g_late_sky==0 / mirror / fallback)
+    call    OCC_clr_fix                       ; #1324 (#1287): clear BEFORE early sky (g_late_sky==0 / mirror / fallback)
     call    0x17FCC0
     jmp     OCC_late_sky_end_early
 .defer_clr:
     call    0x17FCC0
     call    OCC_late_sky_end_early
-    jmp     clr_fix                           ; #1287 B2: skip clear if skybox deferred, else occ_clear_tiles
+    jmp     OCC_clr_fix                       ; #1287 B2: skip clear if skybox deferred, else occ_clear_tiles
 gm_prep:
     push    dword 0x0D80C0
     push    dword GM_PREP

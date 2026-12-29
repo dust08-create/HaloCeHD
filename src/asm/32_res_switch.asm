@@ -146,18 +146,18 @@ res_sw_ctx:
     dd RES_FALLBACK_MODE                  ; 0x008
     dd g_res_switch_mode                  ; 0x00C
     dd g_cur_dynmax                       ; 0x010
-    dd g_cur_dynH                         ; 0x014
+    dd OCC_g_cur_dynH                     ; 0x014
     dd g_res_depth_desc                   ; 0x018
     dd g_res_did_reset                    ; 0x01C
     dd g_force_reset                      ; 0x020
-    dd g_halo_noq                         ; 0x024
+    dd OCC_g_halo_noq                     ; 0x024
     dd g_res_cur                          ; 0x028
     dd g_res_ms                           ; 0x02C
     dd g_cur_ms                           ; 0x030
     dd g_res_bbcount                      ; 0x034
     dd g_cur_bbcount                      ; 0x038
-    dd g_dyn_maxH                         ; 0x03C
-    dd g_dyn_H                            ; 0x040
+    dd OCC_g_dyn_maxH                     ; 0x03C
+    dd OCC_g_dyn_H                        ; 0x040
     dd OCC_arena_on                       ; 0x044
     dd OCC_arena_app                      ; 0x048
     dd g_res_physW                        ; 0x04C
@@ -196,7 +196,7 @@ res_sw_ctx:
     dd res_sw_set_video_mode              ; 0x0D0
     dd res_sw_set_rt                      ; 0x0D4
     dd res_sw_clear_bb                    ; 0x0D8
-    dd clear_front_buffers                ; 0x0DC
+    dd OCC_dyn_clear_front_c              ; 0x0DC
     dd resolve_alloc                      ; 0x0E0
     dd hybrid_alloc                       ; 0x0E4
     dd aa1x_alloc                         ; 0x0E8
@@ -211,11 +211,9 @@ res_sw_ctx:
 
 g_res_switch_mode: dd 0
 g_cur_dynmax:      dd 0
-g_cur_dynH:        dd 0
 g_res_depth_desc:  dd 0
 g_res_did_reset:   dd 0
 g_force_reset:     dd 0
-g_halo_noq:        db 0
 ALIGN 4
 
 ; ---- Merged from retired src/asm/51_fb_pool.asm (#1335/#55) ----
@@ -260,7 +258,7 @@ loading_override_present:
     call    OCC_loading_present
     test    eax, eax
     jz      .x
-    call    res_request_for_map
+    call    OCC_res_request_for_map_c
 .x: popad
     ret
 

@@ -126,7 +126,7 @@ present_hook:
 %endif
 %ifdef SHB_DEV
     cld                                   ; owner shadow-batch pad switch + label (owner-test builds only)
-    push    ab_slots
+    push    OCC_ab_slots
     call    OCC_shb_tick
     add     esp, 4
     push    eax                           ; 1 = a batch mode was chosen with the arena off: same-mode switch
@@ -153,8 +153,8 @@ present_hook:
     test    eax, eax
     js      .x
     call    res_switch
-.x: call    tsc_calibrate                 ; CPU clock measured from boot on
-    call    dyn_tick                      ; dynamic resolution controller
+.x: call    OCC_pf_cal_tick               ; CPU clock measured from boot on
+    call    OCC_dyn_tick_c                ; dynamic resolution sweep tick
     call    sync_screen_alias
     call    loading_override_present
     call    dbg_present_tick              ; screenshot / ini save / stats (PART 4)

@@ -314,11 +314,11 @@ pt_put_settings:                          ; mod menu settings, as the ini (key=l
 .o: cmp     ebx, MOD_OPT_COUNT
     jae     .e
     imul    edx, ebx, OPT_SZ
-    mov     esi, [mod_options + edx + 16]
+    mov     esi, [OCC_mod_options + edx + 16]
     call    str_copy
     mov     al, '='
     stosb
-    mov     eax, [mod_options + edx + 8]
+    mov     eax, [OCC_mod_options + edx + 8]
     movzx   eax, byte [eax]
     call    put_dec_a
     mov     al, ' '
@@ -336,7 +336,7 @@ pt_put_settings:                          ; mod menu settings, as the ini (key=l
     call    put_dec_a
     mov     esi, s_pt_pdis
     call    str_copy
-    movzx   eax, byte [g_popts_dis]
+    movzx   eax, byte [OCC_g_popts_dis]
     call    put_dec_a
     call    crlf
     pop     ebx

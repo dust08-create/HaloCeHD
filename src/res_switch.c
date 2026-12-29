@@ -836,3 +836,6 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
             *c->g_res_pending = sm;
     }
 }
+
+/* Boot-initialized pointer to res_sw_ctx in 32_res_switch.asm (set once in kernel_init). */
+const struct res_sw_ctx *g_res_sw_ctx;

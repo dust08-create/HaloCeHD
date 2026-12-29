@@ -1366,6 +1366,7 @@ u8 gov_glue_popts(void)
     return al;
 }
 
+__attribute__((target("no-sse,no-mmx")))
 void gov_glue_stats_tier(void)
 {
     pf_ov_sync();
@@ -1387,6 +1388,17 @@ void gov_glue_stats_tier(void)
         g_popts_last = g_popts_on = set_popts;
         gov_glue_popts();
     }
+}
+
+/* #55 Wave 1: replaces src/asm/42_gov_glue_ab.asm gov_tick (called from dbg_present_tick under pushad).
+ * Brackets gov_glue_tick with stack XMM save/restore and forwards any requested height directly to dyn_set_level_c. */
+extern s32 __attribute__((fastcall)) occ_call_xsave(void *fn);
+extern void dyn_set_level_c(s32 h);
+__attribute__((target("general-regs-only"), noinline, optimize("Os")))
+void gov_tick(void)
+{
+    s32 req_h = occ_call_xsave((void *)gov_glue_tick);
+    if (req_h >= 0) dyn_set_level_c(req_h);
 }
 #pragma GCC pop_options
 #endif

@@ -230,10 +230,10 @@ gm_ctx:
     dd GM_SCOPEB                              ; 0x030
     dd GM_PRESENT                             ; 0x034
     dd GOR_MARK                               ; 0x038
-    dd set_pstats                             ; 0x03C
-    dd g_gmark                                ; 0x040
-    dd g_gm_cheap                             ; 0x044
-    dd g_gm_kick                              ; 0x048
+    dd OCC_set_pstats                         ; 0x03C
+    dd OCC_g_gmark                            ; 0x040
+    dd OCC_g_gm_cheap                         ; 0x044
+    dd OCC_g_gm_kick                          ; 0x048
     dd g_ovl_iss                              ; 0x04C
     dd g_hy_iss                               ; 0x050
     dd hy_open                                ; 0x054
@@ -260,8 +260,8 @@ gm_ctx:
     dd g_gcal                                 ; 0x0A8
     dd gcal_c                                 ; 0x0AC
     dd gcal_g                                 ; 0x0B0
-    dd g_gm_t0                                ; 0x0B4
-    dd g_gm_cyc                               ; 0x0B8
+    dd OCC_g_gm_t0                            ; 0x0B4
+    dd OCC_g_gm_cyc                           ; 0x0B8
     dd g_gm_tsc                               ; 0x0BC
     dd g_gm_wts                               ; 0x0C0
     dd gt_tsa                                 ; 0x0C4
@@ -271,11 +271,11 @@ gm_ctx:
     dd g_xs_upsc                              ; 0x0D4
     dd g_xs_cull                              ; 0x0D8
     dd g_lm_us                                ; 0x0DC
-    dd g_gpu_fr_us                            ; 0x0E0
-    dd g_clr_n                                ; 0x0E4
-    dd g_clr_skip                             ; 0x0E8
-    dd g_clr_last_n                           ; 0x0EC
-    dd g_clr_last_s                           ; 0x0F0
+    dd OCC_g_gpu_fr_us                        ; 0x0E0
+    dd OCC_g_clr_n                            ; 0x0E4
+    dd OCC_g_clr_skip                         ; 0x0E8
+    dd OCC_g_clr_last_n                       ; 0x0EC
+    dd OCC_g_clr_last_s                       ; 0x0F0
     dd g_lsc_sc                               ; 0x0F4
     dd g_lsc_cov                              ; 0x0F8
     dd g_lsc_calls                            ; 0x0FC
