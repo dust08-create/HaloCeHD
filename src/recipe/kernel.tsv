@@ -6,10 +6,10 @@
 # Optional dev_size / dev_sha256 pin the watchdog/crash kernel (-watchdog 1) used by playtest and dev (supersedes shared-kernel D-arch-305; owner decision 2026-12-19, #763).
 # When dev_size/dev_sha256 are absent, playtest and dev fall back to size/sha256.
 # The `pages` row (what #808 pagecost reads) is left out on purpose until S4: nothing loads the kernel in S1, so it costs no RAM yet; S4 adds the row with the swap.
-size	273504
-sha256	6cd523a45c55aec52733ddb931b2332fb879a0abd4a954ee1ce630a314ad891f
-dev_size	289408
-dev_sha256	033f1e903e05daa4368658e8f5658339531d6ed46b8d62b5f9428c20310a58b0
+size	273472
+sha256	9255f3e8bd70338f3111ba1519b57bfc44787e52b1ff824e64a1f898377b79a9
+dev_size	289376
+dev_sha256	63b28c62af249ee06b2fc49a815c5ecd8c6591abcb38ea48c3dc9729e7679430
 source	This repository's oxos/ tree (#1411 Ring-0 OXOS kernel overhead & XCRSWAP profiler block oxos_kern_prof_t via ordinal 453 tail pointer + #1380/#1295 OXOS Ring-0 C Memory Manager v2 + WKdm-P3 zram/zswap + DMA buddy compactor + Z: slab + KSM exported at ordinal 453 oxos_mm_v2_api, plus compile-out dead boot-only webserver/network stack under H720_PROBE1=1, on top of #763 S1+S2 L0/L1/IRQ0 heartbeat (export 449 oxos_wd_hb) + #797/#990/#978/#922/#893/#834): split -watchdog 0 (release, 118 MiB cap) and -watchdog 1 (playtest/dev) kernels; the loader passes 0 as the key argument (#836)
 tree	the oxos/ folder of this repository at the commit that pins it (-src oxos; previously `git archive bc3d09f` of the fork) (any folder: the same bytes came out of two different source paths and build folders)
 build	go run ./tools/oxosbuild kernel -src TREE -out DIR -probe1 1 -level2 1 -version 0.6.9 -stamp "Dec 13 2026 12:00:00"   (oxosbuild of #836 or later: -stamp fixes __DATE__ and __TIME__, which the kernel bakes in; without it every build differs in about 20 bytes; the file is DIR/oxoskrnl.flat.exe, the map DIR/oxoskrnl.map)
