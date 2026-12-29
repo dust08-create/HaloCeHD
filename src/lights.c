@@ -65,8 +65,12 @@ static s32 lsc_sbuf[32];                 /* 8 hardware windows (was asm_bss lsc_
 
 #ifndef H7_LIGHTS_HOSTTEST
 typedef void (__attribute__((stdcall)) *set_scissors_fn)(u32 count, u32 exclusive, const s32 *rects);
+typedef void (__attribute__((stdcall)) *set_tss_fn)(u32 stage, u32 state, u32 val);
 #define D3D_SetScissors ((set_scissors_fn)0x181D50)
+#define D3D_SetTSS      ((set_tss_fn)0x182800)
 #define LSC_SET_SCISSORS(cnt, excl, rc) D3D_SetScissors((cnt), (excl), (rc))
+#define LSC_DIFF_BEGIN()    ((void (*)(void))0x00077D80u)()
+#define LSC_SET_TSS(s,st,v) D3D_SetTSS((s), (st), (v))
 #endif
 
 /* #42: returns 1 when an omni point light must bypass scissoring (full viewport):
@@ -267,6 +271,23 @@ void lsc_done_c(void)
     g_lgt_cur = 0;
     lsc_restore_radius();
     if (g_lsc_active | lsc_mused) { g_lsc_active = 0; scis_n_c(0, 0); }
+}
+
+/* #1427: stock environment_diffuse_lights_begin (0x77D80, sole caller 0x93C06)
+ * sets Stage 2 ([0x2E3608]+0x0C distance_attenuation) and Stage 3 ([0x2E3608]+0x1C
+ * vector_normalization) MINFILTER (14) & MIPFILTER (15) to 1 (D3DTEXF_POINT),
+ * unlike 0x78770/0x769D0/0x78660 which set 2 (D3DTEXF_LINEAR) on the same textures.
+ * Past the minification distance (especially at 1920x540 1080I FIELD or shrunk light
+ * radii), POINT minfilter snaps the 3D attenuation volume into blocky floor squares.
+ * Upgrade Stage 2 & Stage 3 MIN/MIP to LINEAR (2) right after stock setup runs
+ * (zero extra RAM, 4 deferred SetTSS calls once per frame). Integer-only. */
+void lgt_diff_begin(void)
+{
+    LSC_DIFF_BEGIN();
+    LSC_SET_TSS(2u, 14u, 2u);
+    LSC_SET_TSS(2u, 15u, 2u);
+    LSC_SET_TSS(3u, 14u, 2u);
+    LSC_SET_TSS(3u, 15u, 2u);
 }
 
 #ifndef H7_LIGHTS_HOSTTEST
