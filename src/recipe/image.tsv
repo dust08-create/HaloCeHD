@@ -278,6 +278,8 @@ abs32	0x188971:0x1D66DC1D:fb_pool_free
 patch	0x188975:00:90
 d32	0x7E791:0xC9BF0F56:screen_tex_hook
 rel32	0x187367:0x1862B0:OCC_tex_filter_hook
+# #1449: pin shader_transparent_water (0x64F90, sole caller 0x66510 @0x68266) at stock filtering & LOD bias
+rel32	0x068267:0x064F90:OCC_tfl_water_draw
 rel32	0x1873A9:0x187330:OCC_at_flush
 rel32	0x1846D3:0x187330:OCC_at_flush
 rel32	0x184E3C:0x187330:OCC_at_restore
