@@ -124,9 +124,12 @@ static u16 *ov_seam_line(u16 *d)
 
 #endif                                                    /* OV_DETAIL */
 /* ---- wrap (was st_wrap): #1411 exact ui\small_ui font-tag character_width wrap up to (x1 - 16) UI units (8 px L/R margin).
- * Table dumped verbatim from stock Halo CE ui\small_ui font tag (+0x80 characters[].character_width, 0x20..0x7F):
- * guarantees pixel-exact line fill up to ~98% screen width with zero right-edge clipping in 4:3 (632) and HD (1272). ---- */
-static const u8 ov_gw[96] __attribute__((aligned(4))) = {
+ * 128-byte power-of-two table (0x00..0x7F) dumped verbatim from stock Halo CE ui\small_ui (+0x80 characters[].character_width):
+ * branchless single-load ov_gw[ch & 127u] guarantees pixel-exact line fill up to ~98% width with zero clipping! -------- */
+static const u8 ov_gw[128] __attribute__((aligned(4))) = {
+    /* 0x00..0x1F: control chars */
+    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
     /* 0x20..0x2F: ' ' ! " # $ % & ' ( ) * + , - . / */
     4,3,7,10,8,13,9,6,5,5,7,8,3,5,3,6,
     /* 0x30..0x3F: 0 1 2 3 4 5 6 7 8 9 : ; < = > ? */
@@ -142,9 +145,8 @@ static const u8 ov_gw[96] __attribute__((aligned(4))) = {
 };
 static inline u32 ov_ch_w(u16 ch)
 {
-    u32 idx = (u32)ch - 32u;
-    u32 m = -(u32)(idx < 96u);
-    return ((u32)ov_gw[idx & 95u] & m) | (9u & ~m);
+    u32 m = -(u32)(ch < 128u);
+    return ((u32)ov_gw[ch & 127u] & m) | (9u & ~m);
 }
 static void ov_wrap(u16 *text)
 {
