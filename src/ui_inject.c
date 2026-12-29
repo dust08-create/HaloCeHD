@@ -521,9 +521,15 @@ static void ui_scratch_release(void)
 
 static u32 ui_scratch_acquire(void)
 {
-    if (g_ui_scratch_h.id && g_ui_scratch_h.base_addr) {
-        g_ui_scratch = g_ui_scratch_h.base_addr;
-        return g_ui_scratch;
+    if (g_ui_scratch_h.id) {
+        if (mem_pending_shrink(&g_ui_scratch_h)) {
+            ui_scratch_release();
+        } else if (mem_ensure(&g_ui_scratch_h, UI_SCRATCH) >= UI_SCRATCH && g_ui_scratch_h.base_addr) {
+            g_ui_scratch = g_ui_scratch_h.base_addr;
+            return g_ui_scratch;
+        } else {
+            ui_scratch_release();
+        }
     }
     if (mem_acquire(&k_ui_scratch_c, &g_ui_scratch_h) != (u32)MEM_ST_GRANTED || !g_ui_scratch_h.base_addr) {
         g_ui_scratch = 0u;
