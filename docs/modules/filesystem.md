@@ -11,7 +11,7 @@ Handle full disks and FATX directory limits predictably (`shotfs.c`).
 `src/fsx.c` and `src/shotfs.c`, file-operation busy state, name/folder scans and temporary-file promotion.
 Kernel export/import calls are resolved by `kx_export` and file wrappers (`src/fsx.c`); no stock render hook is owned.
 
-Files: `src/fsx.c`, `src/shotfs.c`, `src/diskmode.c`, `src/diskmode.h` (the drive's transfer mode, below). (`src/bootsec.c` and `src/dev/boot_sec.c` moved to L0 [boot](boot.md) in `#477` Phase B1 per [backbone.md](backbone.md) §3.1.)
+Files: `src/fsx.c`, `src/shotfs.c`, `src/shot_cap.c`, `src/ini_cfg.c`, `src/diskmode.c`, `src/diskmode.h` (the drive's transfer mode, below). (`src/bootsec.c` and `src/dev/boot_sec.c` moved to L0 [boot](boot.md) in `#477` Phase B1 per [backbone.md](backbone.md) §3.1; `src/shot_cap.c` and `src/ini_cfg.c` replaced retired `src/asm/60_debug_tools.asm` in `#55` Wave 4.)
 
 ## Does NOT own
 
@@ -20,8 +20,8 @@ This is a synchronous game-thread file layer, not a DPC/crash-safe I/O service (
 
 ## Entry points and who calls them
 
-Assembly ini/log/screenshot paths and C cache/report producers call `fx_*` and `sf_*`.
-`occ.c` includes the file layer before `shotfs.c`, hang, telemetry and GEAA so its helpers are available to those users.
+`src/ini_cfg.c` (`ini_load_c`, `ini_save_c`), `src/shot_cap.c` (`take_screenshot_c`, `take_screenshot_to_c`, `input_update_hook`, `dbg_present_tick_c`, `dbg_present_tail_c`, `pad_held_mask_c`), remaining assembly log/playtest paths (`src/playtest/playtest.c` `pt_f*_c` wrappers), and C cache/report producers call `fx_*` and `sf_*`.
+`occ.c` includes `fsx.c` before `shotfs.c`, hang, telemetry, GEAA, `shot_cap.c`, and `ini_cfg.c` so its helpers are available to those users. `ini_load_c` and `ini_save_c` use a stack-local 4,004 B buffer split behind `noinline` helpers (0 B static BSS, frame `<= 4096 B`) and compile out dev/playtest keys (`cpu_slow`, `geaa_debug`, `bug_max`) in release builds (`0 B` release). `tools/hosttest/h55_wave4_test.go` directly compiles and verifies `ini_format_buf`/`ini_parse_buf`, `pad_held_mask_from`, `shot_combo_resolve`, and `shot_cap_build_text`.
 
 ## Budgets
 

@@ -16,6 +16,7 @@ s32 g_res_H = 720;
 s32 g_res_physW = 1280;                  /* physical (signal / frame buffers) */
 s32 g_res_physH = 720;
 u32 g_res_pending = 0xFFFFFFFFu;         /* a mode request applied after the next Present (-1 = none) */
+u32 g_cur_physW = 1280u, g_cur_physH = 720u; /* currently allocated frame buffers (was 30_res_modes.asm) */
 u32 g_cur_ms, g_cur_bbcount;             /* the allocated frame buffers' MSAA type and back-buffer count */
 u32 g_force_plain;                       /* loading override: 720P, no MSAA, no triple buffering */
 u32 g_resolve_surf[6];                   /* D3DSurface header of the MSAA -> 1x resolve target (+4 = Data) */

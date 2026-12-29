@@ -344,7 +344,7 @@ gt_issued:   dd 0
 gt_ts:       dd 0, 0
 gt_cnt:      dd 0
 gt_tpu:      dd 1
-g_gt_frames: dd 0                             ; presents in the stats period
+g_gt_frames  equ OCC_g_gt_frames              ; presents in the stats period (src/gpu_markers.c)
 g_gt_prev:   dd 0
 g_gt_cprev:  dd 0                             ; CPU TSC at the last Present read
 g_gcal:      dd 1024                          ; GPU timestamp scale (1024 = as reported)

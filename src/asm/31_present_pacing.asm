@@ -157,7 +157,36 @@ present_hook:
     call    dyn_tick                      ; dynamic resolution controller
     call    sync_screen_alias
     call    loading_override_present
-    call    dbg_present_tick              ; screenshot / ini save / stats (PART 4)
+    call    gov_tick                      ; frame-rate governor / CPU budget
+    call    occ_pub                       ; culler publish
+    call    popts_hotkey                  ; menu ADAPTIVE QUALITY / OCCLUSION apply + BACK combos
+    DEV_BEGIN dev_present
+%ifdef PLAYTEST
+    call    pt_tick                       ; bug snapshot in progress (core.bin copy)
+%endif
+%ifdef TELEM
+    call    telem_file_tick               ; telemetry ring -> D:\h720dev\telem\telemNNNN.bin when asked
+%endif
+    cld
+    call    OCC_dbg_present_tick_c        ; screenshot combo poll (release takes shot directly; 1=dyn_test, 2=pt_snapshot)
+    cmp     eax, 1
+    je      .shot_dyn
+%ifdef PLAYTEST
+    cmp     eax, 2
+    je      .shot_pt
+%endif
+    jmp     .shot_done
+.shot_dyn:
+    call    dyn_test_shot
+    jmp     .shot_done
+%ifdef PLAYTEST
+.shot_pt:
+    call    pt_snapshot
+%endif
+.shot_done:
+    cld
+    call    OCC_dbg_present_tail_c        ; deferred ini_save + 1 Hz stats_tick
+    DEV_END dev_present
     cld
     call    OCC_pp_frame_end_c            ; #1206: release MEM_LIFE_FRAME culler scratch after occ_pub, then mem_frame_tick()
     cld
@@ -183,17 +212,16 @@ dbg_overlay_late:
     cld
     movzx   eax, byte [g_hd]
     push    viewport_full
-    push    g_st_x1
-    push    dword [g_cap_state]
     push    eax
 %ifdef PLAYTEST
     push    pt_overlay_flags              ; snapshot notice / pause-menu build tag
+    push    pt_draw
 %else
     push    0
+    push    0
 %endif
-    push    dbg_draw_overlay
     call    OCC_pp_dbg_overlay_late_c
-    add     esp, 24
+    add     esp, 16
     popad
     popfd
     ret

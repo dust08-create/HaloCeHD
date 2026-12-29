@@ -1642,13 +1642,13 @@ lsc_mi:      dd 0
 lsc_uarea:   dd 0
 lsc_marea:   dd 0
 g_lgt_multi: dd 0                             ; light draws scissored by >1 rect (frame)
-g_lgt_last_m: dd 0
-g_lgt_last_n: dd 0
+g_lgt_last_m equ OCC_g_lgt_last_m
+g_lgt_last_n equ OCC_g_lgt_last_n
 k_lgt_near2: dd 36.0                          ; (6 world units)^2 from the light origin
 g_lsc_hemi:  dd 0
 k_hemi_max:  dd 1.5900                       ; 91.1 deg
 g_lgt_tc:    dd 0
-g_lgt_last_t: dd -1
+g_lgt_last_t equ OCC_g_lgt_last_t
 g_lgt_last_k: dd 0
 g_lgt_last_us equ OCC_g_lgt_last_us           ; C-owned (src/gov.c)
 ALIGN 4
@@ -1670,7 +1670,7 @@ lsc_vu:      dd 0, 0, 0, 0
 lsc_vv:      dd 0, 0, 0, 0
 lsc_c1:      dd 0, 0, 0, 0
 lsc_c2:      dd 0, 0, 0, 0
-g_lsc_last_k: dd 0
+g_lsc_last_k equ OCC_g_lsc_last_k
              align 4
 k_lsc_eps:   dd 0.0001
 k_lsc_znear: dd 0.05
@@ -1690,8 +1690,8 @@ lsc_e1:      dd 0
 g_lsc_calls: dd 0                             ; light draws this frame
 g_lsc_sc:    dd 0                             ; ... evaluated (scissored or full)
 g_lsc_cov:   dd 0                             ; sum of screen % covered
-g_lsc_last_n: dd 0
-g_lsc_last_c: dd 0
+g_lsc_last_n equ OCC_g_lsc_last_n
+g_lsc_last_c equ OCC_g_lsc_last_c
 ALIGN 4
 
 ; ---------------------------------------------------------------------------

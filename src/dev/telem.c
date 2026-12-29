@@ -112,6 +112,7 @@ typedef char tl_sz_ph[sizeof(struct tl_ph) == 64 ? 1 : -1];
 typedef char tl_sz_batch[sizeof(struct tl_batch) == 1040 ? 1 : -1];
 
 /* ---- asm-side sources (addresses written once by telem_boot in the asm) ---- */
+u32 g_slow_pm = 1000u;                   /* CPU slow-down per mille (1000 = off; was 62_telem.asm) */
 struct tl_src {
     u8 *reserved_n, *late, *cpu_bound, *occ_on, *reserved_en, *gov_en;
     u32 *reserved_pm, *reserved_ema, *tsc_per_us, *wait_all, *pw_wait, *slow_pm, *reserved_slk;

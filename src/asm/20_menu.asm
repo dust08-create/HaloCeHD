@@ -90,7 +90,7 @@ ui_map_load_hook:
     popad
     call    MAP_LOAD_FUNC                 ; consumes the caller's arg
     inc     dword [OCC_pbc_mapgen]
-    mov     dword [st_font_map], 0        ; Re-resolve the font each map load. The tag-array pointer is
+    mov     dword [OCC_st_font_map], 0    ; Re-resolve the font each map load. The tag-array pointer is
                                           ; shared by every SP map; a cached datum can reference a NULL
                                           ; glyph table and fault at stock text renderer 0x4FB9D.
     pushad
@@ -118,8 +118,8 @@ mod_opts_save:
     test    eax, eax
     jz      .done
     call    res_request_for_map               ; apply resolution now
-    mov     dword [g_ini_dirty], 1            ; save D:\halo_hd.ini
-    call    shot_opt_saved                    ; CUSTOM screenshot keys -> capture
+    mov     dword [OCC_g_ini_dirty], 1        ; save D:\halo_hd.ini
+    call    OCC_shot_opt_saved_c              ; CUSTOM screenshot keys -> capture
 .done:
     mov     al, 1
     ret     4

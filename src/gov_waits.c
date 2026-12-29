@@ -36,6 +36,12 @@ u32 g_gw_w3, g_gw_w10;                     /* cumulative TSC in the W3 / W10 spi
 u32 g_lm_us;                               /* GPU us idle in the limiter (49_gpu_markers writes it) */
 u32 g_wait_run;                            /* #1321: promoted from 49_gpu_markers.asm (phase CPU subtracts it) */
 extern u32 g_wait_all, g_gw_gpu, g_pw_wait;
+#if defined(TELEM) || defined(PLAYTEST)
+u32 *dev_wait_all = &g_wait_all;
+u32 *dev_pw_wait  = &g_pw_wait;
+u32 *dev_wait_run = &g_wait_run;
+u32 *dev_tsc_us   = &pf_tsc_us;
+#endif
 #ifdef H7_DBG_FLIGHT
 void h7_crumb_push(u32 ms, u16 stage, u16 flags, u32 arg0, u32 arg1);
 u32 g_h7_bot_seq;
@@ -331,6 +337,7 @@ static u8 __attribute__((used, aligned(16))) gw_xmm[128];
 
 __asm__(
     ".text\n"
+    ".globl gw_xsave\n"
     "gw_xsave:\n"
     "    movups %xmm0, gw_xmm+0\n"
     "    movups %xmm1, gw_xmm+16\n"
@@ -341,6 +348,7 @@ __asm__(
     "    movups %xmm6, gw_xmm+96\n"
     "    movups %xmm7, gw_xmm+112\n"
     "    ret\n"
+    ".globl gw_xrest\n"
     "gw_xrest:\n"
     "    movups gw_xmm+0, %xmm0\n"
     "    movups gw_xmm+16, %xmm1\n"

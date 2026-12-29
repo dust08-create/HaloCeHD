@@ -202,7 +202,7 @@ static inline __attribute__((always_inline)) void pf_lw_leave(struct pf_lw *s)
  * scopes) are removed before booking, so a capture's GPU wait is never doubled.
  * Keep snapshots/updates indivisible against the recorder/network DPCs. */
 #if defined(TELEM) || defined(PLAYTEST)
-u32 *dev_wait_all, *dev_pw_wait, *dev_wait_run, *dev_tsc_us;
+extern u32 *dev_wait_all, *dev_pw_wait, *dev_wait_run, *dev_tsc_us;
 volatile u32 dev_total, dev_depth;   /* / 152: dev allocations; no region burn inside dev CPU */
 u32 dev_last, dev_overhead_us, dev_sum_us, dev_n, dev_max_us;
 struct dev_scope { u32 t, wait; };   /* (8 B: asm stubs reserve it on their stack; #315 keeps its HL_DEV flag in t's bit 0) */

@@ -16,9 +16,16 @@
 %define TL_VPAD_H 0x7AD00001                ; virtual controller 1's fake XInput handle
 %define TL_HANDLES 0x276A4C                   ; Halo's XInput handles, ports 0-3
 %define TL_DEF_IP 0x144DFEA9                ; 169.254.77.20: console source IP until the PC sends one
+%define GENERIC_READ_SYNC   0x80100000
+%define GENERIC_WRITE_SYNC  0x40100000
+%define FILE_OPEN           1
+%define FILE_CREATE         2
+%define FILE_OPEN_IF        3
+%define FILE_OVERWRITE_IF   5
+%define OPT_FILE            0x60
+%define STATUS_NAME_COLLISION 0xC0000035
 telem_boot:                                   ; kernel_init: addresses the C side reads every frame
     pushad
-    call    dev_boot
     mov     dword [OCC_gpu_wait_src], g_gw_gpu ; all GPU waits, once, never reset
     mov     edi, OCC_tl_src
     mov     dword [edi + 0], 0                      ; retired pacing source
@@ -397,7 +404,8 @@ telem_file_tick:
     mov     byte [OCC_telem_shot_req], 0
     TL_AT   6
     pushad
-    call    take_screenshot
+    cld
+    call    OCC_take_screenshot_c
     popad
     TL_AT   0
 .ns:cmp     byte [OCC_telem_apply_req], 0     ; PC cmd 14: the PC poked set_* bytes -> apply them
@@ -414,8 +422,6 @@ telem_file_tick:
     mov     byte [OCC_telem_flush_req], 0
     TL_AT   7
     pushad
-    cmp     dword [ptr_NtCreateFile], 0
-    je      .d
     cmp     dword [OCC_telem_ring_ptr], 0
     je      .d
     call    OCC_dd_telem_prep                 ; #700: D:\h720dev\telem exists, the oldest telemNNNN.bin beyond the cap go, the volume keeps its floor (devdir.c; 1 = go on)
@@ -436,7 +442,7 @@ telem_file_tick:
     inc     dword [g_tl_next]
     test    eax, eax
     jnz     .w
-    cmp     dword [f_status], STATUS_NAME_COLLISION
+    cmp     dword [OCC_pt_fstatus], STATUS_NAME_COLLISION
     je      .name
     jmp     .d
 .w: mov     ebp, eax                          ; handle
@@ -589,7 +595,7 @@ tl_udpin:
     jmp     0x1B2597
 
 ALIGN 4
-g_slow_pm:   dd 1000                          ; CPU slow-down per mille (1000 = off)
+g_slow_pm    equ OCC_g_slow_pm                ; CPU slow-down per mille (1000 = off; src/dev/telem.c)
 g_slow_mode: dd 5                             ; bit 0 burn at every marker, bit 1 minus L2-miss stalls;
                                               ; bit 2 burn at every metered region's entry / exit (5 = default; 1 = the old model)
 g_tl_bin:    dd 0                             ; the running point's entry TSC / its burn + dev DPCs in the spin
@@ -617,7 +623,6 @@ s_tl_tag:    db BUILD_TAG, 0
 s_tl_path:   db '\??\D:\h720dev\telem\telem'
 s_tl_num:    db '0000'
              db '.bin', 0
-k_cpu_slow:  db 'cpu_slow', 0
 ; governor DRAW-CALL COUNTER (+): DrawIndexedVertices (0x1842D0: stdcall type, count, indices - the indices are
 ; copied into the push buffer) and DrawVertices (0x184230) counted per GPU phase (tl_dc_phase = the last gpu_mark
 ; marker): tl_dc_n[26] draws, tl_dc_idx[26] indices / vertices; the PC reads them twice and divides by frames.

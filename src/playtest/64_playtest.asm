@@ -34,6 +34,149 @@ PT_CORE_SIZE    equ 0x345000
 PT_WAIT_FRAMES  equ 600                   ; core_save request not served after this many frames -> give up
 PT_NOTICE_MS    equ 2000
 
+%ifndef GENERIC_READ_SYNC
+%define GENERIC_READ_SYNC   0x80100000
+%define GENERIC_WRITE_SYNC  0x40100000
+%define FILE_OPEN           1
+%define FILE_CREATE         2
+%define FILE_OPEN_IF        3
+%define FILE_OVERWRITE_IF   5
+%define OPT_FILE            0x60
+%endif
+
+; Thin register-preserving adapters to playtest.c (fsx.c) file helpers (0 B in release).
+f_open:
+    pushad
+    cld
+    push    ebx
+    push    edx
+    push    ecx
+    push    eax
+    push    esi
+    call    OCC_pt_fopen_c
+    add     esp, 20
+    mov     [esp + 28], eax
+    popad
+    ret
+
+f_write:
+    pushad
+    cld
+    push    ecx
+    push    esi
+    push    eax
+    call    OCC_pt_fwrite_c
+    add     esp, 12
+    popad
+    ret
+
+f_read:
+    pushad
+    cld
+    push    ecx
+    push    esi
+    push    eax
+    call    OCC_pt_fread_c
+    add     esp, 12
+    mov     [esp + 28], eax
+    popad
+    ret
+
+f_close:
+    pushad
+    cld
+    push    eax
+    call    OCC_pt_fclose_c
+    add     esp, 4
+    popad
+    ret
+
+str_copy:
+    push    eax
+.l: lodsb
+    test    al, al
+    jz      .x
+    stosb
+    jmp     .l
+.x: pop     eax
+    ret
+
+put_dec_a:
+    push    eax
+    push    ecx
+    push    edx
+    push    ebx
+    push    10
+    pop     ebx
+    xor     ecx, ecx
+.d: xor     edx, edx
+    div     ebx
+    push    edx
+    inc     ecx
+    test    eax, eax
+    jnz     .d
+.o: pop     eax
+    add     al, '0'
+    stosb
+    loop    .o
+    pop     ebx
+    pop     edx
+    pop     ecx
+    pop     eax
+    ret
+
+put_dec4_a:
+    push    eax
+    push    ebx
+    push    ecx
+    push    edx
+    add     edi, 4
+    push    4
+    pop     ecx
+    push    10
+    pop     ebx
+.d: xor     edx, edx
+    div     ebx
+    add     dl, '0'
+    dec     edi
+    mov     [edi], dl
+    loop    .d
+    add     edi, 4
+    pop     edx
+    pop     ecx
+    pop     ebx
+    pop     eax
+    ret
+
+put_hex8_a:
+    push    ecx
+    push    edx
+    mov     ecx, 8
+.h: rol     eax, 4
+    mov     edx, eax
+    and     edx, 0xF
+    add     dl, '0'
+    cmp     dl, '9'
+    jbe     .o
+    add     dl, 7
+.o: mov     [edi], dl
+    inc     edi
+    loop    .h
+    pop     edx
+    pop     ecx
+    ret
+
+put_str_w:
+    push    eax
+.l: lodsb
+    test    al, al
+    jz      .x
+    movzx   ax, al
+    stosw
+    jmp     .l
+.x: pop     eax
+    ret
+
 ; ---------------------------------------------------------------------------
 ; Boot (kernel_init): buffers for the bug snapshots (#733: the crash-filter / #UD gate half of this is gone).
 ; ---------------------------------------------------------------------------
@@ -225,24 +368,15 @@ pt_file_path:
     pop     edi
     ret
 
-; EAX = handle, ESI = buffer, ECX = length -> EAX = bytes written (0 on an error status). Checked
-; version of f_write (which release keeps as is).
+; EAX = handle, ESI = buffer, ECX = length -> EAX = bytes written (0 on error).
 pt_fwrite:
     pushad
-    mov     dword [f_iosb + 4], 0
-    push    0
+    cld
     push    ecx
     push    esi
-    push    f_iosb
-    push    0
-    push    0
-    push    0
     push    eax
-    call    [ptr_NtWriteFile]
-    test    eax, eax
-    jns     .ok
-    mov     dword [f_iosb + 4], 0
-.ok:mov     eax, [f_iosb + 4]
+    call    OCC_pt_fwrite_c
+    add     esp, 12
     mov     [esp + 28], eax
     popad
     ret
@@ -328,11 +462,9 @@ pt_put_settings:                          ; mod menu settings, as the ini (key=l
     jnz     .o
     call    crlf
     jmp     .o
-.e: mov     esi, k_shot_custom
+.e: mov     esi, s_pt_shcust
     call    str_copy
-    mov     al, '='
-    stosb
-    movzx   eax, word [g_shot_custom]
+    movzx   eax, word [OCC_g_shot_custom]
     call    put_dec_a
     mov     esi, s_pt_pdis
     call    str_copy
@@ -385,19 +517,21 @@ pt_snapshot:
     je      .fail
     mov     esi, s_pt_screen
     call    pt_file_path
-    mov     [g_pt_shot_path], esi         ; take_screenshot writes screen.bmp there
-    mov     dword [g_shot_ok], 0
     mov     dword [g_pt_shot_wr], 0
     mov     dword [OCC_ss_shot_eof], 0
     mov     dword [g_pt_shooting], 1
-    call    take_screenshot
+    cld
+    push    g_pt_shot_wr
+    push    esi
+    call    OCC_take_screenshot_to_c
+    add     esp, 8
     mov     dword [g_pt_shooting], 0
-    mov     dword [g_pt_shot_path], 0
-    mov     eax, [g_shot_ok]
     mov     [g_pt_shotok], eax
+    test    eax, eax
+    jz      .se0
     mov     eax, [OCC_ss_shot_eof]        ; file size of the BMP written (0: none)
-    cmp     dword [g_shot_ok], 0
-    jne     .se
+    jmp     .se
+.se0:
     xor     eax, eax
 .se:mov     [g_pt_shot_exp], eax
     xor     eax, eax
@@ -715,31 +849,36 @@ pt_overlay_flags:
     pop     ecx
     ret
 
-; dbg_draw_overlay (UI space): notice in the middle, build tag small at the bottom left
+; dbg_draw_overlay_c (UI space): notice in the middle, build tag small at the bottom left
 pt_draw:
     call    pt_overlay_flags
     test    eax, eax
     jz      .r
     pushad
     pushfd
+    cld
     mov     [g_pt_ovl], eax
     test    al, 1
     jz      .tag
-    mov     dword [st_draw_text], g_pt_ntext
-    mov     dword [st_draw_bounds], st_cap_bounds
-    cmp     dword [g_st_x1], 632
+    mov     eax, pt_cap_bounds
+    cmp     dword [OCC_g_st_x1], 632
     je      .n4
-    mov     dword [st_draw_bounds], st_cap_bounds_w
-.n4:call    dbg_draw_overlay.draw
+    mov     eax, pt_cap_bounds_w
+.n4:push    eax
+    push    g_pt_ntext
+    call    OCC_ov_draw_str_c
+    add     esp, 8
 .tag:
     test    byte [g_pt_ovl], 2
     jz      .x
-    mov     dword [st_draw_text], g_pt_tagtext
-    mov     dword [st_draw_bounds], pt_tag_bounds
-    cmp     dword [g_st_x1], 632
+    mov     eax, pt_tag_bounds
+    cmp     dword [OCC_g_st_x1], 632
     je      .t4
-    mov     dword [st_draw_bounds], pt_tag_bounds_w
-.t4:call    dbg_draw_overlay.draw
+    mov     eax, pt_tag_bounds_w
+.t4:push    eax
+    push    g_pt_tagtext
+    call    OCC_ov_draw_str_c
+    add     esp, 8
 .x: popfd
     popad
 .r: ret
@@ -808,8 +947,11 @@ g_pt_capped:    dd 0
 pt_asm_max_v:   dd PT_ASM_MAX             ; (tests)
 pt_c_max_v:     dd PT_C_MAX
 g_pt_loading:   db 0                      ; copy of g_loading_seen before loading_override_present clears it
+pt_cap_bounds:   dw 220, 120, 260, 632
+pt_cap_bounds_w: dw 333, 374, 387, 1056
 pt_tag_bounds:   dw 452, 12, 476, 632     ; build tag (y0, x0, y1, x1), 640x480 UI space
 pt_tag_bounds_w: dw 610, 16, 636, 985     ; 1138x640 layout
+s_pt_shcust:    db 'screenshot_custom=', 0
 s_pt_bugs:      db '\??\D:\bugs', 0
 s_pt_screen:    db 'screen.bmp', 0
 s_pt_state:     db 'state.txt', 0

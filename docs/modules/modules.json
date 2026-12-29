@@ -113,8 +113,6 @@
     "src/dev/t0d.c",
     "src/dev/hit.c",
     "src/dev/cov_pc.c",
-    "src/asm/60_debug_tools.asm",
-    "src/asm/61_stats.asm",
     "src/dev/62_telem.asm"
   ],
   "playtest": [
@@ -125,7 +123,9 @@
     "src/diskmode.c",
     "src/diskmode.h",
     "src/fsx.c",
+    "src/ini_cfg.c",
     "src/shotfs.c",
+    "src/shot_cap.c",
     "src/sv.c",
     "src/sv_path.h",
     "src/sv_imp.c",

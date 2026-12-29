@@ -240,4 +240,35 @@ void pt_wd_mark_healthy(void)
     if (g_oxos && kx_has(WD_RB_ORDINAL))
         wd_rb_mark_healthy((wd_rb_t *)kx_export(WD_RB_ORDINAL));
 }
+
+/* File helpers for remaining playtest/telem ASM callers (64_playtest.asm / 62_telem.asm;
+ * 0 B in release, replacing retired ptr_Nt* / f_open / f_read / f_write / f_close of 60_debug_tools.asm). */
+u32 pt_fstatus;
+void *pt_fopen_c(const char *path, u32 access, u32 disp, u32 opts, u32 attr)
+{
+    void *h = 0;
+    s32 r = fx_open(path, fx_len(path), &h, access, disp, opts, attr);
+    pt_fstatus = (u32)r;
+    return r >= 0 ? h : 0;
+}
+u32 pt_fwrite_c(void *h, const void *buf, u32 len)
+{
+    struct fx_iosb io;
+    s32 r;
+    io.status = 0u;
+    io.info = 0u;
+    fx_busy++;
+    r = ((fx_rw_t)kx_export(236))(h, 0, 0, 0, &io, (void *)buf, len, 0);
+    fx_busy--;
+    fx_note(r);
+    return r >= 0 ? io.info : 0u;
+}
+u32 pt_fread_c(void *h, void *buf, u32 max)
+{
+    return fx_rd(h, buf, max);
+}
+void pt_fclose_c(void *h)
+{
+    if (h) fx_close(h);
+}
 #pragma GCC pop_options
