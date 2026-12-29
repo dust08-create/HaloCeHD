@@ -59,6 +59,7 @@ inline void FlushCaches() {
 void InitMemoryManager(bool QuickReboot = false);
 void InitializeVirtualMemory();
 bool ProtectToPte(ULONG protect, ULONG *pteBits);
+const void *NTAPI MmV2GetApi(ULONG ReqVer);
 
 } // namespace xk::memory
 

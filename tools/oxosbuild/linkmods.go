@@ -4,11 +4,12 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -94,12 +95,11 @@ func neededSymbols(dir, nm string, objects []string) ([]string, error) {
 		}
 	}
 	var r []string
-	for n := range undefined {
+	for _, n := range slices.Sorted(maps.Keys(undefined)) {
 		if !defined[n] {
 			r = append(r, n)
 		}
 	}
-	sort.Strings(r)
 	return r, nil
 }
 

@@ -44,21 +44,21 @@ type peSection struct {
 }
 
 func parsePE(name string, d []byte) (*pe, error) {
+	le := binary.LittleEndian
 	if len(d) < 0x40 || d[0] != 'M' || d[1] != 'Z' {
 		return nil, fmt.Errorf("%s: not a PE file (no MZ)", name)
 	}
-	nt := int(binary.LittleEndian.Uint32(d[0x3C:]))
-	if nt < 0x40 || nt+0x78 > len(d) || binary.LittleEndian.Uint32(d[nt:]) != 0x4550 {
+	nt := int(le.Uint32(d[0x3C:]))
+	if nt < 0x40 || nt+0x78 > len(d) || le.Uint32(d[nt:]) != 0x4550 {
 		return nil, fmt.Errorf("%s: no PE signature at e_lfanew", name)
 	}
-	n := int(binary.LittleEndian.Uint16(d[nt+6:]))
-	opt := int(binary.LittleEndian.Uint16(d[nt+20:]))
+	n, opt := int(le.Uint16(d[nt+6:])), int(le.Uint16(d[nt+20:]))
 	first := nt + 24 + opt
 	if first+40*n > len(d) || opt < 0x60 {
 		return nil, fmt.Errorf("%s: section table outside the file", name)
 	}
 	p := &pe{data: d, nt: nt, optSize: opt}
-	for i := 0; i < n; i++ {
+	for i := range n {
 		h := first + 40*i
 		nm := d[h : h+8]
 		end := 0
@@ -66,8 +66,8 @@ func parsePE(name string, d []byte) (*pe, error) {
 			end++
 		}
 		s := peSection{name: string(nm[:end]), hdr: h,
-			vsize: binary.LittleEndian.Uint32(d[h+8:]), va: binary.LittleEndian.Uint32(d[h+12:]),
-			rawsz: binary.LittleEndian.Uint32(d[h+16:]), rawpt: binary.LittleEndian.Uint32(d[h+20:])}
+			vsize: le.Uint32(d[h+8:]), va: le.Uint32(d[h+12:]),
+			rawsz: le.Uint32(d[h+16:]), rawpt: le.Uint32(d[h+20:])}
 		if uint64(s.rawpt)+uint64(s.rawsz) > uint64(len(d)) {
 			return nil, fmt.Errorf("%s: section %s raw data outside the file", name, s.name)
 		}
@@ -183,16 +183,12 @@ func flatKernel(kernel, modules []byte, flashCopy uint32) ([]byte, error) {
 		}
 	}
 	// Section table: file offset == RVA, raw size = the virtual size to the alignment (BSS included, zero).
+	le := binary.LittleEndian
 	for _, s := range k.sections {
-		raw := alignUp(s.vsize, flatAlign)
-		if raw < s.rawsz {
-			raw = s.rawsz
-		}
-		binary.LittleEndian.PutUint32(out[s.hdr+16:], raw)
-		binary.LittleEndian.PutUint32(out[s.hdr+20:], s.va)
+		le.PutUint32(out[s.hdr+16:], max(alignUp(s.vsize, flatAlign), s.rawsz))
+		le.PutUint32(out[s.hdr+20:], s.va)
 	}
 	// The modules, behind their 20-byte header (kernel_modules.h XK_KERNEL_MODULES_HEADER).
-	le := binary.LittleEndian
 	le.PutUint32(out[hdrRVA:], modulesMagic)
 	le.PutUint32(out[hdrRVA+4:], k.timeDateStamp())
 	le.PutUint32(out[hdrRVA+8:], modulesBase)

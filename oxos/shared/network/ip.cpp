@@ -11,6 +11,8 @@
 
 namespace oxos::network {
 
+#if !(defined(OXOS_KERNEL) && defined(H720_PROBE1) && H720_PROBE1)
+
 constexpr uint16_t ETHERTYPE_IP = 0x0800, ETHERTYPE_ARP = 0x0806;
 constexpr uint16_t DHCP_SERVER_PORT = 67, DHCP_CLIENT_PORT = 68;
 constexpr uint8_t DHCP_DISCOVER = 1, DHCP_OFFER = 2, DHCP_REQUEST = 3, DHCP_ACK = 5, DHCP_NAK = 6;
@@ -338,5 +340,7 @@ void IpAddressText(char *Text, size_t Size) {
     }
     snprintf(Text, Size, "%u.%u.%u.%u", IpAddress[0], IpAddress[1], IpAddress[2], IpAddress[3]);
 }
+
+#endif // !(OXOS_KERNEL && H720_PROBE1)
 
 } // namespace oxos::network

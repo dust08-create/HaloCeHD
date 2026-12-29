@@ -107,8 +107,15 @@ ARCH    := -march=pentium -mno-sse -mno-mmx -mno-80387
 # EXTRA_FLAGS: more compiler flags for one-off experiments, in their own BUILD.
 CXXFLAGS := $(EXTRA_FLAGS) $(TARGET) $(ARCH) -std=c++23 -ffreestanding -fno-exceptions -fno-rtti -fno-builtin \
             -fno-stack-protector -fno-threadsafe-statics -fno-omit-frame-pointer -nostdlib $(OPT) \
-            -Wall -Wextra -Werror -Wno-unused-parameter -Isrc -DXK_BOOT_SELFTEST=$(SELFTEST) -DXK_RETAIL_MEDIA_POLICY=$(RETAIL_MEDIA_POLICY) -DXK_TRACE_IMPORTS=$(TRACE_IMPORTS) -DXK_DEBUG_SERIAL=$(SERIAL) -DXK_STATEDUMP=$(STATEDUMP) -DXK_REBOOT_TEST=$(REBOOT_TEST) -DXK_GDB=$(GDB) -DXK_GDB_WAIT=$(GDB_WAIT)
+            -Wall -Wextra -Werror -Wno-unused-parameter -Isrc -Imodules/mm_v2 -DXK_BOOT_SELFTEST=$(SELFTEST) -DXK_RETAIL_MEDIA_POLICY=$(RETAIL_MEDIA_POLICY) -DXK_TRACE_IMPORTS=$(TRACE_IMPORTS) -DXK_DEBUG_SERIAL=$(SERIAL) -DXK_STATEDUMP=$(STATEDUMP) -DXK_REBOOT_TEST=$(REBOOT_TEST) -DXK_GDB=$(GDB) -DXK_GDB_WAIT=$(GDB_WAIT)
 ASFLAGS := $(EXTRA_FLAGS) $(TARGET) $(ARCH) -Isrc $(if $(filter 1,$(DEBUG)),-g -gdwarf-4 -DXK_DEBUG_INFO=1)
+H720_WATCHDOG ?= 0
+CXXFLAGS += -DH720_WATCHDOG=$(H720_WATCHDOG)
+CFLAGS_MM_V2 := $(EXTRA_FLAGS) $(TARGET) $(ARCH) -std=c11 -ffreestanding -fno-builtin \
+                -fno-stack-protector -fno-omit-frame-pointer -nostdlib $(OPT) \
+                -Wall -Wextra -Werror -Wno-unused-parameter -Isrc -Imodules/mm_v2 -DOXOS_KERNEL \
+                -DH720_WATCHDOG=$(H720_WATCHDOG)
+CFLAGS_MM_V2_P3 := $(subst $(ARCH),-march=pentium3 -mmmx -msse -mno-sse2,$(CFLAGS_MM_V2))
 # The version on the boot splash and the error screens (graphics/text.cpp): vX.Y.Z when built for a release (make release VERSION=X.Y.Z), else DEV (and
 # XK_VERSION_NUMBER the same without the v, for titles and extensions: export 445 oxos_version_text, spec/oxos_internal/34 §9.1;
 # XK_RELEASE_VERSION 1 or 0: a development build's disk-format countdown is short). It is a generated header, rewritten only when the text changes, so a new
@@ -140,7 +147,7 @@ LDFLAGS := /DRIVER /NODEFAULTLIB /ENTRY:KernelEntry /SUBSYSTEM:NATIVE /BASE:0x80
 
 # Release builds leave out the self-tests and the import tracer: their code and buffers would stay resident and take memory titles count on (Halo 2 needs nearly
 # all of it). Every kernel header (each folder of src/ holds its own): a source file is rebuilt when one changes.
-KERNEL_HEADERS := $(wildcard src/*/*.h src/*/*/*.h modules/*.h $(ROOT)/shared/*.h $(ROOT)/shared/*/*.h)
+KERNEL_HEADERS := $(wildcard src/*/*.h src/*/*/*.h modules/*.h modules/mm_v2/*.h $(ROOT)/shared/*.h $(ROOT)/shared/*/*.h)
 # The compiler that built this folder's objects, as a file named after its version and the debug info (_dwarf): another compiler (a new LLVM) or a build
 # from before the debug info rebuilds every object. Every compile rule depends on it (through KERNEL_HEADERS, and named for the assembly and the boot images).
 COMPILER_STAMP := $(BUILD)/.compiler_clang$(CLANG_VERSION)_dwarf_nsw
@@ -163,7 +170,8 @@ SELFTEST_SRCS := $(if $(filter 0,$(SELFTEST)),,$(wildcard $(SELF_TESTS_DIR)/*.cp
 # Objects: $(BUILD)/<folder>/<file>.obj for src/, $(BUILD)/shared/<folder>/<file>.obj for shared/, $(BUILD)/modules/<file>.obj for modules/.
 KERNEL_OBJECT = $(patsubst modules/%.cpp,$(BUILD)/modules/%.obj,\
                 $(patsubst $(ROOT)/shared/%.cpp,$(BUILD)/shared/%.obj,$(patsubst src/%.cpp,$(BUILD)/%.obj,$(1))))
-OBJS := $(call KERNEL_OBJECT,$(CXX_SRCS)) $(ASM_SRCS:src/%.S=$(BUILD)/%.obj) \
+MM_V2_SRCS := $(wildcard modules/mm_v2/*.c)
+OBJS := $(call KERNEL_OBJECT,$(CXX_SRCS)) $(MM_V2_SRCS:modules/%.c=$(BUILD)/modules/%.obj) $(ASM_SRCS:src/%.S=$(BUILD)/%.obj) \
         $(SELFTEST_SRCS:$(SELF_TESTS_DIR)/%.cpp=$(BUILD)/kernel_self_tests/%.obj)
 
 all: $(BUILD)/oxoskrnl.exe
@@ -217,6 +225,12 @@ $(BUILD)/shared/%.obj: $(ROOT)/shared/%.cpp $(KERNEL_HEADERS)
 $(BUILD)/modules/%.obj: modules/%.cpp $(KERNEL_HEADERS)
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) $(FILE_OPT) -MMD -MP -MF $(@:.obj=.d) -c $< -o $@
+$(BUILD)/modules/mm_v2/oxos_mm_v2_zram.obj: modules/mm_v2/oxos_mm_v2_zram.c $(KERNEL_HEADERS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS_MM_V2_P3) -MMD -MP -MF $(@:.obj=.d) -c $< -o $@
+$(BUILD)/modules/mm_v2/%.obj: modules/mm_v2/%.c $(KERNEL_HEADERS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS_MM_V2) -MMD -MP -MF $(@:.obj=.d) -c $< -o $@
 
 $(XK_VERSION_HEADER): FORCE
 	@mkdir -p $(dir $@)

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -48,11 +48,11 @@ func (b *kernelBuild) rel(p string) string {
 
 func (b *kernelBuild) glob(pattern string) []string {
 	m, _ := filepath.Glob(filepath.Join(b.kdir, pattern))
-	var r []string
-	for _, f := range m {
-		r = append(r, b.rel(f))
+	r := make([]string, len(m))
+	for i, f := range m {
+		r[i] = b.rel(f)
 	}
-	sort.Strings(r)
+	slices.Sort(r)
 	return r
 }
 
@@ -86,15 +86,6 @@ func checkUcodeSums(dir string) error {
 	return nil
 }
 
-func contains(l []string, s string) bool {
-	for _, x := range l {
-		if x == s {
-			return true
-		}
-	}
-	return false
-}
-
 // buildKernel compiles the kernel and its modules, links and strips them, links the modules against the kernel and writes the flat kernel:
 // <Out>/oxoskrnl.exe, kernel_modules.exe, oxoskrnl.flat.exe (plus maps, the .def and the debug links). The boot parts (2BL, xcodes) and the BIOS image
 // are not built here.
@@ -108,56 +99,50 @@ func buildKernel(cfg kernelConfig) error {
 	if err != nil {
 		return err
 	}
-	b.Src, b.Out = src, out
-	b.kdir = filepath.Join(src, "kernel")
-	if cfg.Probe1 == "" {
-		b.Probe1 = "0"
+	b.Src, b.Out, b.kdir = src, out, filepath.Join(src, "kernel")
+	def0 := func(s *string) {
+		if *s == "" {
+			*s = "0"
+		}
 	}
-	if cfg.Level2 == "" {
-		b.Level2 = "0"
-	}
-	if cfg.Watchdog == "" {
-		b.Watchdog = "0"
-	}
+	def0(&b.Probe1)
+	def0(&b.Level2)
+	def0(&b.Watchdog)
 	if b.Watchdog != "0" && b.Watchdog != "1" {
 		return fmt.Errorf("-watchdog wants 0 or 1, got %q", b.Watchdog)
 	}
 	if b.Jobs <= 0 {
 		b.Jobs = 8
 	}
-	if err := os.MkdirAll(out, 0o755); err != nil {
-		return err
-	}
-	B := b.rel(out)
-	ROOT := ".."
-	CXX, CC, LD, OBJCOPY, NM := b.tool("clang++.exe"), b.tool("clang.exe"), b.tool("lld-link.exe"), b.tool("llvm-objcopy.exe"), b.tool("llvm-nm.exe")
-
-	hdr, _ := versionHeader(b.Version)
 	if err := os.MkdirAll(filepath.Join(out, "generated"), 0o755); err != nil {
 		return err
 	}
+	B, ROOT := b.rel(out), ".."
+	CXX, CC, LD, OBJCOPY, NM := b.tool("clang++.exe"), b.tool("clang.exe"), b.tool("lld-link.exe"), b.tool("llvm-objcopy.exe"), b.tool("llvm-nm.exe")
+
+	hdr, _ := versionHeader(b.Version)
 	if err := os.WriteFile(filepath.Join(out, "generated", "xk_version.h"), []byte(hdr), 0o644); err != nil {
 		return err
 	}
 
 	target := []string{"--target=i386-pc-win32", "-march=pentium", "-mno-sse", "-mno-mmx", "-mno-80387"}
-	dwarf := []string{"-g", "-gdwarf-4", "-mllvm", "-dwarf-linkage-names=Abstract", "-mllvm", "-enable-shrink-wrap=false",
-		"-fdebug-prefix-map=" + filepath.ToSlash(src) + "=/oxos"}
-	cxxflags := append([]string{}, target...)
-	cxxflags = append(cxxflags, "-std=c++23", "-ffreestanding", "-fno-exceptions", "-fno-rtti", "-fno-builtin", "-fno-stack-protector",
-		"-fno-threadsafe-statics", "-fno-omit-frame-pointer", "-nostdlib", "-Oz")
-	cxxflags = append(cxxflags, dwarf...)
-	cxxflags = append(cxxflags, "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter", "-Isrc", "-Wno-error=unused-but-set-global",
+	common := []string{"-ffreestanding", "-fno-builtin", "-fno-stack-protector", "-fno-omit-frame-pointer", "-nostdlib", "-Oz",
+		"-g", "-gdwarf-4", "-mllvm", "-dwarf-linkage-names=Abstract", "-mllvm", "-enable-shrink-wrap=false",
+		"-fdebug-prefix-map=" + filepath.ToSlash(src) + "=/oxos",
+		"-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter", "-Isrc", "-Imodules/mm_v2", "-DOXOS_KERNEL", "-DH720_WATCHDOG=" + b.Watchdog}
+	cxxflags := slices.Concat(target, []string{"-std=c++23", "-fno-exceptions", "-fno-rtti", "-fno-threadsafe-statics", "-Wno-error=unused-but-set-global",
 		"-DXK_BOOT_SELFTEST=0", "-DXK_RETAIL_MEDIA_POLICY=0", "-DXK_TRACE_IMPORTS=0", "-DXK_DEBUG_SERIAL=0", "-DXK_STATEDUMP=0", "-DXK_REBOOT_TEST=0",
-		"-DXK_GDB=0", "-DXK_GDB_WAIT=0", "-I"+B+"/generated", "-I"+ROOT+"/sdk/include", "-I"+ROOT+"/sdk/src", "-I"+ROOT+"/shared", "-DOXOS_KERNEL",
-		"-DXK_NETBOOT_IP=192,168,1,222", "-DH720_PROBE1="+b.Probe1, "-DH720_START_LEVEL2="+b.Level2, "-DH720_WATCHDOG="+b.Watchdog)
+		"-DXK_GDB=0", "-DXK_GDB_WAIT=0", "-I" + B + "/generated", "-I" + ROOT + "/sdk/include", "-I" + ROOT + "/sdk/src", "-I" + ROOT + "/shared",
+		"-DXK_NETBOOT_IP=192,168,1,222", "-DH720_PROBE1=" + b.Probe1, "-DH720_START_LEVEL2=" + b.Level2}, common)
+	cflagsMM := slices.Concat(target, []string{"-std=c11"}, common)
+	cflagsMMP3 := slices.Concat([]string{"--target=i386-pc-win32", "-march=pentium3", "-mmmx", "-msse", "-mno-sse2", "-std=c11"}, common)
 	if b.Stamp != "" {
 		if len(b.Stamp) != 20 {
 			return fmt.Errorf("-stamp wants \"Mon DD YYYY HH:MM:SS\" (DD space padded), got %q", b.Stamp)
 		}
 		cxxflags = append(cxxflags, `-DXK_BUILD_DATE="`+b.Stamp[:11]+`"`, `-DXK_BUILD_TIME="`+b.Stamp[12:]+`"`)
 	}
-	asflags := append(append([]string{}, target...), "-Isrc")
+	asflags := append(slices.Clone(target), "-Isrc")
 
 	// Ucode include (processor.obj).
 	ucodeDir := filepath.Join(src, "third_party", "intel_ucode")
@@ -184,6 +169,7 @@ func buildKernel(cfg kernelConfig) error {
 			asm = append(asm, f)
 		}
 	}
+	mmCSrcs := b.glob("modules/mm_v2/*.c")
 	objOf := func(f string) (string, error) {
 		switch {
 		case strings.HasPrefix(f, "src/"):
@@ -191,7 +177,7 @@ func buildKernel(cfg kernelConfig) error {
 		case strings.HasPrefix(f, "../shared/"):
 			return B + "/shared/" + strings.TrimSuffix(strings.TrimPrefix(f, "../shared/"), ".cpp") + ".obj", nil
 		case strings.HasPrefix(f, "modules/"):
-			return B + "/modules/" + strings.TrimSuffix(strings.TrimPrefix(f, "modules/"), ".cpp") + ".obj", nil
+			return B + "/modules/" + strings.TrimSuffix(strings.TrimPrefix(f, "modules/"), filepath.Ext(f)) + ".obj", nil
 		}
 		return "", fmt.Errorf("object of %s", f)
 	}
@@ -208,33 +194,46 @@ func buildKernel(cfg kernelConfig) error {
 		args []string
 	}
 	var jobs []job
-	for _, f := range append(append([]string{}, cxx...), modSrcs...) {
+	add := func(tool string, base []string, f string, dep bool, extra ...string) error {
 		o, err := objOf(f)
 		if err != nil {
 			return err
 		}
-		a := append([]string{}, cxxflags...)
-		if f == "src/core/processor.cpp" {
-			a = append(a, "-I"+B)
-		}
-		if contains(fast, f) {
-			a = append(a, "-O2")
-		}
-		a = append(a, "-MMD", "-MP", "-MF", strings.TrimSuffix(o, ".obj")+".d", "-c", f, "-o", o)
 		if err := os.MkdirAll(filepath.Join(out, filepath.Dir(strings.TrimPrefix(o, B+"/"))), 0o755); err != nil {
 			return err
 		}
-		jobs = append(jobs, job{CXX, a})
+		a := append(slices.Clone(base), extra...)
+		if dep {
+			a = append(a, "-MMD", "-MP", "-MF", strings.TrimSuffix(o, ".obj")+".d")
+		}
+		jobs = append(jobs, job{tool, append(a, "-c", f, "-o", o)})
+		return nil
+	}
+	for _, f := range slices.Concat(cxx, modSrcs) {
+		var ex []string
+		if f == "src/core/processor.cpp" {
+			ex = append(ex, "-I"+B)
+		}
+		if slices.Contains(fast, f) {
+			ex = append(ex, "-O2")
+		}
+		if err := add(CXX, cxxflags, f, true, ex...); err != nil {
+			return err
+		}
+	}
+	for _, f := range mmCSrcs {
+		fl := cflagsMM
+		if strings.HasSuffix(f, "/oxos_mm_v2_zram.c") {
+			fl = cflagsMMP3
+		}
+		if err := add(CC, fl, f, true); err != nil {
+			return err
+		}
 	}
 	for _, f := range asm {
-		o, err := objOf(f)
-		if err != nil {
+		if err := add(CC, asflags, f, false); err != nil {
 			return err
 		}
-		if err := os.MkdirAll(filepath.Join(out, filepath.Dir(strings.TrimPrefix(o, B+"/"))), 0o755); err != nil {
-			return err
-		}
-		jobs = append(jobs, job{CC, append(append([]string{}, asflags...), "-c", f, "-o", o)})
 	}
 	var wg sync.WaitGroup
 	var mu sync.Mutex
@@ -266,7 +265,7 @@ func buildKernel(cfg kernelConfig) error {
 	fmt.Printf("compiled %d kernel+module sources, %d asm\n", len(cxx)+len(modSrcs), len(asm))
 
 	var objs []string
-	for _, f := range append(append([]string{}, cxx...), asm...) {
+	for _, f := range append(append(append([]string{}, cxx...), mmCSrcs...), asm...) {
 		o, _ := objOf(f)
 		objs = append(objs, o)
 	}

@@ -21,26 +21,25 @@ func main() {
 	}
 	var err error
 	args := os.Args[2:]
+	fs := flag.NewFlagSet(os.Args[1], flag.ExitOnError)
 	switch os.Args[1] {
 	case "flat":
-		fs := flag.NewFlagSet("flat", flag.ExitOnError)
-		kernel := fs.String("kernel", "", "oxoskrnl.exe (stripped link)")
-		modules := fs.String("modules", "", "kernel_modules.exe (stripped link)")
-		out := fs.String("out", "", "flat kernel file to write")
-		flash := fs.Uint("flash", defaultFlashCopy, "DOS header word 0x30: flash address of the .data copy")
+		kernel := fs.String("kernel", "", "oxoskrnl.exe")
+		modules := fs.String("modules", "", "kernel_modules.exe")
+		out := fs.String("out", "", "flat kernel")
+		flash := fs.Uint("flash", defaultFlashCopy, "flash .data copy")
 		fs.Parse(args)
 		err = cmdFlat(*kernel, *modules, *out, uint32(*flash))
 	case "kernel":
-		fs := flag.NewFlagSet("kernel", flag.ExitOnError)
 		var c kernelConfig
-		fs.StringVar(&c.Src, "src", "", "OXOS source tree (kernel/, shared/, sdk/, third_party/)")
-		fs.StringVar(&c.Out, "out", "", "build folder")
-		fs.StringVar(&c.Version, "version", "", "VERSION=X.Y.Z as for make release (empty: DEV)")
-		fs.StringVar(&c.LLVM, "llvm", "", "folder of the LLVM tools (default: the PATH)")
-		fs.StringVar(&c.Probe1, "probe1", "0", "H720_PROBE1 (0 or 1)")
-		fs.StringVar(&c.Level2, "level2", "0", "H720_START_LEVEL2 (0 or 1)")
-		fs.StringVar(&c.Watchdog, "watchdog", "0", "H720_WATCHDOG (0 or 1; 0 omits watchdog/crash ordinals 448..451 for release)")
-		fs.StringVar(&c.Stamp, "stamp", "", "XK_BUILD_DATE and XK_BUILD_TIME, \"Dec 13 2026 12:00:00\" (default: the fixed pair in core/system_time.h)")
+		fs.StringVar(&c.Src, "src", "", "OXOS tree")
+		fs.StringVar(&c.Out, "out", "", "build dir")
+		fs.StringVar(&c.Version, "version", "", "VERSION")
+		fs.StringVar(&c.LLVM, "llvm", "", "LLVM dir")
+		fs.StringVar(&c.Probe1, "probe1", "0", "H720_PROBE1")
+		fs.StringVar(&c.Level2, "level2", "0", "H720_START_LEVEL2")
+		fs.StringVar(&c.Watchdog, "watchdog", "0", "H720_WATCHDOG")
+		fs.StringVar(&c.Stamp, "stamp", "", "build stamp")
 		fs.IntVar(&c.Jobs, "j", 8, "parallel compiles")
 		fs.Parse(args)
 		if c.Src == "" || c.Out == "" {
@@ -49,16 +48,14 @@ func main() {
 			err = buildKernel(c)
 		}
 	case "ucode":
-		fs := flag.NewFlagSet("ucode", flag.ExitOnError)
-		out := fs.String("out", "", "ucode.inc to write")
+		out := fs.String("out", "", "ucode.inc")
 		fs.Parse(args)
 		err = mkUcode(*out, fs.Args())
 	case "def":
-		fs := flag.NewFlagSet("def", flag.ExitOnError)
 		table := fs.String("table", "exports.txt", "export table")
-		out := fs.String("out", "", ".def file to write")
-		nm := fs.String("nm", "", "llvm-nm, needed for rows naming a kernel function")
-		watchdog := fs.String("watchdog", "0", "include watchdog-only ordinals 448..451 (0 or 1)")
+		out := fs.String("out", "", ".def file")
+		nm := fs.String("nm", "", "llvm-nm")
+		watchdog := fs.String("watchdog", "0", "include watchdog ordinals 448..451")
 		fs.Parse(args)
 		if *watchdog != "0" && *watchdog != "1" {
 			err = fmt.Errorf("def -watchdog wants 0 or 1, got %q", *watchdog)
@@ -66,12 +63,11 @@ func main() {
 			err = genDefWithWatchdog(*table, *out, *nm, fs.Args(), *watchdog == "1")
 		}
 	case "modules":
-		fs := flag.NewFlagSet("modules", flag.ExitOnError)
 		var l modulesLink
-		base := fs.Uint("base", modulesBase, "link address of the modules image")
-		fs.StringVar(&l.Kernel, "kernel", "", "the kernel's stripped link")
-		fs.StringVar(&l.Map, "map", "", "the kernel's map")
-		fs.StringVar(&l.Out, "out", "", "kernel_modules.exe to write")
+		base := fs.Uint("base", modulesBase, "modules base")
+		fs.StringVar(&l.Kernel, "kernel", "", "kernel exe")
+		fs.StringVar(&l.Map, "map", "", "kernel map")
+		fs.StringVar(&l.Out, "out", "", "modules exe")
 		fs.StringVar(&l.Linker, "linker", "lld-link", "lld-link")
 		fs.StringVar(&l.CC, "cc", "clang", "clang")
 		fs.StringVar(&l.Objcopy, "objcopy", "llvm-objcopy", "llvm-objcopy")
@@ -80,18 +76,16 @@ func main() {
 		l.Base, l.Objects = uint32(*base), fs.Args()
 		err = l.run()
 	case "clib":
-		fs := flag.NewFlagSet("clib", flag.ExitOnError)
-		src := fs.String("src", ".", "OXOS source tree")
+		src := fs.String("src", ".", "OXOS tree")
 		fs.Parse(args)
 		err = checkCLibraryUse(*src)
 	case "layout":
-		fs := flag.NewFlagSet("layout", flag.ExitOnError)
 		var c layoutConfig
-		tree := fs.String("tree", "", "OXOS kernel folder (kernel/): reads BOOT_OBJS, BOOT_ENTRIES and KI_DATA_COPY_SIZE from it")
+		tree := fs.String("tree", "", "OXOS kernel dir")
 		fs.StringVar(&c.Exe, "exe", "", "oxoskrnl.exe")
 		fs.StringVar(&c.Map, "map", "", "oxoskrnl.map")
 		fs.StringVar(&c.Nm, "nm", "llvm-nm", "llvm-nm")
-		fs.StringVar(&c.Dir, "dir", "", "folder the OBJECT paths are relative to")
+		fs.StringVar(&c.Dir, "dir", "", "object root")
 		fs.Parse(args)
 		c.Objects = fs.Args()
 		if c.Exe == "" || c.Map == "" || *tree == "" {

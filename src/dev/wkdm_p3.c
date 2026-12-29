@@ -1,164 +1,240 @@
-/* dev/wkdm_p3.c - #1295 S1: Pentium III MMX/SSE1 WKdm-P3 4 KB page codec + dev HW bench.
+/* dev/wkdm_p3.c - #1295 S1/S2: Pentium III MMX/SSE1 WKdm-P3 v2 4 KB page codec + dev HW bench.
  *
- * Strictly dev-only (#ifdef TELEM) until S2 wires live zswap; 0 release bytes, 0 playtest bytes, 0 waivers.
- * Pure Pentium III ISA: MMX + SSE1 pmovmskb (ZERO SSE2).
+ * Strictly dev-only (#ifdef TELEM) for standalone XBE bench (live kernel codec lives in
+ * oxos/kernel/modules/mm_v2/oxos_mm_v2_zram.c); 0 release bytes, 0 playtest bytes, 0 waivers.
+ * Pure Pentium III ISA: MMX + SSE1 (pmovmskb, prefetcht0) -- ZERO SSE2.
  *
- * Format (4096 B = 1024 u32 words):
- *   [0..255]  : 2-bit tag stream (4 tags/byte): 00=zero, 01=exact dict, 10=high-22 partial, 11=literal
- *   [256..]   : packed payload: 01->1B idx, 10->2B (idx<<10)|(w&0x3FF), 11->4B LE literal
- *   Incompressible cutoff: aborts cleanly returning 0 if output > 3072 B (< 75%).
+ * Format v2 (4096 B = 1024 u32 words = 32 chunks of 32 words):
+ *   [0..3]   : magic/version header: 'W','K','2',0 (4 B)
+ *   [4..7]   : u32 zero_chunk_mask (bit c == 1 -> chunk c [32 words] is all zero, 0 tag/payload bytes)
+ *   [8..]    : for each non-zero chunk c (bit c == 0):
+ *                8 B tag stream (32 x 2-bit tags, 4 tags/byte) + variable payload bytes:
+ *                  00 -> zero word (0 B)
+ *                  01 -> exact dict match + RLE: byte = ((run-1) << 5) | (idx & 31), run in 1..8 (1 B)
+ *                  10 -> high-22 partial match: u16 = (idx << 10) | (w & 0x3FF) (2 B)
+ *                  11 -> literal u32 LE (4 B)
+ * All-zero page compresses to 8 B. Incompressible cutoff: early bail at 1 KB (>960 B) or >3072 B total.
  */
 #if defined(TELEM) || defined(H7_WKDM_HOSTTEST)
 
 #include <stdint.h>
 
-#define WKDM_WORDS     1024u
-#define WKDM_TAG_BYTES  256u
-#define WKDM_MAX_OUT   3072u
+#define WKDM_WORDS        1024u
+#define WKDM_CHUNKS       32u
+#define WKDM_CHUNK_WORDS  32u
+#define WKDM_HDR_BYTES    8u
+#define WKDM_DICT_SIZE    32u
+#define WKDM_MAX_OUT      3072u
+#define WKDM_EARLY_OUT    960u
 
 static inline uint32_t wkdm_hash(uint32_t w)
 {
-    return ((w >> 10) * 0x9E3779B1u) >> 28;
+    return ((w >> 10) * 0x9E3779B1u) >> 27; /* 5-bit hash -> 0..31 */
 }
 
-#ifndef H7_WKDM_HOSTTEST
+#if !defined(H7_WKDM_HOSTTEST) && defined(__i386__)
 #pragma GCC push_options
 #pragma GCC optimize("O2")
-static inline uint8_t wkdm_four_zero_mmx(const uint32_t *p)
+/* Check 32 words (128 B = 4 PIII cache lines) for all-zero using MMX por + SSE1 pmovmskb/prefetcht0. */
+static inline uint8_t wkdm_chunk_zero_mmx(const uint32_t *p)
 {
     uint32_t m;
     __asm__ __volatile__(
-        "pxor %%mm0, %%mm0\n\t"
-        "movq (%1), %%mm1\n\t"
-        "movq 8(%1), %%mm2\n\t"
-        "pcmpeqd %%mm0, %%mm1\n\t"
-        "pcmpeqd %%mm0, %%mm2\n\t"
-        "packssdw %%mm2, %%mm1\n\t"
-        "pmovmskb %%mm1, %0"
+        "prefetcht0 128(%1)\n\t"
+        "movq   (%1),   %%mm0\n\t"
+        "por    8(%1),  %%mm0\n\t"
+        "por    16(%1), %%mm0\n\t"
+        "por    24(%1), %%mm0\n\t"
+        "por    32(%1), %%mm0\n\t"
+        "por    40(%1), %%mm0\n\t"
+        "por    48(%1), %%mm0\n\t"
+        "por    56(%1), %%mm0\n\t"
+        "por    64(%1), %%mm0\n\t"
+        "por    72(%1), %%mm0\n\t"
+        "por    80(%1), %%mm0\n\t"
+        "por    88(%1), %%mm0\n\t"
+        "por    96(%1), %%mm0\n\t"
+        "por    104(%1),%%mm0\n\t"
+        "por    112(%1),%%mm0\n\t"
+        "por    120(%1),%%mm0\n\t"
+        "pxor   %%mm1,  %%mm1\n\t"
+        "pcmpeqd %%mm1, %%mm0\n\t"
+        "pmovmskb %%mm0, %0"
         : "=r"(m)
         : "r"(p)
         : "cc");
     return (m == 0xFFu) ? 1u : 0u;
 }
+
+static inline void wkdm_emms(void) { __asm__ __volatile__("emms"); }
+#else
+static inline uint8_t wkdm_chunk_zero_mmx(const uint32_t *p)
+{
+    uint32_t i, acc = 0u;
+    for (i = 0u; i < WKDM_CHUNK_WORDS; i++) acc |= p[i];
+    return (acc == 0u) ? 1u : 0u;
+}
+static inline void wkdm_emms(void) {}
 #endif
+
+static inline void wkdm_put_u32(uint8_t *p, uint32_t v)
+{
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+    p[2] = (uint8_t)(v >> 16);
+    p[3] = (uint8_t)(v >> 24);
+}
+
+static inline uint32_t wkdm_get_u32(const uint8_t *p)
+{
+    return (uint32_t)p[0]
+         | ((uint32_t)p[1] << 8)
+         | ((uint32_t)p[2] << 16)
+         | ((uint32_t)p[3] << 24);
+}
 
 uint32_t wkdm_compress_4k(const uint32_t *src, uint8_t *dst, uint32_t dst_cap)
 {
-    uint32_t dict[16];
-    uint32_t i, lim, out;
-    for (i = 0u; i < 16u; i++) dict[i] = 0u;
+    uint32_t dict[WKDM_DICT_SIZE];
+    uint32_t c, lim, out, zmask = 0u;
+    uint32_t i;
+
     lim = (dst_cap < WKDM_MAX_OUT) ? dst_cap : WKDM_MAX_OUT;
-    if (lim <= WKDM_TAG_BYTES) return 0u;
-    out = WKDM_TAG_BYTES;
-    for (i = 0u; i < WKDM_WORDS; ) {
-        uint8_t tb = 0u;
-        uint32_t lane;
-#ifndef H7_WKDM_HOSTTEST
-        if (wkdm_four_zero_mmx(&src[i])) {
-            dst[i >> 2] = 0u;
-            i += 4u;
+    if (lim < WKDM_HDR_BYTES) return 0u;
+
+    for (i = 0u; i < WKDM_DICT_SIZE; i++) dict[i] = 0u;
+    dst[0] = 'W'; dst[1] = 'K'; dst[2] = '2'; dst[3] = 0u;
+    out = WKDM_HDR_BYTES;
+
+    for (c = 0u; c < WKDM_CHUNKS; c++) {
+        const uint32_t *cp = &src[c * WKDM_CHUNK_WORDS];
+        uint32_t tag_pos, wi;
+
+        if (c == 8u && out > WKDM_EARLY_OUT) goto fail; /* 1 KB early bailout */
+
+        if (wkdm_chunk_zero_mmx(cp)) {
+            zmask |= (1u << c);
             continue;
         }
-#endif
-        for (lane = 0u; lane < 4u; lane++, i++) {
-            uint32_t w = src[i];
+        if (out + 8u > lim) goto fail;
+        tag_pos = out;
+        out += 8u;
+        for (i = 0u; i < 8u; i++) dst[tag_pos + i] = 0u;
+
+        for (wi = 0u; wi < WKDM_CHUNK_WORDS; ) {
+            uint32_t w = cp[wi];
             uint32_t h, d;
-            if (w == 0u) continue;
+            if (w == 0u) {
+                wi++;
+                continue;
+            }
             h = wkdm_hash(w);
             d = dict[h];
             if (d == w) {
+                uint32_t run = 1u;
+                while (run < 8u && (wi + run) < WKDM_CHUNK_WORDS && cp[wi + run] == w)
+                    run++;
                 if (out + 1u > lim) goto fail;
-                tb |= (uint8_t)(1u << (lane * 2u));
-                dst[out++] = (uint8_t)h;
+                dst[tag_pos + (wi >> 2)] |= (uint8_t)(1u << ((wi & 3u) * 2u));
+                dst[out++] = (uint8_t)(((run - 1u) << 5) | h);
+                wi += run;
             } else if ((d >> 10) == (w >> 10)) {
-                uint16_t v;
+                uint16_t v = (uint16_t)((h << 10) | (w & 0x3FFu));
                 if (out + 2u > lim) goto fail;
-                tb |= (uint8_t)(2u << (lane * 2u));
-                v = (uint16_t)((h << 10) | (w & 0x3FFu));
+                dst[tag_pos + (wi >> 2)] |= (uint8_t)(2u << ((wi & 3u) * 2u));
                 dst[out++] = (uint8_t)v;
                 dst[out++] = (uint8_t)(v >> 8);
                 dict[h] = w;
+                wi++;
             } else {
                 if (out + 4u > lim) goto fail;
-                tb |= (uint8_t)(3u << (lane * 2u));
-                dst[out++] = (uint8_t)w;
-                dst[out++] = (uint8_t)(w >> 8);
-                dst[out++] = (uint8_t)(w >> 16);
-                dst[out++] = (uint8_t)(w >> 24);
+                dst[tag_pos + (wi >> 2)] |= (uint8_t)(3u << ((wi & 3u) * 2u));
+                wkdm_put_u32(&dst[out], w);
+                out += 4u;
                 dict[h] = w;
+                wi++;
             }
         }
-        dst[(i - 4u) >> 2] = tb;
     }
-#ifndef H7_WKDM_HOSTTEST
-    __asm__ __volatile__("emms");
-#endif
+
+    wkdm_put_u32(&dst[4], zmask);
+    wkdm_emms();
     return out;
 fail:
-#ifndef H7_WKDM_HOSTTEST
-    __asm__ __volatile__("emms");
-#endif
+    wkdm_emms();
     return 0u;
 }
 
 int wkdm_decompress_4k(const uint8_t *src, uint32_t src_len, uint32_t *dst)
 {
-    uint32_t dict[16];
-    uint32_t i, in;
-    if (src_len < WKDM_TAG_BYTES) return -1;
-    for (i = 0u; i < 16u; i++) dict[i] = 0u;
-    in = WKDM_TAG_BYTES;
-    for (i = 0u; i < WKDM_WORDS; i++) {
-        uint32_t tag = (src[i >> 2] >> ((i & 3u) * 2u)) & 3u;
-        if (tag == 0u) {
-            dst[i] = 0u;
-        } else if (tag == 1u) {
-            if (in + 1u > src_len) return -1;
-            dst[i] = dict[src[in++] & 15u];
-        } else if (tag == 2u) {
-            uint16_t v;
-            uint32_t h, w;
-            if (in + 2u > src_len) return -1;
-            v = (uint16_t)src[in] | ((uint16_t)src[in + 1u] << 8);
-            in += 2u;
-            h = (v >> 10) & 15u;
-            w = (dict[h] & ~0x3FFu) | (v & 0x3FFu);
-            dict[h] = w;
-            dst[i] = w;
-        } else {
-            uint32_t w;
-            if (in + 4u > src_len) return -1;
-            w = (uint32_t)src[in]
-              | ((uint32_t)src[in + 1u] << 8)
-              | ((uint32_t)src[in + 2u] << 16)
-              | ((uint32_t)src[in + 3u] << 24);
-            in += 4u;
-            dict[wkdm_hash(w)] = w;
-            dst[i] = w;
+    uint32_t dict[WKDM_DICT_SIZE];
+    uint32_t c, i, in, zmask;
+
+    if (src_len < WKDM_HDR_BYTES) return -1;
+    if (src[0] != 'W' || src[1] != 'K' || src[2] != '2' || src[3] != 0u) return -1;
+
+    zmask = wkdm_get_u32(&src[4]);
+    for (i = 0u; i < WKDM_DICT_SIZE; i++) dict[i] = 0u;
+    in = WKDM_HDR_BYTES;
+
+    for (c = 0u; c < WKDM_CHUNKS; c++) {
+        uint32_t *dp = &dst[c * WKDM_CHUNK_WORDS];
+        uint32_t tag_pos, wi;
+
+        if ((zmask >> c) & 1u) {
+            for (wi = 0u; wi < WKDM_CHUNK_WORDS; wi++) dp[wi] = 0u;
+            continue;
+        }
+        if (in + 8u > src_len) return -1;
+        tag_pos = in;
+        in += 8u;
+
+        for (wi = 0u; wi < WKDM_CHUNK_WORDS; ) {
+            uint32_t tag = (src[tag_pos + (wi >> 2)] >> ((wi & 3u) * 2u)) & 3u;
+            if (tag == 0u) {
+                dp[wi++] = 0u;
+            } else if (tag == 1u) {
+                uint8_t b;
+                uint32_t h, run, w, r;
+                if (in + 1u > src_len) return -1;
+                b = src[in++];
+                h = b & 31u;
+                run = ((uint32_t)b >> 5) + 1u;
+                if (wi + run > WKDM_CHUNK_WORDS) return -1;
+                w = dict[h];
+                for (r = 0u; r < run; r++) dp[wi + r] = w;
+                wi += run;
+            } else if (tag == 2u) {
+                uint16_t v;
+                uint32_t h, w;
+                if (in + 2u > src_len) return -1;
+                v = (uint16_t)src[in] | ((uint16_t)src[in + 1u] << 8);
+                in += 2u;
+                h = (v >> 10) & 31u;
+                w = (dict[h] & ~0x3FFu) | (v & 0x3FFu);
+                dict[h] = w;
+                dp[wi++] = w;
+            } else {
+                uint32_t w;
+                if (in + 4u > src_len) return -1;
+                w = wkdm_get_u32(&src[in]);
+                in += 4u;
+                dict[wkdm_hash(w)] = w;
+                dp[wi++] = w;
+            }
         }
     }
+
     return (in == src_len) ? 0 : -1;
 }
 
 #ifndef H7_WKDM_HOSTTEST
-/* Live Xbox 1.6 PIII HW benchmark (poke OCC_dev_wkdm_req = 1..4, peek OCC_g_wkdm_stat:32):
- *   1 = 256 pages (1 MiB) tag_data [0x2E2D18]
- *   2 = 256 pages (1 MiB) active BSP tail (0x81500000)
- *   3 = 128 pages (512 KB) sound_cache [0x2E2D20]
- *   4 = 256 pages (1 MiB) game_state [0x2E2D14]
- * g_wkdm_stat[0..7]:
- *   [0] pages_tested, [1] pages_comp, [2] total_comp_bytes, [3] comp_us_per_pg,
- *   [4] decomp_us_per_pg, [5] verify_errors, [6] ratio_pct_on_comp, [7] saved_kb
- */
 volatile uint32_t dev_wkdm_req;
 uint32_t g_wkdm_stat[8] __attribute__((aligned(4)));
 static uint8_t  wkdm_cbuf[4096] __attribute__((aligned(16)));
 static uint32_t wkdm_dbuf[1024] __attribute__((aligned(16)));
 
-static inline uint32_t wkdm_rdtsc_lo(void)
-{
-    return pf_now();
-}
+static inline uint32_t wkdm_rdtsc_lo(void) { return pf_now(); }
 
 static void dev_wkdm_run(void)
 {
@@ -205,7 +281,7 @@ static void dev_wkdm_run(void)
 }
 #endif
 
-#ifndef H7_WKDM_HOSTTEST
+#if !defined(H7_WKDM_HOSTTEST) && defined(__i386__)
 #pragma GCC pop_options
 #endif
 

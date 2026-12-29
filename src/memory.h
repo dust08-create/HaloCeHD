@@ -6,6 +6,15 @@
 #define H7_MEMORY_H
 
 #include "mem_contract.h"
+#include "../oxos/kernel/modules/mm_v2/oxos_mm_v2.h"
+
+/* Optional hard compile-time raw allocator poison for standalone migrated units (#1153/#1380).
+ * Unity builds (src/occ.c) enforce the same ban via h7 bb-memory across all non-exempt files. */
+#if defined(H7_MM_STRICT_POISON) && defined(__GNUC__) && !defined(MM_V2_BRIDGE_IMPL) && !defined(H7_MM_HOSTTEST)
+#pragma GCC poison malloc calloc realloc free \
+    MmAllocateContiguousMemory MmAllocateContiguousMemoryEx MmAllocateSystemMemory \
+    ExAllocatePool ExAllocatePoolWithTag NtAllocateVirtualMemory
+#endif
 
 /* Four supported allocation profiles (bb-memory enforced). */
 typedef enum mem_profile_e {
@@ -155,6 +164,20 @@ void     mem_tag_tail_calc_gap(uint32_t tag_base, uint32_t tag_size, const mem_b
 uint32_t mem_tag_tail_register_ex(uint32_t tag_base, uint32_t tag_size, const mem_bsp_span_t *bsps, uint32_t bsp_cnt);
 void     mem_tag_tail_evacuate(void);
 void     mem_tag_tail_register(void);
+
+/* #1380: Thin branchless Ring-0 OXOS MM v2 bridge (ordinal 453) & 64MB SIM pressure helper */
+void     mm_bridge_attach(const oxos_mm_v2_api_t *api);
+void     mem_v2_boot_attach(void);
+uint32_t mem_bind_client_v2(uint32_t *h, const oxos_mm_contract_t *c, uint32_t init_b);
+void     mem_unbind_client_v2(uint32_t h);
+uint32_t mem_need_v2(uint32_t h, uint32_t live_b);
+uint32_t mem_shrink_sync_v2(uint32_t need_b, uint8_t max_prio);
+int      mem_disk_store_v2(uint32_t h, uint32_t key, const void *buf, uint32_t len);
+uint32_t mem_disk_fetch_v2(uint32_t h, uint32_t key, void *dst, uint32_t cap);
+void     mem_set_gov_weights_v2(uint16_t cpu_w, uint16_t gpu_w, uint8_t press);
+uint32_t mem_unaccounted_v2(void);
+void     mem_zram_stats_v2(oxos_zram_stats_t *out);
+uint32_t mem_sim64_pressure_pg(uint32_t est_rel_kb);
 
 #ifdef TELEM
 extern uint32_t mem_inj_mode;
