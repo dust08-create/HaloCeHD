@@ -159,9 +159,15 @@ GO_COPY     equ GO_DEFER | GO_RS | GO_PS | GO_VS | GO_TEX     ; D3D's AA-copy pr
 
 ; ############################################################################
 
-; resolution mode indices used by the menu (20) and the mode table (30)
+; resolution mode indices used by the menu and the mode table (30)
 %define DYN_MODE 6                ; DYNAMIC RESOLUTION row of res_modes
 %define RES_BOOT_MODE 3           ; 720P
+; ui_opts.c / ini layout constants shared by 60_debug_tools.asm and 64_playtest.asm
+%define MOD_OPT_COUNT 29          ; ui_opts.c UI_OPT_COUNT - 1 (ini-persisted rows)
+%define OPT_SZ        20          ; sizeof(struct ui_opt)
+%define AA_LIST_ID    2           ; mod_lists index of list_msaa
+g_ip_en         equ OCC_g_ip_en   ; src/recipe/variants.tsv ip-default (IP_EN_SRC)
+g_tsc_per_us    equ OCC_gov_tsc_us ; xbx bench lookup (pf_tsc_us)
 
 ; task 215: the owner's shadow-batch pad switch + label (src/shd_batch.c shb_tick): OWNER-TEST builds only (review t215 F6: h7 build
 ; --owner-test, a dev flavour; normal playtest / dev builds keep BACK+RIGHT / BACK+LEFT); never in release (refused here and in C)

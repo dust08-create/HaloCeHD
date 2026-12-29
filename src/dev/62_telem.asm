@@ -19,25 +19,25 @@
 telem_boot:                                   ; kernel_init: addresses the C side reads every frame
     pushad
     call    dev_boot
-    mov     dword [OCC_gpu_wait_src], g_gw_gpu ; all GPU waits, once, never reset
+    mov     dword [OCC_gpu_wait_src], OCC_g_gw_gpu ; all GPU waits, once, never reset
     mov     edi, OCC_tl_src
     mov     dword [edi + 0], 0                      ; retired pacing source
     mov     dword [edi + 4], g_tl_late
     mov     dword [edi + 8], g_cpu_bound
     mov     dword [edi + 12], g_occ_on
     mov     dword [edi + 16], 0                      ; retired pacing source
-    mov     dword [edi + 20], g_gov_en
+    mov     dword [edi + 20], OCC_g_gov_en
     mov     dword [edi + 24], 0                      ; retired pacing source
     mov     dword [edi + 28], 0                      ; retired pacing source
     mov     dword [edi + 32], g_tsc_per_us
-    mov     dword [edi + 36], g_wait_all
+    mov     dword [edi + 36], OCC_g_wait_all
     mov     dword [edi + 40], g_pw_wait
     mov     dword [edi + 44], g_slow_pm
     mov     dword [edi + 48], 0                      ; retired pacing source
     mov     dword [edi + 52], MAP_TYPE_ADDR
-    mov     eax, [ab_slots]                   ; the 4 A/B slot bytes (0 = unused)
+    mov     eax, [OCC_ab_slots]               ; the 4 A/B slot bytes (0 = unused)
     mov     [edi + 56], eax
-    mov     eax, [ab_slots + 8]
+    mov     eax, [OCC_ab_slots + 8]
     mov     [edi + 60], eax
     xor     eax, eax                          ; (slots 3 / 4 retired; the pong fields stay, 0 = unused)
     mov     [edi + 64], eax
@@ -52,7 +52,7 @@ telem_boot:                                   ; kernel_init: addresses the C sid
     mov     dword [edi + 0], g_vbl_tsc
     mov     dword [edi + 4], g_vbl_per
     mov     dword [edi + 8], g_tl_burn
-    mov     dword [edi + 12], set_fps
+    mov     dword [edi + 12], OCC_set_fps
     call    OCC_rl_boot                       ; #477 B1b: recovery boot direct from telem_boot, before pf_pmc_boot / install_cold_boot_handler
     call    OCC_pf_pmc_boot
     popad
@@ -100,7 +100,7 @@ telem_burn_pt:                                ; EAX = 1: the lim_wrap point (bur
     mov     [g_tl_bin], eax                   ; the point's own cost (now -> exit, minus burn) is dev CPU
     mov     dword [g_tl_bsp], 0
     sub     eax, [g_tl_bp]                    ; since the last point
-    mov     ecx, [g_wait_all]
+    mov     ecx, [OCC_g_wait_all]
     sub     ecx, [g_tl_bpw]                   ; waits since then
     sub     eax, ecx                          ; busy
     jg      .b
@@ -153,14 +153,14 @@ telem_burn_pt:                                ; EAX = 1: the lim_wrap point (bur
     je      .pt
     inc     byte [g_tl_pts]
 .pt:add     ebx, eax                          ; spin until now + burn + the dev DPCs that interrupt the spin
-    mov     edi, [g_wait_all]                 ; (Exclude dev-DPC time inside the spin from the burn)
+    mov     edi, [OCC_g_wait_all]             ; (Exclude dev-DPC time inside the spin from the burn)
 .sp:rdtsc
     sub     eax, ebx
-    mov     edx, [g_wait_all]
+    mov     edx, [OCC_g_wait_all]
     sub     edx, edi
     sub     eax, edx
     js      .sp
-    mov     eax, [g_wait_all]
+    mov     eax, [OCC_g_wait_all]
     sub     eax, edi
     add     [g_tl_bsp], eax                   ; (dev already booked: not this point's own cost)
 .d0:mov     dword [g_tl_pbusy], 0             ; slow-down off: nothing pending
@@ -171,10 +171,10 @@ telem_burn_pt:                                ; EAX = 1: the lim_wrap point (bur
     sub     eax, [g_tl_bsp]                   ; dev DPCs in it) -> the dev ledger like a scope: governor,
     jbe     .nb                               ; pacer and buckets exclude it, the burn stays CPU busy
     add     [OCC_dev_total], eax
-    add     [g_wait_all], eax
+    add     [OCC_g_wait_all], eax
     add     [g_pw_wait], eax
     add     [g_wait_run], eax
-.nb:mov     eax, [g_wait_all]
+.nb:mov     eax, [OCC_g_wait_all]
     mov     [g_tl_bpw], eax
     popad
 .x: ret
@@ -201,7 +201,7 @@ telem_frame_start:
     mov     [g_tl_pbusy], eax                 ; (anything left after lim_wrap belongs to the next frame's count)
     mov     [g_tl_pl2], eax
     mov     [g_tl_bp], ebp
-    mov     eax, [g_wait_all]
+    mov     eax, [OCC_g_wait_all]
     mov     [g_tl_bpw], eax
     mov     [g_tl_wait0], eax
     pop     eax
@@ -405,7 +405,7 @@ telem_file_tick:
     mov     byte [OCC_telem_apply_req], 0
     TL_AT   8
     pushad
-    call    res_request_for_map
+    call    OCC_res_request_for_map_c
     inc     dword [OCC_telem_applied]
     popad
     TL_AT   0

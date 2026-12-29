@@ -143,8 +143,8 @@ u32 GC_FAST ui_opts_init(u32 w, u32 dummy_edx, u32 arg)
     return 1;
 }
 
-/* event fn 4 (A = accept + back): read this page's spinners back into the settings; 1 = the page was found (the stub then applies them) */
-u32 GC_FAST ui_opts_save(u32 w)
+/* event fn 4 helper (A = accept + back): read this page's spinners back into the settings; 1 = the page was found */
+static u32 ui_opts_save(u32 w)
 {
     s32 pg = ui_page_of(w);
     if (pg == 7) {                                   /* CONFIRM IMPORT page: Row 0 = CONFIRM IMPORT, Row 1 = CANCEL */
@@ -304,11 +304,52 @@ static void ui_help(u32 w, const u32 *rm, const u8 *ss)
     if (d) W16(d, 0x40) = (u16)help;                /* string index */
 }
 
-/* the gdi fn 2 dispatcher (stub gdi2_dispatch in 20_menu.asm: push ms_ss, res_modes, ECX) */
-void GC_STD ui_gdi2(u32 w, const u32 *rm, const u8 *ss)
+/* the gdi fn 2 dispatcher core */
+static void ui_gdi2(u32 w, const u32 *rm, const u8 *ss)
 {
     if (W32(w, 0) == g_edit_list_tag) ui_edit_list(w);
     else ui_help(w, rm, ss);
+}
+
+/* #55 Wave 1: retired src/asm/20_menu.asm hooks (direct C engine/stock targets, 0 static ret cell). */
+u32 st_font_map; /* cached font tag datum (cleared each map load; 61_stats.asm reads OCC_st_font_map) */
+
+/* 0x058DD4: replaces CALL 0x353B0 (map_load, stdcall ret 4 -> scenario datum id in EAX). */
+u32 GC_STD ui_map_load_hook(const char *map_name)
+{
+    u32 ret;
+    pbc_mapgen++;
+    if (*(volatile const u8 *)0x2DE9C0u)
+        res_gpu_idle_c(g_res_sw_ctx);
+    pp_ip_map_teardown();
+    mem_map_end();
+    mem_tag_tail_evacuate();
+    ret = ((u32 (GC_STD *)(const char *))0x000353B0u)(map_name);
+    pbc_mapgen++;
+    st_font_map = 0u;
+    if (*(volatile const u8 *)0x2DE9C0u)
+        mem_tag_tail_register();
+    ui_inject();
+    res_request_for_map_c();
+    return ret;
+}
+
+/* Engine EVT slot 4 (0x209040): fn(ECX = widget, 1 stack arg) -> AL = 1, ret 4. */
+u32 GC_FAST mod_opts_save(u32 w, u32 dummy_edx, u32 arg)
+{
+    (void)dummy_edx; (void)arg;
+    if (ui_opts_save(w)) {
+        res_request_for_map_c();
+        g_ini_dirty = 1u;
+        shot_opt_saved_c();
+    }
+    return 1u;
+}
+
+/* Engine GDI slot 2 (0x208938): fn(ECX = widget), ret 0. */
+void GC_FAST gdi2_dispatch(u32 w)
+{
+    ui_gdi2(w, g_rm_ctx->res_modes, g_rm_ctx->ms_ss);
 }
 
 /* event fn 87 (#802, D-arch-284): YES in the EXIT GAME confirm (the engine's slot 87 was the demos launch flag; ui_inject points it here). Engine

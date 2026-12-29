@@ -1,32 +1,16 @@
-/* dyn_res.c - DYNAMIC RESOLUTION (was src/asm/33_dyn_res.asm, #55 ASM -> C;
- * #included by occ.c after gpu_timing.c). The asm file keeps only the thin
- * register-preserving entry stubs (dyn_request / dyn_set_level / dyn_tick /
- * dyn_test_shot / clear_front_buffers / tsc_calibrate / dyn_clock), the equ
- * aliases for the state below, and the bridge table. What moved here is all
- * of the logic those stubs ran: the per-map request, the level apply
- * (res_compute + res_halo_apply without a D3D reset), the quarter-texture
- * resize, the dyn_test sweep, the 8-frame window controller, and the
- * front-buffer clear.
+/* dyn_res.c - DYNAMIC RESOLUTION (retired src/asm/33_dyn_res.asm, #55 Wave 1;
+ * #included by occ.c after res_modes.c and res_switch.c).
  *
- * Every entry is integer-only (general-regs-only, Os, noinline): the stubs
- * call them without occ_xsave, so no SSE / MMX / x87 may appear. The one
- * x87 site the asm had (H * sqrt(0.86 B / GPU) in the slow-window cut) is
- * exact integer arithmetic below, reproducing the fild / fsqrt / fistp
- * result including round-to-nearest-even. The TSC is read only through
- * pf_now() / pf_to_us() (src/pf.h, the only C home of rdtsc); there is no
- * raw rdtsc in this file, so 33_dyn_res.asm leaves meter_exceptions.tsv.
+ * Pure freestanding C: owns all dynamic-resolution state, per-map request
+ * (dyn_request_c), level apply without D3D reset (dyn_set_level_c ->
+ * rm_compute_c + res_halo_apply_c + dyn_quarter_resize), dyn_test sweep
+ * (dyn_test_shot_c / dyn_tick_c), and front-buffer clear (dyn_clear_front_c).
+ * Eliminates dyn_bridge_tab (36 B), dyn_res_compute_tramp, and all pushad stubs.
  *
- * Asm-owned cells and entry points reach C through the bridge table the
- * stub file defines (struct dyn_bridge: res_mode_dyn / g_halo_noq /
- * g_cur_dynH / g_res_W / g_res_H / g_res_tmp by pointer, res_compute /
- * res_halo_apply / take_screenshot as function pointers; res_compute's
- * EAX = mode contract goes through the dyn_res_compute_tramp stub).
- * C-owned cells keep their asm names through the equ aliases in
- * 33_dyn_res.asm (g_dyn_H / g_dyn_maxH / g_dyn_minH / g_dyn_changes /
- * g_dyn_test / g_dyn_tcount / g_dyn_tseq are read by 32 / 42 / 60 / 61).
- * The two asm-owned scalars dyn_tick reads once (g_dyn_force in
- * 42_gov_glue_ab.asm, g_gov_en beside it) are snapshot arguments. */
-#define DYN_GR __attribute__((target("general-regs-only"), noinline, optimize("Os")))
+ * Every entry is integer-only (general-regs-only, Os, noinline): callers invoke
+ * them without occ_xsave, so no SSE / MMX / x87 may appear here. */
+#define DYN_GR     __attribute__((target("general-regs-only"), noinline, optimize("Os")))
+#define DYN_GR_INL __attribute__((target("general-regs-only"), optimize("Os")))
 
 #define DYN_MODE        6u                /* DYN_MODE (00_header.asm): DYNAMIC RESOLUTION row of res_modes */
 #define DYN_STEP        36                /* one level step, in render-height lines */
@@ -37,21 +21,18 @@ extern u32 g_res_cur, g_res_pending;      /* gpu_res.c: mode in force, pending r
 extern u32 g_loading_override;            /* gpu_res.c: loading screen forced plain 720P */
 extern u32 g_hy_active;                   /* gpu_hybrid.c: the UI state is on this frame */
 extern u32 g_resolve_push;                /* gpu_resolve.c: D3D push pointer after the last resolve */
-void pf_cal_tick(void);                   /* pf.c: the 1 s TSC-rate fallback (asm tsc_calibrate) */
 
-/* the bridge to the asm-owned state (table in 33_dyn_res.asm, this order) */
-struct dyn_bridge {
-    u32 *mode_dyn;                        /* res_mode_dyn (30_res_modes.asm): [5] = W, [6] = H */
-    u8 *halo_noq;                         /* g_halo_noq (32_res_switch.asm): skip the quarter re-create */
-    u32 *cur_dynH;                        /* g_cur_dynH (32_res_switch.asm): the height the Halo side has */
-    u32 *res_W, *res_H;                   /* g_res_W / g_res_H (30_res_modes.asm): logical size in force */
-    u32 *res_tmp;                         /* g_res_tmp (30_res_modes.asm): scratch, kept written as the asm did */
-    void (*res_compute)(u32 mode);        /* 30_res_modes.asm via dyn_res_compute_tramp (EAX = mode) */
-    void (*res_halo_apply)(void);         /* 32_res_switch.asm (pushad) */
-    void (*take_screenshot)(void);        /* 60_debug_tools.asm (pushad) */
-};
+/* Boot-initialized pointers from ASM (set once in kernel_init; zero bridge table). */
+struct rm_ctx;
+struct res_sw_ctx;
+extern const struct rm_ctx *g_rm_ctx;
+extern const struct res_sw_ctx *g_res_sw_ctx;
+extern void rm_compute_c(const struct rm_ctx *c, u32 mode);
+extern void res_halo_apply_c(const struct res_sw_ctx *c);
+u32 *g_res_mode_dyn;
+void (*g_take_screenshot_fn)(void);
 
-/* the dynamic-resolution state (was the data tail of 33_dyn_res.asm) */
+/* Dynamic-resolution state (NOLOAD .bss / initialized data) */
 static const u16 dyn_max_tab[5] = { 720, 648, 576, 540, 468 };          /* all H = 36k -> W = 64k, exact 16:9 */
 static const u16 dyn_min_tab[9] = { 360, 432, 468, 540, 576, 720, 324, 288, 252 }; /* governor lower minimums appended (ini indices kept) */
 u32 g_dyn_H;                              /* render height in use (0 = dynamic resolution off) */
@@ -62,21 +43,24 @@ u32 g_dyn_fps = 30;                       /* governor target frame rate (30 / 60
 u32 g_dyn_test;                           /* ini dyn_test: sweep shots instead of controlling */
 u32 g_dyn_tcount;                         /* frames until the next sweep shot */
 u32 g_dyn_tseq;                           /* sweep state: 1 = stepping down, 2 = back at max, 0 = done */
+u32 g_cur_dynH;                           /* render height the Halo side currently has (res_switch compares) */
+u8  g_halo_noq;                           /* skip quarter-texture re-create during dyn_apply */
 
 /* res_mode_dyn W/H from g_dyn_H (W = H*16/9 rounded to even) */
-static DYN_GR void dyn_write_mode(const struct dyn_bridge *b)
+static DYN_GR void dyn_write_mode(void)
 {
-    b->mode_dyn[6] = g_dyn_H;
-    b->mode_dyn[5] = (((g_dyn_H << 4) / 9u) + 1u) & ~1u;
+    u32 *mode_dyn = g_res_mode_dyn;
+    mode_dyn[6] = g_dyn_H;
+    mode_dyn[5] = (((g_dyn_H << 4) / 9u) + 1u) & ~1u;
 }
 
 /* quarter_resize: the quarter texture (0x2E35AC) and its level-0 surface
  * (0x2E35B4) Size -> (H/2-1)<<12 | (W/2-1), pitch bits kept. The texture is
  * LINEAR, created at MAX/2 by the mode switch; only its Size changes, so it
  * samples exactly like a fresh W/2 x H/2 texture. */
-static DYN_GR void dyn_quarter_resize(const struct dyn_bridge *b)
+static DYN_GR_INL void dyn_quarter_resize(void)
 {
-    u32 size = (((*b->res_H >> 1) - 1u) << 12) | ((*b->res_W >> 1) - 1u);
+    u32 size = ((((u32)g_res_H >> 1) - 1u) << 12) | (((u32)g_res_W >> 1) - 1u);
     u32 i;
     for (i = 0; i < 2u; i++) {
         u32 tex = *(volatile const u32 *)(0x2E35ACu + i * 8u);
@@ -88,35 +72,34 @@ static DYN_GR void dyn_quarter_resize(const struct dyn_bridge *b)
     }
 }
 
-/* EAX = new H -> apply without a D3D reset (frame buffers, temp and resolve
+/* Apply a new render height without a D3D reset (frame buffers, temp and resolve
  * surfaces and the quarter texture stay at MAX size; all per-size constants
- * follow). No GPU idle wait / texture re-create per step: each used to stall
- * the pipeline and re-allocate contiguous memory, causing more drops. */
-static DYN_GR void dyn_apply(s32 h, const struct dyn_bridge *b)
+ * follow). No GPU idle wait / texture re-create per step. */
+static DYN_GR void dyn_apply(s32 h)
 {
     if (h < (s32)g_dyn_minH) h = (s32)g_dyn_minH;
     if (h > (s32)g_dyn_maxH) h = (s32)g_dyn_maxH;
     if ((u32)h == g_dyn_H) return;
     g_dyn_H = (u32)h;
-    dyn_write_mode(b);
-    b->res_compute(DYN_MODE);
-    *b->halo_noq = 1u;
-    b->res_halo_apply();
-    *b->halo_noq = 0u;
-    *b->cur_dynH = g_dyn_H;               /* what the Halo side has (res_switch compares) */
-    dyn_quarter_resize(b);
+    dyn_write_mode();
+    rm_compute_c(g_rm_ctx, DYN_MODE);
+    g_halo_noq = 1u;
+    res_halo_apply_c(g_res_sw_ctx);
+    g_halo_noq = 0u;
+    g_cur_dynH = g_dyn_H;                 /* what the Halo side has (res_switch compares) */
+    dyn_quarter_resize();
     g_resolve_push = 0;
     g_dyn_changes++;
 }
 
-DYN_GR void dyn_set_level_c(s32 h, const struct dyn_bridge *b)
+DYN_GR void dyn_set_level_c(s32 h)
 {
-    dyn_apply(h, b);
+    dyn_apply(h);
 }
 
-/* called inside res_request_for_map (after ui_map_pick): EBX = mode in/out.
- * The map type's DYNAMIC RES setting overrides the requested mode. */
-DYN_GR u32 dyn_request_c(u32 mode, const struct dyn_bridge *b)
+/* Called inside res_request_for_map_c (after ui_map_pick):
+ * the map type's DYNAMIC RES setting overrides the requested mode. */
+DYN_GR u32 dyn_request_c(u32 mode)
 {
     u32 maxH, minH;
     if (!set_dyn) {
@@ -131,63 +114,48 @@ DYN_GR u32 dyn_request_c(u32 mode, const struct dyn_bridge *b)
     g_dyn_maxH = maxH;
     g_dyn_minH = minH;
     g_dyn_H = maxH;                       /* start at MAX (buffers sized for it) */
-    dyn_write_mode(b);
+    dyn_write_mode();
     return DYN_MODE;
 }
 
 /* dyn_test sweep: shot at MAX, every level down to MIN, MAX again */
-DYN_GR void dyn_test_shot_c(const struct dyn_bridge *b)
+DYN_GR void dyn_test_shot_c(void)
 {
-    dyn_apply((s32)g_dyn_maxH, b);
+    dyn_apply((s32)g_dyn_maxH);
     g_dyn_tseq = 1;
     g_dyn_tcount = DYN_TEST_FRAMES;
 }
 
-static DYN_GR void dyn_test_step(const struct dyn_bridge *b)
+static DYN_GR_INL void dyn_test_step(void)
 {
-    b->take_screenshot();
+    g_take_screenshot_fn();
     if (g_dyn_tseq == 2u) {
         g_dyn_tseq = 0;
         return;
     }
     if ((s32)g_dyn_H > (s32)g_dyn_minH) {
-        dyn_apply((s32)g_dyn_H - DYN_STEP, b);
+        dyn_apply((s32)g_dyn_H - DYN_STEP);
     } else {
         g_dyn_tseq = 2;
-        dyn_apply((s32)g_dyn_maxH, b);
+        dyn_apply((s32)g_dyn_maxH);
     }
     g_dyn_tcount = DYN_TEST_FRAMES;
 }
 
 /* Once per frame from present_hook: runs only the ini dyn_test sweep
  * countdown; dynamic resolution scaling is driven by src/gov.c (#1263). */
-DYN_GR void dyn_tick_c(const struct dyn_bridge *b)
+DYN_GR void dyn_tick_c(void)
 {
     if (g_res_cur != DYN_MODE || g_res_pending != 0xFFFFFFFFu || g_loading_override) return;
     if (g_hy_active) return;
-    /* ini dyn_test=1: controller off; the screenshot press shoots the
-     * current level, flips max<->min, and shoots again DYN_TEST_FRAMES later */
     if (g_dyn_test) {
         if (!g_dyn_tcount) return;
         if (--g_dyn_tcount) return;
-        dyn_test_step(b);
+        dyn_test_step();
     }
 }
 
-/* dyn_clock: EAX = TSC low (own label: emu stub) */
-DYN_GR u32 dyn_clock_c(void)
-{
-    return pf_now();
-}
-
-/* clear_front_buffers: new frame buffers come from the pool and hold
- * whatever the previous mode left there; the loading screen (front-buffer
- * feedback) and the screen effects would pick that garbage up. Zero every
- * 1x surface after the back buffer (dev+0x2168, +0x2180, +0x2198 stops at
- * the depth block; AA mode keeps its fronts there too), by their real size
- * (pitch*rows from Size): at 1080 the pitch is 10240 (2560 px), and clearing
- * W*H dwords left a quarter of each surface holding old pool contents
- * (garbage lines flashing between buffers with TB at 1080I). */
+/* clear_front_buffers: zero the flip-chain surfaces by their real size (pitch*rows from Size). */
 DYN_GR void dyn_clear_front_c(void)
 {
     u32 s;

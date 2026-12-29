@@ -351,6 +351,13 @@ __asm__(
     "    movups gw_xmm+96, %xmm6\n"
     "    movups gw_xmm+112, %xmm7\n"
     "    ret\n"
+    ".globl occ_call_xsave\n"
+    ".type occ_call_xsave, @function\n"
+    "occ_call_xsave:\n"
+    "    call  gw_xsave\n"
+    "    call  *%ecx\n"
+    "    jmp   gw_xrest\n"
+    ".size occ_call_xsave, .-occ_call_xsave\n"
 
     ".globl ptl_new_wrap\n"
     "ptl_new_wrap:\n"

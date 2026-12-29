@@ -569,7 +569,7 @@ dec_wrap:
     cmp     byte [g_occ_on], 0
     je      .m1
     or      bl, 1
-.m1:cmp     byte [g_popts_on], 0              ; governor stacking limit = ADAPTIVE QUALITY
+.m1:cmp     byte [OCC_g_popts_on], 0          ; governor stacking limit = ADAPTIVE QUALITY
     je      .m2
     or      bl, 2
 .m2:test    ebx, ebx
@@ -765,9 +765,9 @@ part_wrap:
     cmp     byte [OCC_g_seam_on], 0
     je      .vis_done
     xor     eax, eax                         ; recording precedes gm_post: use this frame's overlay setting
-    cmp     byte [set_pstats], 0
+    cmp     byte [OCC_set_pstats], 0
     setne   al
-    cmp     byte [st_lv], 2
+    cmp     byte [OCC_pf_ov_lv], 2
     jb      .vis_set
     mov     al, 1
 .vis_set:
@@ -1248,7 +1248,7 @@ sphere_scissor:
     movss   [lsc_uy1], xmm0
     cmp     byte [lsc_box], 4                 ; lights keep up to LSC_MK boxes
     jne     .tn
-    test    byte [g_popts_eff], POPT_LTRI
+    test    byte [OCC_g_popts_eff], POPT_LTRI
     jz      .tn
     cmp     byte [g_lgt_mr], 0                ; governor multi-rect always on (HW governor A/B: -0.3..0.8 ms)
     je      .tn

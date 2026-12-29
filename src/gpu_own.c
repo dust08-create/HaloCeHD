@@ -331,6 +331,15 @@ u32 gown_clrfix(void)
     return 1;
 }
 
+/* #55 Wave 1: replaces src/asm/41_clear.asm clr_fix (called from gm_sky_wrap in 40_gpu_timing.asm).
+ * Fast-path returns with zero XMM touch when no colour clear is owed; otherwise brackets gown_clrfix()
+ * with XMM save/restore via occ_call_xsave. */
+extern s32 __attribute__((fastcall)) occ_call_xsave(void *fn);
+GO_GR void clr_fix(void)
+{
+    if (gown_clr_pend) occ_call_xsave((void *)gown_clrfix);
+}
+
 #ifdef DETCTR
 /* after the CPU culler + tiled clr_fix, BEFORE sky/scene. Never consult
  * occ_sky_rects here: a colour-only full-target Clear cannot change occlusion

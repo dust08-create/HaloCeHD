@@ -256,7 +256,7 @@ d32	0x181171:0x192390:OCC_ld_vbl
 d32	0x12EBC:0x0:OCC_ld_slp
 d32	0x6AB79:0x3:shd_t_texsel
 d32	0xBB4E1:0x1F8C80:vbl_hook
-d32	0x7E9AC:0xF3:clr_hook
+d32	0x7E9AC:0xF3:OCC_clr_hook
 d32	0x6C461:0x83042444:scope_wrap
 patch	0x181950:51:e9
 d32	0x181951:0x245C8B53:OCC_settex_hook
@@ -285,7 +285,7 @@ rel32	0x18544D:0x184D80:aa1x_setup_hook
 # task-186: the remaining unconditional symbolic rel32 rows of src/asm/11_patch_table.asm (operand VA = call + 1,
 # stock target and cave symbol as there). The EVT_TABLE/GDI_TABLE abs32 slots stay runtime rows: their VAs
 # (0x20903C / 0x209040 / 0x208938) are in neither the .text nor the .d3d mapping above.
-rel32	0x58DD5:0x353B0:ui_map_load_hook
+rel32	0x58DD5:0x353B0:OCC_ui_map_load_hook
 rel32	0x7EF86:0x185670:present_hook
 rel32	0xBC88D:0x185670:present_hook
 rel32	0x7E98E:0x1817F0:vp_halo_hook
@@ -381,8 +381,8 @@ rel32@PLAYTEST	0x0BD6A0:0x031160:pt_coresave_hook
 # #1072 Slice 4c (task-315): final 6 unconditional rows migrated after PR #1142 section-generic applyBytePatchesFor.
 # Data-table function pointer slots (EVT_TABLE 0x209030, GDI_TABLE 0x208930) -- PM confirm file-backed on stock XBE.
 abs32	0x20903C:0x000CA160:OCC_ui_opts_init
-abs32	0x209040:0x000CA160:mod_opts_save
-abs32	0x208938:0x000C7400:gdi2_dispatch
+abs32	0x209040:0x000CA160:OCC_mod_opts_save
+abs32	0x208938:0x000C7400:OCC_gdi2_dispatch
 # Former [0x170000, 0x180E40) rows (section-generic since PR #1142).
 rel32	0x18014D:0x0A26B0:OCC_sky_draw_hook
 rel32	0x066891:0x182D50:OCC_sky_zenable_hook

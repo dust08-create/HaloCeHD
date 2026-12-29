@@ -7,7 +7,7 @@ Hold the MOD OPTIONS registry and the settings bytes in one place (which options
 ## Owns
 
 `src/ui_opts.c` (#411, slice U1 of #55; D-arch-120): the value lists and their UTF-16 strings, `mod_options` (27 rows of 20 B: label, list id, setting pointer, help table, ini key), `mod_pages` (6 rows of 36 B), `aa_p2i` / `aa_i2p`, `edit_pic_map`, the template names the tag injection verifies (`mod_tmpl_check`, `n_newtag`), every `set_*` byte (one `u8` global each) and `g_ip_en`. No accessors yet: the gate's dead-code check refuses C nothing reaches, so `ui_opt_n` / `key` / `get` / `set` come with the first C caller (the next slices of #55).
-The asm keeps `equ` aliases in `src/asm/20_menu.asm` (the #370 pattern) and the literal counts `MOD_LIST_COUNT` 12, `PAGE_COUNT` 6, `MOD_OPT_COUNT` 27, `K_TOTAL` 133, which `ui_opts.c` mirrors with `_Static_assert`s.
+`src/asm/20_menu.asm` is retired in #55 Wave 1: `src/ui_menu.c` directly owns `ui_map_load_hook` (0x58DD4 stdcall returning `0x353B0`'s scenario datum id, zero static ret cell), `mod_opts_save` (EVT slot 4, fastcall `ret 4` -> `AL = 1`), `gdi2_dispatch` (GDI slot 2, fastcall `ret 0` reading `g_rm_ctx->res_modes` / `ms_ss`), and `st_font_map`; `kernel_init` calls `OCC_ui_boot` directly. Shared ini layout constants (`MOD_OPT_COUNT`, `OPT_SZ`, `AA_LIST_ID`) live in `src/asm/00_header.asm` until Wave 4 retires `ini_load`/`ini_save`.
 
 `src/ui_inject.c` (#412, slice U2 of #55): `ui_boot` (the boot scratch block, `g_ui_scratch`: 0x30000 B = 192 KB of contiguous memory above Halo's fixed tag region, one allocation per boot, never freed) and `ui_inject` (after every map load: on `ui.map` it verifies the 13 templates by name, then with CR0.WP and interrupts off clones the Advanced Controls definitions into 6 pages, appends 131 new tag entries to a copy of the tag array in scratch, patches the profile edit list to 6 items and re-points the tag-array global). State: `g_ui_bump`, `g_ui_inject_status` (0 never, 1 ok, 2 no scratch or tag header, 3 not `ui.map`, 4 template mismatch, 5 out of scratch, 6 already injected: only the array pointer is restored), the template and new-tag data pointers (`g_new_data` 524 B, `g_tmpl_data`, `g_new_isustr` 131 B), `g_page_menu_tag`, `g_help_base`, `g_edit_list_tag`. The asm keeps `mod_menu_boot_init` and `ui_map_load_hook` as stubs that call `OCC_ui_boot` / `OCC_ui_inject`, and `equ` aliases for the state its dispatch code reads.
 
@@ -17,7 +17,7 @@ Files: `src/ui_opts.c`, `src/ui_inject.c`, `src/ui_menu.c`.
 
 ## Does NOT own
 
-`src/asm/20_menu.asm` keeps only stubs, aliases and the map-load hook (module build): `mod_menu_boot_init`, `ui_map_load_hook`, `mod_opts_save`, `gdi2_dispatch`. The ini file format and its writers belong to `src/asm/60_debug_tools.asm` (`ini_save`, `ini_load`) and `src/fsx.c` (filesystem); the playtest ini loop is in `src/playtest/64_playtest.asm`. Readers of the settings (30, 31, 33, 35, 36, 40, 41, 42, 45, 47, 49, 60, 61) use the aliases.
+The ini file format and its writers belong to `src/asm/60_debug_tools.asm` (`ini_save`, `ini_load`) and `src/fsx.c` (filesystem); the playtest ini loop is in `src/playtest/64_playtest.asm`. Remaining asm readers reference `OCC_mod_options`, `OCC_mod_lists`, `OCC_set_*`, and `OCC_pf_ov_lv` directly (`src/asm/20_menu.asm` retired in #55 Wave 1).
 
 ## Entry points and who calls them
 
@@ -57,4 +57,4 @@ Help text is the exception (#55 pay-for): the 68 `h_*` strings are one raw-DEFLA
 
 ## Open questions
 
-`20_menu.asm` (now stubs, aliases and the map-load hook) joins this module when the remaining slices of #55 let the stubs go.
+None (`src/asm/20_menu.asm` retired into `src/ui_menu.c` in #55 Wave 1).

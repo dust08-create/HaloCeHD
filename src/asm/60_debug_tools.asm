@@ -194,9 +194,9 @@ gpu_idle:
 ; ---------------------------------------------------------------------------
 dbg_present_tick:
     pushad
-    call    gov_tick                      ; frame-rate governor / CPU budget
+    call    OCC_gov_tick                  ; frame-rate governor / CPU budget
     call    occ_pub                       ;
-    call    popts_hotkey                  ; menu ADAPTIVE QUALITY / OCCLUSION apply + BACK combos (no BACK+UP)
+    call    OCC_popts_hotkey              ; menu ADAPTIVE QUALITY / OCCLUSION apply + BACK combos (no BACK+UP)
     DEV_BEGIN dev_present
 %ifdef PLAYTEST
     call    pt_tick                       ; bug snapshot in progress (core.bin copy)
@@ -225,13 +225,13 @@ dbg_present_tick:
     inc     ecx
     jmp     .pad
 .shot:
-    cmp     dword [g_dyn_test], 0         ; A/B pair across levels
+    cmp     dword [OCC_g_dyn_test], 0     ; A/B pair across levels
     je      .plain
     cmp     dword [g_res_cur], 6          ; DYN_MODE
     jne     .plain
-    cmp     dword [g_dyn_tcount], 0       ; previous pair still pending
+    cmp     dword [OCC_g_dyn_tcount], 0   ; previous pair still pending
     jne     .nopad
-    call    dyn_test_shot
+    call    OCC_dyn_test_shot_c
     jmp     .nopad
 .plain:
 %ifdef PLAYTEST
@@ -245,8 +245,8 @@ dbg_present_tick:
     mov     dword [g_ini_dirty], 0
     call    ini_save
 .noini:
-    mov     al, [st_lv]                   ; overlay refresh (either overlay)
-    or      al, [set_pstats]
+    mov     al, [OCC_pf_ov_lv]            ; overlay refresh (either overlay)
+    or      al, [OCC_set_pstats]
     jz      .x
     call    stats_tick
 .x: DEV_END dev_present
@@ -295,7 +295,7 @@ pad_held_mask:
 
 ; -> EAX = mask for the configured screenshot keys
 shot_combo_mask:
-    movzx   eax, byte [set_shot]
+    movzx   eax, byte [OCC_set_shot]
     cmp     eax, 3
     jae     .custom
     mov     eax, [shot_presets + eax*4]
@@ -307,23 +307,7 @@ shot_combo_mask:
     mov     eax, BTN_BACK | BTN_BLACK     ; nothing recorded yet
 .r: ret
 
-; called from mod_opts_save: switching to CUSTOM starts the capture
-shot_opt_saved:
-    push    eax
-    movzx   eax, byte [set_shot]
-    cmp     al, [g_shot_prev]
-    mov     [g_shot_prev], al
-    je      .x
-    cmp     eax, 3
-    jne     .x
-    mov     ecx, g_cap_state              ; state, mask, frames, timeout are consecutive
-    mov     dword [ecx], 1                ; wait for all buttons released
-    xor     eax, eax
-    mov     [ecx + 4], eax
-    mov     [ecx + 8], eax
-    mov     dword [ecx + 12], 600         ; ~20 s
-.x: pop     eax
-    ret
+; shot_opt_saved retired to src/clear_hotkey.c (OCC_shot_opt_saved_c, #55 Wave 1).
 
 ; input hook (CALL input_update @0xBD746): while capturing, read the pads for
 ; the capture and then clear Halo's pad state so the game ignores them.
@@ -424,11 +408,11 @@ cap_build_text:
 ALIGN 4
 shot_presets:   dd BTN_BACK | BTN_BLACK, BTN_BACK, BTN_L3 | BTN_R3
 g_shot_custom:  dd 0
-g_shot_prev:    dd 0
-g_cap_state:    dd 0                      ; 0 off, 1 wait release, 2 recording, 3 show result, 4 screenshot-failed line (2 s)
-g_cap_mask:     dd 0
-g_cap_frames:   dd 0
-g_cap_timeout:  dd 0
+g_shot_prev     equ OCC_g_shot_prev
+g_cap_state     equ OCC_g_cap_blk         ; 0 off, 1 wait release, 2 recording, 3 show result, 4 screenshot-failed line (2 s)
+g_cap_mask      equ OCC_g_cap_blk + 4
+g_cap_frames    equ OCC_g_cap_blk + 8
+g_cap_timeout   equ OCC_g_cap_blk + 12
 btn_names:      db 'A', 0, 'B', 0, 'X', 0, 'Y', 0, 'BLACK', 0, 'WHITE', 0, 'LT', 0, 'RT', 0
                 db 'UP', 0, 'DOWN', 0, 'LEFT', 0, 'RIGHT', 0, 'START', 0, 'BACK', 0, 'L3', 0, 'R3', 0
 s_cap_done:     db 'SCREENSHOT KEYS: ', 0
@@ -905,8 +889,8 @@ ini_save:
     cmp     ebx, MOD_OPT_COUNT
     jae     .write
     imul    edx, ebx, OPT_SZ
-    mov     esi, [mod_options + edx + 16]     ; key
-    mov     eax, [mod_options + edx + 8]
+    mov     esi, [OCC_mod_options + edx + 16] ; key
+    mov     eax, [OCC_mod_options + edx + 8]
     movzx   eax, byte [eax]
     call    ini_kv
     inc     ebx
@@ -917,10 +901,10 @@ ini_save:
     call    ini_kv
     ; cpu_slow is boot-only; drop even an explicit line on save.
     mov     esi, k_dyn_test               ; ini-only dynamic-res A/B test
-    mov     eax, [g_dyn_test]
+    mov     eax, [OCC_g_dyn_test]
     call    ini_kv
     mov     esi, k_perf_opts              ; ini-only PERF OPTS disable mask
-    movzx   eax, byte [g_popts_dis]
+    movzx   eax, byte [OCC_g_popts_dis]
     call    ini_kv
     mov     esi, k_shot_max               ; ini-only screenshot count limit (kept across saves)
     mov     eax, [OCC_ss_shot_max]
@@ -971,7 +955,7 @@ ini_load:
     cmp     ebx, MOD_OPT_COUNT
     jae     .skip
     imul    edx, ebx, OPT_SZ
-    mov     edi, [mod_options + edx + 16]
+    mov     edi, [OCC_mod_options + edx + 16]
     push    esi
     call    ini_key
     jnc     .nomatch
@@ -988,16 +972,16 @@ ini_load:
 .numend:
     cmp     eax, SEAM_RETIRED_IDX             ; an AA row's 10 (the retired SEAM ADAPTIVE) loads as SEAM (9); the next save writes 9
     jne     .nr10
-    cmp     dword [mod_options + edx + 4], AA_LIST_ID
+    cmp     dword [OCC_mod_options + edx + 4], AA_LIST_ID
     jne     .nr10
     mov     al, SEAM_IDX
 .nr10:
     ; clamp to list count
-    mov     ecx, [mod_options + edx + 4]
-    mov     ecx, [mod_lists + ecx*4]
+    mov     ecx, [OCC_mod_options + edx + 4]
+    mov     ecx, [OCC_mod_lists + ecx*4]
     cmp     eax, [ecx]
     jae     .nomatch
-    mov     ecx, [mod_options + edx + 8]
+    mov     ecx, [OCC_mod_options + edx + 8]
     mov     [ecx], al
 .nomatch:
     pop     esi
@@ -1076,7 +1060,7 @@ ini_extra_load:
     sub     eax, '0'
     cmp     eax, 9
     ja      .no3
-    mov     [g_dyn_test], eax
+    mov     [OCC_g_dyn_test], eax
 .no3:pop    esi
     ; perf_disable=<mask 0..63> (ini only, ): PERF OPTS bits to keep OFF
     ; (a disable mask, so options added later default ON; wrote
@@ -1095,11 +1079,11 @@ ini_extra_load:
     ja      .d1
     imul    eax, eax, 10
     add     eax, edx
-.d1:mov     [g_popts_dis], al
-    mov     ah, POPT_ALL
+.d1:mov     [OCC_g_popts_dis], al
+    mov     ah, 0xFE                          ; POPT_ALL
     not     al
     and     al, ah
-    mov     [g_popts_mask], al
+    mov     [OCC_g_popts_mask], al
     call    OCC_gov_glue_popts
 .no4:pop    esi
     ; shot_max=<1..9999> (ini only, ): screenshots kept in D:\screenshots (default 250)
@@ -1131,7 +1115,7 @@ ini_extra_load:
     jne     .s
     jmp     .l
 .done:
-    mov     al, [set_shot]                ; no capture for the value loaded at boot
+    mov     al, [OCC_set_shot]            ; no capture for the value loaded at boot
     mov     [g_shot_prev], al
     popad
     ret
@@ -1253,7 +1237,7 @@ s_ini_head:    db '; Halo HD mod settings (values are list indices, see mod menu
 %ifdef DEVFLAV
 ; Same source pointers as tl_src; also wired for plain playtest (no TELEM boot).
 dev_boot:
-    mov dword [OCC_dev_wait_all], g_wait_all
+    mov dword [OCC_dev_wait_all], OCC_g_wait_all
     mov dword [OCC_dev_pw_wait], g_pw_wait
     mov dword [OCC_dev_wait_run], g_wait_run
     mov dword [OCC_dev_tsc_us], g_tsc_per_us

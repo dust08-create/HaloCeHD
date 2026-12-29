@@ -145,7 +145,8 @@ void pf_cal_boot(void)
     if (r) { pf_tsc_us = r; pf_cal_ok = 1; }
 }
 /* the fallback (was asm tsc_calibrate, same rules): cycles per us from the kernel tick (ms, the PIT clock interrupt: CPU-speed independent) over 1 to 2.5 s, accepted 300..4000;
- * a longer gap restarts it (the TSC low dword wraps in 3 s at 1.4 GHz). Called from the present hook and dyn_tick through the asm wrapper; it does nothing when the boot measurement worked. */
+ * a longer gap restarts it (the TSC low dword wraps in 3 s at 1.4 GHz). Called directly from present_hook (general-regs-only: no XMM touch); it does nothing when the boot measurement worked. */
+__attribute__((target("general-regs-only")))
 void pf_cal_tick(void)
 {
     static u32 t0, c0;

@@ -87,6 +87,8 @@ RES_MODE_COUNT equ ($ - res_modes) / RM_SIZE
     ; exactly like 480P WIDE (hybrid), HUD/UI at 720p.
 res_mode_dyn:
     dd 1280,  720, 0x51, 1, 6, 1280,  720, 1, 0x20000, 0   ; 6 DYNAMIC
+    times (res_mode_dyn - res_modes - DYN_MODE * RM_SIZE) db 0
+    times (DYN_MODE * RM_SIZE - (res_mode_dyn - res_modes)) db 0
     ; 7 = 1080I FIELD (#1189): 1920x540 @ 60 Hz field-rendered into standard SMPTE 274M 1080i signal
     ; (ana=2 -> 2:1 vertical stretch, 0x1EE700=0.25f 16:9 FOV, 1x CRTC stride, 60 FPS + VSYNC ON locked)
 res_mode_1080f:
@@ -383,31 +385,7 @@ res_boot_init:
     popad
     ret
 
-; ---------------------------------------------------------------------------
-; res_request_for_map: pick MENU/SP/MP setting by current map type -> pending
-; ---------------------------------------------------------------------------
-res_request_for_map:
-    cmp     dword [g_loading_override], 0
-    je      .go
-    mov     dword [g_loading_req], 1      ; apply when the loading screen ends
-    ret
-.go:
-    pushad
-    call    OCC_ui_map_pick               ; src/ui_opts.c: res | msaa << 8
-    push    eax
-    push    rm_ctx
-    call    OCC_rm_pick_mode_c
-    add     esp, 8
-    mov     ebx, eax
-    call    dyn_request                   ; register-in/out EBX
-    call    D3D_GETDISPCAPS
-    push    eax
-    push    ebx
-    push    rm_ctx
-    call    OCC_rm_finish_req_c
-    add     esp, 12
-    popad
-    ret
+; res_request_for_map retired to src/res_modes.c (OCC_res_request_for_map_c, #55 Wave 1).
 g_ir_flip:       db 1                     ; governor IR modes without MSAA present by flip (see res_compute)
 ALIGN 4
 g_res_caps:      dd 0
