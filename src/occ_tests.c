@@ -188,7 +188,6 @@ static u32 obj_rect0(const float *datum, const s32 *vp, s32 *rc)
     fx0 = (ix - t - tx0) * sxk; fx1 = (ix + t - tx0) * sxk;
     fy0 = (ty1 - iy - t) * syk; fy1 = (ty1 - iy + t) * syk;
     if (fx1 < -2.0f || fy1 < -2.0f || fx0 > (float)OW + 2.0f || fy0 > (float)OH + 2.0f) { occ_st.frust++; occ_st.occl++; return 1; }   /* off screen */
-    if (!hiz_v2_query_occ_box(fx0, fy0, fx1, fy1, QK * izn)) { occ_st.occl++; return 1; }
     qn = QK * izn * 1.02f + 2.0f;
     if (qn >= 65535.0f) return 0;
     need = (u32)(int)qn;
@@ -197,7 +196,7 @@ static u32 obj_rect0(const float *datum, const s32 *vp, s32 *rc)
     x0 = clampi(floori(fx0) - 1, 0, OW - 1); x1 = clampi(floori(fx1) + 1, 0, OW - 1);
     y0 = clampi(floori(fy0) - 1, 0, OH - 1); y1 = clampi(floori(fy1) + 1, 0, OH - 1);
     vx0 = OW; vx1 = -1; vy0 = OH; vy1 = -1;
-    if (!hiz_ok) {
+    if (!hiz_ok || !hiz_min) {
         ZB_NEED();                               /* #1206 Slice D: lazy buffer clear */
         for (y = y0; y <= y1; y++) {             /* per row: first / last visible texel */
             const u16 *row = occ_zb + y * OW;
@@ -210,8 +209,9 @@ static u32 obj_rect0(const float *datum, const s32 *vp, s32 *rc)
             if (vy0 == OH) vy0 = y;
             vy1 = y;
         }
-    } else {                                     /* per TILE (the result is a bounding rect): all nearer
-                                                  * -> nothing; all open (nearest texel not nearer) -> its whole part;
+    } else if (hiz_query_pyr(x0, y0, x1, y1, need, hiz_min, hiz_max) != 1) {
+                                                 /* per TILE (the result is a bounding rect): O(1) pyramid early-out above;
+                                                  * all nearer -> nothing; all open -> its whole part;
                                                   * mixed -> its rows, unless its part is inside the rect already */
         int tx, ty;
         for (ty = y0 >> 3; ty <= y1 >> 3; ty++)

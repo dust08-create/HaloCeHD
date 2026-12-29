@@ -476,7 +476,8 @@ int  export_query(int x0, int y0, int x1, int y1, u32 need, const u16 *mn, const
 		}
 	}
 
-	// Part B: Verify occ_hiz_pyr 48 KiB 4KB-aligned RELOCATABLE_CPU contract lifecycle against real src/memory.c.
+	// Part B: Verify occ_hiz_pyr (STEPPED 0..48 KiB, no MEM_FLAG_FENCE_DEFER), occ_rng (STEPPED 0..28 KiB),
+	// and occ_fxs (ARENA 6..6..8 KiB MEM_LIFE_FRAME) lifecycles against real src/memory.c.
 	memDriver := `
 #define H7_MEMORY_HOSTTEST 1
 #include <stdint.h>
@@ -490,12 +491,16 @@ int  export_query(int x0, int y0, int x1, int y1, u32 need, const u16 *mn, const
 #define HIZ_PYR_BYTES  (HIZ_PYR_TEXELS * 4u)
 #define HIZ_PYR_ALLOC  (48u << 10)
 #define HIZ_L3_OFF     11520u
+#define OCC_RNG_BYTES  (28u << 10)
+#define OCC_FXS_BYTES  (6u << 10)
 
-static mem_handle_t occ_h_hiz_pyr;
+static mem_handle_t occ_h_hiz_pyr, occ_h_rng, occ_h_fxs;
 static u16 *hiz_min, *hiz_max, *hiz, *hizx;
+static void *rng_ptr, *fxs_ptr;
 static u32 hiz_ok;
 
-MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 0u, HIZ_PYR_ALLOC, HIZ_PYR_ALLOC, 0u, MEM_FLAG_FENCE_DEFER | 70u, 0u, PQ_CULL);
+MEM_CLIENT_CHECK(MEM_PROFILE_STEPPED, MEM_LIFE_MAP, 0u, HIZ_PYR_ALLOC, HIZ_PYR_ALLOC, HIZ_PYR_ALLOC, 70u, 0u, PQ_CULL);
+MEM_CLIENT_CHECK(MEM_PROFILE_STEPPED, MEM_LIFE_MAP, 0u, OCC_RNG_BYTES, OCC_RNG_BYTES, OCC_RNG_BYTES, 75u, 0u, PQ_CULL);
 
 static void occ_hiz_pyr_rebind(void *base, uint32_t granted, void *ctx)
 {
@@ -518,23 +523,54 @@ static void occ_hiz_pyr_sync(u32 active)
         else occ_hiz_pyr_rebind(0, 0u, 0);
         return;
     }
+    if (occ_h_hiz_pyr.id && !hiz_min) mem_release(&occ_h_hiz_pyr);
     if (!occ_h_hiz_pyr.id) {
         static const mem_client_desc_t d = {
             .contract = {
-                .req = { 0xC112u, 4096u, 0u, HIZ_PYR_ALLOC, HIZ_PYR_ALLOC, MEM_FLAG_FENCE_DEFER | 70u,
+                .req = { 0xC112u, 4096u, 0u, HIZ_PYR_ALLOC, HIZ_PYR_ALLOC, 70u,
                          (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
-                .step_bytes = 0u, .profile = (u8)MEM_PROFILE_CONTINUOUS,
+                .step_bytes = HIZ_PYR_ALLOC, .profile = (u8)MEM_PROFILE_STEPPED,
                 .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
             },
-            .fixed_hdr_bytes = 0u, .elem_bytes = 1u, .grow_quantum = 4096u, .disk_max_bytes = 0u,
+            .fixed_hdr_bytes = 0u, .elem_bytes = 1u, .grow_quantum = HIZ_PYR_ALLOC, .disk_max_bytes = 0u,
             .on_rebind = occ_hiz_pyr_rebind, .ctx = 0, .client_id = 0xC112u,
             .pf_stage = PQ_CULL, .domain = GOV_DOM_CPU_CACHE, .base_prio = 70u, .reserved = { 0, 0, 0 }
         };
         (void)mem_bind_client(&occ_h_hiz_pyr, &d);
-    } else if (mem_pending_shrink(&occ_h_hiz_pyr)) {
-        mem_release(&occ_h_hiz_pyr);
     } else {
         (void)mem_need(&occ_h_hiz_pyr, HIZ_PYR_BYTES);
+    }
+}
+
+static void occ_rng_rebind(void *base, uint32_t granted, void *ctx)
+{
+    (void)ctx;
+    rng_ptr = (base && granted >= OCC_RNG_BYTES) ? base : 0;
+}
+
+static void occ_rng_sync(u32 active)
+{
+    if (!active) {
+        if (occ_h_rng.id) mem_release(&occ_h_rng);
+        else occ_rng_rebind(0, 0u, 0);
+        return;
+    }
+    if (occ_h_rng.id && !rng_ptr) mem_release(&occ_h_rng);
+    if (!occ_h_rng.id) {
+        static const mem_client_desc_t d = {
+            .contract = {
+                .req = { 0xC115u, 64u, 0u, OCC_RNG_BYTES, OCC_RNG_BYTES, 75u,
+                         (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
+                .step_bytes = OCC_RNG_BYTES, .profile = (u8)MEM_PROFILE_STEPPED,
+                .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
+            },
+            .fixed_hdr_bytes = 0u, .elem_bytes = 1u, .grow_quantum = OCC_RNG_BYTES, .disk_max_bytes = 0u,
+            .on_rebind = occ_rng_rebind, .ctx = 0, .client_id = 0xC115u,
+            .pf_stage = PQ_CULL, .domain = GOV_DOM_CPU_CACHE, .base_prio = 75u, .reserved = { 0, 0, 0 }
+        };
+        (void)mem_bind_client(&occ_h_rng, &d);
+    } else {
+        (void)mem_need(&occ_h_rng, OCC_RNG_BYTES);
     }
 }
 
@@ -542,30 +578,51 @@ int main(void)
 {
     /* Main menu: 0 B allocated */
     occ_hiz_pyr_sync(0u);
-    if (occ_h_hiz_pyr.id != 0u || hiz_min != 0 || mem_stat_current()->used_bytes != 0u) return 1;
+    occ_rng_sync(0u);
+    if (occ_h_hiz_pyr.id != 0u || hiz_min != 0 || occ_h_rng.id != 0u || rng_ptr != 0 || mem_stat_current()->used_bytes != 0u) return 1;
 
-    /* Active gameplay: 48 KiB 4KB-aligned, L3 alias exact */
+    /* Active gameplay: occ_hiz_pyr 48 KiB 4KB-aligned STEPPED + occ_rng 28 KiB STEPPED (no Z: disk, no FENCE_DEFER) */
     occ_hiz_pyr_sync(1u);
+    occ_rng_sync(1u);
     if (!occ_h_hiz_pyr.id || occ_h_hiz_pyr.granted_bytes != HIZ_PYR_ALLOC) return 2;
     if (((uintptr_t)hiz_min & 4095u) != 0u) return 3;
     if (hiz != hiz_min + HIZ_L3_OFF || hizx != hiz_max + HIZ_L3_OFF) return 4;
     if ((uintptr_t)(hiz_max + HIZ_PYR_TEXELS) - (uintptr_t)hiz_min != HIZ_PYR_BYTES) return 5;
+    if (!occ_h_rng.id || occ_h_rng.granted_bytes != OCC_RNG_BYTES || !rng_ptr) return 6;
+    if (mem_is_disk_backed(&occ_h_hiz_pyr) || mem_is_disk_backed(&occ_h_rng)) return 7;
 
-    /* Steady frame: live mem_need(48960) succeeds without losing alignment */
+    /* Transient per-frame occ_fxs (MEM_LIFE_FRAME ARENA 6..6..8 KiB): acquired per frame and released before mem_frame_tick */
+    {
+        mem_contract_t c = {
+            .req = { 0xC113u, 64u, OCC_FXS_BYTES, OCC_FXS_BYTES, 8u << 10, 0u, (u8)MEM_LIFE_FRAME, (u8)MEM_CLASS_ARENA, (u8)MEM_OOM_DEGRADE, 0 },
+            .step_bytes = 0u, .profile = (u8)MEM_PROFILE_ARENA, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
+        };
+        if (mem_acquire(&c, &occ_h_fxs) > (u32)MEM_ST_DEGRADED || occ_h_fxs.granted_bytes < OCC_FXS_BYTES) return 8;
+        fxs_ptr = (void *)(uintptr_t)occ_h_fxs.base_addr;
+        fxs_ptr = 0;
+        mem_release(&occ_h_fxs);
+    }
+    mem_frame_tick();
+    if (mem_frame_leak_count() != 0u) return 9;
+
+    /* Steady frame: live mem_need() succeeds without losing alignment */
     hiz_ok = 1u;
     occ_hiz_pyr_sync(1u);
-    if (!hiz_min || occ_h_hiz_pyr.granted_bytes != HIZ_PYR_ALLOC) return 6;
+    occ_rng_sync(1u);
+    if (!hiz_min || occ_h_hiz_pyr.granted_bytes != HIZ_PYR_ALLOC || !rng_ptr) return 10;
 
-    /* Map unload (mem_map_end): releases to 0 B and clears pointers + hiz_ok */
-    if (mem_map_end() != 1u) return 7;
-    if (occ_h_hiz_pyr.id != 0u || hiz_min != 0 || hiz != 0 || hizx != 0 || hiz_ok != 0u) return 8;
-    if (mem_stat_current()->used_bytes != 0u) return 9;
+    /* Map unload (mem_map_end): releases both MEM_LIFE_MAP contracts to 0 B and clears pointers + hiz_ok */
+    if (mem_map_end() != 2u) return 11;
+    if (occ_h_hiz_pyr.id != 0u || hiz_min != 0 || hiz != 0 || hizx != 0 || hiz_ok != 0u) return 12;
+    if (occ_h_rng.id != 0u || rng_ptr != 0 || mem_stat_current()->used_bytes != 0u) return 13;
 
     /* Re-acquire on next map, then release on main menu */
     occ_hiz_pyr_sync(1u);
-    if (!occ_h_hiz_pyr.id || !hiz_min) return 10;
+    occ_rng_sync(1u);
+    if (!occ_h_hiz_pyr.id || !hiz_min || !occ_h_rng.id || !rng_ptr) return 14;
     occ_hiz_pyr_sync(0u);
-    if (occ_h_hiz_pyr.id != 0u || hiz_min != 0 || mem_stat_current()->used_bytes != 0u) return 11;
+    occ_rng_sync(0u);
+    if (occ_h_hiz_pyr.id != 0u || hiz_min != 0 || occ_h_rng.id != 0u || rng_ptr != 0 || mem_stat_current()->used_bytes != 0u) return 15;
 
     puts("ok");
     return 0;

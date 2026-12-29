@@ -250,17 +250,13 @@ static void raster(const float *a, const float *b, const float *c)
     }
 }
 
-/* #1376 Slice 2: 4-level dual min+max Hi-Z mip pyramid (L1 128x72 -> L2 64x36 -> L3 32x18 -> L4 16x9).
+/* #1376: Single authoritative 4-level dual min+max Hi-Z mip pyramid (L1 128x72 -> L2 64x36 -> L3 32x18 -> L4 16x9).
  * Total: 12,240 u16 per plane x 2 planes = 48,960 B inside one 48 KiB (49,152 B, 4 KB-aligned)
- * RELOCATABLE_CPU allocation (`occ_hiz_pyr`, zero static .bss, released on map unload / main menu).
+ * RELOCATABLE_CPU STEPPED (0..48 KiB) allocation (`occ_hiz_pyr`, zero static .bss, released on map unload / menu / OOM).
  * L3 (32x18 @ offset 11,520) aliases legacy hiz/hizx so occ_sky_rects / occ_clear_tiles ABI is intact. */
 #define TS 8
 #define TW (OW / TS)
 #define TH (OH / TS)
-#define HIZ_PYR_TEXELS 12240u                 /* 9216 + 2304 + 576 + 144 */
-#define HIZ_PYR_BYTES  (HIZ_PYR_TEXELS * 4u)  /* 48,960 B actual (min + max planes) */
-#define HIZ_PYR_ALLOC  (48u << 10)            /* 49,152 B (48 KiB, 4 KB-aligned) */
-#define HIZ_L3_OFF     11520u                 /* L1 (9216) + L2 (2304) */
 static u16 *hiz_min;                          /* L1..L4 min_q pyramid (12,240 u16) */
 static u16 *hiz_max;                          /* L1..L4 max_q pyramid (12,240 u16) */
 static u16 *hiz;                              /* L3 (32x18) alias: &hiz_min[11520] */
@@ -457,10 +453,11 @@ void occ_hiz_build(void)
     if (hiz_min) {
         occ_hiz_build_pyr(occ_zb, hiz_min, hiz_max);
         hiz_ok = 1;
+        hiz_v2_bind_pyr(hiz_min, hiz_max, 1u);
     } else {
         hiz_ok = 0;
+        hiz_v2_bind_pyr(0, 0, 0u);
     }
-    hiz_v2_ingest_zb(occ_zb);
     d = PF_CLOSE(CULL, t0);
     occ_st.c_hiz += d;
 }

@@ -141,24 +141,24 @@ void occ_obj_sort(u32 n1)
             u32 k, rem = (u32)(n - i) > 4u ? 4u : (u32)(n - i), mask;
             for (k = 0u; k < 4u; k++) {
                 const float *o = (k < rem) ? (const float *)(*(const u32 *)(tab + 8u + (l[i + (int)k] & 0xFFFFu) * 12u)) : 0;
-                batch.x0[k] = 0.0f; batch.y0[k] = 0.0f; batch.x1[k] = 63.0f; batch.y1[k] = 31.0f;
-                batch.min_z[k] = 0u; batch.near_clip[k] = 1u;
+                batch.x0[k] = 0.0f; batch.y0[k] = 0.0f; batch.x1[k] = 255.0f; batch.y1[k] = 143.0f;
+                batch.need_q[k] = 0xFFFFu; batch.near_clip[k] = 1u;
                 if (o) {
                     float r = o[0x5C / 4], v[3];
                     if (r > 0.0f && r < 1000.0f) {
                         view(o + 0x50 / 4, v);
                         if (v[2] + r < 0.0f) {
-                            batch.x0[k] = 64.0f; batch.x1[k] = 64.0f; batch.min_z[k] = 0xFFFFu; batch.near_clip[k] = 0u;
+                            batch.x0[k] = 256.0f; batch.x1[k] = 256.0f; batch.need_q[k] = 0u; batch.near_clip[k] = 0u;
                         } else if (v[2] - r >= ZN) {
                             float iz = 1.0f / v[2], ix = v[0] * iz, iy = v[1] * iz;
                             float izn = 1.0f / (v[2] - r), t = r * izn;
                             float qn = QK * izn * 1.02f + 2.0f;
                             if (qn < 65535.0f && qn >= 0.0f) {
-                                batch.x0[k] = ((ix - t - tx0) * sxk - 1.0f) * 0.25f;
-                                batch.x1[k] = ((ix + t - tx0) * sxk + 1.0f) * 0.25f;
-                                batch.y0[k] = ((ty1 - iy - t) * syk - 1.0f) * (32.0f / 144.0f);
-                                batch.y1[k] = ((ty1 - iy + t) * syk + 1.0f) * (32.0f / 144.0f);
-                                batch.min_z[k] = (u16)(65535u - (u32)(int)qn);
+                                batch.x0[k] = (ix - t - tx0) * sxk - 1.0f;
+                                batch.x1[k] = (ix + t - tx0) * sxk + 1.0f;
+                                batch.y0[k] = (ty1 - iy - t) * syk - 1.0f;
+                                batch.y1[k] = (ty1 - iy + t) * syk + 1.0f;
+                                batch.need_q[k] = (u16)(int)qn;
                                 batch.near_clip[k] = 0u;
                             }
                         }
@@ -184,7 +184,7 @@ void occ_obj_sort(u32 n1)
 #define FX_R 1.0f
 #define FX_N 384
 #define TR_BASE (*(const u32 *)0x2E34B8)
-_Static_assert(FX_N * 4u * sizeof(float) <= HIZ_CACHE_PRIORS_OFF - HIZ_CACHE_FXS_OFF, "fxs fits occ_v2_cache");
+_Static_assert(FX_N * 4u * sizeof(float) == (6u << 10), "occ_fxs is 6 KiB exact");
 static float (*fxs)[4];
 static u16 fxs_stamp[FX_N];                       /* #1206 Slice D: u16 (window id & 0xFFFF; occ_fx_stamps_wrap zeroes them when the id wraps) */
 static __attribute__((target("no-sse,no-mmx"))) void occ_fx_stamps_wrap(void) { u32 i; for (i = 0; i < FX_N; i++) fxs_stamp[i] = 0; }

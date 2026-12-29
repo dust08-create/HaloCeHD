@@ -414,15 +414,16 @@ extern u8 set_pstats;
 #if defined(TELEM) || defined(PLAYTEST)
 void *__attribute__((stdcall)) dv_pool_alloc(u32 n);
 #endif
-static mem_handle_t occ_h_zb, occ_h_log, occ_h_cbuf, occ_h_hiz_pyr;
+static mem_handle_t occ_h_zb, occ_h_log, occ_h_cbuf, occ_h_fxs, occ_h_hiz_pyr;
 static u32 occ_frame_t0;
-MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 0u, HIZ_PYR_ALLOC, HIZ_PYR_ALLOC, 0u, MEM_FLAG_FENCE_DEFER | 70u, 0u, PQ_CULL);
+MEM_CLIENT_CHECK(MEM_PROFILE_STEPPED, MEM_LIFE_MAP, 0u, HIZ_PYR_ALLOC, HIZ_PYR_ALLOC, HIZ_PYR_ALLOC, 70u, 0u, PQ_CULL);
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")
 static void occ_hiz_pyr_rebind(void *base, uint32_t granted, void *ctx)
 {
     (void)ctx;
     hiz_ok = 0;
+    hiz_v2_bind_pyr(0, 0, 0u);
     if (!base || granted < HIZ_PYR_BYTES) {
         hiz_min = 0; hiz_max = 0; hiz = 0; hizx = 0;
         return;
@@ -439,21 +440,20 @@ static void occ_hiz_pyr_sync(u32 active)
         else occ_hiz_pyr_rebind(0, 0u, 0);
         return;
     }
+    if (occ_h_hiz_pyr.id && !hiz_min) mem_release(&occ_h_hiz_pyr);
     if (!occ_h_hiz_pyr.id) {
         static const mem_client_desc_t d = {
             .contract = {
-                .req = { 0xC112u, 4096u, 0u, HIZ_PYR_ALLOC, HIZ_PYR_ALLOC, MEM_FLAG_FENCE_DEFER | 70u,
+                .req = { HIZ_V2_ID_PYR, 4096u, 0u, HIZ_PYR_ALLOC, HIZ_PYR_ALLOC, 70u,
                          (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
-                .step_bytes = 0u, .profile = (u8)MEM_PROFILE_CONTINUOUS,
+                .step_bytes = HIZ_PYR_ALLOC, .profile = (u8)MEM_PROFILE_STEPPED,
                 .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
             },
-            .fixed_hdr_bytes = 0u, .elem_bytes = 1u, .grow_quantum = 4096u, .disk_max_bytes = 0u,
-            .on_rebind = occ_hiz_pyr_rebind, .ctx = 0, .client_id = 0xC112u,
+            .fixed_hdr_bytes = 0u, .elem_bytes = 1u, .grow_quantum = HIZ_PYR_ALLOC, .disk_max_bytes = 0u,
+            .on_rebind = occ_hiz_pyr_rebind, .ctx = 0, .client_id = (u16)HIZ_V2_ID_PYR,
             .pf_stage = PQ_CULL, .domain = GOV_DOM_CPU_CACHE, .base_prio = 70u, .reserved = { 0, 0, 0 }
         };
         (void)mem_bind_client(&occ_h_hiz_pyr, &d);
-    } else if (mem_pending_shrink(&occ_h_hiz_pyr)) {
-        mem_release(&occ_h_hiz_pyr);
     } else {
         (void)mem_need(&occ_h_hiz_pyr, HIZ_PYR_BYTES);
     }
@@ -529,12 +529,24 @@ u32 occ_mem_prep(void)
             occ_cbuf_max = (occ_h_cbuf.granted_bytes >> 1) - 8u;
         }
     }
+    if (!fxs) {
+        mem_contract_t c = {
+            .req = { HIZ_V2_ID_FXS, 64u, (u32)(FX_N * 16u), (u32)(FX_N * 16u), 8u << 10, 0u, (u8)MEM_LIFE_FRAME, (u8)MEM_CLASS_ARENA, (u8)MEM_OOM_DEGRADE, 0 },
+            .step_bytes = 0u, .profile = (u8)MEM_PROFILE_ARENA, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
+        };
+        if (mem_acquire(&c, &occ_h_fxs) <= (u32)MEM_ST_DEGRADED && occ_h_fxs.base_addr && occ_h_fxs.granted_bytes >= (u32)(FX_N * 16u)) {
+            occ_objects_bind_fxs((void *)(uintptr_t)occ_h_fxs.base_addr);
+        } else if (occ_h_fxs.id) {
+            mem_release(&occ_h_fxs);
+        }
+    }
     occ_scenery_mem_init();
     occ_level_mem_init();
     occ_objects_mem_init();
     {
         u32 occ_active = (u32)(g_occ_on != 0u && *(volatile u16 *)STK_MAP_TYPE != 2u);
         occ_hiz_pyr_sync(occ_active);
+        occ_cull_mem_sync(occ_active);
         (void)hiz_v2_mem_sync(occ_active, pbc_mapgen, HIZ_CACHE_TARGET_BYTES);
     }
     pbj_shrink_poll();                    /* #1206 Slice D: once a frame, not on every draw */
@@ -574,14 +586,17 @@ void occ_arena_end_frame(void)
     occ_life_emit(&occ_h_zb, 0xC100u, occ_h_zb.granted_bytes, dur_us);
     occ_life_emit(&occ_h_log, 0xC101u, occ_log_peak * (u32)sizeof(struct ulog), dur_us);
     occ_life_emit(&occ_h_cbuf, 0xC102u, occ_cbuf_peak * 2u, dur_us);
+    occ_life_emit(&occ_h_fxs, HIZ_V2_ID_FXS, occ_h_fxs.granted_bytes, dur_us);
     occ_life_emit(&sc_h_scr, 0xC103u, sc_scr_peak, dur_us);
     occ_frame_t0 = 0u; occ_log_peak = 0u; occ_cbuf_peak = 0u; sc_scr_peak = 0u;
-    /* #1206 Slice 5: requester explicitly releases all MEM_LIFE_FRAME contracts (occ_zb + frame arena = 344 KB) for immediate aliasing */
+    /* #1206 Slice 5 + #1376: requester explicitly releases all MEM_LIFE_FRAME contracts for immediate aliasing */
     occ_zb = 0; zb_clr = 0; occ_zb_dirty = 0;
     occ_log = 0; occ_log_cap = 0; occ_cbuf = 0; occ_cbuf_max = 0;
+    occ_objects_bind_fxs(0);
     mem_release(&occ_h_zb);
     mem_release(&occ_h_log);
     mem_release(&occ_h_cbuf);
+    mem_release(&occ_h_fxs);
     occ_scenery_arena_end();
 }
 #pragma GCC pop_options

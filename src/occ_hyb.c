@@ -1341,7 +1341,7 @@ u32 hyb_collect(void)
 	}
 	occ_hiz_build_pyr(occ_zb, hiz_min, hiz_max);
 	zb_clr = occ_zb; occ_zb_dirty = 0; hiz_ok = 1;
-	hiz_v2_ingest_zb(occ_zb);
+	hiz_v2_bind_pyr(hiz_min, hiz_max, 1u);
 	hyb_used = 1; HY_ST_INC(H_USED); hy_code(HC_USED);
 	if (hp.scn_ok) { hyb_scn_used = 1; HY_ST_INC(H_SCN_USED); }   /* #1206 Slice B: occ_scen_raster only builds the hi-Z */
 	hy_rb_cyc = PF_CLOSE(CULL_HYB, t0);

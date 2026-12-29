@@ -327,7 +327,6 @@ static u32 range_class(const float *b)
     if (n) return n == 1u;                              /* 1: wholly behind the camera; 2: crosses the near plane */
     x0 = o[0]; y0 = o[1]; x1 = o[2]; y1 = o[3]; qf = o[5];
     rtype = 1;
-    if (!hiz_v2_query_occ_box(x0, y0, x1, y1, o[4])) return 1;
     if (box_hidden0(x0, y0, x1, y1, o[4])) return 1;
     if (!hiz_ok) return 0;
     if (x0 < -2.0f || y0 < -2.0f || x1 > (float)OW + 2.0f || y1 > (float)OH + 2.0f) return 0;   /* (keep per-tri frustum culling) */

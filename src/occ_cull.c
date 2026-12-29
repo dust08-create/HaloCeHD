@@ -17,8 +17,11 @@ OCC_HOT_BEGIN                              /* #1206 Slice D: -O2 up to the end o
  * ------------------------------------------------------------------------------------ */
 #define MAXR 1024
 struct range { u16 *idx; u32 ntri; const u8 *vb; u32 stride; u32 vcount; u16 *cidx; u32 cn; };
-_Static_assert(sizeof(struct range) * MAXR <= HIZ_CACHE_FXS_OFF, "rng fits occ_v2_cache");
+#define OCC_RNG_BYTES (MAXR * (u32)sizeof(struct range)) /* 28,672 B = 28 KiB exact */
+_Static_assert(OCC_RNG_BYTES == (28u << 10), "occ_rng is 28 KiB exact");
 static struct range *rng;
+static mem_handle_t occ_h_rng;
+MEM_CLIENT_CHECK(MEM_PROFILE_STEPPED, MEM_LIFE_MAP, 0u, OCC_RNG_BYTES, OCC_RNG_BYTES, OCC_RNG_BYTES, 75u, 0u, PQ_CULL);
 static u32 nrng;
 static u8 occ_rng_alpha[MAXR];            /* the range's shader is alpha tested (SEAM leaves those to stage 5) */
 struct ulog { u16 *p; u16 a, b, c, pad; };
@@ -381,14 +384,48 @@ static void occ_cull_bind_rng(void *p)
 #endif
         return;
     }
-    if (!rng) memset(p, 0, MAXR * (u32)sizeof(struct range));
+    if (!rng) memset(p, 0, OCC_RNG_BYTES);
     rng = (struct range *)p;
+}
+static void occ_rng_rebind(void *base, uint32_t granted, void *ctx)
+{
+    (void)ctx;
+    if (!base || granted < OCC_RNG_BYTES) {
+        occ_cull_bind_rng(0);
+        return;
+    }
+    occ_cull_bind_rng(base);
+}
+static void occ_cull_mem_sync(u32 active)
+{
+    if (!active) {
+        if (occ_h_rng.id) mem_release(&occ_h_rng);
+        else occ_cull_bind_rng(0);
+        return;
+    }
+    if (occ_h_rng.id && !rng) mem_release(&occ_h_rng);
+    if (!occ_h_rng.id) {
+        static const mem_client_desc_t d = {
+            .contract = {
+                .req = { HIZ_V2_ID_RNG, 64u, 0u, OCC_RNG_BYTES, OCC_RNG_BYTES, 75u,
+                         (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
+                .step_bytes = OCC_RNG_BYTES, .profile = (u8)MEM_PROFILE_STEPPED,
+                .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
+            },
+            .fixed_hdr_bytes = 0u, .elem_bytes = 1u, .grow_quantum = OCC_RNG_BYTES, .disk_max_bytes = 0u,
+            .on_rebind = occ_rng_rebind, .ctx = 0, .client_id = (u16)HIZ_V2_ID_RNG,
+            .pf_stage = PQ_CULL, .domain = GOV_DOM_CPU_CACHE, .base_prio = 75u, .reserved = { 0, 0, 0 }
+        };
+        (void)mem_bind_client(&occ_h_rng, &d);
+    } else {
+        (void)mem_need(&occ_h_rng, OCC_RNG_BYTES);
+    }
 }
 void occ_on_tick(void)
 {
-    if (*(volatile u16 *)STK_MAP_TYPE == 2u) { g_occ_on = 0; g_occ_last = 0xFFu; occ_hiz_pyr_sync(0u); (void)hiz_v2_mem_sync(0u, 0u, 0u); return; }
+    if (*(volatile u16 *)STK_MAP_TYPE == 2u) { g_occ_on = 0; g_occ_last = 0xFFu; occ_hiz_pyr_sync(0u); occ_cull_mem_sync(0u); (void)hiz_v2_mem_sync(0u, 0u, 0u); return; }
     if (g_seam_menu) { g_occ_on = 2; g_seam_occ = 1; g_occ_last = set_occ; return; }
-    if (set_occ != g_occ_last || g_seam_occ) { g_occ_last = set_occ; g_seam_occ = 0; g_occ_on = set_occ ? 2u : 0u; if (!g_occ_on) { occ_hiz_pyr_sync(0u); (void)hiz_v2_mem_sync(0u, 0u, 0u); } }
+    if (set_occ != g_occ_last || g_seam_occ) { g_occ_last = set_occ; g_seam_occ = 0; g_occ_on = set_occ ? 2u : 0u; if (!g_occ_on) { occ_hiz_pyr_sync(0u); occ_cull_mem_sync(0u); (void)hiz_v2_mem_sync(0u, 0u, 0u); } }
 }
 #pragma GCC pop_options
 
