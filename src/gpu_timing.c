@@ -168,10 +168,10 @@ u32 g_fp_zpart_cnt;                     /* count of partitioned FP-weapon 0x7E2F
 
 static inline u32 fp_zpart_scale8_u32(u32 bits)
 {
-    u32 exp = (bits >> 23u) & 0xFFu;
-    if (exp == 0xFFu) return bits;
-    if (exp <= 3u) return bits & 0x80000000u;
-    return bits - 0x01800000u;
+    u32 exp    = (bits >> 23u) & 0xFFu;
+    u32 norm_m = 0u - (u32)((exp > 3u) & (exp < 0xFFu));
+    u32 tiny_m = 0u - (u32)(exp <= 3u);
+    return (bits & (0x80000000u | ~tiny_m)) - (0x01800000u & norm_m);
 }
 
 static inline u32 fp_zpart_should_apply(u8 on, u32 win, u32 z0, u32 z1, u32 fp_z0, u32 fp_z1, u8 lsky_mode)
