@@ -457,18 +457,227 @@ SE_NI void se_frnorms(struct se_fr *f)
                                                                       * reads f->C since 114f; 104's prefetch frames (sem_pfrows) had only R: stack garbage) */
 }
 
-/* ---- memory ---------------------------------------------------------------------------------------------------------------- */
+/* ---- memory (#1380 Wave B2: src/memory.c managed extents + coalescing sub-allocator; 0 B when GEAA OFF) ---------------- */
 /* n words of zeros (the module's memset is a byte loop: a 64 KB page cost ~0.3M instructions on the frame that grew) */
 SE_NI void se_zero32(u32 *d, u32 n) { __asm__ volatile("rep stosl" : "+D"(d), "+c"(n) : "a"(0u) : "memory"); }
-SE_NI u32 se_kalloc(u32 n, u32 prot)
+/* SEAM_MM_SLICE_BEGIN */
+#define SE_MM_OWN_CPU     0x4401u
+#define SE_MM_OWN_GPU     0x4402u
+#define SE_MM_OWN_SCR     0x4403u
+#define SE_MM_CID_CPU     0x0441u
+#define SE_MM_CID_GPU     0x0442u
+#define SE_MM_CPU_MAX_B   (6144u << 10)
+#define SE_MM_GPU_MAX_B   (2048u << 10)
+#define SE_MM_SCR_MAX_B   (2048u << 10)
+#define SE_MM_STEP_B      (64u << 10)
+#define SE_MM_MAX_EXT     16u
+#define SE_MM_MAX_BLK     64u
+
+struct se_mm_ext { mem_handle_t h; u16 live_cnt; u8 wc, used; };
+struct se_mm_blk { u32 va, size; u8 ext, used, rsv0, rsv1; };
+
+static struct se_mm_ext se_mm_exts[SE_MM_MAX_EXT];
+static struct se_mm_blk se_mm_blks[SE_MM_MAX_BLK];
+static mem_handle_t     se_mm_scr_h;
+u32                     seam_mm_bytes[2]; /* live committed bytes: [0]=seam_cpu, [1]=seam_gpu_wc */
+
+static const mem_contract_t k_seam_scr_c = {
+    .req = {
+        .owner_id     = SE_MM_OWN_SCR,
+        .align        = 0x1000u,
+        .min_bytes    = 0u,
+        .target_bytes = SE_MM_STEP_B,
+        .max_bytes    = SE_MM_SCR_MAX_B,
+        .flags        = 40u,
+        .lifetime     = (uint8_t)MEM_LIFE_FRAME,
+        .mem_class    = (uint8_t)MEM_CLASS_CPU,
+        .oom_policy   = (uint8_t)MEM_OOM_REFUSE,
+        .reserved     = 0u,
+    },
+    .step_bytes = SE_MM_STEP_B,
+    .profile    = (uint8_t)MEM_PROFILE_STEPPED,
+    .zone       = (uint8_t)MEM_ZONE_GENERAL,
+    .reserved   = 0u,
+};
+
+SE_NI u32 se_mm_blk_slot(void)
 {
-    u32 va = gsurf_perm_alloc(n, prot);
-    if (va) gsurf_perm_bytes -= (n + 0xFFFu) & ~0xFFFu;            /* (not permanent: freed again, se_free) */
-    return va;
+    u32 i;
+    for (i = 0u; i < SE_MM_MAX_BLK; i++) if (!se_mm_blks[i].size) return i;
+    return SE_MM_MAX_BLK;
 }
+
+/* Page-aligned managed allocator over src/memory.c extents (prot 0x404 = LOW_DMA WC, else GENERAL Z_LRU). */
+SE_NI u32 se_mm_alloc(u32 n, u32 prot)
+{
+    u32 i, best = SE_MM_MAX_BLK, best_sz = 0xFFFFFFFFu, ei, bi, ext_sz, cap, min_e;
+    u8 wc = (prot == 0x404u) ? 1u : 0u;
+    n = (n + 0xFFFu) & ~0xFFFu;
+    if (!n) return 0u;
+    for (i = 0u; i < SE_MM_MAX_BLK; i++) {
+        if (!se_mm_blks[i].size || se_mm_blks[i].used) continue;
+        if (se_mm_exts[se_mm_blks[i].ext].wc != wc || se_mm_blks[i].size < n) continue;
+        if (se_mm_blks[i].size < best_sz) { best_sz = se_mm_blks[i].size; best = i; }
+    }
+    if (best < SE_MM_MAX_BLK) {
+        if (se_mm_blks[best].size > n) {
+            bi = se_mm_blk_slot();
+            if (bi < SE_MM_MAX_BLK) {
+                se_mm_blks[bi].va = se_mm_blks[best].va + n;
+                se_mm_blks[bi].size = se_mm_blks[best].size - n;
+                se_mm_blks[bi].ext = se_mm_blks[best].ext;
+                se_mm_blks[bi].used = 0u;
+                se_mm_blks[best].size = n;
+            }
+        }
+        se_mm_blks[best].used = 1u;
+        se_mm_exts[se_mm_blks[best].ext].live_cnt++;
+        return se_mm_blks[best].va;
+    }
+    for (ei = 0u; ei < SE_MM_MAX_EXT && se_mm_exts[ei].used; ei++) {}
+    bi = se_mm_blk_slot();
+    if (ei >= SE_MM_MAX_EXT || bi >= SE_MM_MAX_BLK) return 0u;
+    ext_sz = (n + (SE_MM_STEP_B - 1u)) & ~(SE_MM_STEP_B - 1u);
+    min_e = wc ? (128u << 10) : (256u << 10);
+    if (ext_sz < min_e) ext_sz = min_e;
+    cap = wc ? SE_MM_GPU_MAX_B : SE_MM_CPU_MAX_B;
+    if (seam_mm_bytes[wc] + ext_sz > cap) {
+        ext_sz = (n + (SE_MM_STEP_B - 1u)) & ~(SE_MM_STEP_B - 1u);
+        if (seam_mm_bytes[wc] + ext_sz > cap) return 0u;
+    }
+    {
+        mem_contract_t c = {
+            .req = {
+                .owner_id     = wc ? SE_MM_OWN_GPU : SE_MM_OWN_CPU,
+                .align        = 0x1000u,
+                .min_bytes    = 0u,
+                .target_bytes = ext_sz,
+                .max_bytes    = cap,
+                .flags        = wc ? 70u : (60u | MEM_FLAG_BACK_Z_LRU),
+                .lifetime     = (uint8_t)MEM_LIFE_MAP,
+                .mem_class    = (uint8_t)(wc ? MEM_CLASS_GPU_CONTIG : MEM_CLASS_CPU),
+                .oom_policy   = (uint8_t)MEM_OOM_REFUSE,
+                .reserved     = 0u,
+            },
+            .step_bytes = SE_MM_STEP_B,
+            .profile    = (uint8_t)MEM_PROFILE_STEPPED,
+            .zone       = (uint8_t)(wc ? MEM_ZONE_LOW_DMA : MEM_ZONE_GENERAL),
+            .reserved   = 0u,
+        };
+        if (mem_acquire(&c, &se_mm_exts[ei].h) > (u32)MEM_ST_DEGRADED ||
+            se_mm_exts[ei].h.granted_bytes < n || !se_mm_exts[ei].h.base_addr) {
+            if (se_mm_exts[ei].h.id) mem_release(&se_mm_exts[ei].h);
+            return 0u;
+        }
+    }
+    (void)mem_elastic_bind(&se_mm_exts[ei].h, wc ? SE_MM_CID_GPU : SE_MM_CID_CPU, (u8)PQ_SEAM, wc ? 70u : 60u);
+    se_mm_exts[ei].wc = wc; se_mm_exts[ei].used = 1u; se_mm_exts[ei].live_cnt = 1u;
+    seam_mm_bytes[wc] += se_mm_exts[ei].h.granted_bytes;
+    se_mm_blks[bi].va = se_mm_exts[ei].h.base_addr;
+    se_mm_blks[bi].size = se_mm_exts[ei].h.granted_bytes;
+    se_mm_blks[bi].ext = (u8)ei; se_mm_blks[bi].used = 1u;
+    if (se_mm_blks[bi].size > n) {
+        u32 ri = se_mm_blk_slot();
+        if (ri < SE_MM_MAX_BLK) {
+            se_mm_blks[ri].va = se_mm_blks[bi].va + n;
+            se_mm_blks[ri].size = se_mm_blks[bi].size - n;
+            se_mm_blks[ri].ext = (u8)ei; se_mm_blks[ri].used = 0u;
+            se_mm_blks[bi].size = n;
+        }
+    }
+    return se_mm_blks[bi].va;
+}
+
+SE_NI void se_mm_free(u32 va)
+{
+    u32 i, j, ei, chg;
+    if (!va) return;
+    for (i = 0u; i < SE_MM_MAX_BLK; i++) {
+        if (se_mm_blks[i].size && se_mm_blks[i].used && se_mm_blks[i].va == va) break;
+    }
+    if (i >= SE_MM_MAX_BLK) return;
+    ei = se_mm_blks[i].ext;
+    se_mm_blks[i].used = 0u;
+    if (se_mm_exts[ei].live_cnt) se_mm_exts[ei].live_cnt--;
+    if (!se_mm_exts[ei].live_cnt) {
+        u8 wc = se_mm_exts[ei].wc;
+        u32 gb = se_mm_exts[ei].h.granted_bytes;
+        for (j = 0u; j < SE_MM_MAX_BLK; j++)
+            if (se_mm_blks[j].size && se_mm_blks[j].ext == (u8)ei) se_mm_blks[j].size = 0u;
+        seam_mm_bytes[wc] = seam_mm_bytes[wc] > gb ? seam_mm_bytes[wc] - gb : 0u;
+        mem_release(&se_mm_exts[ei].h);
+        se_mm_exts[ei].used = 0u; se_mm_exts[ei].wc = 0u;
+        return;
+    }
+    for (chg = 1u; chg; ) {
+        chg = 0u;
+        for (i = 0u; i < SE_MM_MAX_BLK; i++) {
+            if (!se_mm_blks[i].size || se_mm_blks[i].used || se_mm_blks[i].ext != (u8)ei) continue;
+            for (j = 0u; j < SE_MM_MAX_BLK; j++) {
+                if (i == j || !se_mm_blks[j].size || se_mm_blks[j].used || se_mm_blks[j].ext != (u8)ei) continue;
+                if (se_mm_blks[i].va + se_mm_blks[i].size == se_mm_blks[j].va) {
+                    se_mm_blks[i].size += se_mm_blks[j].size;
+                    se_mm_blks[j].size = 0u;
+                    chg = 1u;
+                }
+            }
+        }
+    }
+}
+
+/* Transient single-call geometry bake scratch (MEM_LIFE_FRAME, 0 B outside active bake). */
+SE_NI u32 se_scratch_acquire(u32 bytes)
+{
+    u32 need = (bytes + (SE_MM_STEP_B - 1u)) & ~(SE_MM_STEP_B - 1u);
+    if (!need || need > SE_MM_SCR_MAX_B) return 0u;
+    if (!se_mm_scr_h.id) {
+        if (mem_acquire(&k_seam_scr_c, &se_mm_scr_h) > (u32)MEM_ST_DEGRADED) return 0u;
+    }
+    if (se_mm_scr_h.granted_bytes < need &&
+        (mem_ensure(&se_mm_scr_h, need) > (u32)MEM_ST_DEGRADED || se_mm_scr_h.granted_bytes < need)) {
+        mem_release(&se_mm_scr_h);
+        return 0u;
+    }
+    return se_mm_scr_h.base_addr;
+}
+
+SE_NI void se_scratch_release(void)
+{
+    if (se_mm_scr_h.id) mem_release(&se_mm_scr_h);
+}
+
+/* R4 shrink poll: ack tail-free pending shrinks and return 1 if any active extent is pressured. */
+SE_NI u32 se_mm_poll_extents(void)
+{
+    u32 ei, j, press = 0u;
+    for (ei = 0u; ei < SE_MM_MAX_EXT; ei++) {
+        u32 want, end, old_gb;
+        if (!se_mm_exts[ei].used || !se_mm_exts[ei].h.id) continue;
+        want = mem_pending_shrink(&se_mm_exts[ei].h);
+        if (!want) continue;
+        press = 1u;
+        old_gb = se_mm_exts[ei].h.granted_bytes;
+        end = se_mm_exts[ei].h.base_addr + old_gb;
+        for (j = 0u; j < SE_MM_MAX_BLK; j++) {
+            if (!se_mm_blks[j].size || se_mm_blks[j].used || se_mm_blks[j].ext != (u8)ei) continue;
+            if (se_mm_blks[j].va + se_mm_blks[j].size == end &&
+                se_mm_blks[j].va <= se_mm_exts[ei].h.base_addr + want) {
+                if (mem_ack_shrink(&se_mm_exts[ei].h, (u16)MEM_REPORT_NONE) == (u32)MEM_ST_DEGRADED) {
+                    u32 drop = old_gb - se_mm_exts[ei].h.granted_bytes;
+                    u8 wc = se_mm_exts[ei].wc;
+                    se_mm_blks[j].size = se_mm_blks[j].size > drop ? se_mm_blks[j].size - drop : 0u;
+                    seam_mm_bytes[wc] = seam_mm_bytes[wc] > drop ? seam_mm_bytes[wc] - drop : 0u;
+                }
+                break;
+            }
+        }
+    }
+    return press;
+}
+/* SEAM_MM_SLICE_END */
 #ifdef TELEM
 /* a dev-only GPU-visible block from the dev region (D-arch-237: dev code never allocates from the kernel directly): dv_contig_alloc and the
- * GS_HIGHEST range check of gsurf_perm_alloc; given back with dv_contig_free(va, n) (n as asked). Booked in dv_mem, not in gsurf_perm_bytes. */
+ * GS_HIGHEST range check; given back with dv_contig_free(va, n) (n as asked). Booked in dv_mem, not in gsurf_perm_bytes. */
 SE_NI u32 se_dvalloc(u32 n, u32 prot)
 {
     u32 va;
@@ -483,25 +692,13 @@ static u32 se_abud;                        /* P1: the arena budget in bytes (0 =
 static u32 se_model_bytes, se_nodebytes; /* shared arena charges (CPU-only models / node ring) */
 static u32 se_aleak;                       /* permanently resident arena bytes abandoned after a fence timeout */
 static u32 se_aused(void) { return se_model_bytes + se_nodebytes + se_aleak + se_cur.p.bytes + se_cur.vbb + se_old.p.bytes + se_old.vbb; }   /* the arena's bytes now */
-/* P1: the arena's byte budget: telem poke seam_arkb (KB), else from the console's RAM once (MmQueryStatistics, ordinal 181:
- * > 80 MB of physical pages = the 128 MB console: 6 MB, the plan's SEAM share; else stock 64 MB: 2 MB, P0 §4's assumed share).
- * (grow buffers now, shrink in the optimisation / compaction passes): telem on the 128 MB console 12 MB (HW b30:
- * the 6 MB arena filled with skinned tables, parts got none); release / playtest keep 6 / 2 MB. The decision is logged in every flavour:
- * seam_bst arbud and ardec (1 stock 64 MB, 2 the 128 MB console; 0 = not decided yet or the telem poke) when it is made. */
-#ifdef TELEM
-#define SE_ABIG       (12u << 20)
-#else
-#define SE_ABIG       (6u << 20)
-#endif
+/* D-arch-65 / #1380 Wave B2: unified elastic ceiling (no 64/128 MB boot split; src/memory.c arbitrates pressure). */
 SE_NI u32 se_budget(void)
 {
     if (SE_ARKB) return SE_ARKB << 10;
     if (!se_abud) {
-        u32 ms[9];
-        memset(ms, 0, sizeof ms); ms[0] = 36u;
-        ((u32 (GC_STD *)(u32 *))kx_export(181))(ms);
-        se_abud = ms[1] > 0x5000u ? SE_ABIG : 2u << 20;
-        seam_bst[SB_ARBUD] = se_abud; seam_bst[SB_ARDEC] = ms[1] > 0x5000u ? 2u : 1u;
+        se_abud = SE_MM_CPU_MAX_B + SE_MM_GPU_MAX_B;
+        seam_bst[SB_ARBUD] = se_abud; seam_bst[SB_ARDEC] = 3u;
     }
     return se_abud;
 }
@@ -520,7 +717,7 @@ SE_NI u32 se_palloc(struct se_pool *p, u32 n)
     if (p->bump + n > p->bend) {
         b = p->want && p->want < SE_BLK ? (p->want + 0xFFFu) & ~0xFFFu : SE_BLK;
         if (b < n) b = (n + 0xFFFu) & ~0xFFFu;
-        if (p->nblk >= p->nmax || (p->ar && se_aused() + b > se_budget()) || !(va = se_kalloc(b, 4u))) { se_nomem = 1; return 0; }
+        if (p->nblk >= p->nmax || (p->ar && se_aused() + b > se_budget()) || !(va = se_mm_alloc(b, 4u))) { se_nomem = 1; return 0; }
         p->blk[p->nblk++] = va; p->bump = va; p->bend = va + b; p->bytes += b;
         if (p->ar) se_apeak();
     }
@@ -532,14 +729,14 @@ SE_NI u32 se_palloc(struct se_pool *p, u32 n)
 SE_NI void se_pfree(struct se_pool *p)
 {
     u32 i;
-    for (i = 0; i < p->nblk; i++) GS_KFREE(p->blk[i]);
+    for (i = 0; i < p->nblk; i++) se_mm_free(p->blk[i]);
     memset(p, 0, sizeof *p);
 }
 SE_NI void se_free(struct se_set *s)
 {
     se_pfree(&s->p);
-    if (s->vb) GS_KFREE(s->vb);
-    if (s->vh) GS_KFREE(s->vh);
+    if (s->vb) se_mm_free(s->vb);
+    if (s->vh) se_mm_free(s->vh);
     memset(s, 0, sizeof *s);
     se_inc(&seam_bst[SB_FREED]);
     se_apeak();
@@ -549,7 +746,7 @@ SE_NI u32 se_mkvb(struct se_set *s, u32 n)
 {
     u32 b = (12u * n + 0xFFFu) & ~0xFFFu;
     if (!b) b = 0x1000u;
-    if (se_aused() + b > se_budget() || !(s->vb = se_kalloc(b, 0x404u))) return 0;
+    if (se_aused() + b > se_budget() || !(s->vb = se_mm_alloc(b, 0x404u))) return 0;
     s->vbb = b; s->vbh.common = 0x100u; s->vbh.data = s->vb & 0x0FFFFFFFu; s->vbh.lock = 0;
     se_apeak();
     return 1;
@@ -561,7 +758,7 @@ SE_NI u32 se_create(struct se_set *s, const u32 *key)
     memset(s, 0, sizeof *s);
     memcpy(s->key, key, 16);
     s->p.ar = 1; s->p.nmax = 8u; s->st = 1;
-    s->vh = se_kalloc((2u << SE_VHB) + (2u << SE_EHB) + 4u * SE_EBW, 4u);
+    s->vh = se_mm_alloc((2u << SE_VHB) + (2u << SE_EHB) + 4u * SE_EBW, 4u);
     if (!s->vh || !se_mkvb(s, SE_MAXV)) { se_free(s); return 0; }
     se_zero32((u32 *)s->vh, ((2u << SE_VHB) + (2u << SE_EHB) + 4u * SE_EBW) >> 2);
     s->eh = s->vh + (2u << SE_VHB); s->flat = s->eh + (2u << SE_EHB);
@@ -660,7 +857,7 @@ SE_NI u32 se_lutok(void)
 {
     u32 i, f;
     if (!se_mlut) {
-        if (!(se_mlut = se_kalloc(2u * 0x4000u, 0x404u))) return 0;
+        if (!(se_mlut = se_mm_alloc(2u * 0x4000u, 0x404u))) return 0;
         for (i = 0; i < 2u; i++) {
             se_lut[i].common = GS_TEXTURE | GS_REF; se_lut[i].data = (se_mlut + 0x4000u * i) & 0x0FFFFFFFu; se_lut[i].lock = 0;
             se_lut[i].format = 0x06610629u; se_lut[i].size = 0; se_lut[i].parent = 0;   /* swizzled A8R8G8B8, 2D, 1 level, 64 x 64 */
@@ -684,8 +881,10 @@ SE_NI u32 se_ginit(void)
 #ifdef TELEM
     if (!seam_res && !(seam_res = se_dvalloc(SE_RES_BYTES, 4u))) return 0;
 #endif
-    if (!(g = gsurf_perm_alloc(32u * SE_MCN + SE_NL * SE_CAP * 4u + SE_MAXC * 4u + (2u << SE_LHB) + 4u * SE_EBW + 4u * SE_RRW * MAXR + 4u * SE_RLOGN + 4u * SE_RIDN
-                               + SE_NL * SE_CLL * 4u + SE_CBMAX * 25u, 4u))) return 0;   /* (+ clip lists 4 KB, BSP clipped lines 6.4 KB) */
+    if (!(g = se_mm_alloc(32u * SE_MCN + SE_NL * SE_CAP * 4u + SE_MAXC * 4u + (2u << SE_LHB) + 4u * SE_EBW + 4u * SE_RRW * MAXR + 4u * SE_RLOGN + 4u * SE_RIDN
+                          + SE_NL * SE_CLL * 4u + SE_CBMAX * 25u, 4u))) return 0;   /* (+ clip lists 4 KB, BSP clipped lines 6.4 KB) */
+    se_zero32((u32 *)g, (32u * SE_MCN + SE_NL * SE_CAP * 4u + SE_MAXC * 4u + (2u << SE_LHB) + 4u * SE_EBW + 4u * SE_RRW * MAXR + 4u * SE_RLOGN + 4u * SE_RIDN
+                         + SE_NL * SE_CLL * 4u + SE_CBMAX * 25u + 3u) >> 2);
     se_mc = (struct se_mc *)g; g += 32u * SE_MCN;                   /* (the vertex memo, first: 32 B aligned; zeros = no vertex this frame) */
     for (k = 0; k < SE_NL; k++) se_list[k] = (u16 *)(g + 4u * SE_CAP * k);
     se_cand = (u32 *)(g + SE_NL * SE_CAP * 4u);
@@ -696,7 +895,7 @@ SE_NI u32 se_ginit(void)
     se_rid = se_rlg + SE_RLOGN;
     for (k = 0; k < SE_NL; k++) se_cl[k] = (u16 *)(se_rid + SE_RIDN) + 2u * SE_CLL * k;
     se_cbp = (float *)(se_rid + SE_RIDN + SE_NL * SE_CLL); se_cbk = (u8 *)(se_cbp + 6u * SE_CBMAX);
-    se_glob = g;
+    se_glob = (u32)se_mc;
     return 1;
 }
 
@@ -1013,8 +1212,7 @@ SE_NI void se_cring(void)
     se_cok = 0; se_chead = 0;
     if (SE_FLAGS & SE_FL_NOCLIP) return;                                /* (061-fix bisect: the ring idle; model lines over the guard: NEAR) */
     if (!se_crb) {
-        if (se_crbad || !(se_crb = se_kalloc(SE_CLN * SE_CLV * 12u, 0x404u))) { se_crbad = 1; return; }
-        gsurf_perm_bytes += (SE_CLN * SE_CLV * 12u + 0xFFFu) & ~0xFFFu;   /* (permanent: never freed, the GPU reads it) */
+        if (se_crbad || !(se_crb = se_mm_alloc(SE_CLN * SE_CLV * 12u, 0x404u))) { se_crbad = 1; return; }
         for (i = 0; i < SE_CLN; i++) { se_cvbh[i].common = 0x100u; se_cvbh[i].data = (se_crb + 12u * SE_CLV * i) & 0x0FFFFFFFu; se_cvbh[i].lock = 0; }
     }
     for (i = 0; i < SE_CLN; i++) if (se_cfe[i] && ((volatile const u32 *)se_cfe[i])[3] != 0xFFFFFFFFu) se_cfe[i] = 0;
@@ -1834,7 +2032,7 @@ SE_NI u32 se_cload(struct se_set *s, const u32 *key)
     if (!se_dkey(id, &bsp)) return se_cmiss(SB_CKEY);
     se_name(leaf, bsp);
     if (!(h = fz_ropen(leaf, &zwhy))) return se_cmiss(fx_corrupt || (fz_state & FZ_OFF) ? SB_COFF : SB_CMISSING);
-    if (!(buf = se_kalloc(0x10000u, 4u))) { why = SB_CMEM; goto out; }
+    if (!(buf = se_scratch_acquire(0x10000u))) { why = SB_CMEM; goto out; }
     d = (struct se_dhdr *)buf;
     if (!fx_io(h, 0, d, 0x1000u, 0)) { bad = 1; goto out; }
     seam_bst[SB_CRBYTES] += 0x1000u;
@@ -1901,7 +2099,7 @@ SE_NI u32 se_cload(struct se_set *s, const u32 *key)
     seam_bst[SB_SETS]++; seam_bst[SB_CHIT]++; why = 0;
 out:
     if (h) fx_close(h);
-    if (buf) GS_KFREE(buf);
+    if (buf) se_scratch_release();
     if (why) {
         if (s->st) se_free(s); else memset(s, 0, sizeof *s);
         if (bad && !fx_corrupt) {
@@ -1921,7 +2119,7 @@ SE_NI void se_wend(u32 ok)
     struct se_dhdr *d = (struct se_dhdr *)se_w.buf;
     if (fz_wend(se_w.h, se_w.leaf, ok, d->bytes)) seam_bst[SB_CWOK]++;
     else seam_bst[SB_CWFAIL]++;
-    GS_KFREE(se_w.buf); memset(&se_w, 0, sizeof se_w);
+    se_mm_free(se_w.buf); memset(&se_w, 0, sizeof se_w);
 }
 /* Called once by seam_post, outside gather / select and the sweep's budget. At most 32 KB of payload per call, one file in flight.
  * Retirement cancels by serial; cleanup waits for usable Z: (no precache / off / corrupt flag). No retired source pages are kept. */
@@ -1938,9 +2136,9 @@ SE_NI void se_wstep(void)
     t0 = se_tsc();
     if (!se_w.h) {
         se_dirty = 0;
-        if (!(se_w.buf = se_kalloc(0x10000u, 4u))) { seam_bst[SB_CWFAIL]++; return; }
+        if (!(se_w.buf = se_mm_alloc(0x10000u, 4u))) { seam_bst[SB_CWFAIL]++; return; }
         se_zero32((u32 *)se_w.buf, 0x4000u); d = (struct se_dhdr *)se_w.buf;
-        if (!se_dkey(d->ident, &d->bsp)) { GS_KFREE(se_w.buf); se_w.buf = 0; return; }
+        if (!se_dkey(d->ident, &d->bsp)) { se_mm_free(se_w.buf); se_w.buf = 0; return; }
         se_name(se_w.leaf, d->bsp);
         d->magic = SE_MAGIC; d->ver = SE_VER; d->mapsum = s->key[2]; d->auxb = SE_AUXB;
         d->nv = s->nv; d->ne = s->ne; d->nf = s->nf; d->nt = s->nt; d->nb = s->nbuilt; d->ns = s->nsurf;
@@ -1950,7 +2148,7 @@ SE_NI void se_wstep(void)
             d->sec[i].off = d->bytes; d->sec[i].size = n; d->bytes += (n + 0xFFFu) & ~0xFFFu;
         }
         se_w.h = fz_wbegin(se_w.leaf, d->bytes, &why);
-        if (!se_w.h) { GS_KFREE(se_w.buf); se_w.buf = 0; seam_bst[SB_CWFAIL]++; goto out; }
+        if (!se_w.h) { se_mm_free(se_w.buf); se_w.buf = 0; seam_bst[SB_CWFAIL]++; goto out; }
         se_w.ser = se_nser; se_w.gen = s->gen;
         if (!fx_io(se_w.h, 1, d, 0x1000u, 0)) { se_wend(0); goto out; }
         seam_bst[SB_CWBYTES] += 0x1000u;
@@ -2050,7 +2248,7 @@ SE_NI void se_swstep(struct se_set *s, const struct se_fr *f)
         u16 *rec;
         if (se_sw.phase == 2u) {
             if (se_sw.S == se_sw.ns) {
-                if (s->vh) GS_KFREE(s->vh);
+                if (s->vh) se_mm_free(s->vh);
                 s->vh = s->eh = s->flat = 0; s->nsurf = se_sw.ns; s->cpl = 1; s->gen++;
                 seam_part = 0; seam_bst[SB_SWDONE]++; break;
             }
@@ -2106,9 +2304,39 @@ SE_NI float se_nsq(const float *r) { return se_dot3(r, r); }   /* (out of line: 
 /* occ_restore_win (occ_collect's first call at the window hook occ_fhook, every rendered window, BEFORE the culler's own gates: a BSP-less shot
  * (0x2D2B80 = 0, #305) never reaches occ_frame): window 0 outside the mirror pass: Halo's window-begin rows (mirror). Not for a mirrored camera (the culler's
  * occ_active.pre skipped those windows, so did SEAM). */
+/* #1380 Wave B2: complete GPU-idle teardown across map loads (mem_map_end) and live GEAA OFF -> 0 B resident. */
+void seam_mm_map_end(void)
+{
+    u32 i;
+    if (se_w.h) se_wend(0);
+    while (sem_abusy()) sem_apoll();
+    se_model_release_all();
+    if (se_cur.st) se_free(&se_cur);
+    if (se_old.st) se_free(&se_old);
+    if (se_glob) { se_mm_free(se_glob); se_glob = 0u; se_rok = 0u; }
+    if (se_mlut) { se_mm_free(se_mlut); se_mlut = 0u; }
+    if (se_crb) { se_mm_free(se_crb); se_crb = 0u; se_crbad = 0u; }
+    se_scratch_release();
+    se_fdrawn = 0u; se_fen = 0u; se_fwt = 0u;
+    for (i = 0u; i < SE_CLN; i++) { se_cfe[i] = 0u; se_cfa[i] = 0u; }
+}
+
+static u8 se_off_cool;
+
+/* Called every Present from mem_frame_tick() (integer-only; runs even when 40_gpu_timing skips seam_frame_begin). */
+__attribute__((target("no-sse,no-mmx"), noinline, optimize("Os"))) void seam_mm_idle_tick(void)
+{
+    if (g_seam_on) { se_off_cool = 0u; return; }
+    if ((seam_mm_bytes[0] | seam_mm_bytes[1]) && ++se_off_cool >= 4u) {
+        se_off_cool = 0u;
+        seam_mm_map_end();
+    }
+}
+
 void seam_frame_begin(void)
 {
     if (!g_seam_on) return;
+    if (se_mm_poll_extents() && sem_tblk) sem_trim();
     CV_SCOPE(CV_OUT); /* GEAA's window snapshot is not culler CPU */
     if (TF_WINP[0] != 0 || TF_WINP[1] != 0 || *(volatile const u8 *)0x2FC6ECu) return;   /* (0x2FC6EC = CAM_MIRROR) */
     se_srcmask = 15u;

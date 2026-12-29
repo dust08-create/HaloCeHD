@@ -52,8 +52,8 @@ static void mem_copy_reloc(u32 dst, u32 src, u32 bytes)
 #define MEM_CH_SLOTS          (MEM_MAX_CHUNKS + 1u)
 #define MEM_TAG_CACHE_SIZE    0x01600000u    /* stock 22 MiB g_tag_cache_base ([0x2E2D18]) */
 #define MEM_TAG_TAIL_ALIGN    0x00001000u    /* 4 KiB page rounding above tag_data + max(sbsp) */
-#define MEM_MAX_SPANS         64u
-#define MEM_MAX_SLOTS         32u
+#define MEM_MAX_SPANS         96u
+#define MEM_MAX_SLOTS         48u
 #define MEM_MAX_RETIRE        8u
 #define MEM_FL_SHRINK         1u
 #define MEM_FL_Z_LRU          2u
@@ -122,6 +122,8 @@ static u8               mem_swept, mem_frame_chunk = 0xFFu, mem_low_wb_chunk = 0
 #ifndef H7_MEMORY_HOSTTEST
 void mem_sound_tick(u32 avail_pg);
 void mem_tex_tick(u32 avail_pg);
+void seam_mm_map_end(void);
+void seam_mm_idle_tick(void);
 #if defined(TELEM) || defined(PLAYTEST)
 extern u8 set_sim64;
 u32 g_sim64_oom_hit, g_sim64_raw_kb, g_sim64_dv_kb, g_sim64_est_rel_kb, g_sim64_peak_kb;
@@ -1059,6 +1061,12 @@ void mem_frame_tick(void)
     mem_frame_seq++;
     mem_temp_bump_restore();
     mem_safe_tick();
+#ifndef H7_MEMORY_HOSTTEST
+#ifdef TELEM
+    if (!mem_in_drill)
+#endif
+    seam_mm_idle_tick();
+#endif
     mem_ioc_decay_all();
     if (mem_frame_live && mem_frame_chunk < MEM_MAX_CHUNKS && mem_ch[mem_frame_chunk].in_use) {
         for (i = 0; i < MEM_MAX_SLOTS; i++) {
@@ -1403,6 +1411,12 @@ static uint32_t mem_hwm_tick(mem_handle_t *h, uint32_t used_bytes, uint16_t deca
 uint32_t mem_map_end(void)
 {
     u32 i, swept = 0u;
+#ifndef H7_MEMORY_HOSTTEST
+#ifdef TELEM
+    if (!mem_in_drill)
+#endif
+    seam_mm_map_end();
+#endif
     for (i = 0u; i < MEM_MAX_SLOTS; i++) {
         mem_handle_t tmp;
         mem_handle_t *hp;

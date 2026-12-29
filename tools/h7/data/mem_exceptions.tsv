@@ -7,7 +7,3 @@ src/asm/80_data.asm	alloc	1
 src/occ.c	alloc	3
 src/occ_cull.c	bss	1
 src/occ_objects.c	bss	1
-src/seam.c	alloc	8
-src/seam_model.c	alloc	6
-src/seam_model_cache.c	alloc	1
-src/seam_skin.c	alloc	1

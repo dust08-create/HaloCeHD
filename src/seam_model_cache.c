@@ -161,7 +161,7 @@ SE_NI void *sem_ropen(u32 create)
 }
 SE_NI u32 sem_aalloc(void)
 {
-    if (!sem_abuf && se_aused() + SEM_AQ * SEM_ABYTES <= se_budget()) { sem_abuf = se_kalloc(SEM_AQ * SEM_ABYTES, 4u); sem_charge(); }
+    if (!sem_abuf && se_aused() + SEM_AQ * SEM_ABYTES <= se_budget()) { sem_abuf = se_mm_alloc(SEM_AQ * SEM_ABYTES, 4u); sem_charge(); }
     return sem_abuf;
 }
 SE_AI u32 sem_hok(const struct sem_dh *h)

@@ -20,7 +20,7 @@ Files: `src/mem_contract.h`, `src/memory.h`, `src/memory.c`, `src/fb_pool.c`, `s
 
 The GPU module supplies low-level surface/header helpers; passes decide what to render.
 Memory fit policy stays separate from pass rendering policy.
-SEAM keeps its own budgeted arena and streaming cache (`se_budget`, `src/seam_model_cache.c`) until it becomes a manager cache client.
+SEAM (`geaa` module) is now a full `src/memory.c` client (`#1380 Wave B2`: `seam_cpu` `Z_LRU`, `seam_gpu_wc` `LOW_DMA`, `seam_build_scratch` `FRAME`; `MEM_MAX_SLOTS=48`, `MEM_MAX_SPANS=96`; `mem_map_end()` calls `seam_mm_map_end()` to release all GEAA extents cleanly across map loads).
 
 ## Entry points and who calls them
 
