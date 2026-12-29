@@ -12,19 +12,21 @@ import (
 //
 // Stock Halo CE addresses (RE-verified via re.exe: 0x0F9240 player_camera_unit_info,
 // 0x096430 unit_damage_timers_update, src/interp.c, src/tick.c, src/occ_scenery.c):
+//   0x00271550  observer camera array (0x29C B per player: +0x00 pos, +0x20 fwd)
 //   0x00276794  player_control_globals ptr (+0x10 + i*0x40 = local player unit handle)
 //   0x002FC6AC  object_header_data ptr (+0x20 u16 max, +0x34 u32 hdr array of 12 B entries)
-//   0x002FC6C8  rasterizer_camera pos float[3], +0x0C (0x2FC6D4) fwd float[3]
 //   0x002FEDC4  current BSP cluster index (s32)
 //   0x0039CE24  g_tag_array ptr (0x20 B entries: +0x10 C-string tag path ptr)
 // Object datum layout:
 //   +0x00 u32 tag_id, +0x0C float[3] origin, +0x18 float[3] velocity,
 //   +0x50 float[3] world_center, +0x5C float radius, +0x64 u8 obj_type,
-//   +0x88 float health, +0x8C float shield, +0xCC u32 parent_handle, +0x2A0 s16 seat.
+//   +0x88 float max_health, +0x8C float max_shield, +0x90 float health (0..1), +0x94 float shield (0..1),
+//   +0xCC u32 parent_handle, +0x2A0 s16 seat.
 const (
+	navAddrObsBase    = uint32(0x00271550)
+	navObsStride      = uint32(0x29C)
 	navAddrPlayerCtrl = uint32(0x00276794)
 	navAddrObjTab     = uint32(0x002FC6AC)
-	navAddrCamPos     = uint32(0x002FC6C8)
 	navAddrCluster    = uint32(0x002FEDC4)
 	navAddrTagArray   = uint32(0x0039CE24)
 	navMaxObjects     = 2048
@@ -250,12 +252,13 @@ type navWorld struct {
 	cluster    int32
 }
 
-func navReadWorld(m navMem) (navWorld, error) {
+func navReadWorld(m navMem, playerIdx int) (navWorld, error) {
 	var w navWorld
+	obsAddr := navAddrObsBase + uint32(playerIdx)*navObsStride
 	res, err := m.Peek(xpr{
 		{Addr: navAddrPlayerCtrl, Len: 4},
 		{Addr: navAddrObjTab, Len: 4},
-		{Addr: navAddrCamPos, Len: 24},
+		{Addr: obsAddr, Len: 0x2C}, // +0x00 pos float[3], +0x20 fwd float[3]
 		{Addr: navAddrCluster, Len: 4},
 		{Addr: navAddrTagArray, Len: 4},
 	})
@@ -271,9 +274,9 @@ func navReadWorld(m navMem) (navWorld, error) {
 	if res[1].Status == 0 {
 		w.objTab = navLeU32(res[1].Data, 0)
 	}
-	if res[2].Status == 0 && len(res[2].Data) >= 24 {
-		w.camPos = [3]float32{navLeF32(res[2].Data, 0), navLeF32(res[2].Data, 4), navLeF32(res[2].Data, 8)}
-		w.camFwd = [3]float32{navLeF32(res[2].Data, 12), navLeF32(res[2].Data, 16), navLeF32(res[2].Data, 20)}
+	if res[2].Status == 0 && len(res[2].Data) >= 0x2C {
+		w.camPos = [3]float32{navLeF32(res[2].Data, 0x00), navLeF32(res[2].Data, 0x04), navLeF32(res[2].Data, 0x08)}
+		w.camFwd = [3]float32{navLeF32(res[2].Data, 0x20), navLeF32(res[2].Data, 0x24), navLeF32(res[2].Data, 0x28)}
 	}
 	if res[3].Status == 0 {
 		w.cluster = int32(navLeU32(res[3].Data, 0))
@@ -343,8 +346,8 @@ func navReadPlayer(m navMem, w navWorld, playerIdx int, tagCache map[uint16]stri
 	// Use world bounding center (+0x50) so seated players report world position (not parent-relative +0x0C).
 	p.Pos = [3]float32{navLeF32(datum, 0x50), navLeF32(datum, 0x54), navLeF32(datum, 0x58)}
 	p.Vel = [3]float32{navLeF32(datum, 0x18), navLeF32(datum, 0x1C), navLeF32(datum, 0x20)}
-	p.Health = navLeF32(datum, 0x88)
-	p.Shield = navLeF32(datum, 0x8C)
+	p.Health = navLeF32(datum, 0x90)
+	p.Shield = navLeF32(datum, 0x94)
 	parentH := navLeU32(datum, 0xCC)
 	if parentH != 0xFFFFFFFF {
 		pslot := int(parentH & 0xFFFF)
@@ -431,6 +434,9 @@ func navFindObjects(m navMem, w navWorld, p NavPlayer, query string, maxRadius f
 				continue
 			}
 			pos := [3]float32{navLeF32(r.Data, 0x50), navLeF32(r.Data, 0x54), navLeF32(r.Data, 0x58)}
+			if pos[0] == 0 && pos[1] == 0 && pos[2] == 0 {
+				continue // attached child placeholder without world bounding center (e.g. mounted turret gun)
+			}
 			dist, deg, dir := navBearing(p.Pos, p.CamFwd, pos)
 			if maxRadius > 0 && dist > maxRadius {
 				continue
@@ -481,7 +487,7 @@ Exit codes: 0 ok; 1 unreadable/failed; 2 refused; 3 console down.`, func(fs xfs)
 			return c.withSession(func(s *Session) int {
 				m := xlNavMem{x: s.X, dl: s.Deadline}
 				tagCache := map[uint16]string{}
-				w := mustS(navReadWorld(m))
+				w := mustS(navReadWorld(m, *playerIdx))
 				p := mustS(navReadPlayer(m, w, *playerIdx, tagCache))
 				if !isFind {
 					veh := "on foot"

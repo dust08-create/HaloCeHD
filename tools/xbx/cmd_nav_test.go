@@ -64,14 +64,14 @@ func TestNavReadPlayerAndFindObjects(t *testing.T) {
 	fm.putU32(navAddrObjTab, objTab)
 	fm.putU32(navAddrCluster, 7)
 	fm.putU32(navAddrTagArray, tagArr)
-	cam := make([]byte, 24)
-	putF32(cam, 0, 10.0)
-	putF32(cam, 4, 20.0)
-	putF32(cam, 8, 2.0)
-	putF32(cam, 12, 1.0) // looking +X (east)
-	putF32(cam, 16, 0.0)
-	putF32(cam, 20, 0.0)
-	fm.put(navAddrCamPos, cam)
+	cam := make([]byte, 0x2C)
+	putF32(cam, 0x00, 10.0)
+	putF32(cam, 0x04, 20.0)
+	putF32(cam, 0x08, 2.0)
+	putF32(cam, 0x20, 1.0) // looking +X (east)
+	putF32(cam, 0x24, 0.0)
+	putF32(cam, 0x28, 0.0)
+	fm.put(navAddrObsBase, cam)
 
 	// player_control_globals: local player 0 handle = salt 0x1234, slot 0
 	pCtrl := make([]byte, 0x60)
@@ -113,8 +113,8 @@ func TestNavReadPlayerAndFindObjects(t *testing.T) {
 	putF32(dP0, 0x54, 20.0)
 	putF32(dP0, 0x58, 1.5)
 	putF32(dP0, 0x18, 0.5)
-	putF32(dP0, 0x88, 0.9)
-	putF32(dP0, 0x8C, 1.0)
+	putF32(dP0, 0x90, 0.9)
+	putF32(dP0, 0x94, 1.0)
 	dP0[0x64] = 0 // biped
 	binary.LittleEndian.PutUint32(dP0[0xCC:], 0xFFFFFFFF)
 	fm.put(datumP0, dP0)
@@ -139,7 +139,7 @@ func TestNavReadPlayerAndFindObjects(t *testing.T) {
 	fm.put(datumAR, dAR)
 
 	tc := map[uint16]string{}
-	w, err := navReadWorld(fm)
+	w, err := navReadWorld(fm, 0)
 	if err != nil {
 		t.Fatalf("navReadWorld: %v", err)
 	}
