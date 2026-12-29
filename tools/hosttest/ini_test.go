@@ -167,7 +167,7 @@ func TestIniKeyCaps(t *testing.T) {
 	cases := map[string]string{
 		"rm3_menu": "4", "rm3_mp": "4", "msaa_menu": "11", "msaa_sp": "11", "debug_stats": "3", "screenshot_keys": "4",
 		"vsyn3_menu": "3", "fps_mp": "2", "dynres_sp": "2", "dynres_mp": "2", "dynres_max": "0", "dynres_min": "0",
-		"aniso": "4", "tfilt": "3", "tfilt_adapt": "2",
+		"aniso": "5", "tfilt": "3", "tfilt_adapt": "2",
 		"adaptive_quality": "2", "dynres_menu": "2", "disk_speed": "7", "disk_try": "2",
 		"fan_floor": "9", "temp_cpu": "5", "temp_board": "5", "temp_hdd": "5",
 		"res_menu": "0", "wide_filter": "0", "texture_filter_sp": "0", "occlusion_culling": "0",

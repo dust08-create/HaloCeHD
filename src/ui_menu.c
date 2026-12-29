@@ -52,9 +52,29 @@ static u8 *const aa_row_msaa[UI_AA_ROWS] = { &set_msaa_menu, &set_msaa_sp, &set_
 static u8 *const aa_row_fps[UI_AA_ROWS]  = { &set_fps_menu, &set_fps_sp, &set_fps_mp };
 _Static_assert(O_FPS_SP == O_FPS_MENU + 1 && O_FPS_MP == O_FPS_MENU + 2, "O_FPS_* order");
 
-/* #1350/#1381/#1189/#1190: clamp mode-locked dependent options whenever resolution/dynres changes or a page opens/saves.
+/* #1350/#1381/#1189/#1190: clamp mode-locked dependent options whenever resolution/dynres/AQ changes or a page opens/saves.
  * At 1080i / 1080i field (list_res >= 2): MSAA forces OFF (0) unless GEAA (9);
- * at 1080i field (list_res == 3): FPS always forces 60 (1), locking out 30 FPS. */
+ * at 1080i field (list_res == 3): FPS always forces 60 (1), locking out 30 FPS;
+ * when ADAPTIVE QUALITY (set_popts) is OFF: TEX FILTER (set_aniso) never stays on ADAPTIVE (0) -> falls back to static 1X (1). */
+static u8 aniso_prev = 0xFFu;
+
+/* UI_TFILT_MENU_BEGIN (tools/hosttest/gov_v2_test.go compiles this block directly) */
+static void ui_clamp_tfilt_aq(void)
+{
+    if (!set_popts && set_aniso == 0u) set_aniso = 1u;
+}
+
+/* #1190: When ADAPTIVE QUALITY is ON, TEX FILTER is clickable across ALL 5 options (ADAPTIVE / 1X / 2X / 4X / 8X).
+ * When ADAPTIVE QUALITY is OFF, skip ADAPTIVE (0) cleanly in scroll direction so it never displays "ADAPTIVE". */
+static u32 ui_aniso_aq_off_step(u32 cur)
+{
+    if (set_popts) { aniso_prev = (u8)cur; return cur; }
+    if (cur == 0u) cur = (aniso_prev == 1u) ? 4u : 1u;
+    aniso_prev = (u8)cur;
+    return cur;
+}
+/* UI_TFILT_MENU_END */
+
 static void ui_clamp_res_deps(void)
 {
     u32 i;
@@ -64,6 +84,7 @@ static void ui_clamp_res_deps(void)
             if (*aa_row_res[i] == 3u) *aa_row_fps[i] = 1u;
         }
     }
+    ui_clamp_tfilt_aq();
 }
 /* per AA row: the value last seen, 0xFF = not focused yet (reset by ui_opts_init) */
 u8 aa_prev[4] UI_A4 = { 0xFF, 0xFF, 0xFF, 0xFF };
@@ -124,6 +145,7 @@ u32 GC_FAST ui_opts_init(u32 w, u32 dummy_edx, u32 arg)
     s32 pg;
     (void)dummy_edx; (void)arg;
     W32(aa_prev, 0) = 0xFFFFFFFFu;                  /* AA rows: first focus applies res_compute's clamp, not a direction */
+    aniso_prev = 0xFFu;                             /* TEX FILTER: reset scroll-direction memory */
     pg = ui_page_of(w);
     if (pg >= 0) {
         ui_clamp_res_deps();
@@ -289,7 +311,8 @@ static void ui_help(u32 w, const u32 *rm, const u8 *ss)
             help += ud_help_off(v);
         } else {
             ui_aa_skip(r, sp, rm, ss);              /* AA rows skip entries the mode can't use (a link / action row is no AA row: it returns) */
-            ui_fps_skip(r, sp);                     /* #1189: FPS locks to 60 in 1080I FIELD (#1190: O_ANISO always clickable) */
+            ui_fps_skip(r, sp);                     /* #1189: FPS locks to 60 in 1080I FIELD */
+            if (r == O_ANISO) W16(sp, 0x3C) = (u16)ui_aniso_aq_off_step(W16(sp, 0x3C)); /* #1190: always clickable when AQ ON; skip ADAPTIVE when AQ OFF */
             help += W16(sp, 0x3C);
         }
     }

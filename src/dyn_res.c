@@ -49,9 +49,10 @@ typedef uint8_t  u8;
 #define DYN_1080I_MAX_H 1080u
 
 /* #1190/#1387 Unified DynRes preset ladders (integer-only, 0 __udivdi3, 0 SSE2):
- *   - Isotropic 16:9 ladder (k_dyn_iso[0..13], 1080p down to 240p):
- *       1080I (mode 4) starts at idx 0 (1920x1080 -> 432x240, 13 steps)
- *       720P  (mode 6) starts at idx 4 (1280x720  -> 432x240,  9 steps)
+ *   - Isotropic 16:9 ladder (k_dyn_iso[0..14], 1080p down to 240p):
+ *       1080I    (mode 4) starts at idx 0 (1920x1080 -> 432x240, 14 steps)
+ *       720P     (mode 6) starts at idx 4 (1280x720  -> 432x240, 10 steps)
+ *       480PWIDE (mode 2) starts at idx 8 ( 848x480  -> 432x240,  6 steps)
  *   - 1080I FIELD (mode 7, k_dyn_field[0..5]): HORIZONTAL-ONLY scaling!
  *       H is pinned strictly to 540 across ALL levels 0..5 (1920 -> 1600 -> 1440 -> 1280 -> 1120 -> 960)
  *       so #1393 +/-0.25-line sub-pixel field deinterlacing and scanline parity stay 100% intact.
@@ -61,9 +62,11 @@ enum {
     DYN_M_720P    = 0u,
     DYN_M_1080I   = 1u,
     DYN_M_FIELD   = 2u,
+    DYN_M_480W    = 3u,
     DYN_ISO_1080I = 0u,
     DYN_ISO_720P  = 4u,
-    DYN_ISO_N     = 14u,
+    DYN_ISO_480W  = 8u,
+    DYN_ISO_N     = 15u,
     DYN_FIELD_N   = 6u
 };
 
@@ -76,12 +79,13 @@ static const dyn_step_t k_dyn_iso[DYN_ISO_N] = {
     {1152u,  648u}, /* 5 */
     {1024u,  576u}, /* 6 */
     { 896u,  504u}, /* 7 */
-    { 768u,  432u}, /* 8 */
-    { 640u,  360u}, /* 9 */
-    { 576u,  324u}, /* 10 */
-    { 512u,  288u}, /* 11 */
-    { 448u,  252u}, /* 12 */
-    { 432u,  240u}, /* 13: 240p floor */
+    { 848u,  480u}, /* 8:  480P WIDE start */
+    { 768u,  432u}, /* 9 */
+    { 640u,  360u}, /* 10 */
+    { 576u,  324u}, /* 11 */
+    { 512u,  288u}, /* 12 */
+    { 448u,  252u}, /* 13 */
+    { 432u,  240u}, /* 14: 240p floor */
 };
 
 static const dyn_step_t k_dyn_field[DYN_FIELD_N] = {
@@ -92,24 +96,24 @@ static const dyn_step_t k_dyn_field[DYN_FIELD_N] = {
 static inline u32 dyn_mode_max_lv(u32 mode)
 {
     static const u8 k_max[4] = {
-        (u8)(DYN_ISO_N - 1u - DYN_ISO_720P), /* DYN_M_720P:  9 */
-        (u8)(DYN_ISO_N - 1u),                /* DYN_M_1080I: 13 */
-        (u8)(DYN_FIELD_N - 1u),              /* DYN_M_FIELD: 5 */
-        (u8)(DYN_ISO_N - 1u - DYN_ISO_720P),
+        (u8)(DYN_ISO_N - 1u - DYN_ISO_720P), /* DYN_M_720P:  10 */
+        (u8)(DYN_ISO_N - 1u),                /* DYN_M_1080I: 14 */
+        (u8)(DYN_FIELD_N - 1u),              /* DYN_M_FIELD:  5 */
+        (u8)(DYN_ISO_N - 1u - DYN_ISO_480W), /* DYN_M_480W:   6 */
     };
-    u32 m = mode & (0u - (u32)(mode <= DYN_M_FIELD));
+    u32 m = mode & (0u - (u32)(mode <= DYN_M_480W));
     return (u32)k_max[m];
 }
 
 static inline dyn_step_t dyn_step_for(u32 mode, u32 lv)
 {
-    u32 m    = mode & (0u - (u32)(mode <= DYN_M_FIELD));
+    static const u8 k_base[4] = { DYN_ISO_720P, DYN_ISO_1080I, 0u, DYN_ISO_480W };
+    u32 m    = mode & (0u - (u32)(mode <= DYN_M_480W));
     u32 maxl = dyn_mode_max_lv(m);
     u32 cl   = (u32)(lv > maxl);
     u32 l    = (lv & ~(0u - cl)) | (maxl & (0u - cl));
     u32 is_f = (u32)(m == DYN_M_FIELD);
-    u32 base = DYN_ISO_720P & (0u - (u32)(m == DYN_M_720P));
-    u32 ii   = (base + l) & ~(0u - is_f);
+    u32 ii   = ((u32)k_base[m] + l) & ~(0u - is_f);
     u32 fi   = l & (0u - is_f);
     dyn_step_t si = k_dyn_iso[ii];
     dyn_step_t sf = k_dyn_field[fi];
@@ -163,7 +167,7 @@ DYN_GR u32 dyn_area_q8(u32 mode, u32 lv)
 DYN_GR u32 dyn_predict_save_us(u32 mode, u32 cur_lv, u32 next_lv, u32 gpu_us)
 {
     u32 maxl = dyn_mode_max_lv(mode);
-    u32 ok = (u32)(mode <= DYN_M_FIELD) &
+    u32 ok = (u32)(mode <= DYN_M_480W) &
              (u32)(cur_lv <= maxl) &
              (u32)(next_lv <= maxl) &
              (u32)(next_lv > cur_lv);
@@ -283,15 +287,16 @@ DYN_GR void dyn_set_level_c(s32 h, const struct dyn_bridge *b)
 }
 
 /* called inside res_request_for_map (after ui_map_pick): EBX = mode in/out.
- * Single DYNAMIC RES toggle drives preset ladders with zero min/max sliders:
+ * Single DYNAMIC RES toggle per map type drives preset ladders with zero min/max sliders:
  *   - mode 7 (1080I FIELD): ir=1, horizontal-only 1920..960 x 540 (H=540 fixed)
  *   - mode 4 (regular 1080I): ir=1, unified isotropic 1920x1080..432x240
- *   - all other modes: DYN_MODE (6), unified isotropic 1280x720..432x240. */
+ *   - mode 2 (480P WIDE): DYN_MODE (6), unified isotropic 848x480..432x240
+ *   - mode 3 (720P) / other: DYN_MODE (6), unified isotropic 1280x720..432x240. */
 DYN_GR u32 dyn_request_c(u32 mode, const struct dyn_bridge *b)
 {
     u32 *mode_1080i = b->mode_dyn - 20u;
     u32 *mode_1080f = b->mode_dyn + 10u;
-    u32 is_f, is_i, is_6, fps60;
+    u32 is_f, is_i, is_4, is_7, is_6, fps60;
     s32 row_off;
     u32 *row;
     mode_1080i[5] = DYN_FIELD_MAX_W;
@@ -307,16 +312,18 @@ DYN_GR u32 dyn_request_c(u32 mode, const struct dyn_bridge *b)
     }
     is_f = (u32)(mode == DYN_FIELD_MODE);
     is_i = (u32)(mode == DYN_1080I_MODE);
-    is_6 = (is_f | is_i) ^ 1u;
+    is_4 = (u32)(mode == 2u);
+    is_7 = (is_f | is_i | is_4) ^ 1u;
+    is_6 = is_4 | is_7;
     mode_1080f[7] = is_f;                 /* 1080I FIELD DynRes sets ir=1 for horizontal stretch */
     mode_1080i[7] = is_i;                 /* regular 1080I DynRes sets ir=1 for isotropic stretch */
-    set_vsync = (u8)(set_vsync & (u8)(0u - (is_f | is_i))); /* keep VSYNC in 1080i/1080i FIELD; clear in 720p DYN */
+    set_vsync = (u8)(set_vsync & (u8)(0u - (is_f | is_i))); /* keep VSYNC in 1080i/1080i FIELD; clear in 720p/480W DYN */
     fps60 = is_f | (u32)(set_fps != 0u);
     g_dyn_fps  = 30u + (30u & (0u - fps60));
-    g_dyn_maxH = (540u & (0u - is_f)) | (DYN_1080I_MAX_H & (0u - is_i)) | (DYN_720P_MAX_H & (0u - is_6));
+    g_dyn_maxH = (540u & (0u - is_f)) | (DYN_1080I_MAX_H & (0u - is_i)) | (480u & (0u - is_4)) | (DYN_720P_MAX_H & (0u - is_7));
     g_dyn_minH = (540u & (0u - is_f)) | (DYN_ISO_MIN_H & ~(0u - is_f));
     g_dyn_H    = g_dyn_maxH;
-    g_dyn_W    = (DYN_FIELD_MAX_W & (0u - (is_f | is_i))) | (1280u & (0u - is_6));
+    g_dyn_W    = (DYN_FIELD_MAX_W & (0u - (is_f | is_i))) | (848u & (0u - is_4)) | (1280u & (0u - is_7));
     row_off = (s32)((10u & (0u - is_f)) | ((u32)-20 & (0u - is_i)));
     row = b->mode_dyn + row_off;
     row[5] = g_dyn_W;

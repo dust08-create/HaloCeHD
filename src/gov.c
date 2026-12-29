@@ -63,7 +63,7 @@ extern tfl_rung_t g_tfl_cur;
 extern u8 g_tfl_eff;
 extern u8 g_lgt_mr, g_lgt_live;
 extern u32 g_res_cur;
-extern u32 g_dyn_W;
+extern u32 g_dyn_W, g_dyn_maxH;
 u32 dyn_step_w(u32 mode, u32 lv);
 u32 dyn_step_h(u32 mode, u32 lv);
 u32 dyn_area_q8(u32 mode, u32 lv);
@@ -87,7 +87,7 @@ static __attribute__((noinline)) u32 gov_sub(u32 a, u32 b) { return a > b ? a - 
 #define GL_SHD   6                        /* governor OBJECT DETAIL 0-4 (AQ): model LOD bias (render_model's on-screen size x
                                            * gov_lod_k[lv] at the render_objects call sites: lower LODs sooner, objects under
                                            * their model's smallest cutoff dropped) + (gov_shd_en only) governor object shadow LOD */
-#define GL_WLDN  7                        /* #1297 S3: Pass 4 bumped->flat cubemap (max=1, Visual=4, Gameplay=0; reuses slot 7, keeps GL_N==8 & TL_VER==5) */
+#define GL_WLDN  7                        /* #1297 S3/#1190: Pass 4 bumped->flat cubemap (max=1, Visual=5, Gameplay=0; reuses slot 7, keeps GL_N==8 & TL_VER==5) */
 #define GL_SEAM  GL_WLDN
 #define GL_N     8
 #define GBIT(i)  ((i) == GL_WLDN ? 0x100u : (1u << (i)))   /* gov_allow bit of a lever (bit 7 = GOV_AQ is not a lever's) */
@@ -545,7 +545,7 @@ const struct lreg lr_tab[LR_N] __attribute__((aligned(4))) = {
     { LR_FGL,   GL_DEC,  LR_GPU | LR_CPU, 0,      LV_LOD,  PQ_NONE,  PQ_NONE,     0, PHB(GM_DC1_) | PHB(GM_DC2_) },
     { LR_FGL,   GL_RES,  LR_GPU,          0,      LV_SEEN, PQ_NONE,  PQ_GPU_BUSY, 0, 0x01FFFFFFu },                 /* every phase (pixel share) */
     { LR_FGL,   GL_SHD,  LR_GPU | LR_CPU, 0,      LV_LOD,  PQ_NONE,  PQ_NONE,     0, PHB(GM_OBJ_) | PHB(GM_FLR_) }, /* #1225: object detail (GM_OBJ) + object shadow pass (0x5B710 in GM_FLR) */
-    { LR_FGL,   GL_WLDN, LR_GPU,                 0, LV_LOD, 0,       0,           0, PHB(GM_P4_) },                /* #1297 S3 WLDN: Pass 4 bumped->flat cubemap (Visual=4, Gameplay=0) */
+    { LR_FGL,   GL_WLDN, LR_GPU,                 0, LV_LOD, 0,       0,           0, PHB(GM_P4_) },                /* #1297 S3/#1190 WLDN: Pass 4 bumped->flat cubemap (Visual=5, Gameplay=0) */
     { LR_FCL,   CL_IP,   LR_CPU,          0,      LV_SEEN, PQ_IP,    PQ_NONE,     0, 0 },
     { LR_FCL,   CL_PTL,  LR_CPU | LR_GPU, 0,      LV_LOD,  PQ_FXF,   PQ_PTL_GPU,  0, PHB(GM_FXP_) },
     { LR_FCL,   CL_TL,   LR_CPU,          0,      LV_LOD,  PQ_OBJ,   PQ_NONE,     0, 0 },                           /* tick detail: node matrices */
@@ -673,7 +673,8 @@ static inline u32 gov_dyn_mode_id(void)
 {
     u32 is_f = (u32)(g_res_cur == 7u);
     u32 is_i = (u32)(g_res_cur == 4u);
-    return (2u & (0u - is_f)) | (1u & (0u - is_i)); /* 0=720P, 1=1080I, 2=1080I FIELD */
+    u32 is_4 = (u32)((g_res_cur == 6u) & (g_dyn_maxH == 480u));
+    return (2u & (0u - is_f)) | (1u & (0u - is_i)) | (3u & (0u - is_4)); /* 0=720P, 1=1080I, 2=1080I FIELD, 3=480P WIDE */
 }
 static float gr_p(u32 lv)                 /* pixels at level lv / pixels at max (unified preset ladder) */
 {
@@ -969,6 +970,7 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
     if (!gov_odt_en && !gov_shd_en) gov_allow &= ~(1u << GL_SHD);
     gov_allow &= ~(1u << GL_OCC); /* GL_OCC reserved; GL_WLDN enabled via GOV_AQ */
     gl[GL_RES].max = (u8)(gov_res_steps > 255u ? 255u : gov_res_steps);
+    g_gov2.knobs[GK2_RES].max_step = gl[GL_RES].max;
     if (!active || frame_us > 250000u || !target_us) {
         gov_wclr();
         gov_ph_new = 0; gr_hn = 0; gov_gpu_lim = 0;
@@ -1306,11 +1308,13 @@ static s32 gg_step(u32 frame_tsc)
     {
         u32 ok_pend = (u32)(g_res_pending == 0xFFFFFFFFu) & (u32)(!g_dyn_test);
         u32 is_dyn6 = ok_pend & (u32)(g_res_cur == GG_DYN_MODE) & (u32)(g_dyn_H != 0u);
+        u32 is_480w = is_dyn6 & (u32)(g_dyn_maxH == 480u);
+        u32 is_720p = is_dyn6 ^ is_480w;
         u32 is_108i = ok_pend & (u32)(g_res_cur == 4u) & (u32)(g_dyn_H != 0u);
         u32 is_fld7 = ok_pend & (u32)(g_res_cur == 7u) & (u32)(g_dyn_H == 540u);
         u32 any_dyn = is_dyn6 | is_108i | is_fld7;
         gov_res_maxH = (g_dyn_maxH & (0u - any_dyn)) | (gov_res_maxH & ~(0u - any_dyn));
-        steps = (9u & (0u - is_dyn6)) | (13u & (0u - is_108i)) | (5u & (0u - is_fld7));
+        steps = (10u & (0u - is_720p)) | (6u & (0u - is_480w)) | (14u & (0u - is_108i)) | (5u & (0u - is_fld7));
         allow |= 32u & (0u - any_dyn);
     }
     gov_res_steps = steps;

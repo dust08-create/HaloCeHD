@@ -76,18 +76,19 @@ int main(void)
         eq("need_settex_720p", g_tfl_need_settex, (r == 3u) ? 0u : 1u);
     }
 
-    /* 2. Real tfl_sync_manual(4X, set_aniso=2): Stage 0 AF 4X + Trilinear preserved, Stage 1-3 untouched */
+    /* 2. Real tfl_sync_manual(4X, set_aniso=3): Stage 0 AF 4X + Trilinear preserved, Stage 1-3 untouched */
     for (s = 0u; s < 4u; s++) {
         memcpy(fake_tex_buf[s], mip4, sizeof mip4);
         fake_bound[s] = 1u;
         fake_tss[s][13] = 2u; fake_tss[s][14] = 2u; fake_tss[s][15] = 2u; fake_tss[s][16] = 0u; fake_tss[s][18] = 1u;
     }
-    eq("aniso_0_off_1x",  tfl_aniso_to_rung(0u), TFL_RUNG_STOCK);
-    eq("aniso_1_2x",      tfl_aniso_to_rung(1u), 2u);
-    eq("aniso_2_4x",      tfl_aniso_to_rung(2u), 1u);
-    eq("aniso_3_8x",      tfl_aniso_to_rung(3u), 0u);
-    eq("aniso_oob_stock", tfl_aniso_to_rung(9u), TFL_RUNG_STOCK);
-    tfl_sync_manual(2u); /* 4X */
+    eq("aniso_0_adapt_1x", tfl_aniso_to_rung(0u), TFL_RUNG_STOCK);
+    eq("aniso_1_1x",       tfl_aniso_to_rung(1u), TFL_RUNG_STOCK);
+    eq("aniso_2_2x",       tfl_aniso_to_rung(2u), 2u);
+    eq("aniso_3_4x",       tfl_aniso_to_rung(3u), 1u);
+    eq("aniso_4_8x",       tfl_aniso_to_rung(4u), 0u);
+    eq("aniso_oob_stock",  tfl_aniso_to_rung(9u), TFL_RUNG_STOCK);
+    tfl_sync_manual(3u); /* static 4X */
     eq("man4_eff", g_tfl_eff, 1u);
     eq("man4_need_settex", g_tfl_need_settex, 1u);
     tfl_flush(g_tfl_eff);
@@ -97,14 +98,17 @@ int main(void)
     eq("s0_rest_min", fake_tss[0][14], 2u); eq("s0_rest_an", fake_tss[0][18], 1u); eq("s0_rest_mip", fake_tss[0][15], 2u);
     eq("mod_mask_clr", tfl_mod_mask, 0u);
 
-    /* 2b. OFF (set_aniso=0): stock 1X bypass on 720p when Adaptive Quality is off */
+    /* 2b. Static 1X (set_aniso=1) & ADAPTIVE fallback (set_aniso=0 when AQ off): stock 1X bypass on 720p */
+    tfl_sync_manual(1u);
+    eq("man1_eff", g_tfl_eff, 0u);
+    eq("man1_no_settex", g_tfl_need_settex, 0u);
     tfl_sync_manual(0u);
     eq("man0_eff", g_tfl_eff, 0u);
     eq("man0_no_settex", g_tfl_need_settex, 0u);
 
-    /* 3. Static 8X (set_aniso=3): upgrades d[15] 1->2, leaves d[15]==0 untouched */
+    /* 3. Static 8X (set_aniso=4): upgrades d[15] 1->2, leaves d[15]==0 untouched */
     fake_tss[0][15] = 1u; fake_tss[1][15] = 0u;
-    tfl_sync_manual(3u);
+    tfl_sync_manual(4u);
     tfl_flush(g_tfl_eff);
     eq("tri8_s0_an", fake_tss[0][18], 4u); eq("tri8_s0_mip_up", fake_tss[0][15], 2u);
     eq("tri8_s1_mip0", fake_tss[1][15], 0u);
@@ -189,7 +193,7 @@ int main(void)
 
     /* Alpha-tested grates/foliage in 1080I FIELD: +0.25f, Stage 1 untouched */
     fake_atest = 1u;
-    tfl_sync_manual(3u); /* 8X AF */
+    tfl_sync_manual(4u); /* 8X AF */
     tfl_flush(g_tfl_eff);
     eq("f540_atest_bias", fake_dev_lodbias, 0x3E800000u);  /* +0.25f */
     eq("f540_atest_s1_0", fake_tss[1][16],  0u);
@@ -223,12 +227,12 @@ int main(void)
 
     /* Mid-field (1440x540): BASE -0.25 (AF) / -0.125 (1X) / +0.25 (R4) / +0.625 (R5), ATEST +0.25 */
     g_res_cur = 7u; g_res_W = 1440; fake_atest = 0u;
-    tfl_sync_manual(3u); /* 8X AF */
+    tfl_sync_manual(4u); /* 8X AF */
     tfl_flush(g_tfl_eff);
     eq("fmid_af_base", fake_dev_lodbias, 0xBE800000u);     /* -0.25f */
     eq("fmid_af_s1d",  fake_tss[1][16],  0xBE000000u);     /* -0.125f -> -0.375f DETAIL */
     tfl_flush(0u);
-    tfl_sync_manual(0u); /* OFF -> 1X */
+    tfl_sync_manual(1u); /* static 1X */
     tfl_flush(g_tfl_eff);
     eq("fmid_1x_base", fake_dev_lodbias, 0xBE000000u);     /* -0.125f */
     eq("fmid_1x_s1d",  fake_tss[1][16],  0xBE000000u);     /* -0.125f -> -0.25f DETAIL */

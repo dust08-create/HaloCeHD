@@ -145,10 +145,11 @@ static const tfl_rung_t g_tfl_rungs[TFL_RUNG_COUNT] = {
     { 1u, 1u, 1u, 3u }, /* 5: 1X TRI +1.0 */
 };
 
-/* #1190: Branchless map of menu set_aniso (0=OFF->stock 1X fallback, 1=2X, 2=4X, 3=8X static override) -> rung 3..0. */
+/* #1190: Branchless map of menu set_aniso (0=ADAPTIVE->1X fallback if AQ off, 1=1X, 2=2X, 3=4X, 4=8X static override) -> rung 3..0. */
 static inline tfl_u8 tfl_aniso_to_rung(tfl_u8 set_aniso)
 {
-    tfl_u32 ai = (tfl_u32)set_aniso & (0u - (tfl_u32)(set_aniso < 4u));
+    tfl_u32 ok = (tfl_u32)(set_aniso >= 1u) & (tfl_u32)(set_aniso <= 4u);
+    tfl_u32 ai = (tfl_u32)(set_aniso - 1u) & (0u - ok);
     return (tfl_u8)(3u - ai);
 }
 

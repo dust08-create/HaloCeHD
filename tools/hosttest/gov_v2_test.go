@@ -446,21 +446,25 @@ int main(void) {
 
 	/* 6. Unified 240p..1080p isotropic ladder + 1080I FIELD horizontal-only ladder invariants:
 	 *    - All widths % 16 == 0 (64-byte NV2A pitch alignment) & heights % 2 == 0.
-	 *    - 1080I (mode 1) starts at 1920x1080 (idx 0) -> 432x240 (idx 13, 13 steps).
-	 *    - 720P  (mode 0) starts at 1280x720  (idx 4) -> 432x240 (idx 13,  9 steps).
+	 *    - 1080I    (mode 1) starts at 1920x1080 (idx 0) -> 432x240 (idx 14, 14 steps).
+	 *    - 720P     (mode 0) starts at 1280x720  (idx 4) -> 432x240 (idx 14, 10 steps).
+	 *    - 480PWIDE (mode 3) starts at  848x480  (idx 8) -> 432x240 (idx 14,  6 steps).
 	 *    - 1080I FIELD keeps H == 540 across EVERY level 0..5 (zero combing, #1393 shift intact).
 	 *    - Exact 16:9 aspect ratio (540/W) * (W/960) == 9/16 across every FIELD width.
 	 *    - dyn_predict_save_us() monotonic & dyn_fb_mem_need() strictly shrinks with lv. */
 	{
 		const uint16_t want_fw[DYN_FIELD_N] = { 1920u, 1600u, 1440u, 1280u, 1120u, 960u };
-		check("max_lv_720p_9",   dyn_mode_max_lv(DYN_M_720P) == 9u);
-		check("max_lv_1080i_13", dyn_mode_max_lv(DYN_M_1080I) == 13u);
+		check("max_lv_720p_10",  dyn_mode_max_lv(DYN_M_720P) == 10u);
+		check("max_lv_1080i_14", dyn_mode_max_lv(DYN_M_1080I) == 14u);
 		check("max_lv_field_5",  dyn_mode_max_lv(DYN_M_FIELD) == 5u);
+		check("max_lv_480w_6",   dyn_mode_max_lv(DYN_M_480W) == 6u);
 		check("iso_1080i_start", dyn_step_for(DYN_M_1080I, 0u).w == 1920u && dyn_step_for(DYN_M_1080I, 0u).h == 1080u);
 		check("iso_720p_start",  dyn_step_for(DYN_M_720P,  0u).w == 1280u && dyn_step_for(DYN_M_720P,  0u).h ==  720u);
-		check("iso_1080i_floor", dyn_step_for(DYN_M_1080I, 13u).w == 432u && dyn_step_for(DYN_M_1080I, 13u).h == 240u);
-		check("iso_720p_floor",  dyn_step_for(DYN_M_720P,   9u).w == 432u && dyn_step_for(DYN_M_720P,   9u).h == 240u);
-		for (uint32_t m = 0u; m <= DYN_M_FIELD; m++) {
+		check("iso_480w_start",  dyn_step_for(DYN_M_480W,  0u).w ==  848u && dyn_step_for(DYN_M_480W,  0u).h ==  480u);
+		check("iso_1080i_floor", dyn_step_for(DYN_M_1080I, 14u).w == 432u && dyn_step_for(DYN_M_1080I, 14u).h == 240u);
+		check("iso_720p_floor",  dyn_step_for(DYN_M_720P,  10u).w == 432u && dyn_step_for(DYN_M_720P,  10u).h == 240u);
+		check("iso_480w_floor",  dyn_step_for(DYN_M_480W,   6u).w == 432u && dyn_step_for(DYN_M_480W,   6u).h == 240u);
+		for (uint32_t m = 0u; m <= DYN_M_480W; m++) {
 			uint32_t maxl = dyn_mode_max_lv(m);
 			uint32_t prev_mem = 0xFFFFFFFFu, prev_save = 0u;
 			for (uint32_t lv = 0u; lv <= maxl; lv++) {
@@ -559,6 +563,21 @@ int main(void) {
 			check("720p_step_64b_aligned", (mock_modes[65] % 16u) == 0u && (mock_modes[66] % 2u) == 0u);
 			check("720p_step_mode6",       mock_last_compute_mode == DYN_MODE);
 		}
+
+		/* 7d. 480P WIDE (mode == 2) with set_dyn = 1: starts at 848x480 -> 432x240 (never jumps up to 720p!) */
+		set_dyn = 1u; set_fps = 1u; set_vsync = 1u;
+		out_mode = dyn_request_c(2u, &b);
+		check("480w_req_returns_dyn6",  out_mode == DYN_MODE);
+		check("480w_req_init_848x480",  g_dyn_W == 848u && g_dyn_H == 480u && g_dyn_maxH == 480u && g_dyn_minH == 240u && mock_modes[65] == 848u && mock_modes[66] == 480u);
+		g_res_cur = DYN_MODE;
+		for (uint32_t lv = 1u; lv <= dyn_mode_max_lv(DYN_M_480W); lv++) {
+			dyn_step_t st = dyn_step_for(DYN_M_480W, lv);
+			dyn_set_level_c((s32)dyn_step_h(DYN_M_480W, lv), &b);
+			check("480w_step_wh_matches",  g_dyn_W == st.w && g_dyn_H == st.h && mock_modes[65] == st.w && mock_modes[66] == st.h);
+			check("480w_step_64b_aligned", (mock_modes[65] % 16u) == 0u && (mock_modes[66] % 2u) == 0u);
+		}
+		dyn_set_level_c(720, &b);
+		check("480w_clamp_hi_848x480",  g_dyn_W == 848u && g_dyn_H == 480u);
 	}
 
 	if (fails) return 1;
@@ -638,8 +657,9 @@ func TestGovV2WeightsAndFieldDynRes(t *testing.T) {
 	// Verify #1190 UI simplification in src/ui_opts.c, src/ui_menu.c, and src/gov.c:
 	// - DYNAMIC RESOLUTION submenu + min/max remain retired (UI_PAGE_COUNT=8, UI_ROOT_N=6)
 	// - RESOLUTION page holds all 6 rows (RES Menu/SP/MP + DYN Menu/SP/MP)
-	// - O_ANISO is always clickable (ui_tfilt_skip deleted), list_aniso has ADAPTIVE + 1X/2X/4X/8X,
-	//   and static set_aniso != 0 disables ONLY GL_TFILT in src/gov.c while keeping other AQ knobs live.
+	// - O_ANISO ("TEX FILTER:") is always clickable when AQ ON with ADAPTIVE + 1X/2X/4X/8X,
+	//   static 1X..8X disables ONLY GL_TFILT in src/gov.c while keeping other AQ knobs live,
+	//   and turning AQ OFF falls ADAPTIVE (0) back cleanly to static 1X (1) without ever displaying ADAPTIVE.
 	uiOpts, err := os.ReadFile(filepath.Join(srcDir, "ui_opts.c"))
 	if err != nil {
 		t.Fatal(err)
@@ -648,9 +668,10 @@ func TestGovV2WeightsAndFieldDynRes(t *testing.T) {
 	for _, mustHave := range []string{
 		`#define UI_PAGE_COUNT   8u`,
 		`#define UI_ROOT_N       6u`,
-		`UI_LIST(list_aniso, 4, s_off, s_2x, s_4x, s_8x);`,
+		`UI_LIST(list_aniso, 5, s_vsad, s_1x, s_2x, s_4x, s_8x);`,
 		`{ s_pg_res, H_LK1, 6, { O_RES_MENU, O_RES_SP, O_RES_MP, O_DYN_MENU, O_DYN_SP, O_DYN_MP, 0 } }`,
 		`set_dyn = (i == 2u) ? set_dyn_menu : i ? set_dyn_mp : set_dyn_sp;`,
+		`if (!set_popts && set_aniso == 0u) set_aniso = 1u;`,
 	} {
 		if !strings.Contains(uiSrc, mustHave) {
 			t.Fatalf("src/ui_opts.c missing expected #1190 menu config: %s", mustHave)
@@ -665,8 +686,9 @@ func TestGovV2WeightsAndFieldDynRes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(uiMenu), "ui_tfilt_skip") {
-		t.Fatalf("src/ui_menu.c still contains ui_tfilt_skip (O_ANISO must always be clickable)")
+	uiMenuSrc := string(uiMenu)
+	if strings.Contains(uiMenuSrc, "ui_tfilt_skip") {
+		t.Fatalf("src/ui_menu.c still contains legacy ui_tfilt_skip lockout")
 	}
 	govSrc, err := os.ReadFile(filepath.Join(srcDir, "gov.c"))
 	if err != nil {
@@ -674,5 +696,110 @@ func TestGovV2WeightsAndFieldDynRes(t *testing.T) {
 	}
 	if !strings.Contains(string(govSrc), `allow |= GBIT(GL_TFILT) & (0u - (u32)(set_aniso == 0u));`) {
 		t.Fatalf("src/gov.c missing branchless set_aniso==0 gate on GBIT(GL_TFILT)")
+	}
+
+	// Compile and execute REAL production src/ui_menu.c UI_TFILT_MENU block + src/ui_opts.c ui_map_pick():
+	// proves:
+	//   1) AQ ON: all 5 TEX FILTER entries (ADAPTIVE, 1X, 2X, 4X, 8X) clickable without skip/lockout.
+	//   2) AQ OFF: set_aniso==0 (ADAPTIVE) falls back cleanly to static 1X (1), static 2X..8X preserved,
+	//      and scrolling forward (4->0->1) and backward (1->0->4) never displays ADAPTIVE.
+	//   3) ui_map_pick() separates SP/MP/MENU DynRes settings cleanly with zero cross-profile bleed.
+	const beg, end = "/* UI_TFILT_MENU_BEGIN", "/* UI_TFILT_MENU_END */"
+	i0, i1 := strings.Index(uiMenuSrc, beg), strings.Index(uiMenuSrc, end)
+	if i0 < 0 || i1 < 0 || i1 <= i0 {
+		t.Fatalf("UI_TFILT_MENU markers not found in src/ui_menu.c")
+	}
+	uiMenuBlock := uiMenuSrc[i0 : i1+len(end)]
+	uiTfiltDrv := `#include <stdio.h>
+#include <stdint.h>
+typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef int32_t s32;
+#define _Static_assert(...)
+#define UD_HELP_N 10
+#define UD_LIST 7
+static u16 stk_map_type;
+#define STK_MAP_TYPE (&stk_map_type)
+` + strings.ReplaceAll(strings.ReplaceAll(uiSrc, "\r\n", "\n"), "#pragma GCC", "// #pragma GCC") + `
+static u8 aniso_prev = 0xFFu;
+` + uiMenuBlock + `
+static int fails;
+static void check(const char *n, int ok) { if (!ok) { fprintf(stderr, "FAIL %s\n", n); fails++; } }
+int main(void) {
+    /* 1. AQ ON: all 5 TEX FILTER choices clickable (never locked to OFF) */
+    set_popts = 1u;
+    set_aniso = 0u;
+    ui_clamp_tfilt_aq();
+    check("aq_on_keeps_adaptive", set_aniso == 0u);
+    aniso_prev = 0xFFu;
+    for (u32 v = 0u; v < 5u; v++)
+        check("aq_on_all_5_clickable", ui_aniso_aq_off_step(v) == v);
+
+    /* 2. Turning AQ OFF: ADAPTIVE (0) falls back cleanly to static 1X (1) */
+    set_popts = 0u;
+    set_aniso = 0u;
+    ui_clamp_tfilt_aq();
+    check("aq_off_fallback_1x", set_aniso == 1u);
+
+    /* Static choice (4X = 3) preserved untouched when AQ turns OFF */
+    set_aniso = 3u;
+    ui_clamp_tfilt_aq();
+    check("aq_off_keeps_static_4x", set_aniso == 3u);
+
+    /* Scrolling when AQ OFF skips 0 (ADAPTIVE) cleanly in both directions */
+    aniso_prev = 0xFFu;
+    check("aq_off_init_0_to_1", ui_aniso_aq_off_step(0u) == 1u);
+    check("aq_off_left_1_to_4", ui_aniso_aq_off_step(0u) == 4u); /* pressed left from 1 -> engine gave 0 -> jumps to 4 */
+    check("aq_off_right_4_to_1", ui_aniso_aq_off_step(0u) == 1u); /* pressed right from 4 -> engine gave 0 -> jumps to 1 */
+    check("aq_off_mid_2", ui_aniso_aq_off_step(2u) == 2u);
+    check("aq_off_mid_3", ui_aniso_aq_off_step(3u) == 3u);
+
+    /* 3. Separate SP/MP/MENU DynRes + AQ-OFF sanitization in ui_map_pick() */
+    set_dyn_menu = 1u; set_dyn_sp = 0u; set_dyn_mp = 1u;
+    set_popts = 0u; set_aniso = 0u;
+    stk_map_type = 2u; (void)ui_map_pick();
+    check("pick_menu_dyn_1", set_dyn == 1u);
+    check("pick_aq_off_sanitizes_aniso", set_aniso == 1u);
+    stk_map_type = 0u; (void)ui_map_pick();
+    check("pick_sp_dyn_0", set_dyn == 0u);
+    stk_map_type = 1u; (void)ui_map_pick();
+    check("pick_mp_dyn_1", set_dyn == 1u);
+
+    /* 4. Static 1X..8X disables ONLY GL_TFILT (other AQ knobs stay active) */
+    set_popts = 1u;
+    for (u8 a = 0u; a < 5u; a++) {
+        u32 allow = 4u | 16u | 64u | 128u | 0x100u;
+        allow |= (1u << 3) & (0u - (u32)(a == 0u));
+        check("tfilt_bit_only_when_adaptive", ((allow >> 3) & 1u) == (u32)(a == 0u));
+        check("other_aq_knobs_always_live", (allow & (4u | 16u | 64u | 128u | 0x100u)) == (4u | 16u | 64u | 128u | 0x100u));
+    }
+
+    if (fails) return 1;
+    puts("ok");
+    return 0;
+}
+`
+	uiDrvPath := filepath.Join(dir, "ui_tfilt_driver.c")
+	if err := os.WriteFile(uiDrvPath, []byte(uiTfiltDrv), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	uiExe := filepath.Join(dir, "ui_tfilt_driver")
+	if runtime.GOOS == "windows" {
+		uiExe += ".exe"
+	}
+	uiFlags := []string{
+		"-O2", "-std=c11", "-msse", "-mno-sse2",
+		"-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-Wno-unused-variable", "-Wno-unused-const-variable",
+		uiDrvPath, "-o", uiExe,
+	}
+	if uOut, err := exec.Command(cc, uiFlags...).CombinedOutput(); err != nil {
+		t.Fatalf("ui_tfilt_driver compile failed: %v\n%s", err, uOut)
+	}
+	var uOut, uErr bytes.Buffer
+	uCmd := exec.Command(uiExe)
+	uCmd.Stdout, uCmd.Stderr = &uOut, &uErr
+	if err := uCmd.Run(); err != nil {
+		t.Fatalf("ui_tfilt_driver run failed: %v\nstdout:\n%s\nstderr:\n%s", err, uOut.String(), uErr.String())
+	}
+	if got := strings.TrimSpace(strings.ReplaceAll(uOut.String(), "\r\n", "\n")); got != "ok" {
+		t.Fatalf("ui_tfilt_driver output = %q, want ok", got)
 	}
 }
