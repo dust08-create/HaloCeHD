@@ -8,10 +8,10 @@
 #include "mem_contract.h"
 #include "../oxos/kernel/modules/mm_v2/oxos_mm_v2.h"
 
-/* Optional hard compile-time raw allocator poison for standalone migrated units (#1153/#1380).
- * Unity builds (src/occ.c) enforce the same ban via h7 bb-memory across all non-exempt files. */
-#if defined(H7_MM_STRICT_POISON) && defined(__GNUC__) && !defined(MM_V2_BRIDGE_IMPL) && !defined(H7_MM_HOSTTEST)
-#pragma GCC poison malloc calloc realloc free \
+/* Compile-time raw allocator poison enforced across all non-allocator TUs (#1153/#1380 Wave D).
+ * Only the memory-manager bridge, dev allocators, and hosttests explicitly opt out. */
+#if defined(__GNUC__) && !defined(MM_V2_BRIDGE_IMPL) && !defined(H7_MM_HOSTTEST) && !defined(H7_DEV_ALLOC_IMPL)
+#pragma GCC poison malloc calloc realloc \
     MmAllocateContiguousMemory MmAllocateContiguousMemoryEx MmAllocateSystemMemory \
     ExAllocatePool ExAllocatePoolWithTag NtAllocateVirtualMemory
 #endif

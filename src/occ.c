@@ -126,7 +126,7 @@ void occ_ov_syms(void)
     OVSYM(decn); OVSYM(decocc); OVSYM(sky_n); OVSYM(sky_keep); OVSYM(flrn); OVSYM(flrhid);
 }
 
-u16 *occ_zb;                       /* set by the asm side (ExAllocatePool, 72 KB) */
+u16 *occ_zb;                       /* MEM_LIFE_FRAME 72 KB depth buffer via src/memory.c */
 u32 occ_valid;                     /* camera usable this window */
 
 static float cR[3], cU[3], cF[3], cP[3];
@@ -197,9 +197,6 @@ static inline void cv_leave_i(u32 *p) { if (*p != 0xFFu) cv_leave(p); }   /* (of
 #define CV_SCOPE(c)
 #endif
 extern u32 occ_pf;                       /* prefetch bits (below) */
-#ifndef EXALLOC_OCC
-#define EXALLOC_OCC(n) ((*(void *(__attribute__((stdcall)) **)(u32))0x1D66A0)(n))
-#endif
 static inline int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 #include "hal/fmath.h"                   /* minf / maxf (one body, shared with src/hal/proj.c) */
 #include "hal/fctx.h"                    /* fc_w: occ_frame reads the window's camera basis (#196) */
@@ -265,6 +262,7 @@ extern u32 hyb_scn_used;                  /* (occ_hyb.c): ... and it already hol
 static u32 hy_primary;                    /* window 0, not the mirror pass (occ_frame) */
 void hyb_snap(void);
 void hyb_snap_flush(void);
+void hyb_snap_invalidate(u32 cap);
 void hyb_late_poll(void);
 void hyb_frame(void);
 #endif
@@ -482,6 +480,7 @@ u32 occ_mem_prep(void)
             occ_cbuf_max = (occ_h_cbuf.granted_bytes >> 1) - 8u;
         }
     }
+    occ_cull_mem_init();
     occ_scenery_mem_init();
     occ_level_mem_init();
     occ_objects_mem_init();
@@ -524,6 +523,7 @@ void occ_arena_end_frame(void)
     occ_life_emit(&occ_h_cbuf, 0xC102u, occ_cbuf_peak * 2u, dur_us);
     occ_life_emit(&sc_h_scr, 0xC103u, sc_scr_peak, dur_us);
     occ_frame_t0 = 0u; occ_log_peak = 0u; occ_cbuf_peak = 0u; sc_scr_peak = 0u;
+    occ_rng_last_peak = occ_rng_peak; occ_rng_peak = 0u;
     /* #1206 Slice 5: requester explicitly releases all MEM_LIFE_FRAME contracts (occ_zb + frame arena = 344 KB) for immediate aliasing */
     occ_zb = 0; zb_clr = 0; occ_zb_dirty = 0;
     occ_log = 0; occ_log_cap = 0; occ_cbuf = 0; occ_cbuf_max = 0;

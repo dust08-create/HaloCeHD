@@ -118,9 +118,12 @@ void occ_obj_sort(u32 n1)
 #define FX_R 1.0f
 #define FX_N 384
 #define TR_BASE (*(const u32 *)0x2E34B8)
-static float fxs[FX_N][4];
+static float (*occ_fxs)[4];
+static u32 occ_fxs_cap;
+static mem_handle_t occ_h_fxs;
 static u16 fxs_stamp[FX_N];                       /* #1206 Slice D: u16 (window id & 0xFFFF; occ_fx_stamps_wrap zeroes them when the id wraps) */
 static void occ_fx_stamps_wrap(void) { u32 i; for (i = 0; i < FX_N; i++) fxs_stamp[i] = 0; }
+static void occ_fxs_ensure(u32 need_n);
 u32 occ_fx(const u8 *e)
 {
     CV_SCOPE(CV_FX);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
@@ -135,9 +138,9 @@ u32 occ_fx(const u8 *e)
     occ_st.fxh += h;
 #endif
     i = base && (u32)e >= base ? ((u32)e - base) / 0xA0u : FX_N;
-    if (i < FX_N && fxs_stamp[i] && fxs_stamp[i] == (u16)occ_win_id && occ_valid) {   /* exact part sphere (unique window id) */
+    if (occ_fxs && i < occ_fxs_cap && fxs_stamp[i] && fxs_stamp[i] == (u16)occ_win_id && occ_valid) {   /* exact part sphere (unique window id) */
         rtype_sph = 7;
-        h = occ_sphere(fxs[i], fxs[i][3]);
+        h = occ_sphere(occ_fxs[i], occ_fxs[i][3]);
         rtype_sph = 3;
         occ_st.fxpart++;
         occ_st.fxcull += h;
@@ -166,37 +169,69 @@ OCC_HOT_END
 struct pinfo { const u8 *part; u32 vp; float c[3], r; u32 m0, m1; };
 #define PI_OK(e) ((e)->vp >> 31)
 typedef char pinfo_size_check[(sizeof(struct pinfo) == 32) ? 1 : -1];
-#ifdef TELEM
-static u32 occ_pc_live;                /* slots claimed since the last apply (occ_hwm_pc) */
-#endif
+static u32 occ_pc_live;                /* live slots claimed since last apply (real working-set demand + occ_hwm_pc) */
 struct pinfo *occ_pcache;              /* #1206 Slice 3/D: occ_pcache contract (16/16/64 KB, Z_LRU; 22k-frame b30 peak: 253/512) */
 u32 occ_pc_bits = 9u;
 static mem_handle_t occ_h_pcache;
-static u32 occ_pc_bytes;
 #define pcache occ_pcache
 static void occ_pcache_apply(void)
 {
     u32 n = occ_h_pcache.granted_bytes / (u32)sizeof(struct pinfo);
     occ_pc_bits = n >= 2048u ? 11u : (n >= 1024u ? 10u : (n >= 512u ? 9u : 8u));
-    occ_pc_bytes = occ_h_pcache.granted_bytes;
     occ_pcache = (struct pinfo *)(uintptr_t)occ_h_pcache.base_addr;
-#ifdef TELEM
     occ_pc_live = 0;
-#endif
     memset(occ_pcache, 0, sizeof(struct pinfo) << occ_pc_bits);
 }
 MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 16u << 10, 16u << 10, 64u << 10, 0u, MEM_FLAG_BACK_Z_LRU | 100u, 0u, PQ_CULL_PC_MISS);
+MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 2u << 10, 4u << 10, 6u << 10, 0u, MEM_FLAG_USAGE_FLOOR | MEM_PRIO_DEFAULT, 0u, PQ_CULL);
+
+static void occ_fxs_rebind(void *base, uint32_t granted, void *ctx)
+{
+    u32 cap, i;
+    (void)ctx;
+    if (!base || granted < 16u) {
+        occ_fxs = 0; occ_fxs_cap = 0u;
+        occ_fx_stamps_wrap();
+        return;
+    }
+    cap = granted >> 4;
+    if (cap > FX_N) cap = FX_N;
+    if (cap < occ_fxs_cap) {
+        for (i = cap; i < occ_fxs_cap; i++) fxs_stamp[i] = 0;
+    }
+    occ_fxs = (float (*)[4])base;
+    occ_fxs_cap = cap;
+}
+
+static void occ_fxs_ensure(u32 need_n)
+{
+    if (!occ_h_fxs.id) {
+        static const mem_client_desc_t d = {
+            .contract = {
+                .req = { 0xC11Bu, 64u, 2u << 10, 4u << 10, 6u << 10, MEM_FLAG_USAGE_FLOOR | MEM_PRIO_DEFAULT, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
+                .step_bytes = 0u, .profile = (u8)MEM_PROFILE_CONTINUOUS, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
+            },
+            .fixed_hdr_bytes = 0u, .elem_bytes = 16u, .grow_quantum = 2u << 10, .disk_max_bytes = 0u,
+            .on_rebind = occ_fxs_rebind, .ctx = 0, .client_id = 0xC11Bu,
+            .pf_stage = PQ_CULL, .domain = MEM_DOM_CPU_CACHE, .base_prio = MEM_PRIO_DEFAULT, .reserved = { 0, 0, 0 }
+        };
+        if (mem_bind_client(&occ_h_fxs, &d) > (u32)MEM_ST_DEGRADED) return;
+    }
+    (void)mem_need(&occ_h_fxs, need_n);
+}
 
 static void occ_pcache_rebind(void *base, uint32_t granted, void *ctx)
 {
     (void)ctx;
-    if (!base || !granted) { occ_pcache = 0; occ_pc_bytes = 0; return; }
+    if (!base || !granted) { occ_pcache = 0; occ_pc_live = 0; return; }
     occ_pcache_apply();
 }
 static __attribute__((unused)) void occ_objects_mem_release(void)
 {
     mem_release(&occ_h_pcache);
-    occ_pcache = 0;
+    occ_pcache = 0; occ_pc_live = 0;
+    mem_release(&occ_h_fxs);
+    occ_fxs = 0; occ_fxs_cap = 0u;
 }
 static void occ_objects_mem_init(void)
 {
@@ -211,7 +246,7 @@ static void occ_objects_mem_init(void)
             .pf_stage = PQ_CULL_PC_MISS, .domain = MEM_DOM_CPU_CACHE, .base_prio = 100u, .reserved = { 0, 0, 0 }
         };
         (void)mem_bind_client(&occ_h_pcache, &d);
-    } else (void)mem_need(&occ_h_pcache, occ_pc_bytes);
+    } else (void)mem_need(&occ_h_pcache, occ_pc_live << 6);
 }
 OCC_HOT_BEGIN                              /* #1206 Slice D: per-part tests at -O2 (also strength-reduces the u8 / 3 and % 3 node-index divides) */
 static struct pinfo *part_info(const u8 *part, u32 nn)
@@ -226,12 +261,14 @@ static struct pinfo *part_info(const u8 *part, u32 nn)
         if (pcache[k].part == part && ((pcache[k].vp ^ vphys) & 0x7FFFFFFFu) == 0) return &pcache[k];
         if (!pcache[k].part) {
             e = &pcache[k];
+            occ_pc_live++;
 #ifdef TELEM
-            if (++occ_pc_live > occ_hwm_pc) occ_hwm_pc = occ_pc_live;
+            if (occ_pc_live > occ_hwm_pc) occ_hwm_pc = occ_pc_live;
 #endif
             break;
         }
     }
+    mem_miss(&occ_h_pcache);
     if (!e) e = &pcache[k];                               /* full: overwrite the last probed */
     e->part = part; e->vp = vphys & 0x7FFFFFFFu; e->m0 = e->m1 = 0;
     {
@@ -400,9 +437,12 @@ void occ_fx_submit(const u32 *ctx, const u8 *partp44, u32 entry)
     if (!ctx || (u32)partp44 < 0x80000044u) return;
     ps_mode = 1;
     if (occ_part(ctx, partp44 - 0x44) == 2) {
-        fxs[i][0] = ps_c[0]; fxs[i][1] = ps_c[1]; fxs[i][2] = ps_c[2]; fxs[i][3] = ps_r * 1.2f + 0.1f;   /* (shields: shell pushed out in the vertex shader) */
-        fxs_stamp[i] = (u16)occ_win_id;
-        occ_st.fxsub++;
+        occ_fxs_ensure(i + 1u);
+        if (occ_fxs && i < occ_fxs_cap) {
+            occ_fxs[i][0] = ps_c[0]; occ_fxs[i][1] = ps_c[1]; occ_fxs[i][2] = ps_c[2]; occ_fxs[i][3] = ps_r * 1.2f + 0.1f;   /* (shields: shell pushed out in the vertex shader) */
+            fxs_stamp[i] = (u16)occ_win_id;
+            occ_st.fxsub++;
+        }
     }
     ps_mode = 0;
 }

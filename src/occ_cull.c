@@ -3,6 +3,62 @@
  * helpers are declared there and in the files included before this one). */
 #include "helpers.h"
 #include "fctx.c"                    /* the window context fc_w, filled at window start (occ_restore_win) */
+#define MAXR 1024
+struct range { u16 *idx; u32 ntri; const u8 *vb; u32 stride; u32 vcount; u16 *cidx; u32 cn; };
+static struct range *rng;
+static u32 occ_rng_cap;
+static u32 nrng;
+static u32 occ_rng_peak, occ_rng_last_peak;
+static u8 occ_rng_alpha[MAXR];            /* the range's shader is alpha tested (SEAM leaves those to stage 5) */
+static mem_handle_t occ_h_rng;
+MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 4u << 10, 8u << 10, 28u << 10, 0u, MEM_FLAG_USAGE_FLOOR | MEM_PRIO_DEFAULT, 0u, PQ_CULL);
+
+static void occ_rng_rebind(void *base, uint32_t granted, void *ctx)
+{
+    u32 cap;
+    (void)ctx;
+    if (!base || granted < (u32)sizeof(struct range)) {
+        rng = 0; occ_rng_cap = 0u; nrng = 0u;
+#ifdef OCC_HYB
+        hyb_snap_invalidate(0u);
+#endif
+        return;
+    }
+    cap = granted / (u32)sizeof(struct range);
+    if (cap > MAXR) cap = MAXR;
+    rng = (struct range *)base;
+    occ_rng_cap = cap;
+    if (nrng > cap) nrng = cap;
+#ifdef OCC_HYB
+    hyb_snap_invalidate(cap);
+#endif
+}
+
+static __attribute__((unused)) void occ_cull_mem_release(void)
+{
+    mem_release(&occ_h_rng);
+    rng = 0; occ_rng_cap = 0u; nrng = 0u;
+}
+
+static void occ_cull_mem_init(void)
+{
+    if (!occ_h_rng.id) {
+        static const mem_client_desc_t d = {
+            .contract = {
+                .req = { 0xC11Au, 64u, 4u << 10, 8u << 10, 28u << 10, MEM_FLAG_USAGE_FLOOR | MEM_PRIO_DEFAULT, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
+                .step_bytes = 0u, .profile = (u8)MEM_PROFILE_CONTINUOUS, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
+            },
+            .fixed_hdr_bytes = 0u, .elem_bytes = (u32)sizeof(struct range), .grow_quantum = 4u << 10, .disk_max_bytes = 0u,
+            .on_rebind = occ_rng_rebind, .ctx = 0, .client_id = 0xC11Au,
+            .pf_stage = PQ_CULL, .domain = MEM_DOM_CPU_CACHE, .base_prio = MEM_PRIO_DEFAULT, .reserved = { 0, 0, 0 }
+        };
+        (void)mem_bind_client(&occ_h_rng, &d);
+    } else {
+        u32 live_n = occ_rng_last_peak ? occ_rng_last_peak : 1u;
+        (void)mem_need(&occ_h_rng, live_n);
+    }
+}
+
 OCC_HOT_BEGIN                              /* #1206 Slice D: -O2 up to the end of occ_cull_ranges */
 /* ------------------------------------------------------------------------------------
  * CULLING
@@ -15,11 +71,6 @@ OCC_HOT_BEGIN                              /* #1206 Slice D: -O2 up to the end o
  *                    next window), never left behind
  *   occ_sphere, occ_aabb: hidden tests for objects, lights, shadow volumes
  * ------------------------------------------------------------------------------------ */
-#define MAXR 1024
-struct range { u16 *idx; u32 ntri; const u8 *vb; u32 stride; u32 vcount; u16 *cidx; u32 cn; };
-static struct range rng[MAXR];
-static u32 nrng;
-static u8 occ_rng_alpha[MAXR];            /* the range's shader is alpha tested (SEAM leaves those to stage 5) */
 struct ulog { u16 *p; u16 a, b, c, pad; };
 struct ulog *occ_log;                 /* set by asm (pool), occ_log_cap entries */
 u32 occ_log_cap, occ_log_n;
@@ -31,7 +82,12 @@ void occ_bsp_range(u16 *idx, u32 ntri, const u8 *vb, u32 stride, u32 alpha)
     CV_SCOPE(CV_WALK);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
     T0D_EV(2);
     if (!occ_valid || !idx || !vb) return;
-    if (nrng < MAXR) {
+    if (nrng >= occ_rng_cap && nrng < MAXR && occ_h_rng.id) {
+        u32 need_n = nrng + 64u;
+        if (need_n > MAXR) need_n = MAXR;
+        (void)mem_need(&occ_h_rng, need_n);
+    }
+    if (rng && nrng < occ_rng_cap) {
         rng[nrng].idx = idx; rng[nrng].ntri = ntri; rng[nrng].vb = vb; rng[nrng].stride = stride; rng[nrng].vcount = occ_vcount; rng[nrng].cidx = 0; rng[nrng].cn = 0;
         occ_rng_alpha[nrng] = alpha != 0;
         DET_WORK(t0d_ra[nrng] = alpha ? 1 : 0);
@@ -82,6 +138,7 @@ void occ_restore(void)
     CV_SCOPE(CV_RESTORE);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
     u32 i;
     if (occ_log_n > occ_log_peak) occ_log_peak = occ_log_n;
+    if (nrng > occ_rng_peak) occ_rng_peak = nrng;
 #ifdef TELEM
     if (occ_log_n > occ_hwm[0]) occ_hwm[0] = occ_log_n;
     if (occ_log_n * (u32)sizeof(struct ulog) > occ_hwm_log) occ_hwm_log = occ_log_n * (u32)sizeof(struct ulog);
@@ -336,7 +393,7 @@ void occ_cull_ranges(void)
 #ifdef OCC_HYB
     hyb_late_poll();                      /* a late GPU depth landed by now? (telemetry) */
 #endif
-    if (!occ_valid || !occ_log || occ_early) return;          /* done before BSP1 */
+    if (!occ_valid || !occ_log || !rng || occ_early) return;          /* done before BSP1 */
     if (occ_mism != occ_mism0 || occ_chk_i != nrng) return;   /* BSP1 drew other ranges: don't touch */
     if (occ_log_n == 0) log_ib = DYN_IB;
     else if (DYN_IB != log_ib) return;

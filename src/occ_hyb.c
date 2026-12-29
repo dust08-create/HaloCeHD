@@ -232,11 +232,16 @@ static inline u32 hy_use(u32 r) { return !occ_rng_alpha[r] && rng[r].vb && (rng[
 static inline const u16 *hy_ix(u32 r) { return rng[r].cidx ? rng[r].cidx : rng[r].idx; }
 static inline u32 hy_nt(u32 r) { return rng[r].cidx ? rng[r].cn : rng[r].ntri > 20000u ? 20000u : rng[r].ntri; }
 
+void hyb_snap_invalidate(u32 cap)
+{
+	if (!rng || hy_n > cap) { hy_snap_ok = 0; hy_n = 0; }
+}
+
 void hyb_snap(void)
 {
 	CV_SCOPE(CV_HYB);
 	u32 r, nt = 0;
-	if (!hyb_on || !nrng) return;
+	if (!hyb_on || !nrng || !rng) return;
 	hy_snap_ok = 0;
 	if (!hy_primary || !log_ib || DYN_IB != log_ib) return;
 	for (r = 0; r < nrng; r++) if (hy_use(r)) nt += hy_nt(r);
@@ -252,7 +257,7 @@ void hyb_snap(void)
 __attribute__((target("no-sse,no-mmx"))) void hyb_snap_flush(void)
 {
 	u32 r, nt = 0;
-	if (!hy_snap_ok) return;
+	if (!hy_snap_ok || !rng) return;
 	for (r = 0; r < hy_n; r++) { rng[r].cidx = 0; rng[r].cn = 0; }
 	for (r = 0; r < hy_n; r++) if (hy_use(r)) nt += hy_nt(r);
 	hy_ntri = nt;
