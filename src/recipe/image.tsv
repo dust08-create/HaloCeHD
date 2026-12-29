@@ -113,6 +113,10 @@ patch	0x075C21:00,00:90,90
 patch	0x05C03A:d8:e8
 d32	0x05C03B:0xD8C0D9C9:ana_portal_rect_hook
 patch	0x05C03F:0a:90
+# #1004: Lengyel RH D3D [0,1] oblique near-plane projection on mirror pass (0x05CCAB, z_near==0 only) + remove 0x05CEEC 0.0125 pitch-jump normal tilt
+patch	0x05CCAB:d9:e9
+d32	0x05CCAC:0xD9502444:mirror_oblique_hook
+patch	0x05CEEC:0f,8a,b2,00,00,00:e9,b3,00,00,00,90
 rel32	0x05D7AC:0x054010:gm_trs
 rel32	0x05D7B9:0x074D10:gm_p6
 rel32	0x05D806:0x05E270:gm_tr1
