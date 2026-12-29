@@ -13,12 +13,12 @@ import (
 // most 4096 bytes of stack. Every `sub esp, X`, `add esp, -X` and `lea esp, [esp-X]` in src asm (.asm, .inc;
 // comments and strings blanked) is read; X is a constant expression of literals (decimal, 0x hex, NASM h suffix)
 // and + - * << >> & | and parentheses, with Python's literal rules. A reservation above the cap fails, and so does an
-// operand that is not a constant, unless tests/stack_baseline.txt lists `path:function reason` (function = the
+// operand that is not a constant, unless tools/h7/data/stack_baseline.txt lists `path:function reason` (function = the
 // nearest asm label, '<top>' before any). A baseline line that matches no offender is not a failure.
 
 const (
 	stackMax      = 4096
-	stackBaseline = "tests/stack_baseline.txt"
+	stackBaseline = "tools/h7/data/stack_baseline.txt"
 )
 
 func init() {

@@ -46,5 +46,8 @@ re/ep/local/
 # built tools (go build -o tools/xbx/xbx.exe ./tools/xbx)
 tools/xbx/*.exe
 
+# Local Antigravity hooks (active locally, untracked on GitHub)
+.agents/
+
 # a built h7 embeds the build folder path (#9)
 tools/h7/*.exe

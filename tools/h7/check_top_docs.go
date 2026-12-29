@@ -6,18 +6,21 @@ import (
 	"strings"
 )
 
-// top-docs (#862, #1267): prevents PM.md from carrying retired claims or falling behind coupled tool/recipe changes.
+// top-docs (#862, #1267, #1407): prevents docs/CONTRACT_CARD.md from carrying retired claims or falling behind coupled tool/recipe changes.
 func init() {
 	registerCheck(&Check{
 		ID:     "top-docs",
 		Rule:   "#862",
 		Run:    checkTopDocs,
-		Short:  "PM.md has no retired claims, stays <= 50 lines, and coupled tool/recipe edits sync it",
-		Inputs: []string{"PM.md", "src/recipe/kernel.tsv", "tools/h7/cmd_merge.go", "tools/xbx/cmd_launch.go", "tools/xbx/cmd_reboot.go", "tools/xbx/cmd_install.go"},
+		Short:  "docs/CONTRACT_CARD.md has no retired claims, stays <= 50 lines, and coupled tool/recipe edits sync it",
+		Inputs: []string{topDocFile, "src/recipe/kernel.tsv", "tools/h7/cmd_merge.go", "tools/xbx/cmd_launch.go", "tools/xbx/cmd_reboot.go", "tools/xbx/cmd_install.go"},
 	})
 }
 
-const pmMaxLines = 50
+const (
+	topDocFile = "docs/CONTRACT_CARD.md"
+	pmMaxLines = 50
+)
 
 type staleRule struct {
 	re  *regexp.Regexp
@@ -58,8 +61,8 @@ func judgeTopDocStale(file, text string) []Finding {
 			}
 		}
 	}
-	if file == "PM.md" && len(lines) > pmMaxLines {
-		out = append(out, topDocFinding(file, len(lines), xsp("PM.md has %d lines (limit %d)", len(lines), pmMaxLines), "trim PM.md back to <= 50 lines"))
+	if file == topDocFile && len(lines) > pmMaxLines {
+		out = append(out, topDocFinding(file, len(lines), xsp("docs/CONTRACT_CARD.md has %d lines (limit %d)", len(lines), pmMaxLines), "trim docs/CONTRACT_CARD.md back to <= 50 lines"))
 	}
 	return out
 }
@@ -70,7 +73,7 @@ func judgeTopDocCoupled(changes []Change) []Finding {
 	}
 	var hit []string
 	for _, ch := range changes {
-		if ch.Path == "PM.md" {
+		if ch.Path == topDocFile {
 			return nil
 		}
 		if topDocCoupledFiles[ch.Path] {
@@ -79,8 +82,8 @@ func judgeTopDocCoupled(changes []Change) []Finding {
 	}
 	var out []Finding
 	for _, p := range hit {
-		out = append(out, topDocFinding(p, 0, "coupled-doc trigger without PM.md in the diff",
-			"update PM.md in the same change, or add a No-Doc-Change: line to the commit message"))
+		out = append(out, topDocFinding(p, 0, "coupled-doc trigger without docs/CONTRACT_CARD.md in the diff",
+			"update docs/CONTRACT_CARD.md, or add a No-Doc-Change: line to the commit"))
 	}
 	return out
 }
@@ -95,8 +98,8 @@ func noDocChange(ctx context.Context, e *Env) bool {
 
 func checkTopDocs(ctx context.Context, e *Env) ([]Finding, error) {
 	var out []Finding
-	if b, err := e.Read(ctx, "PM.md"); err == nil {
-		out = append(out, judgeTopDocStale("PM.md", string(b))...)
+	if b, err := e.Read(ctx, topDocFile); err == nil {
+		out = append(out, judgeTopDocStale(topDocFile, string(b))...)
 	}
 	if c := judgeTopDocCoupled(e.Changes); len(c) > 0 && !noDocChange(ctx, e) {
 		out = append(out, c...)

@@ -14,22 +14,21 @@ import (
 // nothing (Go: go/scanner tokens, comments and the semicolons it inserts at line ends left out, a string literal one more per
 // 80 bytes so code moved into a string is not free; every other file: words and punctuation marks after its comments), and
 // every non-test, non-data file under tools/ counts, Java and scripts included; one directly under tools/ only in tools/code.
-// Data is counted in lines on its own row: tools/*/data/** and the baseline and allow files under tests/.
+// Data is counted in lines on its own row: tools/*/data/**.
 
 var (
-	tokRe     = regexp.MustCompile(`\w+|[^\w\s]`)
-	slashRe   = regexp.MustCompile(`(?s)/\*.*?\*/|//[^\n]*`)
-	hashRe    = regexp.MustCompile(`(?m)#.*$`)
-	testsData = regexp.MustCompile(`^tests/[^/]+_(baseline|allow)\.txt$`)
+	tokRe   = regexp.MustCompile(`\w+|[^\w\s]`)
+	slashRe = regexp.MustCompile(`(?s)/\*.*?\*/|//[^\n]*`)
+	hashRe  = regexp.MustCompile(`(?m)#.*$`)
 )
 
-// isToolData: a file of a tool's data folder (a .go file there is code; targets.tsv is exempt), or a baseline or allow file of tests/.
+// isToolData: a file of a tool's data folder (a .go file there is code; targets.tsv is exempt).
 func isToolData(p string) bool {
 	if p == targetsFile {
 		return false
 	}
 	d := strings.Split(p, "/")
-	return len(d) > 3 && d[0] == "tools" && d[2] == "data" && path.Ext(p) != ".go" || testsData.MatchString(p)
+	return len(d) > 3 && d[0] == "tools" && d[2] == "data" && path.Ext(p) != ".go"
 }
 
 // toolFile: a file under tools/ that is neither data, nor targets.tsv, nor test data, nor documentation.

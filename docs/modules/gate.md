@@ -6,7 +6,7 @@ Decide whether a change may merge, and say in one line per failure how to fix it
 
 ## Owns
 
-`tools/h7` (commands, checks, recipe reader, build, cache), its data (`tools/h7/data/`: `allocators.tsv`, `commit_emails.allow`, `isa_mnemonics.tsv`, `meter_exceptions.tsv`, `baselines.txt`, `targets.tsv`, `terms.txt`), `tools/hosttest` (the product C host tests) and the baselines the checks read (`tests/stack_baseline.txt`, `tests/alloc_baseline.txt`). The image recipe it builds from is `src/recipe/*.tsv` (the build module owns the values, `tooling` owns `h7 build`).
+`tools/h7` (commands, checks, recipe reader, build, cache), its data (`tools/h7/data/`: `allocators.tsv`, `commit_emails.allow`, `isa_mnemonics.tsv`, `meter_exceptions.tsv`, `baselines.txt`, `stack_baseline.txt`, `targets.tsv`, `terms.txt`), and `tools/hosttest` (the product C host tests). The image recipe it builds from is `src/recipe/*.tsv` (the build module owns the values, `tooling` owns `h7 build`).
 No runtime buffers or stock game hooks.
 
 ## Does NOT own
@@ -58,5 +58,4 @@ The budget stage (`budget.go`, #874, spec #866) runs after the checks of a gate 
 ## Open questions
 
 - The gate does not run `go vet` and `go test ./tools/...` when `tools/` changes (the design's `go-tools` row): the author and reviewer run them. A check for it is a separate ticket.
-- Alloc outside the memory module (`alloc-mgr`) waits on #32/#435 and #54/#228 (S10 of #734); `tests/alloc_baseline.txt` stays for it.
 - Not caught: a path assembled at run time (dpath).

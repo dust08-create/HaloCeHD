@@ -22,7 +22,7 @@ func TestEveryBaselinePathConstantIsListed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	re := regexp.MustCompile(`"(tests/[A-Za-z0-9_./-]*(?:baseline|allow)[A-Za-z0-9_.-]*\.txt)"`)
+	re := regexp.MustCompile(`"((?:tools/h7/data|tests)/[A-Za-z0-9_./-]*_(?:baseline|allow)[A-Za-z0-9_.-]*\.txt)"`)
 	files, _ := filepath.Glob("*.go")
 	found := 0
 	for _, f := range files {
@@ -90,17 +90,18 @@ func TestNewBaselineThroughGit(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not installed")
 	}
-	const asmBase = "tests/stack_baseline.txt"
+	const asmBase = stackBaseline
 	row := asmBase + "\t3\tPM test row\n"
 	cases := []struct {
 		name, baseList, headList, baseline, want string
 	}{
 		{"listed in the same change only", "x\t1\tother\n" + "", row, "# h\nsrc/asm/a.asm:f reason\nsrc/asm/a.asm:g reason\n", "is a new baseline and is not in tools/h7/data/baselines.txt"},
+		{"empty relocated baseline needs no prior row", "x\t1\tother\n", row, "# empty comment only\n", ""},
 		{"listed at the merge base, over its max", row, row, "# h\nsrc/asm/a.asm:f reason\nsrc/asm/a.asm:g reason\nsrc/asm/a.asm:h reason\nsrc/asm/a.asm:i reason\n", "allows at most 3"},
 		{"listed at the merge base, within its max", row, row, "# h\nsrc/asm/a.asm:f reason\nsrc/asm/a.asm:g reason\n", ""},
 	}
 	for _, c := range cases {
-		if !fullE2E && !strings.HasPrefix(c.name, "listed in the same") {
+		if !fullE2E && !strings.HasPrefix(c.name, "listed in the same") && !strings.HasPrefix(c.name, "empty") {
 			continue
 		}
 		t.Run(c.name, func(t *testing.T) {
@@ -155,16 +156,16 @@ func TestDebtListsAndPathConstantsThroughGit(t *testing.T) {
 	dir := t.TempDir()
 	gitFx(t, dir, "init", "-q", "-b", "main")
 	write(t, dir, "src/asm/a.asm", "f:\n    sub esp, 0x2000\n    ret\n")
-	write(t, dir, "tests/stack_baseline.txt", "# h\nsrc/asm/a.asm:f reason\n")
-	write(t, dir, baselinesFile, "tests/stack_baseline.txt\t1\tPM test\n")
-	write(t, dir, "tools/h7/x.go", "package main\n\nconst x = \"tests/stack_baseline.txt\"\n")
+	write(t, dir, stackBaseline, "# h\nsrc/asm/a.asm:f reason\n")
+	write(t, dir, baselinesFile, stackBaseline+"\t1\tPM test\n")
+	write(t, dir, "tools/h7/x.go", "package main\n\nconst x = \""+stackBaseline+"\"\n")
 	gitFx(t, dir, "add", "-A")
 	gitFx(t, dir, "commit", "-q", "-m", "base")
 	gitFx(t, dir, "checkout", "-q", "-b", "work")
 	write(t, dir, "src/asm/a.asm", "f:\n    sub esp, 0x2000\n    ret\ng:\n    sub esp, 0x3000\n    ret\n")
-	write(t, dir, "tests/stack_baseline.txt", "# h\nsrc/asm/a.asm:f reason\nsrc/asm/a.asm:g new debt\n")
-	write(t, dir, "tools/h7/x.go", "package main\n\nconst x = \"tests/renamed_baseline.txt\"\n")
-	write(t, dir, baselinesFile, "tests/stack_baseline.txt\t5\tPM test\n")
+	write(t, dir, stackBaseline, "# h\nsrc/asm/a.asm:f reason\nsrc/asm/a.asm:g new debt\n")
+	write(t, dir, "tools/h7/x.go", "package main\n\nconst x = \"tools/h7/data/renamed_baseline.txt\"\n")
+	write(t, dir, baselinesFile, stackBaseline+"\t5\tPM test\n")
 	gitFx(t, dir, "add", "-A")
 	gitFx(t, dir, "commit", "-q", "-m", "work")
 	ctx := context.Background()

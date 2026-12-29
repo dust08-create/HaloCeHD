@@ -80,7 +80,7 @@ func baselineAtMergeBase(ctx xctx, e *Env, rule, file, head string, headHas bool
 	if ok {
 		return &txt, nil, nil
 	}
-	if !headHas {
+	if !headHas || baselineRows(head) == 0 {
 		return nil, nil, nil
 	}
 	list, listOK, err := mergeBaseText(ctx, e, baselinesFile)
