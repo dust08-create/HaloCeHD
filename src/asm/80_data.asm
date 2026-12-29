@@ -11,7 +11,6 @@ ALIGN 4
 
 ; Kernel pointers (resolved at runtime)
 ptr_HalWriteSMBusValue:     dd 0
-ptr_MmAllocateContiguous:   dd 0
 ptr_HalReturnToFirmware:    dd 0
 ptr_MmQueryStatistics:      dd 0
 static_patch_mismatches:    dd 0

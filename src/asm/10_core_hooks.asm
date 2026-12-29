@@ -128,8 +128,6 @@ resolve_kernel_exports:
 .tbl:
     db ORDINAL_HalWriteSMBusValue
     dd ptr_HalWriteSMBusValue
-    db ORDINAL_MmAllocateContiguous
-    dd ptr_MmAllocateContiguous
     db ORDINAL_HalReturnToFirmware
     dd ptr_HalReturnToFirmware
     db ORDINAL_MmQueryStatistics
