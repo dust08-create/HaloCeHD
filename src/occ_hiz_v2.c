@@ -16,6 +16,7 @@
 #include <string.h>
 #else
 void *memset(void *d, int c, unsigned int n);
+void *memcpy(void *d, const void *s, unsigned int n);
 #endif
 #include "memory.h"
 #include "occ_hiz_v2.h"
@@ -30,8 +31,13 @@ typedef float hiz_v4f __attribute__((vector_size(16)));
 #define OCC_HOT_BEGIN
 #define OCC_HOT_END
 #endif
+#ifndef H7_HIZ_V2_CUSTOM_BIND_HOOKS
 static void occ_cull_bind_rng(void *p) { (void)p; }
 static void occ_objects_bind_fxs(void *p) { (void)p; }
+#else
+extern void occ_cull_bind_rng(void *p);
+extern void occ_objects_bind_fxs(void *p);
+#endif
 #else
 typedef v4f hiz_v4f;
 #endif
@@ -330,9 +336,10 @@ MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 0u, HIZ_CACHE_TARGET_BYTE
 
 static void hiz_v2_hiz_rebind(void *base, uint32_t granted, void *ctx)
 {
-    uint32_t ok = (uint32_t)(base != 0);
+    uint32_t ok = (uint32_t)((base != 0) & (granted >= HIZ_BYTES_DBL));
+    uintptr_t mask = (uintptr_t)0 - (uintptr_t)ok;
     (void)ctx;
-    g_hiz_v2.hiz_buf = (uint8_t *)base;
+    g_hiz_v2.hiz_buf = (uint8_t *)((uintptr_t)base & mask);
     g_hiz_v2.hiz_bytes = granted & (0u - ok);
     g_hiz_v2.pyr[0].valid = 0u;
     g_hiz_v2.pyr[1].valid = 0u;
@@ -350,16 +357,150 @@ static void hiz_v2_cache_rebind(void *base, uint32_t granted, void *ctx)
     occ_objects_bind_fxs((void *)(((uintptr_t)p + HIZ_CACHE_FXS_OFF) & mask));
 }
 
+static const mem_client_desc_t k_hiz_l1_desc = {
+    .contract = {
+        .req = { HIZ_V2_ID_HIZ, 64u, 0u, HIZ_CEIL_BYTES, HIZ_CEIL_BYTES,
+                 MEM_FLAG_FENCE_DEFER | 60u, (uint8_t)MEM_LIFE_MAP,
+                 (uint8_t)MEM_CLASS_CPU, (uint8_t)MEM_OOM_DEGRADE, 0u },
+        .step_bytes = 0u, .profile = (uint8_t)MEM_PROFILE_CONTINUOUS,
+        .zone = (uint8_t)MEM_ZONE_GENERAL, .reserved = 0u
+    },
+    .fixed_hdr_bytes = 0u, .elem_bytes = 1u, .grow_quantum = 4096u, .disk_max_bytes = 0u,
+    .on_rebind = hiz_v2_hiz_rebind, .ctx = 0, .client_id = (uint16_t)HIZ_V2_ID_HIZ,
+    .pf_stage = (uint8_t)PQ_CULL, .domain = GOV_DOM_CPU_CACHE, .base_prio = 60u, .reserved = { 0, 0, 0 }
+};
+
+static const mem_client_desc_t k_cache_l1_desc = {
+    .contract = {
+        .req = { HIZ_V2_ID_CACHE, 64u, 0u, HIZ_CACHE_TARGET_BYTES, HIZ_CACHE_CEIL_BYTES,
+                 MEM_FLAG_BACK_Z_LRU | MEM_FLAG_FENCE_DEFER | 40u, (uint8_t)MEM_LIFE_MAP,
+                 (uint8_t)MEM_CLASS_CPU, (uint8_t)MEM_OOM_DEGRADE, 0u },
+        .step_bytes = 0u, .profile = (uint8_t)MEM_PROFILE_CONTINUOUS,
+        .zone = (uint8_t)MEM_ZONE_GENERAL, .reserved = 0u
+    },
+    .fixed_hdr_bytes = 0u, .elem_bytes = 1u, .grow_quantum = 16384u, .disk_max_bytes = HIZ_CACHE_DISK_BYTES,
+    .on_rebind = hiz_v2_cache_rebind, .ctx = 0, .client_id = (uint16_t)HIZ_V2_ID_CACHE,
+    .pf_stage = (uint8_t)PQ_CULL, .domain = GOV_DOM_CPU_CACHE, .base_prio = 40u, .reserved = { 0, 0, 0 }
+};
+
+static void hiz_v2_hiz_drop_backing(void)
+{
+    if (g_hiz_v2.hiz_from_tlsf && g_hiz_v2.hiz_buf) {
+        void *p = g_hiz_v2.hiz_buf;
+        g_hiz_v2.hiz_from_tlsf = 0u;
+        hiz_v2_hiz_rebind(0, 0u, 0);
+        mem_tlsf_free_v2(p);
+    } else if (occ_h_hiz_v2.id) {
+        mem_release(&occ_h_hiz_v2);
+    } else {
+        hiz_v2_hiz_rebind(0, 0u, 0);
+    }
+}
+
+static void hiz_v2_cache_drop_backing(void)
+{
+    if (g_hiz_v2.cache_from_tlsf && g_hiz_v2.cache_buf) {
+        void *p = g_hiz_v2.cache_buf;
+        g_hiz_v2.cache_from_tlsf = 0u;
+        g_hiz_v2.cache_alloc_b = 0u;
+        hiz_v2_cache_rebind(0, 0u, 0);
+        mem_tlsf_free_v2(p);
+    } else if (occ_h_cache_v2.id) {
+        g_hiz_v2.cache_alloc_b = 0u;
+        mem_release(&occ_h_cache_v2);
+    } else {
+        g_hiz_v2.cache_alloc_b = 0u;
+        hiz_v2_cache_rebind(0, 0u, 0);
+    }
+}
+
 static uint32_t hiz_v2_live_need_cb(void *ctx)
 {
     return ((const hiz_v2_slot_t *)ctx)->live_b;
 }
 
-static uint32_t hiz_v2_v2_resize_cb(void *base, uint32_t new_b, void *ctx)
+/* Authoritative Ring-0 grow/shrink callback for occ_v2_hiz:
+ *   - new_b < HIZ_BYTES_DBL (including 0 on reclaim_sync): synchronously frees backing & clears hiz_buf + pyr[0..1].valid.
+ *   - new_b >= HIZ_BYTES_DBL: binds single backing (Ring-0 base -> Ring-0 TLSF -> L1 fallback only when TLSF unavailable). */
+static uint32_t hiz_v2_hiz_v2_cb(void *base, uint32_t new_b, void *ctx)
 {
-    (void)base;
     ((hiz_v2_slot_t *)ctx)->granted_b = new_b;
-    return new_b;
+    if (new_b < HIZ_BYTES_DBL) {
+        hiz_v2_hiz_drop_backing();
+        return 0u;
+    }
+    if (base) {
+        if (g_hiz_v2.hiz_from_tlsf || occ_h_hiz_v2.id) hiz_v2_hiz_drop_backing();
+        hiz_v2_hiz_rebind(base, new_b, 0);
+        return g_hiz_v2.hiz_bytes;
+    }
+    if (g_hiz_v2.hiz_buf && g_hiz_v2.hiz_bytes >= HIZ_BYTES_DBL) {
+        if (occ_h_hiz_v2.id) (void)mem_need(&occ_h_hiz_v2, new_b);
+        return g_hiz_v2.hiz_bytes;
+    }
+    {
+        void *p = mem_tlsf_alloc_v2(new_b);
+        if (p) {
+            g_hiz_v2.hiz_from_tlsf = 1u;
+            hiz_v2_hiz_rebind(p, new_b, 0);
+            return g_hiz_v2.hiz_bytes;
+        }
+    }
+    if (!occ_h_hiz_v2.id) (void)mem_bind_client(&occ_h_hiz_v2, &k_hiz_l1_desc);
+    else (void)mem_need(&occ_h_hiz_v2, new_b);
+    return g_hiz_v2.hiz_bytes;
+}
+
+/* Authoritative Ring-0 grow/shrink callback for occ_v2_cache:
+ *   - new_b < HIZ_CACHE_PRIORS_OFF (including 0 on reclaim_sync): synchronously frees backing & clears cache_buf, rng, fxs.
+ *   - new_b >= HIZ_CACHE_PRIORS_OFF: binds single backing (Ring-0 base -> Ring-0 TLSF -> L1 fallback only when TLSF unavailable). */
+static uint32_t hiz_v2_cache_v2_cb(void *base, uint32_t new_b, void *ctx)
+{
+    ((hiz_v2_slot_t *)ctx)->granted_b = new_b;
+    if (new_b < HIZ_CACHE_PRIORS_OFF) {
+        hiz_v2_cache_drop_backing();
+        return 0u;
+    }
+    if (base) {
+        if (g_hiz_v2.cache_from_tlsf || occ_h_cache_v2.id) hiz_v2_cache_drop_backing();
+        g_hiz_v2.cache_alloc_b = new_b;
+        hiz_v2_cache_rebind(base, new_b, 0);
+        return g_hiz_v2.cache_bytes;
+    }
+    if (g_hiz_v2.cache_from_tlsf && g_hiz_v2.cache_buf) {
+        if (new_b <= g_hiz_v2.cache_alloc_b) {
+            g_hiz_v2.cache_bytes = new_b;
+            return new_b;
+        }
+        {
+            void *np = mem_tlsf_alloc_v2(new_b);
+            if (np) {
+                void *old = g_hiz_v2.cache_buf;
+                uint32_t cpy = g_hiz_v2.cache_bytes < new_b ? g_hiz_v2.cache_bytes : new_b;
+                memcpy(np, old, cpy);
+                g_hiz_v2.cache_alloc_b = new_b;
+                hiz_v2_cache_rebind(np, new_b, 0);
+                mem_tlsf_free_v2(old);
+                return g_hiz_v2.cache_bytes;
+            }
+        }
+        return g_hiz_v2.cache_bytes;
+    }
+    if (!occ_h_cache_v2.id) {
+        void *p = mem_tlsf_alloc_v2(new_b);
+        if (p) {
+            g_hiz_v2.cache_from_tlsf = 1u;
+            g_hiz_v2.cache_alloc_b = new_b;
+            hiz_v2_cache_rebind(p, new_b, 0);
+            return g_hiz_v2.cache_bytes;
+        }
+        (void)mem_bind_client(&occ_h_cache_v2, &k_cache_l1_desc);
+        if (occ_h_cache_v2.id && new_b > occ_h_cache_v2.granted_bytes)
+            (void)mem_need(&occ_h_cache_v2, new_b);
+    } else {
+        (void)mem_need(&occ_h_cache_v2, new_b);
+    }
+    return g_hiz_v2.cache_bytes;
 }
 
 uint32_t hiz_v2_cache_spill_z(uint32_t bytes)
@@ -398,97 +539,87 @@ void hiz_v2_mem_release(void)
     g_hiz_v2.hiz_slot.live_b = 0u;
     g_hiz_v2.cache_slot.live_b = 0u;
     g_hiz_v2.active = 0u;
-    if (g_hiz_v2.h_hiz_v2) g_hiz_v2.hiz_slot.granted_b = mem_need_v2(g_hiz_v2.h_hiz_v2, 0u);
-    if (g_hiz_v2.h_cache_v2) {
-        (void)hiz_v2_cache_spill_z(g_hiz_v2.cache_bytes);
-        g_hiz_v2.cache_slot.granted_b = mem_need_v2(g_hiz_v2.h_cache_v2, 0u);
+    if (mem_v2_is_active()) {
+        if (g_hiz_v2.h_hiz_v2) {
+            (void)mem_need_v2(g_hiz_v2.h_hiz_v2, 0u);
+            g_hiz_v2.hiz_slot.granted_b = 0u;
+        }
+        if (g_hiz_v2.h_cache_v2) {
+            (void)hiz_v2_cache_spill_z(g_hiz_v2.cache_bytes);
+            (void)mem_need_v2(g_hiz_v2.h_cache_v2, 0u);
+            g_hiz_v2.cache_slot.granted_b = 0u;
+        }
     }
-    if (occ_h_hiz_v2.id) mem_release(&occ_h_hiz_v2);
-    if (occ_h_cache_v2.id) mem_release(&occ_h_cache_v2);
+    if (g_hiz_v2.hiz_buf || occ_h_hiz_v2.id) hiz_v2_hiz_drop_backing();
+    if (g_hiz_v2.cache_buf || occ_h_cache_v2.id) hiz_v2_cache_drop_backing();
 }
 
+/* Single-authoritative allocator sync:
+ *   - OXOS Ring-0 MM v2 active (ordinal 453): binds & drives backing solely via oxos_mm_v2 callbacks (0 double-alloc).
+ *   - Legacy Cerbios/stock kernel (!mem_v2_is_active()): falls back to src/memory.c L1 IoC contracts only. */
 uint32_t hiz_v2_mem_sync(uint32_t active, uint32_t map_key, uint32_t prior_bytes)
 {
-    static const mem_client_desc_t d_hiz = {
-        .contract = {
-            .req = { HIZ_V2_ID_HIZ, 64u, 0u, HIZ_CEIL_BYTES, HIZ_CEIL_BYTES,
-                     MEM_FLAG_FENCE_DEFER | 60u, (uint8_t)MEM_LIFE_MAP,
-                     (uint8_t)MEM_CLASS_CPU, (uint8_t)MEM_OOM_DEGRADE, 0u },
-            .step_bytes = 0u, .profile = (uint8_t)MEM_PROFILE_CONTINUOUS,
-            .zone = (uint8_t)MEM_ZONE_GENERAL, .reserved = 0u
-        },
-        .fixed_hdr_bytes = 0u, .elem_bytes = 1u, .grow_quantum = 4096u, .disk_max_bytes = 0u,
-        .on_rebind = hiz_v2_hiz_rebind, .ctx = 0, .client_id = (uint16_t)HIZ_V2_ID_HIZ,
-        .pf_stage = (uint8_t)PQ_CULL, .domain = GOV_DOM_CPU_CACHE, .base_prio = 60u, .reserved = { 0, 0, 0 }
-    };
-    static const mem_client_desc_t d_cache = {
-        .contract = {
-            .req = { HIZ_V2_ID_CACHE, 64u, 0u, HIZ_CACHE_TARGET_BYTES, HIZ_CACHE_CEIL_BYTES,
-                     MEM_FLAG_BACK_Z_LRU | MEM_FLAG_FENCE_DEFER | 40u, (uint8_t)MEM_LIFE_MAP,
-                     (uint8_t)MEM_CLASS_CPU, (uint8_t)MEM_OOM_DEGRADE, 0u },
-            .step_bytes = 0u, .profile = (uint8_t)MEM_PROFILE_CONTINUOUS,
-            .zone = (uint8_t)MEM_ZONE_GENERAL, .reserved = 0u
-        },
-        .fixed_hdr_bytes = 0u, .elem_bytes = 1u, .grow_quantum = 16384u, .disk_max_bytes = HIZ_CACHE_DISK_BYTES,
-        .on_rebind = hiz_v2_cache_rebind, .ctx = 0, .client_id = (uint16_t)HIZ_V2_ID_CACHE,
-        .pf_stage = (uint8_t)PQ_CULL, .domain = GOV_DOM_CPU_CACHE, .base_prio = 40u, .reserved = { 0, 0, 0 }
-    };
+    uint32_t hiz_want, cache_want;
     if (!active) {
         hiz_v2_mem_release();
         return 0u;
     }
-    {
-        uint32_t hiz_want = HIZ_CEIL_BYTES;
-        uint32_t cache_want = prior_bytes < HIZ_CACHE_TARGET_BYTES ? HIZ_CACHE_TARGET_BYTES : prior_bytes;
-        if (cache_want > HIZ_CACHE_CEIL_BYTES) cache_want = HIZ_CACHE_CEIL_BYTES;
-        g_hiz_v2.active = 1u;
-        g_hiz_v2.hiz_slot.live_b = hiz_want;
-        g_hiz_v2.cache_slot.live_b = cache_want;
+    hiz_want = HIZ_CEIL_BYTES;
+    cache_want = prior_bytes < HIZ_CACHE_TARGET_BYTES ? HIZ_CACHE_TARGET_BYTES : prior_bytes;
+    if (cache_want > HIZ_CACHE_CEIL_BYTES) cache_want = HIZ_CACHE_CEIL_BYTES;
+    g_hiz_v2.active = 1u;
+    g_hiz_v2.hiz_slot.live_b = hiz_want;
+    g_hiz_v2.cache_slot.live_b = cache_want;
+    if (mem_v2_is_active()) {
         if (!g_hiz_v2.h_hiz_v2) {
             oxos_mm_contract_t c = {
                 0u, HIZ_CEIL_BYTES, 0u, 0u, 0u, (uint16_t)HIZ_V2_ID_HIZ, 600u,
                 (uint8_t)MM_CLS_ELASTIC, (uint8_t)MEM_ZONE_GENERAL, 60u, 2u,
-                hiz_v2_live_need_cb, hiz_v2_v2_resize_cb, hiz_v2_v2_resize_cb, 0, &g_hiz_v2.hiz_slot
+                hiz_v2_live_need_cb, hiz_v2_hiz_v2_cb, hiz_v2_hiz_v2_cb, 0, &g_hiz_v2.hiz_slot
             };
             if (mem_bind_client_v2(&g_hiz_v2.h_hiz_v2, &c, hiz_want))
-                g_hiz_v2.hiz_slot.granted_b = hiz_want;
+                (void)hiz_v2_hiz_v2_cb(0, hiz_want, &g_hiz_v2.hiz_slot);
         } else {
-            g_hiz_v2.hiz_slot.granted_b = mem_need_v2(g_hiz_v2.h_hiz_v2, hiz_want);
+            uint32_t g = mem_need_v2(g_hiz_v2.h_hiz_v2, hiz_want);
+            if (g >= HIZ_BYTES_DBL && !g_hiz_v2.hiz_buf)
+                (void)hiz_v2_hiz_v2_cb(0, g, &g_hiz_v2.hiz_slot);
         }
         if (!g_hiz_v2.h_cache_v2) {
             oxos_mm_contract_t c = {
                 0u, HIZ_CACHE_CEIL_BYTES, 0u, 0u, HIZ_CACHE_DISK_BYTES, (uint16_t)HIZ_V2_ID_CACHE, 300u,
                 (uint8_t)MM_CLS_Z_LRU, (uint8_t)MEM_ZONE_GENERAL, 40u, 1u,
-                hiz_v2_live_need_cb, hiz_v2_v2_resize_cb, hiz_v2_v2_resize_cb, hiz_v2_cache_spill_cb, &g_hiz_v2.cache_slot
+                hiz_v2_live_need_cb, hiz_v2_cache_v2_cb, hiz_v2_cache_v2_cb, hiz_v2_cache_spill_cb, &g_hiz_v2.cache_slot
             };
             if (mem_bind_client_v2(&g_hiz_v2.h_cache_v2, &c, cache_want))
-                g_hiz_v2.cache_slot.granted_b = cache_want;
+                (void)hiz_v2_cache_v2_cb(0, cache_want, &g_hiz_v2.cache_slot);
         } else {
-            g_hiz_v2.cache_slot.granted_b = mem_need_v2(g_hiz_v2.h_cache_v2, cache_want);
+            uint32_t g = mem_need_v2(g_hiz_v2.h_cache_v2, cache_want);
+            if (g >= HIZ_CACHE_PRIORS_OFF && !g_hiz_v2.cache_buf)
+                (void)hiz_v2_cache_v2_cb(0, g, &g_hiz_v2.cache_slot);
         }
+    } else {
         if (!occ_h_hiz_v2.id) {
-            (void)mem_bind_client(&occ_h_hiz_v2, &d_hiz);
+            (void)mem_bind_client(&occ_h_hiz_v2, &k_hiz_l1_desc);
         } else if (mem_pending_shrink(&occ_h_hiz_v2)) {
             mem_release(&occ_h_hiz_v2);
         } else {
             (void)mem_need(&occ_h_hiz_v2, hiz_want);
         }
         if (!occ_h_cache_v2.id) {
-            (void)mem_bind_client(&occ_h_cache_v2, &d_cache);
+            (void)mem_bind_client(&occ_h_cache_v2, &k_cache_l1_desc);
         } else if (mem_pending_shrink(&occ_h_cache_v2)) {
-            (void)hiz_v2_cache_spill_z(g_hiz_v2.cache_bytes);
             mem_release(&occ_h_cache_v2);
         } else {
             (void)mem_need(&occ_h_cache_v2, cache_want);
         }
-        if (map_key != g_hiz_v2.map_key && g_hiz_v2.cache_buf) {
-            if (g_hiz_v2.map_key) (void)hiz_v2_cache_spill_z(g_hiz_v2.cache_bytes);
-            g_hiz_v2.map_key = map_key;
-            (void)hiz_v2_cache_fetch_z(map_key, g_hiz_v2.cache_buf + HIZ_CACHE_PRIORS_OFF,
-                                       g_hiz_v2.cache_bytes - HIZ_CACHE_PRIORS_OFF);
-        }
     }
-    return (uint32_t)(g_hiz_v2.hiz_buf != 0 && g_hiz_v2.cache_buf != 0);
+    if (map_key != g_hiz_v2.map_key && g_hiz_v2.cache_buf) {
+        if (g_hiz_v2.map_key) (void)hiz_v2_cache_spill_z(g_hiz_v2.cache_bytes);
+        g_hiz_v2.map_key = map_key;
+        (void)hiz_v2_cache_fetch_z(map_key, g_hiz_v2.cache_buf + HIZ_CACHE_PRIORS_OFF,
+                                   g_hiz_v2.cache_bytes - HIZ_CACHE_PRIORS_OFF);
+    }
+    return (uint32_t)((g_hiz_v2.hiz_buf != 0) & (g_hiz_v2.cache_buf != 0));
 }
 
 #ifndef H7_HIZ_V2_HOSTTEST

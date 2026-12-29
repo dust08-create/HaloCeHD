@@ -71,12 +71,15 @@ typedef struct {
     uint8_t       prev_cam_valid;
     uint8_t       cam_cut;
     uint8_t       active;
+    uint8_t       hiz_from_tlsf;
+    uint8_t       cache_from_tlsf;
     uint8_t       pad0;
     uint8_t      *hiz_buf;
     uint32_t      hiz_bytes;
     hiz_v2_slot_t hiz_slot;
     uint8_t      *cache_buf;
     uint32_t      cache_bytes;
+    uint32_t      cache_alloc_b;
     hiz_v2_slot_t cache_slot;
     uint32_t      map_key;
     uint32_t      h_hiz_v2;

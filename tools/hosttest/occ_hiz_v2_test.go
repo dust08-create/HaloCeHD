@@ -32,17 +32,25 @@ const occHiZV2TestDriver = `
 static uint8_t  host_hiz_ram[HIZ_CEIL_BYTES];
 static uint8_t  host_cache_ram[HIZ_CACHE_CEIL_BYTES];
 static uint32_t host_next_id = 1u;
+static uint32_t host_l1_binds = 0u;
+static uint32_t host_v2_active = 1u;
+static void    *host_rng_ptr = 0;
+static void    *host_fxs_ptr = 0;
 static mem_rebind_fn host_rebind[4];
 static void    *host_rebind_ctx[4];
 static uint32_t host_granted[4];
 static uint32_t host_pending_shrink[4];
 static const oxos_mm_v2_api_t *g_v2_api;
 
+void occ_cull_bind_rng(void *p) { host_rng_ptr = p; }
+void occ_objects_bind_fxs(void *p) { host_fxs_ptr = p; }
+
 uint32_t mem_bind_client(mem_handle_t *h, const mem_client_desc_t *d)
 {
     uint32_t id = host_next_id++;
     uint8_t *buf = (d->client_id == HIZ_V2_ID_HIZ) ? host_hiz_ram : host_cache_ram;
     uint32_t sz = d->contract.req.target_bytes;
+    host_l1_binds++;
     h->id = id;
     h->base_addr = (uint32_t)(uintptr_t)buf;
     h->granted_bytes = sz;
@@ -89,6 +97,9 @@ uint32_t mem_pending_shrink(const mem_handle_t *h)
     return (h && h->id) ? host_pending_shrink[h->id & 3u] : 0u;
 }
 
+uint32_t mem_v2_is_active(void) { return host_v2_active; }
+void    *mem_tlsf_alloc_v2(uint32_t bytes) { return host_v2_active ? g_v2_api->tlsf_alloc(bytes) : 0; }
+void     mem_tlsf_free_v2(void *ptr) { if (host_v2_active) g_v2_api->tlsf_free(ptr); }
 uint32_t mem_bind_client_v2(uint32_t *h, const oxos_mm_contract_t *c, uint32_t init_b) { return g_v2_api->bind(h, c, init_b); }
 void     mem_unbind_client_v2(uint32_t h) { g_v2_api->unbind(h); }
 uint32_t mem_need_v2(uint32_t h, uint32_t live_b) { return g_v2_api->need(h, live_b); }
@@ -168,14 +179,14 @@ static int brute_visible_zb256(const uint16_t *zb, float fx0, float fy0, float f
 
 int main(void)
 {
-    static uint8_t  tlsf_pool[64 * 1024];
+    static uint8_t  tlsf_pool[256 * 1024];
     static uint16_t zb256[256 * 144];
     static uint16_t pyr_buf[HIZ_TEXELS_ONE];
     hiz_v2_pyr_t pyr;
     uint32_t i, x, y, seed = 0x1376C0DEu;
 
-    /* Initialize real Ring-0 oxos_mm_v2 with 512 KiB simulated budget + disk callbacks. */
-    oxos_mm_v2_init(tlsf_pool, sizeof(tlsf_pool), 512u * 1024u);
+    /* Initialize real Ring-0 oxos_mm_v2 with 256 KiB real TLSF backing + 768 KiB total budget + disk callbacks. */
+    oxos_mm_v2_init(tlsf_pool, sizeof(tlsf_pool), 768u * 1024u);
     oxos_mm_v2_attach_disk(host_disk_w, host_disk_r, 0);
     g_v2_api = oxos_mm_v2_ops();
 
@@ -271,10 +282,12 @@ int main(void)
     check("menu_hiz_zero", g_hiz_v2.hiz_bytes == 0u && g_hiz_v2.hiz_slot.granted_b == 0u);
     check("menu_cache_zero", g_hiz_v2.cache_bytes == 0u && g_hiz_v2.cache_slot.granted_b == 0u);
 
-    /* Activate on map 0xB30 with 128 KiB priors. */
+    /* Activate on map 0xB30 with 128 KiB priors — MUST allocate ONLY via Ring-0 oxos_mm_v2 (0 legacy L1 binds!). */
     check("active_bind_ok", hiz_v2_mem_sync(1u, 0xB30u, 131072u) == 1u);
-    check("active_hiz_12k", g_hiz_v2.hiz_bytes == HIZ_CEIL_BYTES && g_hiz_v2.hiz_slot.granted_b == HIZ_CEIL_BYTES);
-    check("active_cache_128k", g_hiz_v2.cache_bytes >= HIZ_CACHE_TARGET_BYTES && g_hiz_v2.cache_slot.granted_b == 131072u);
+    check("no_double_alloc_when_v2_active", host_l1_binds == 0u);
+    check("active_hiz_12k", g_hiz_v2.hiz_buf != 0 && g_hiz_v2.hiz_bytes == HIZ_CEIL_BYTES && g_hiz_v2.hiz_slot.granted_b == HIZ_CEIL_BYTES);
+    check("active_cache_128k", g_hiz_v2.cache_buf != 0 && g_hiz_v2.cache_bytes == 131072u && g_hiz_v2.cache_slot.granted_b == 131072u);
+    check("active_rng_fxs_bound", host_rng_ptr != 0 && host_fxs_ptr != 0);
 
     /* Camera frame_begin + live 256x144 occ_zb ingest + 2,000-box zero-false-cull check vs full 256x144 ground truth. */
     {
@@ -319,16 +332,35 @@ int main(void)
         check("frame3_unbuilt_cur_is_visible", hiz_v2_query_occ_box(60.0f, 40.0f, 140.0f, 100.0f, 20000.0f) == 1);
     }
 
-    /* Stamp visibility prior payload into occ_v2_cache, run Ring-0 direct synchronous reclaim -> spill to Z: -> reload! */
+    /* Re-ingest so pyr[cur_idx].valid == 1 right before Ring-0 direct reclaim shrink-to-0! */
+    hiz_v2_ingest_zb(zb256);
+    check("pre_reclaim_pyr_valid", g_hiz_v2.pyr[g_hiz_v2.cur_idx & 1u].valid == 1u);
+
+    /* Stamp visibility prior payload into occ_v2_cache, run Ring-0 direct synchronous reclaim -> spill to Z: -> REAL free & unbind! */
     {
         static const uint8_t payload[64] = "HIZ2_CONSERVATIVE_CLUSTER_PORTAL_PRIORS_B30_VERIFIED_SLICE1_OK!";
         uint8_t rd[64];
+        oxos_mm_ledger_t led;
         memcpy(g_hiz_v2.cache_buf + HIZ_CACHE_PRIORS_OFF, payload, sizeof(payload));
         uint32_t freed = g_v2_api->reclaim_sync(131072u + HIZ_CEIL_BYTES, 60u);
+        g_v2_api->ledger(&led);
         check("direct_reclaim_freed_both", freed >= 131072u + HIZ_CEIL_BYTES);
         check("reclaim_spilled_to_z", g_hiz_v2.disk_spills >= 1u);
         check("reclaim_cache_at_zero_floor", g_hiz_v2.cache_slot.granted_b == 0u);
         check("reclaim_hiz_at_zero_floor", g_hiz_v2.hiz_slot.granted_b == 0u);
+        /* Non-tautological shrink-to-0 invariants: real pointers cleared, rng/fxs unbound, pyramids invalidated, TLSF freed! */
+        check("reclaim_clears_hiz_buf", g_hiz_v2.hiz_buf == 0 && g_hiz_v2.hiz_bytes == 0u);
+        check("reclaim_clears_cache_buf", g_hiz_v2.cache_buf == 0 && g_hiz_v2.cache_bytes == 0u);
+        check("reclaim_unbinds_rng_fxs", host_rng_ptr == 0 && host_fxs_ptr == 0);
+        check("reclaim_clears_pyr_valid", g_hiz_v2.pyr[0].valid == 0u && g_hiz_v2.pyr[1].valid == 0u);
+        check("reclaim_tlsf_freed_to_zero", led.tlsf_used_b == 0u);
+        check("reclaim_query_falls_back_visible", hiz_v2_query_occ_box(80.0f, 50.0f, 120.0f, 80.0f, 20000.0f) == 1);
+
+        /* Ring-0 inflate_free_pages re-grows and rebinds BOTH buffers without touching legacy L1! */
+        uint32_t regrown = g_v2_api->inflate_free_pages();
+        check("inflate_regrew_both", regrown >= 131072u + HIZ_CEIL_BYTES);
+        check("inflate_rebound_ptrs", g_hiz_v2.hiz_buf != 0 && g_hiz_v2.cache_buf != 0 && host_rng_ptr != 0 && host_fxs_ptr != 0);
+        check("inflate_still_zero_l1_binds", host_l1_binds == 0u);
 
         memset(rd, 0, sizeof(rd));
         uint32_t got = hiz_v2_cache_fetch_z(0xB30u, rd, sizeof(rd));
@@ -336,10 +368,23 @@ int main(void)
         check("z_reload_counter", g_hiz_v2.disk_fetches >= 1u);
     }
 
-    /* Return to menu -> 0 B held on both L1 and Ring-0 v2. */
-    check("menu_release_zero", hiz_v2_mem_sync(0u, 0u, 0u) == 0u);
-    check("menu_final_hiz_zero", g_hiz_v2.hiz_bytes == 0u && g_hiz_v2.hiz_slot.granted_b == 0u);
-    check("menu_final_cache_zero", g_hiz_v2.cache_bytes == 0u && g_hiz_v2.cache_slot.granted_b == 0u);
+    /* Return to menu -> 0 B held on Ring-0 v2, pointers NULL, TLSF used == 0. */
+    {
+        oxos_mm_ledger_t led;
+        check("menu_release_zero", hiz_v2_mem_sync(0u, 0u, 0u) == 0u);
+        g_v2_api->ledger(&led);
+        check("menu_final_hiz_zero", g_hiz_v2.hiz_buf == 0 && g_hiz_v2.hiz_bytes == 0u && g_hiz_v2.hiz_slot.granted_b == 0u);
+        check("menu_final_cache_zero", g_hiz_v2.cache_buf == 0 && g_hiz_v2.cache_bytes == 0u && g_hiz_v2.cache_slot.granted_b == 0u);
+        check("menu_final_rng_fxs_null", host_rng_ptr == 0 && host_fxs_ptr == 0);
+        check("menu_final_tlsf_zero", led.tlsf_used_b == 0u);
+    }
+
+    /* Verify Cerbios/stock kernel fallback (!mem_v2_is_active): binds ONLY via legacy L1, then releases cleanly to 0 B. */
+    host_v2_active = 0u;
+    check("cerbios_fallback_bind_ok", hiz_v2_mem_sync(1u, 0xC40u, HIZ_CACHE_TARGET_BYTES) == 1u);
+    check("cerbios_fallback_used_l1", host_l1_binds == 2u && g_hiz_v2.hiz_buf != 0 && g_hiz_v2.cache_buf != 0 && host_rng_ptr != 0 && host_fxs_ptr != 0);
+    check("cerbios_fallback_release_ok", hiz_v2_mem_sync(0u, 0u, 0u) == 0u);
+    check("cerbios_fallback_cleared", g_hiz_v2.hiz_buf == 0 && g_hiz_v2.cache_buf == 0 && host_rng_ptr == 0 && host_fxs_ptr == 0);
 
     if (fails) return 1;
     puts("ok");
@@ -377,7 +422,7 @@ func TestHiZV2ConservativeNoFalseCull(t *testing.T) {
 	flags := []string{
 		"-O2", "-std=c11", "-msse", "-mno-sse2",
 		"-Wall", "-Wextra", "-Werror",
-		"-DH7_HIZ_V2_HOSTTEST", "-DH7_MM_HOSTTEST",
+		"-DH7_HIZ_V2_HOSTTEST", "-DH7_HIZ_V2_CUSTOM_BIND_HOOKS", "-DH7_MM_HOSTTEST",
 		"-I", srcDir,
 		hizV2C, mmV2C, drvPath, "-o", exe,
 	}

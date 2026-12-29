@@ -195,6 +195,9 @@ void mem_v2_boot_attach(void)
 }
 #endif
 
+uint32_t mem_v2_is_active(void) { return (uint32_t)(g_mm_api != &k_mm_noop_api); }
+void    *mem_tlsf_alloc_v2(uint32_t bytes) { return g_mm_api->tlsf_alloc(bytes); }
+void     mem_tlsf_free_v2(void *ptr) { g_mm_api->tlsf_free(ptr); }
 uint32_t mem_bind_client_v2(uint32_t *h, const oxos_mm_contract_t *c, uint32_t init_b) { return g_mm_api->bind(h, c, init_b); }
 void     mem_unbind_client_v2(uint32_t h) { g_mm_api->unbind(h); }
 uint32_t mem_need_v2(uint32_t h, uint32_t live_b) { return g_mm_api->need(h, live_b); }
