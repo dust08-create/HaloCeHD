@@ -569,13 +569,14 @@ void ui_inject(void)
         const char *a = (const char *)W32(e, 0x10), *b = mod_tmpl_check[i].name;
         if (b) {                                    /* a template with no name is reached through a named one (the EXIT GAME box and text box, #802) */
             while (*a == *b && *a) { a++; b++; }
-            if (*a != *b) return;
+            if (*a != *b) { ui_scratch_release(); return; }
         }
         g_tmpl_data[i] = W32(e, 0x14);
     }
     c = ui_wp_off();                                /* writes to tag memory follow */
     ui_build(orig);
     ui_wp_on(c);
+    if (g_ui_inject_status != 1u) ui_scratch_release();
 }
 
 /* Boot (kernel_init): defer allocation until ui.map loads (0 B boot & gameplay floor, #1380 Wave A). */
