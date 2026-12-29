@@ -107,16 +107,30 @@ typedef struct gov2_mem_arb_s {
 _Static_assert(sizeof(gov2_mem_arb_t) == 8u, "gov2_mem_arb_t layout");
 
 /* Effective non-pace GPU frame demand (#1456):
- * Sums real GPU execution (gpu_busy_us) plus non-pace GPU stalls (starve_us + flip_us)
- * so 58-59 FPS STARVE+FLIP misses shed cleanly to lock 60.0 FPS.
- * Strictly excludes GPU_PACE wait so pacing idle NEVER looks like GPU load. */
+ * Sums real GPU execution (gpu_busy_us, which already includes pre-Present game work
+ * gov_busy_pp = GM_PRESENT..FL0 minus overlay) plus non-pace CPU->GPU starve gaps
+ * (gpu_starve_us). Strictly excludes GPU_PACE wait and NEVER counts VBlank sleep inside
+ * D3D_PRESENT (gpu_flip_us) as GPU load when the frame meets its deadline (incl. NTSC
+ * 59.94 Hz = 16,683 us + VBlank jitter). Only when frame_us genuinely misses target_us
+ * (frame_us > target_us + 200 us) AND base GPU demand is near saturation
+ * (base + 1000 us >= target_us) is the real flip-stall overshoot
+ * min(gpu_flip_us, frame_us - base) added so 58-59 FPS misses shed to lock 60.0 FPS. */
 static inline uint32_t gov2_gpu_eff_us(uint32_t gpu_busy_us,
                                        uint32_t gpu_starve_us,
-                                       uint32_t gpu_flip_us)
+                                       uint32_t gpu_flip_us,
+                                       uint32_t frame_us,
+                                       uint32_t target_us)
 {
+	uint32_t base, gap, flip_over;
 	if (!gpu_busy_us)
 		return 0u;
-	return gpu_busy_us + gpu_starve_us + gpu_flip_us;
+	base = gpu_busy_us + gpu_starve_us;
+	if (frame_us > target_us + 200u && frame_us > base && base + 1000u >= target_us) {
+		gap = frame_us - base;
+		flip_over = gpu_flip_us < gap ? gpu_flip_us : gap;
+		base += flip_over;
+	}
+	return base;
 }
 
 static inline uint32_t gov2_med3u(uint32_t a, uint32_t b, uint32_t c)

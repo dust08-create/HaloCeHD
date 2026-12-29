@@ -1005,13 +1005,13 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
         int act;
         pf_intra_snap(&snap);
         {
-            /* #1456: Feed effective non-pace GPU demand (GPU_BUSY + GPU_STARVE + GPU_FLIP),
-             * strictly excluding GPU_PACE wait, so 58-59 FPS STARVE+FLIP misses shed to lock 60.0 FPS. */
+            /* #1456: Feed effective non-pace GPU demand (GPU_BUSY + GPU_STARVE + bounded late flip
+             * overshoot), strictly excluding GPU_PACE and on-time D3D_PRESENT VBlank sleep (PQ_GPU_FLIP). */
             u32 g_fb = snap.n1_gpu_total_us ? snap.n1_gpu_total_us : gov_pf_gpu;
             u32 g_busy = gpu_us ? gpu_us : g_fb;
             u32 g_starve = gov_gpu_meas ? pf_us[PQ_GPU_STARVE] : 0u;
             u32 g_flip   = gov_gpu_meas ? pf_us[PQ_GPU_FLIP]   : 0u;
-            g_in = gov2_gpu_eff_us(g_busy, g_starve, g_flip);
+            g_in = gov2_gpu_eff_us(g_busy, g_starve, g_flip, frame_us, target_us);
         }
         active_fr = cpu_us + gpu_wait_us;
         if (active_fr > g_in && g_in * 100u >= cpu_us * 85u) g_in = active_fr;
