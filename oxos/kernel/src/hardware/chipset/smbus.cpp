@@ -282,6 +282,40 @@ extern "C" void KiQuickRebootQuiesce() {
     *(volatile UCHAR *)0xFEC0011B = 0;  // PCM out: stopped
     *(volatile UCHAR *)0xFEC0017B = 0;  // S/PDIF out: stopped
     *(volatile ULONG *)0xFD000140 = 0; // NV2A interrupts off
+#if H720_BESPOKE && !H720_WATCHDOG
+    {
+        auto nv = [](ULONG offset) -> volatile ULONG & { return *(volatile ULONG *)(0xFD000000 + offset); };
+        ULONG enable = nv(0x200);
+        if ((enable & 0x1100) != 0) {
+            bool fifoOn = (enable & 0x0100) != 0, graphOn = (enable & 0x1000) != 0;
+            ULONG start = inl(0x8008);
+            while ((fifoOn && nv(0x3244) != nv(0x3240)) || (graphOn && nv(0x400700) != 0)) {
+                if (inl(0x8008) - start >= 337500)
+                    break;
+            }
+            if (fifoOn) {
+                nv(0x3220) = 0;
+                nv(0x3200) = 0;
+                nv(0x3250) = 0;
+                nv(0x2500) = 0;
+            }
+            if (graphOn)
+                nv(0x400720) = 0;
+            nv(0x200) = enable & ~0x1100u;
+            (void)nv(0x200);
+            KeStallExecutionProcessor(10);
+            nv(0x200) = enable;
+            (void)nv(0x200);
+            nv(0x100) = 0xFFFFFFFFu;
+            if (graphOn)
+                nv(0x400100) = 0xFFFFFFFFu;
+            if (fifoOn)
+                nv(0x2100) = 0xFFFFFFFFu;
+            if ((nv(0x200) & 0x1000) && nv(0x400700) != 0)
+                HalReturnToFirmware(4);
+        }
+    }
+#else
     if (!diagnostics::H720Hang.GpuOff) {
         // The GPU's graphics stop (H720 #780: the new title's start-up waits for PGRAPH 0x400700 = 0 for ever when the engine is left busy). The title's threads
         // are stopped, so nobody adds commands. In this order: (a) wait, 100 ms at most, until the command FIFO has run empty (DMA_GET 0x3244 = DMA_PUT 0x3240)
@@ -349,6 +383,7 @@ extern "C" void KiQuickRebootQuiesce() {
         }
         diagnostics::BootStep(diagnostics::STEP_QUIESCE_GPU);
     }
+#endif
     // NIC (spec/oxos_internal/25 §7): transmitter and receiver off, then the descriptor engine reset and the card left as the 2BL leaves it at a cold boot
     // (shared/network/network_card.h ResetCard). A receiver left on writes every frame the network sends into the receive buffers of the title that just ended,
     // memory the next title is given. The engine's place in each ring survives a title driver's own reset (TxRxControl 0x10 alone): the next title starts

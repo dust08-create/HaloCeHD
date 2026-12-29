@@ -1,5 +1,10 @@
 // UDF 1.0x (ECMA-167, OSTA UDF 1.02/1.50), read-only, for DVD-video discs (spec/stock/04d). The CD-ROM mount tries this file system before XDVDFS.
 #include <filesystems/filesystems.h>
+#if H720_BESPOKE
+namespace xk::filesystems {
+NTSTATUS UdfMountVolume(PDEVICE_OBJECT) { return STATUS_UNRECOGNIZED_VOLUME; }
+} // namespace xk::filesystems
+#else
 #include <storage/storage.h>
 #include <runtime/runtime.h>
 #include <io/io.h>
@@ -669,6 +674,7 @@ static void NTAPI UdfDeleteVolume(PDEVICE_OBJECT DeviceObject) {
     InvalidateCacheDevice(&v->CacheExtension);
     ExFreePool(v->Block);
     ObfDereferenceObject(v->TargetDevice);
+    ObfDereferenceObject(DeviceObject); // the creation's reference: a delete routine drops it (spec/stock/11 §2)
 }
 
 DRIVER_OBJECT UdfDriverObject = {
@@ -868,3 +874,4 @@ NTSTATUS UdfMountVolume(PDEVICE_OBJECT TargetDevice) {
 }
 
 } // namespace xk::filesystems
+#endif // !H720_BESPOKE

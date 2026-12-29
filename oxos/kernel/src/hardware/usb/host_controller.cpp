@@ -9,6 +9,7 @@
 
 namespace xk::hardware::usb {
 
+#if !H720_BESPOKE
 #pragma code_seg(".xkb")
 #pragma const_seg(".xka$y")
 
@@ -259,5 +260,6 @@ LONG ReadPipe(ULONG Pipe, PVOID Data, ULONG Size) {
     QueueRead(Pipe, which ^ 1);
     return (LONG)length;
 }
+#endif // !H720_BESPOKE
 
 } // namespace xk::hardware::usb

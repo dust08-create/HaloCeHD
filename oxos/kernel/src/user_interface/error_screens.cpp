@@ -20,6 +20,41 @@ namespace xk::user_interface {
 volatile ULONG FatalErrorCode;        // the last reported code (read by the boot tests)
 volatile ULONG FatalErrorFrameBuffer; // the error screen's physical address (read by the boot tests)
 
+#if H720_BESPOKE && !H720_WATCHDOG
+#pragma code_seg(".xkb")
+void NoDashboardError(ULONG Code) {
+    FatalErrorCode = Code;
+    HalWriteSMBusValue(0x20, 0x08, FALSE, 0xE1);
+    HalWriteSMBusValue(0x20, 0x07, FALSE, 1);
+    for (;;) { __asm__ volatile("cli; hlt"); }
+}
+
+[[noreturn]] void ShowGameNotLoaded(NTSTATUS, const char *) {
+    HalWriteSMBusValue(0x20, 0x08, FALSE, 0xE1);
+    HalWriteSMBusValue(0x20, 0x07, FALSE, 1);
+    for (ULONG i = 0; i < 3000; i++)
+        KeStallExecutionProcessor(1000);
+    for (;;) {
+        HalWriteSMBusValue(0x20, 0x02, FALSE, 0x40);
+        KeStallExecutionProcessor(1000000);
+    }
+}
+#pragma code_seg()
+
+void ShowBugCheckStatus(const char *, const char *) {}
+
+void ShowBugCheck(ULONG, const ULONG_PTR *) {
+    HalWriteSMBusValue(0x20, 0x08, FALSE, 0xE1);
+    HalWriteSMBusValue(0x20, 0x07, FALSE, 1);
+}
+
+[[noreturn]] void ShowFatalError(ULONG Code) {
+    FatalErrorCode = Code;
+    HalWriteSMBusValue(0x20, 0x08, FALSE, 0xE1);
+    HalWriteSMBusValue(0x20, 0x07, FALSE, 1);
+    for (;;) { __asm__ volatile("cli; hlt"); }
+}
+#else
 // --- The error history in the EEPROM
 
 // EEPROM layout used here (256-byte image, setting 0xFFFF): +0xFA last error code (manufacturing units only), +0xFC 16-bit history, bit (code - 5) per code
@@ -321,5 +356,6 @@ void ShowBugCheck(ULONG Code, const ULONG_PTR *Parameters) {
         }
     }
 }
+#endif // !(H720_BESPOKE && !H720_WATCHDOG)
 
 } // namespace xk::user_interface

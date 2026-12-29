@@ -7,6 +7,9 @@
 
 namespace xk::filesystems {
 
+#pragma code_seg(".xkf_dvd$m")
+#pragma const_seg(".xkf_dr")
+
 constexpr ULONG XDVDFS_SECTOR = 0x800, XDVDFS_VOLUME_SECTOR = 32;
 static const char XdvdfsMagic[] = "MICROSOFT*XBOX*MEDIA";
 constexpr ULONG FILE_OPENED = 1;
@@ -570,6 +573,7 @@ static void NTAPI XdvdfsDeleteVolume(PDEVICE_OBJECT DeviceObject) {
     InvalidateCacheDevice(&v->CacheExtension);
     ExFreePool(v->Bounce);
     ObfDereferenceObject(v->TargetDevice);
+    ObfDereferenceObject(DeviceObject); // the creation's reference: a delete routine drops it (spec/stock/11 §2)
 }
 
 DRIVER_OBJECT XdvdfsDriverObject = {
@@ -626,5 +630,8 @@ NTSTATUS XdvdfsMountVolume(PDEVICE_OBJECT TargetDevice) {
     TargetDevice->MountedOrSelfDevice = dev;
     return STATUS_SUCCESS;
 }
+
+#pragma code_seg()
+#pragma const_seg()
 
 } // namespace xk::filesystems

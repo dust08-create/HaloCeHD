@@ -35,8 +35,10 @@ constexpr ULONG IOCTL_VD_PRESENT = 0x1EE7CD00, IOCTL_VD_MOUNT = 0x1EE7CD01, IOCT
 constexpr ULONG IOCTL_CDROM_READ_TOC = 0x24000, IOCTL_CDROM_GET_LAST_SESSION = 0x24038, IOCTL_CDROM_GET_DRIVE_GEOMETRY = 0x2404C,
                 IOCTL_CDROM_AUTHENTICATE_DISK = 0x24080, IOCTL_SCSI_PASS_THROUGH_DIRECT = 0x4D014;
 constexpr NTSTATUS STATUS_NO_MEDIA_IN_DEVICE_ = (NTSTATUS)0xC0000013, STATUS_UNRECOGNIZED_MEDIA_ = (NTSTATUS)0xC0000014;
+#if !H720_BESPOKE
 constexpr ULONG CCI_MAGIC = 0x4D494343; // "CCIM"
 constexpr ULONG CCI_WINDOW = 1024;      // index entries cached per part
+#endif
 
 // What a mount needs again after a quick reboot.
 struct VD_SAVED {
@@ -49,11 +51,13 @@ struct VD_SAVED {
 struct VD_PART {
     HANDLE File;
     ULONGLONG Start, Length; // the part's range of the image (bytes)
+#if !H720_BESPOKE
     // CCI: the block index and a window of it.
     ULONGLONG IndexAt;
     ULONG FirstBlock, Blocks;
     ULONG WindowFirst; // first block whose entry is in Window; 0xFFFFFFFF = empty
     PULONG Window;     // CCI_WINDOW + 1 entries
+#endif
 };
 
 struct VD_SLOT {
@@ -66,8 +70,10 @@ struct VD_SLOT {
     ULONGLONG Length; // the image as presented (bytes)
     VD_PART Part[2];
     volatile LONG Busy; // requests in progress (unmount waits for them)
+#if !H720_BESPOKE
     KEVENT Lock;        // CCI: one block buffer per slot
     PUCHAR Block;       // CCI: a stored block (up to two sectors)
+#endif
 };
 
 XK_PERSIST VD_SAVED SavedVirtualDiscs[VD_SLOTS];
@@ -78,8 +84,15 @@ KEVENT VirtualDiscMountLock;  // mount and unmount, one at a time
 
 // --- Helpers
 
+#pragma code_seg(".xkf_vdv$m")
+#pragma const_seg(".xkf_vr")
+
 bool IsDvdType(UCHAR t) {
+#if H720_BESPOKE
+    return t == 'D'; // #1068/#1413: uncompressed .iso only (.cci 'd' dropped)
+#else
     return t == 'D' || t == 'd';
+#endif
 }
 
 NTSTATUS Complete(PIRP Irp, NTSTATUS Status, ULONG_PTR Information = 0) {
@@ -99,6 +112,7 @@ NTSTATUS ReadFile(HANDLE File, ULONGLONG Offset, PVOID Buffer, ULONG Length) {
     return status;
 }
 
+#if !H720_BESPOKE
 // --- LZ4 blocks (CCI)
 
 bool Lz4Decode(const UCHAR *src, ULONG srcLen, PUCHAR dst, ULONG dstLen) {
@@ -184,11 +198,13 @@ NTSTATUS CciReadBlock(VD_SLOT *s, VD_PART *p, ULONG Block, PUCHAR Out) {
         return (NTSTATUS)0xC0000032;
     return STATUS_SUCCESS;
 }
+#endif // !H720_BESPOKE
 
 // --- Reading an image: plain parts, or CCI blocks through the LZ4 decoder above
 
 // Image bytes [Offset, Offset + Length) of a slot: whole sectors (the drive's rules).
 NTSTATUS ReadImage(VD_SLOT *s, ULONGLONG Offset, PUCHAR Buffer, ULONG Length) {
+#if !H720_BESPOKE
     if (s->Type == 'd') {
         KeWaitForSingleObject(&s->Lock, Executive, KernelMode, FALSE, nullptr);
         NTSTATUS status = STATUS_SUCCESS;
@@ -200,6 +216,7 @@ NTSTATUS ReadImage(VD_SLOT *s, ULONGLONG Offset, PUCHAR Buffer, ULONG Length) {
         KeSetEvent(&s->Lock, 0, FALSE);
         return status;
     }
+#endif
     Offset += s->Skip;
     while (Length) {
         ULONG i = s->Parts > 1 && Offset >= s->Part[1].Start ? 1 : 0;
@@ -339,12 +356,16 @@ void Unmount(ULONG n) {
     }
     for (ULONG i = 0; i < s->Parts; i++) {
         NtClose(s->Part[i].File);
+#if !H720_BESPOKE
         if (s->Part[i].Window)
             ExFreePool(s->Part[i].Window);
+#endif
     }
+#if !H720_BESPOKE
     if (s->Block)
         ExFreePool(s->Block);
     s->Block = nullptr;
+#endif
     memset(s->Part, 0, sizeof(s->Part));
     s->Parts = 0;
     XK_SERIAL("vd: slot %lu unmounted\n", n);
@@ -391,6 +412,7 @@ NTSTATUS Attach(ULONG n) {
             break;
         s->Parts++;
         p->Start = s->Length;
+#if !H720_BESPOKE
         if (s->Type == 'd') {
             // CCI header: magic, header size 0x20, image size, index offset, block size 0x800, version 1, alignment 2.
             UCHAR h[32];
@@ -409,13 +431,17 @@ NTSTATUS Attach(ULONG n) {
                 status = STATUS_INSUFFICIENT_RESOURCES;
                 break;
             }
-        } else {
+        } else
+#endif
+        {
             p->Length = size & ~(ULONGLONG)(VD_SECTOR - 1);
         }
         s->Length += p->Length;
     }
+#if !H720_BESPOKE
     if (NT_SUCCESS(status) && s->Type == 'd' && !(s->Block = (PUCHAR)ExAllocatePoolWithTag(2 * VD_SECTOR, 'bCdV')))
         status = STATUS_INSUFFICIENT_RESOURCES;
+#endif
     if (NT_SUCCESS(status) && s->Type == 'D' && s->Part[0].Length > VD_GAME_PARTITION + 0x10800) {
         // A full disc dump: the game partition's volume descriptor (sector 32 of it) starts and ends with the magic.
         auto sector = (PUCHAR)ExAllocatePoolWithTag(VD_SECTOR, 'sCdV');
@@ -447,12 +473,16 @@ NTSTATUS Attach(ULONG n) {
     if (!NT_SUCCESS(status)) {
         for (ULONG i = 0; i < s->Parts; i++) {
             NtClose(s->Part[i].File);
+#if !H720_BESPOKE
             if (s->Part[i].Window)
                 ExFreePool(s->Part[i].Window);
+#endif
         }
+#if !H720_BESPOKE
         if (s->Block)
             ExFreePool(s->Block);
         s->Block = nullptr;
+#endif
         memset(s->Part, 0, sizeof(s->Part));
         s->Parts = 0;
         saved->InUse = 0;
@@ -531,11 +561,7 @@ NTSTATUS MountRequest(ULONG Slot, const UCHAR *In, ULONG InLength) {
 
 // --- The driver (control device and image devices)
 
-NTSTATUS NTAPI VirtualDiscCreateClose(PDEVICE_OBJECT, PIRP Irp) {
-    return Complete(Irp, STATUS_SUCCESS);
-}
-
-NTSTATUS NTAPI VirtualDiscRead(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
+[[gnu::noinline]] NTSTATUS NTAPI VirtualDiscReadImpl(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
     ULONG n = *(PULONG)DeviceObject->DeviceExtension;
     VD_SLOT *s = n ? &VirtualDiscSlots[n - 1] : nullptr;
     if (!s)
@@ -546,7 +572,7 @@ NTSTATUS NTAPI VirtualDiscRead(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
     return status;
 }
 
-NTSTATUS NTAPI VirtualDiscDeviceControl(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
+[[gnu::noinline]] NTSTATUS NTAPI VirtualDiscDeviceControlImpl(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
     ULONG n = *(PULONG)DeviceObject->DeviceExtension;
     PIO_STACK_LOCATION st = IoGetCurrentIrpStackLocation(Irp);
     ULONG code = st->Parameters.DeviceIoControl.IoControlCode;
@@ -584,18 +610,7 @@ NTSTATUS NTAPI VirtualDiscDeviceControl(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
     return status;
 }
 
-} // namespace
-
-DRIVER_OBJECT VirtualDiscDriverObject = {
-    nullptr,
-    nullptr,
-    nullptr,
-    {VirtualDiscCreateClose, VirtualDiscCreateClose, VirtualDiscRead, VirtualDiscRead, IoInvalidDeviceRequest, IoInvalidDeviceRequest, IoInvalidDeviceRequest,
-     IoInvalidDeviceRequest, IoInvalidDeviceRequest, IoInvalidDeviceRequest, VirtualDiscDeviceControl, IoInvalidDeviceRequest, IoInvalidDeviceRequest,
-     IoInvalidDeviceRequest}};
-
-// \Device\CdRom0's read and device-control routines (dvd_drive.cpp): true when a mounted DVD image took the request.
-bool ServeVirtualDvd(PIRP Irp, NTSTATUS *Status) {
+[[gnu::noinline]] bool ServeVirtualDvdImpl(PIRP Irp, NTSTATUS *Status) {
     LONG n = VirtualDvdSlot;
     if (!n)
         return false;
@@ -611,16 +626,12 @@ bool ServeVirtualDvd(PIRP Irp, NTSTATUS *Status) {
     return true;
 }
 
-// The loader's media check (titles/title_loader.cpp): a mounted image is an Xbox game disc.
-bool IsDvdImageMounted() {
-    return VirtualDvdSlot != 0;
-}
-
-// Phase 1, after the drive (hardware/ide/ide_channel.cpp): the control device and its links.
-void InitVirtualDiscs() {
+[[gnu::noinline]] void InitVirtualDiscsImpl() {
     KeInitializeEvent(&VirtualDiscMountLock, SynchronizationEvent, TRUE);
+#if !H720_BESPOKE
     for (auto &s : VirtualDiscSlots)
         KeInitializeEvent(&s.Lock, SynchronizationEvent, TRUE);
+#endif
     objects::CreateDirectory("\\Device\\Virtual0");
     // Not a mountable type: opening \Device\CdRom1 reaches this driver directly.
     const char *control = "\\Device\\Virtual0\\Image0";
@@ -632,7 +643,83 @@ void InitVirtualDiscs() {
     io::CreateLink("\\??\\CdRom1:", control);
 }
 
+[[gnu::noinline]] void UnmountVirtualDiscsImpl() {
+    KeWaitForSingleObject(&VirtualDiscMountLock, Executive, KernelMode, FALSE, nullptr);
+    if (VirtualDiscSlots[0].Mounted || VirtualDiscSlots[1].Mounted)
+        VirtualDiscLaunchUnmounts = VirtualDiscLaunchUnmounts + 1;
+    UnmountAll();
+    KeSetEvent(&VirtualDiscMountLock, 0, FALSE);
+}
+
+[[gnu::noinline]] void RestoreVirtualDiscMountsImpl() {
+    KeWaitForSingleObject(&VirtualDiscMountLock, Executive, KernelMode, FALSE, nullptr);
+    for (ULONG n = 1; n <= VD_SLOTS; n++) {
+        if (SavedVirtualDiscs[n - 1].InUse && !VirtualDiscSlots[n - 1].Mounted)
+            Attach(n);
+    }
+    KeSetEvent(&VirtualDiscMountLock, 0, FALSE);
+}
+
+#pragma code_seg()
+#pragma const_seg()
+
+// --- Resident guarded dispatch wrappers (never jump into reclaimed .xkf_vdvd when XkfHasVdvd == 0)
+
+NTSTATUS CompleteResident(PIRP Irp, NTSTATUS Status) {
+    Irp->IoStatus.Status = Status;
+    Irp->IoStatus.Information = 0;
+    IofCompleteRequest(Irp, 0);
+    return Status;
+}
+
+NTSTATUS NTAPI VirtualDiscCreateClose(PDEVICE_OBJECT, PIRP Irp) {
+    return CompleteResident(Irp, STATUS_SUCCESS);
+}
+
+NTSTATUS NTAPI VirtualDiscRead(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
+    if (!memory::XkfHasVdvd)
+        return CompleteResident(Irp, STATUS_NO_MEDIA_IN_DEVICE_);
+    return VirtualDiscReadImpl(DeviceObject, Irp);
+}
+
+NTSTATUS NTAPI VirtualDiscDeviceControl(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
+    if (!memory::XkfHasVdvd)
+        return CompleteResident(Irp, STATUS_INVALID_DEVICE_REQUEST);
+    return VirtualDiscDeviceControlImpl(DeviceObject, Irp);
+}
+
+} // namespace
+
+DRIVER_OBJECT VirtualDiscDriverObject = {
+    nullptr,
+    nullptr,
+    nullptr,
+    {VirtualDiscCreateClose, VirtualDiscCreateClose, VirtualDiscRead, VirtualDiscRead, IoInvalidDeviceRequest, IoInvalidDeviceRequest, IoInvalidDeviceRequest,
+     IoInvalidDeviceRequest, IoInvalidDeviceRequest, IoInvalidDeviceRequest, VirtualDiscDeviceControl, IoInvalidDeviceRequest, IoInvalidDeviceRequest,
+     IoInvalidDeviceRequest}};
+
+// \Device\CdRom0's read and device-control routines (dvd_drive.cpp): true when a mounted DVD image took the request.
+bool ServeVirtualDvd(PIRP Irp, NTSTATUS *Status) {
+    if (!memory::XkfHasVdvd || !VirtualDvdSlot)
+        return false;
+    return ServeVirtualDvdImpl(Irp, Status);
+}
+
+// The loader's media check (titles/title_loader.cpp): a mounted image is an Xbox game disc.
+bool IsDvdImageMounted() {
+    return memory::XkfHasVdvd && VirtualDvdSlot != 0;
+}
+
+// Phase 1, after the drive (hardware/ide/ide_channel.cpp): the control device and its links.
+void InitVirtualDiscs() {
+    if (!memory::XkfHasVdvd)
+        return;
+    InitVirtualDiscsImpl();
+}
+
 bool HasVirtualDiscFromLastTitle() {
+    if (!memory::XkfHasVdvd)
+        return false;
     for (const auto &saved : SavedVirtualDiscs) {
         if (saved.InUse && saved.MountedByLastTitle)
             return true;
@@ -646,11 +733,9 @@ void ForgetVirtualDiscMounters() {
 }
 
 void UnmountVirtualDiscs() {
-    KeWaitForSingleObject(&VirtualDiscMountLock, Executive, KernelMode, FALSE, nullptr);
-    if (VirtualDiscSlots[0].Mounted || VirtualDiscSlots[1].Mounted)
-        VirtualDiscLaunchUnmounts = VirtualDiscLaunchUnmounts + 1;
-    UnmountAll();
-    KeSetEvent(&VirtualDiscMountLock, 0, FALSE);
+    if (!memory::XkfHasVdvd)
+        return;
+    UnmountVirtualDiscsImpl();
 }
 
 ULONG CopyVirtualDiscMounts(void *Out, ULONG Size) {
@@ -661,20 +746,17 @@ ULONG CopyVirtualDiscMounts(void *Out, ULONG Size) {
 }
 
 void RestoreVirtualDiscMountsFrom(const void *In, ULONG Size) {
-    if (Size != sizeof(SavedVirtualDiscs))
+    if (!memory::XkfHasVdvd || Size != sizeof(SavedVirtualDiscs))
         return;
     memcpy(SavedVirtualDiscs, In, sizeof(SavedVirtualDiscs));
-    RestoreVirtualDiscMounts();
+    RestoreVirtualDiscMountsImpl();
 }
 
 // The title-launch thread, before the first title (titles/title_loader.cpp): mounts from before a quick reboot come back.
 void RestoreVirtualDiscMounts() {
-    KeWaitForSingleObject(&VirtualDiscMountLock, Executive, KernelMode, FALSE, nullptr);
-    for (ULONG n = 1; n <= VD_SLOTS; n++) {
-        if (SavedVirtualDiscs[n - 1].InUse && !VirtualDiscSlots[n - 1].Mounted)
-            Attach(n);
-    }
-    KeSetEvent(&VirtualDiscMountLock, 0, FALSE);
+    if (!memory::XkfHasVdvd)
+        return;
+    RestoreVirtualDiscMountsImpl();
 }
 
 } // namespace xk::storage

@@ -7,6 +7,7 @@
 
 namespace xk::hardware::usb {
 
+#if !H720_BESPOKE
 #pragma code_seg(".xkb")
 #pragma const_seg(".xka$y")
 
@@ -102,5 +103,6 @@ void SetUpDevices(DEVICE_FOUND Found) {
             SetUpDevice(lowSpeed, 0);
     }
 }
+#endif // !H720_BESPOKE
 
 } // namespace xk::hardware::usb

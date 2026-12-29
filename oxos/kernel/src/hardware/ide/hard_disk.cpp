@@ -535,12 +535,7 @@ static void DiskStartTransfer(PIRP Irp) {
         ready = WaitForIdeStatus(IDE_STATUS_BSY | IDE_STATUS_DRDY, IDE_STATUS_DRDY, 100000);
     if (!ready) {
         KfLowerIrql(old);
-        if (ch->IoRetries++ < ch->MaximumIoRetries) {
-            ResetIdeChannel();
-            DiskStartTransfer(Irp);
-        } else {
-            DiskCompleteIrp(Irp, STATUS_IO_DEVICE_ERROR);
-        }
+        StartIdeReset(false);
         return;
     }
     if (!ProgramIdeDma(s->Parameters.Read.CacheBuffer, chunk)) {
@@ -663,12 +658,13 @@ static void NTAPI DiskFinishIo() {
     DiskCompleteIrp(irp, STATUS_SUCCESS);
 }
 
-// A chunk that did not interrupt within its time (spec/stock/29 §4): the channel is reset, then the chunk is finished as failed, which tries it again up to
-// the retry limit.
+// A chunk that did not interrupt within its time (upstream 4ad1527b): the channel is reset, and the chunk tried again once the devices are back.
 static void NTAPI DiskTimeout() {
-    outb(IDE_BM_COMMAND, 0); // the bus master stops before the reset changes the controller's byte (the channel's timer has stopped it already; this is for any other caller)
-    ResetIdeChannel();
-    DiskFinishIo();
+    UCHAR dmode = H720Stats.UdmaMode <= 6 ? H720Stats.UdmaMode : 6;
+    H720Stats.CmdRetries++;
+    H720Stats.DmaErr[dmode]++;
+    H720Stats.DmaTimeout[dmode]++;
+    StartIdeReset(false);
 }
 
 static void DiskPassThrough(PIRP Irp);
@@ -806,8 +802,7 @@ static NTSTATUS DiskExecutePassThrough(ATA_PASS_THROUGH *p) {
     NTSTATUS status = STATUS_SUCCESS;
     outb(IDE_DRIVE, 0xA0);
     if (!WaitForIdeStatus(IDE_STATUS_BSY, 0, 1000000)) {
-        ResetIdeChannel();
-        status = STATUS_REQUEST_ABORTED;
+        status = STATUS_IO_TIMEOUT; // the request's caller resets the channel (DiskPassThrough)
     } else {
         outb(IDE_FEATURES, p->IdeReg.bFeaturesReg);
         outb(IDE_COUNT, p->IdeReg.bSectorCountReg);
@@ -864,13 +859,21 @@ static void DiskPassThrough(PIRP Irp) {
             Irp->IoStatus.Status = STATUS_SUCCESS;
         } else
 #endif
-            Irp->IoStatus.Status = DiskExecutePassThrough(&once);
+        {
+            NTSTATUS status = DiskExecutePassThrough(&once);
+            if (status == STATUS_IO_TIMEOUT)
+                return StartIdeReset(false);
+            Irp->IoStatus.Status = status;
+        }
         user->IdeReg = once.IdeReg;
     } else {
         Irp->IoStatus.Status = (NTSTATUS)0xC00000A2; // STATUS_MEDIA_WRITE_PROTECTED
     }
 #else
-    Irp->IoStatus.Status = DiskExecutePassThrough((ATA_PASS_THROUGH *)Irp->UserBuffer);
+    NTSTATUS status = DiskExecutePassThrough((ATA_PASS_THROUGH *)Irp->UserBuffer);
+    if (status == STATUS_IO_TIMEOUT)
+        return StartIdeReset(false);
+    Irp->IoStatus.Status = status;
 #endif
     IofCompleteRequest(Irp, 1);
     StartNextIdePacket();

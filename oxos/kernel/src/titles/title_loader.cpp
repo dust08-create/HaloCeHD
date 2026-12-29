@@ -56,6 +56,8 @@ static ULONG XbeField(ULONG offset) {
 #define XK_RETAIL_MEDIA_POLICY 0
 #endif
 XK_PERSIST ULONG DiscTitleId;            // the title pinned to the current game disc (0 = none)
+UCHAR TitleOnHardDisk;                   // the title was loaded from the hard disk (LoadImageFile; not the dashboard)
+static BOOLEAN TitleIsDashboard;         // the loaded image is a dashboard (keep .xkf_vdvd/.xkf_dvd resident)
 XK_PERSIST UCHAR TitleDiscAuthenticated; // set by the DVD authentication (src/hardware/ide/dvd_drive.cpp)
 
 // --- Exported state
@@ -411,6 +413,8 @@ static NTSTATUS LoadImageFile(PCSZ Path, BOOLEAN Dashboard) {
                 status = STATUS_MEDIA_MISMATCH;
         }
     }
+    TitleOnHardDisk = media == 1;
+    TitleIsDashboard = Dashboard;
     auto sec = (XBE_SECTION_HEADER *)sections;
     if (NT_SUCCESS(status))
         LoadPatches(*(ULONG *)(cert + 8), *(ULONG *)(cert + 0xAC), sec, count);
@@ -864,9 +868,11 @@ static void MoveLaunchDataPageLow() {
         // No low page to be had. A page that lies in the GPU's freed reserve is the reserve's again after the quick reboot: it must not stay the hand-over (the
         // next title could take it as memory). Counted for the PC (H720Hang) and dropped, never freed here; a page elsewhere stays as it was.
         if (memory::IsKernelOwnedPage(at >> PAGE_SHIFT)) {
+#if !H720_BESPOKE || H720_WATCHDOG
             diagnostics::H720Hang.FreeGuardHits++;
             if (!diagnostics::H720Hang.FreeGuardInfo)
                 diagnostics::H720Hang.FreeGuardInfo = (at >> PAGE_SHIFT) << 16;
+#endif
             LaunchDataPage = nullptr;
         }
         return;
@@ -887,6 +893,7 @@ static void MoveLaunchDataPageLow() {
 static void PrepareToEnterTitle() {
     diagnostics::BootStep(diagnostics::STEP_PREPARE);
     boot_splash::EndSplash(BootVideoPlace != BOOT_VIDEO_NONE);
+    memory::ReclaimUnusedXkfPages(storage::DiskHasEXFATLayout != 0, storage::IsDvdImageMounted(), !TitleOnHardDisk && !TitleIsDashboard, TitleIsDashboard != 0);
     storage::ForgetVirtualDiscMounters(); // images mounted until now are not this title's
     hardware::video::MoveSavedDisplay();
     MoveLaunchDataPageLow();
@@ -930,6 +937,11 @@ static void SuspendTitleThreads() {
 // SwitchTitle does before it asks for one. A callback that waits for one of those threads (a sound library waiting for its worker) would then wait for ever, so
 // each callback runs under a guard: a timer of one second that resumes every suspended thread (once) when the callback has not returned by then, which is
 // how the callbacks ran before the switch. The guard is armed before each callback and cancelled after it.
+#if H720_BESPOKE && !H720_WATCHDOG
+void SuspendTitleThreadsForShutdown() {}
+void ArmShutdownGuard() {}
+void DisarmShutdownGuard() {}
+#else
 static PKTHREAD ShutdownThreads[64]; // the threads this run suspended
 static ULONG ShutdownThreadCount;
 static KTIMER ShutdownGuardTimer;
@@ -972,6 +984,7 @@ void DisarmShutdownGuard() {
     if (ShutdownThreadCount)
         KeCancelTimer(&ShutdownGuardTimer);
 }
+#endif
 
 NTSTATUS PauseTitle(BOOLEAN Pause) {
     if (KeGetCurrentIrql() != PASSIVE_LEVEL)

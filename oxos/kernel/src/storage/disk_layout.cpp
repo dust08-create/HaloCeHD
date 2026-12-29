@@ -237,7 +237,9 @@ static void DiskFormatIfBlank(PUCHAR Scratch) {
 // that length puts it. The FAT's size, and so where the data starts, follows from the length (spec/stock/04 §6), so only the length the volume was formatted
 // for finds the root directory: entries with valid names (spec/stock/04b), deleted ones, or the 0xFF end marker (a 0x00 one only after an entry, as zeros
 // are what a FAT's unused tail holds).
-static bool DiskCheckFATXVolume(ULONGLONG Start, ULONGLONG Length, PUCHAR Sector) {
+static bool DiskCheckFATXVolume(ULONGLONG Start, ULONGLONG Length, PUCHAR Sector, bool *HasEntries = nullptr) {
+    if (HasEntries)
+        *HasEntries = false;
     if (Length < 24 || !NT_SUCCESS(ReadDiskSectors(Start, Sector, 512)) || *(PULONG)Sector != 0x58544146) // "FATX"
         return false;
     ULONG spc = *(PULONG)(Sector + 8), root = *(PULONG)(Sector + 12), shift = 12;
@@ -254,10 +256,14 @@ static bool DiskCheckFATXVolume(ULONGLONG Start, ULONGLONG Length, PUCHAR Sector
     if (root - 1 >= clusters || clusters > 0x0FFFFFFF ||
         !NT_SUCCESS(ReadDiskSectors(Start + ((4096 + fat + ((ULONGLONG)(root - 1) << shift)) >> 9), Sector, 512)))
         return false;
+    bool liveEntries = false;
     for (ULONG i = 0; i < 512; i += 64) {
         UCHAR length = Sector[i];
-        if (length == 0xFF || (length == 0 && i))
+        if (length == 0xFF || (length == 0 && i)) {
+            if (HasEntries)
+                *HasEntries = liveEntries;
             return true;
+        }
         if (length == 0xE5)
             continue;
         if (!length || length > 42 || (Sector[i + 1] & ~0x37))
@@ -268,7 +274,10 @@ static bool DiskCheckFATXVolume(ULONGLONG Start, ULONGLONG Length, PUCHAR Sector
                 ch == '|')
                 return false;
         }
+        liveEntries = true;
     }
+    if (HasEntries)
+        *HasEntries = liveEntries;
     return true;
 }
 
@@ -292,15 +301,20 @@ static ULONG DiskChooseFATXLayout(PUCHAR Sector) {
         memset(DiskPartitions, 0, sizeof(DiskPartitions));
         DiskDefaultPartitions(0);
         IDE_PARTITION f = DiskPartitions[6], g = DiskPartitions[7];
-        bool fFits = f.Length && DiskCheckFATXVolume(f.Start, f.Length, Sector);
-        if (!fFits && n > 0xFFFFFFFF && DiskCheckFATXVolume(RETAIL_END, (n < 0x7FFFFFFF8 ? n : 0x7FFFFFFF8) - RETAIL_END, Sector)) {
-            choice = DISK_F_TO_END; // one F: over the whole disk (spec 45 §8.2)
+        bool fEntries = false;
+        bool fFits = f.Length && DiskCheckFATXVolume(f.Start, f.Length, Sector, &fEntries);
+        bool gFits = g.Length && DiskCheckFATXVolume(g.Start, g.Length, Sector);
+        ULONGLONG fullEnd = n < 0x7FFFFFFF8 ? n : 0x7FFFFFFF8;
+        bool fullEntries = false;
+        bool fullFits = fullEnd > RETAIL_END && DiskCheckFATXVolume(RETAIL_END, fullEnd - RETAIL_END, Sector, &fullEntries);
+        // Single-F FATX on 1 TB / 2 TB disks (upstream 3441cdff).
+        if (fullFits && !gFits && (!fFits || (!fEntries && fullEntries))) {
+            choice = DISK_F_TO_END;
         } else {
             ULONGLONG fSmall = (n < LBA28_END ? n : LBA28_END) - RETAIL_END, gFull = (n < 0xFFFFFFFF ? n : 0xFFFFFFFF) - LBA28_END;
             if (!f.Length && DiskCheckFATXVolume(RETAIL_END, fSmall, Sector))
                 choice |= DISK_F_SMALL;
-            if (n > LBA28_END && gFull != g.Length && !(g.Length && DiskCheckFATXVolume(g.Start, g.Length, Sector)) &&
-                DiskCheckFATXVolume(LBA28_END, gFull, Sector))
+            if (n > LBA28_END && gFull != g.Length && !gFits && DiskCheckFATXVolume(LBA28_END, gFull, Sector))
                 choice |= DISK_G_TO_END; // G: to the disk's end (spec 45 §8.2)
         }
     }
