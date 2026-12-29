@@ -14,26 +14,67 @@
 #endif
 #include "gov_v2.h"
 
-static const gov2_knob_t gov2_knob_defaults[GOV2_KNOB_N] = {
-	/* max_step, bn_mask,                       vis_q4, flags,                save_us, rsv */
-	{ 4u, GOV2_BN_GPU,                          16u,  GOV2_KF_SMOOTH_DWELL,  450u, 0u }, /* GK2_DEC   */
-	{ 4u, GOV2_BN_GPU,                          80u,  0u,                    500u, 0u }, /* GK2_RAD   */
-	{ 5u, GOV2_BN_GPU,                          64u,  GOV2_KF_SMOOTH_DWELL,  350u, 0u }, /* GK2_TFILT */
-	{ 4u, GOV2_BN_GPU | GOV2_BN_CPU,            48u,  0u,                    400u, 0u }, /* GK2_SHD   */
-	{ 1u, GOV2_BN_GPU,                          64u,  0u,                   1100u, 0u }, /* GK2_WLDN  */
-	{ 5u, GOV2_BN_GPU,                         112u,  0u,                   1200u, 0u }, /* GK2_RES   */
-	{ 2u, GOV2_BN_CPU | GOV2_BN_N1,              4u,  0u,                    500u, 0u }, /* GK2_LTRI  */
-	{ 4u, GOV2_BN_CPU | GOV2_BN_N1 | GOV2_BN_GPU, 48u, 0u,                   650u, 0u }, /* GK2_PTL   */
-	{ 4u, GOV2_BN_CPU | GOV2_BN_N1,             96u,  0u,                    700u, 0u }, /* GK2_TL    */
-	{ 4u, GOV2_BN_CPU | GOV2_BN_N1,             80u,  0u,                    800u, 0u }, /* GK2_AI    */
+/* Static knob topology & owner visual weights ONLY -- ZERO hardcoded microsecond costs (#1456). */
+static const gov2_knob_spec_t gov2_knob_defaults[GOV2_KNOB_N] = {
+	/* max_step, bn_mask,                         vis_q4, flags */
+	{ 4u, GOV2_BN_GPU,                            16u, GOV2_KF_SMOOTH_DWELL }, /* GK2_DEC   */
+	{ 4u, GOV2_BN_GPU,                            80u, 0u                   }, /* GK2_RAD   */
+	{ 5u, GOV2_BN_GPU,                            64u, 0u                   }, /* GK2_TFILT */
+	{ 4u, GOV2_BN_GPU | GOV2_BN_CPU,              48u, 0u                   }, /* GK2_SHD   */
+	{ 1u, GOV2_BN_GPU,                            64u, 0u                   }, /* GK2_WLDN  */
+	{ 5u, GOV2_BN_GPU,                           112u, 0u                   }, /* GK2_RES   */
+	{ 2u, GOV2_BN_CPU | GOV2_BN_N1,                4u, 0u                   }, /* GK2_LTRI  */
+	{ 4u, GOV2_BN_CPU | GOV2_BN_N1 | GOV2_BN_GPU, 48u, 0u                   }, /* GK2_PTL   */
+	{ 4u, GOV2_BN_CPU | GOV2_BN_N1,               96u, 0u                   }, /* GK2_TL    */
+	{ 4u, GOV2_BN_CPU | GOV2_BN_N1,               80u, 0u                   }, /* GK2_AI    */
 };
+
+void gov2_gid_reset(gov2_state_t *g)
+{
+	uint32_t i;
+	for (i = 0u; i < GOV2_KNOB_N; i++) {
+		uint16_t seed = g->knobs[i].live_est_us;
+		g->gid.gain_q8[i] = (uint32_t)seed << 8;
+		g->knobs[i].step_save_us = seed;
+		g->gid.obs_cnt[i] = 0u;
+	}
+	g->gid.pre_us = 0u;
+	g->gid.pre_other_us = 0u;
+	g->gid.pend_knob = 0xFFu;
+	g->gid.pend_dir = 0;
+	g->gid.wait_fr = 0u;
+	g->gid.trim_seen = 0u;
+}
+
+void gov2_set_live_est(gov2_state_t *g, uint32_t k, uint32_t est_us)
+{
+	if (k >= GOV2_KNOB_N)
+		return;
+	if (est_us > 65535u)
+		est_us = 65535u;
+	g->knobs[k].live_est_us = (uint16_t)est_us;
+	/* Before any direct EWMA step observation, seed step_save_us from live profiler. */
+	if (g->gid.obs_cnt[k] == 0u) {
+		g->gid.gain_q8[k] = est_us << 8;
+		g->knobs[k].step_save_us = (uint16_t)est_us;
+	}
+}
 
 void gov2_init(gov2_state_t *g)
 {
+	uint32_t i;
 	memset(g, 0, sizeof(*g));
 	g->last_knob = 0xFFu;
 	g->ltri_ok = 1u;
-	memcpy(g->knobs, gov2_knob_defaults, sizeof(gov2_knob_defaults));
+	for (i = 0u; i < GOV2_KNOB_N; i++) {
+		g->knobs[i].max_step = gov2_knob_defaults[i].max_step;
+		g->knobs[i].bn_mask = gov2_knob_defaults[i].bn_mask;
+		g->knobs[i].vis_cost_q4 = gov2_knob_defaults[i].vis_cost_q4;
+		g->knobs[i].flags = gov2_knob_defaults[i].flags;
+		g->knobs[i].step_save_us = 0u;
+		g->knobs[i].live_est_us = 0u;
+	}
+	gov2_gid_reset(g);
 }
 
 void gov2_frame_start(gov2_state_t *g)
@@ -75,15 +116,96 @@ uint8_t gov2_intra_eval(gov2_state_t *g, uint32_t cp, uint32_t elapsed_us,
 	return g->trim_mask;
 }
 
+static void gov2_gid_arm(gov2_state_t *g, uint8_t k, int8_t dir, uint32_t mc, uint32_t mg)
+{
+	uint32_t is_gpu = (uint32_t)((g->knobs[k].bn_mask & GOV2_BN_GPU) != 0u);
+	g->gid.pend_knob = k;
+	g->gid.pend_dir = dir;
+	g->gid.pre_us = is_gpu ? mg : mc;
+	g->gid.pre_other_us = is_gpu ? mc : mg;
+	g->gid.wait_fr = GOV2_GID_SETTLE_FR;
+	g->gid.trim_seen = 0u;
+}
+
+static void gov2_gid_tick(gov2_state_t *g, uint32_t mc, uint32_t mg, uint8_t intra_trimmed)
+{
+	uint32_t i;
+	if (g->gid.pend_knob < GOV2_KNOB_N) {
+		if (intra_trimmed)
+			g->gid.trim_seen = 1u;
+		if (g->gid.wait_fr > 1u) {
+			g->gid.wait_fr--;
+		} else {
+			uint8_t k = g->gid.pend_knob;
+			uint32_t is_gpu = (uint32_t)((g->knobs[k].bn_mask & GOV2_BN_GPU) != 0u);
+			uint32_t post_us = is_gpu ? mg : mc;
+			uint32_t other_us = is_gpu ? mc : mg;
+			uint32_t orth_diff = other_us > g->gid.pre_other_us
+			                   ? (other_us - g->gid.pre_other_us)
+			                   : (g->gid.pre_other_us - other_us);
+			if (!g->gid.trim_seen && orth_diff <= GOV2_GID_ORTH_MAX_US) {
+				int32_t d = (g->gid.pend_dir > 0)
+				          ? ((int32_t)g->gid.pre_us - (int32_t)post_us)
+				          : ((int32_t)post_us - (int32_t)g->gid.pre_us);
+				int32_t lo_rej, hi_rej;
+				if (g->gid.obs_cnt[k] == 0u) {
+					lo_rej = -400;
+					hi_rej = (int32_t)GOV2_GID_MAX_CEIL;
+				} else {
+					uint32_t cur = (g->gid.gain_q8[k] + 128u) >> 8;
+					uint32_t hi_u = (cur << 2) + 800u;
+					if (hi_u > GOV2_GID_MAX_CEIL)
+						hi_u = GOV2_GID_MAX_CEIL;
+					lo_rej = -(int32_t)(cur >> 1) - 200;
+					hi_rej = (int32_t)hi_u;
+				}
+				if (d >= lo_rej && d <= hi_rej) {
+					uint32_t cl = d < (int32_t)GOV2_GID_MIN_FLOOR ? GOV2_GID_MIN_FLOOR
+					            : ((uint32_t)d > GOV2_GID_MAX_CEIL ? GOV2_GID_MAX_CEIL : (uint32_t)d);
+					uint32_t q;
+					if (g->gid.obs_cnt[k] == 0u) {
+						/* First accepted direct measurement: immediate 1-step lock. */
+						q = cl << 8;
+					} else {
+						/* Subsequent observations: Q8 EWMA (alpha = 1/4). */
+						q = g->gid.gain_q8[k];
+						q = q - (q >> 2) + (cl << 6);
+					}
+					g->gid.gain_q8[k] = q;
+					g->knobs[k].step_save_us = (uint16_t)((q + 128u) >> 8);
+					if (g->gid.obs_cnt[k] < 0xFFFFu)
+						g->gid.obs_cnt[k]++;
+				}
+			}
+			g->gid.pend_knob = 0xFFu;
+			g->gid.wait_fr = 0u;
+		}
+	}
+	/* Slow relaxation toward live profiler seed ONLY when knob is idle at full quality (base_lv == 0). */
+	if ((g->r_idx & 63u) == 0u) {
+		for (i = 0u; i < GOV2_KNOB_N; i++) {
+			uint16_t seed = g->knobs[i].live_est_us;
+			if (g->base_lv[i] == 0u && seed != 0u && g->gid.obs_cnt[i] != 0u) {
+				int32_t pq = (int32_t)((uint32_t)seed << 8);
+				int32_t cq = (int32_t)g->gid.gain_q8[i];
+				int32_t nq = cq + ((pq - cq) >> 5);
+				g->gid.gain_q8[i] = (uint32_t)nq;
+				g->knobs[i].step_save_us = (uint16_t)((g->gid.gain_q8[i] + 128u) >> 8);
+			}
+		}
+	}
+}
+
 /* Inter-frame steady-state controller (#1387/#1456):
  *   1. 3-frame rolling median on (cpu_us, gpu_eff_us, lead_us) rejects single-frame spikes.
- *   2. Bottleneck priority: N+1 starve (lead < 0) > GPU > CPU > headroom.
- *   3. Hard-deadline asymmetric deadband [-900, 0] us + Q8 PI with anti-windup and
+ *   2. Online Per-Knob Q8 EWMA Gain Identification (4-frame settle, 3 anti-noise guards)
+ *      learns exact per-step scene cost directly from hardware telemetry (zero hardcoded priors).
+ *   3. Hard-deadline asymmetric deadband [-400, 0] us + Q8 PI with anti-windup and
  *      ceiling-rounded integrator (zero small-overshoot truncation stall at 58-59 FPS).
- *   4. Marginal-utility shed (step_save_us / vis_cost_q4) arms per-knob restore cooldown
- *      (3.0 s base, doubling up to 24 s on repeat bounce) & highest-impact restore requires
- *      cooldown == 0 plus unbroken net headroom >= step_save_us + hysteresis margin across
- *      consecutive windows (1.0 s fast, 2.0 s smooth for GK2_DEC / GK2_TFILT).
+ *   4. Marginal-utility shed (step_save_us / vis_cost_q4, falling back to lowest vis_cost_q4
+ *      probe when unmeasured) & highest-impact restore gated by Schmitt-trigger hysteresis
+ *      (hr >= step_save_us + 350 us) and short noise-rejection dwell (8f initial / 4f chain;
+ *      60f @ 60 Hz / 30f @ 30 Hz for GK2_DEC blood decals).
  * Returns +1 on shed, -1 on restore, 0 on hold/deadband. */
 int gov2_step_inter(gov2_state_t *g, uint32_t cpu_us, uint32_t gpu_us,
                     int32_t lead_us, uint32_t tgt_us, uint16_t allow_mask,
@@ -93,9 +215,7 @@ int gov2_step_inter(gov2_state_t *g, uint32_t cpu_us, uint32_t gpu_us,
 	uint32_t mc, mg, i;
 	int32_t ml, err, p_term, i_step, u, next_i;
 	uint8_t bn = GOV2_BN_NONE;
-	uint16_t smooth_dwell = (tgt_us <= 20000u) ? GOV2_DWELL_SMOOTH_60HZ : GOV2_DWELL_SMOOTH_30HZ;
-	uint16_t fast_dwell   = (tgt_us <= 20000u) ? GOV2_DWELL_FAST_60HZ   : GOV2_DWELL_FAST_30HZ;
-	uint16_t base_cd      = (tgt_us <= 20000u) ? GOV2_COOLDOWN_60HZ     : GOV2_COOLDOWN_30HZ;
+	uint16_t dec_dwell = (tgt_us <= 20000u) ? GOV2_DWELL_DEC_60HZ : GOV2_DWELL_DEC_30HZ;
 
 	g->r_idx++;
 	if (g->r_idx == 1u) {
@@ -114,18 +234,7 @@ int gov2_step_inter(gov2_state_t *g, uint32_t cpu_us, uint32_t gpu_us,
 	mg = gov2_med3u(g->r_gpu[0], g->r_gpu[1], g->r_gpu[2]);
 	ml = gov2_med3s(g->r_lead[0], g->r_lead[1], g->r_lead[2]);
 
-	for (i = 0u; i < GOV2_KNOB_N; i++) {
-		if (g->cooldown_fr[i] != 0u)
-			g->cooldown_fr[i]--;
-		if (g->bounce_arm_fr[i] != 0u) {
-			g->bounce_arm_fr[i]--;
-			if (g->bounce_arm_fr[i] == 0u && g->bounce_cnt[i] != 0u) {
-				g->bounce_cnt[i]--;
-				if (g->bounce_cnt[i] != 0u && g->base_lv[i] == 0u)
-					g->bounce_arm_fr[i] = base_cd;
-			}
-		}
-	}
+	gov2_gid_tick(g, mc, mg, intra_trimmed);
 
 	{
 		uint32_t is_gpu  = (uint32_t)(mg > tgt_us);
@@ -148,8 +257,7 @@ int gov2_step_inter(gov2_state_t *g, uint32_t cpu_us, uint32_t gpu_us,
 	if (err < -GOV2_DEADBAND_REST_US && !intra_trimmed) {
 		uint32_t hr = ((uint32_t)(-err) * 85u) / 100u;
 		for (i = 0u; i < GOV2_KNOB_N; i++) {
-			uint32_t need_hr = (uint32_t)g->knobs[i].step_save_us + GOV2_REST_HYST_US +
-			                   ((uint32_t)g->bounce_cnt[i] * GOV2_BOUNCE_HYST_US);
+			uint32_t need_hr = (uint32_t)g->knobs[i].step_save_us + GOV2_REST_HYST_US;
 			if (g->base_lv[i] != 0u && hr >= need_hr) {
 				if (g->dwell_fr[i] < 0xFFFFu)
 					g->dwell_fr[i]++;
@@ -158,6 +266,7 @@ int gov2_step_inter(gov2_state_t *g, uint32_t cpu_us, uint32_t gpu_us,
 			}
 		}
 	} else {
+		g->rest_chain = 0u;
 		for (i = 0u; i < GOV2_KNOB_N; i++)
 			g->dwell_fr[i] = 0u;
 	}
@@ -184,25 +293,29 @@ int gov2_step_inter(gov2_state_t *g, uint32_t cpu_us, uint32_t gpu_us,
 	if (u >= 1024) {
 		int best = -1;
 		uint32_t best_sc = 0u;
+		int probe = -1;
+		uint32_t probe_cost = 0xFFFFFFFFu;
 		for (i = 0u; i < GOV2_KNOB_N; i++) {
 			const gov2_knob_t *k = &g->knobs[i];
-			uint32_t sc;
 			if (!(allow_mask & (1u << i)) || !(k->bn_mask & bn)) continue;
-			if (g->base_lv[i] >= k->max_step || !k->step_save_us) continue;
-			sc = ((uint32_t)k->step_save_us << 8) / (uint32_t)k->vis_cost_q4;
-			if (sc > best_sc) { best_sc = sc; best = (int)i; }
+			if (g->base_lv[i] >= k->max_step) continue;
+			if (k->step_save_us != 0u) {
+				uint32_t sc = ((uint32_t)k->step_save_us << 8) / (uint32_t)k->vis_cost_q4;
+				if (sc > best_sc) { best_sc = sc; best = (int)i; }
+			} else if ((uint32_t)k->vis_cost_q4 < probe_cost) {
+				probe_cost = k->vis_cost_q4;
+				probe = (int)i;
+			}
 		}
+		if (best < 0)
+			best = probe;
 		if (best >= 0) {
 			g->base_lv[best]++;
 			g->dwell_fr[best] = 0u;
-			if (g->bounce_arm_fr[best] != 0u) {
-				if (g->bounce_cnt[best] < GOV2_BOUNCE_MAX)
-					g->bounce_cnt[best]++;
-				g->bounce_arm_fr[best] = 0u;
-			}
-			g->cooldown_fr[best] = (uint16_t)(base_cd << g->bounce_cnt[best]);
+			g->rest_chain = 0u;
 			g->pi_i = 0;
 			g->last_knob = (uint8_t)best;
+			gov2_gid_arm(g, (uint8_t)best, 1, mc, mg);
 			return 1;
 		}
 		return 0; /* anti-windup: saturated */
@@ -210,15 +323,16 @@ int gov2_step_inter(gov2_state_t *g, uint32_t cpu_us, uint32_t gpu_us,
 
 	if (u <= -1024) {
 		uint32_t hr = ((uint32_t)(-err) * 85u) / 100u;
+		uint16_t fast_need = g->rest_chain ? GOV2_DWELL_CHAIN_FR : GOV2_DWELL_REST_FR;
 		int best = -1;
 		uint32_t best_cost = 0u;
 		for (i = 0u; i < GOV2_KNOB_N; i++) {
 			const gov2_knob_t *k = &g->knobs[i];
-			uint16_t need = (k->flags & GOV2_KF_SMOOTH_DWELL) ? smooth_dwell : fast_dwell;
-			uint32_t need_hr = (uint32_t)k->step_save_us + GOV2_REST_HYST_US +
-			                   ((uint32_t)g->bounce_cnt[i] * GOV2_BOUNCE_HYST_US);
+			uint16_t need = (k->flags & GOV2_KF_SMOOTH_DWELL) ? dec_dwell : fast_need;
+			uint32_t need_hr = (uint32_t)k->step_save_us + GOV2_REST_HYST_US;
 			if (!(allow_mask & (1u << i)) || !g->base_lv[i]) continue;
-			if (g->cooldown_fr[i] != 0u || g->dwell_fr[i] < need || hr < need_hr) continue;
+			if (g->gid.pend_knob == i) continue;
+			if (g->dwell_fr[i] < need || hr < need_hr) continue;
 			if ((uint32_t)k->vis_cost_q4 > best_cost) {
 				best_cost = k->vis_cost_q4;
 				best = (int)i;
@@ -227,12 +341,13 @@ int gov2_step_inter(gov2_state_t *g, uint32_t cpu_us, uint32_t gpu_us,
 		if (best >= 0) {
 			g->base_lv[best]--;
 			g->dwell_fr[best] = 0u;
-			g->bounce_arm_fr[best] = base_cd;
-			g->pi_i = 0;
+			g->rest_chain = 1u;
+			g->pi_i = (g->knobs[best].flags & GOV2_KF_SMOOTH_DWELL) ? 0 : -512;
 			g->last_knob = (uint8_t)best;
+			gov2_gid_arm(g, (uint8_t)best, -1, mc, mg);
 			return -1;
 		}
-		return 0; /* anti-windup: held by cooldown/dwell/headroom or at 0 */
+		return 0; /* anti-windup: held by dwell/headroom or at 0 */
 	}
 
 	g->pi_i = next_i;

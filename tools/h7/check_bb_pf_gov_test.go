@@ -105,4 +105,59 @@ static const struct lr lr_tab[] = {
 			t.Fatalf("expected missing PQ_* finding, got %+v", fs)
 		}
 	})
+
+	t.Run("no_hardcoded_costs_clean_passes", func(t *testing.T) {
+		files := sxStrMap{
+			"src/gov_v2.c": `
+static const gov2_knob_spec_t gov2_knob_defaults[2] = {
+	{ 4u, GOV2_BN_GPU, 16u, GOV2_KF_SMOOTH_DWELL },
+	{ 5u, GOV2_BN_GPU, 64u, 0u },
+};`,
+			"src/gov.c": `
+static float gr_hyf = 0.0f;
+void gov2_sync_knobs(u32 gpu, u32 pr, u32 ltri_us) {
+	gov2_set_live_est(&g_gov2, GK2_TFILT, gl_tfilt_est(g_gov2.base_lv[GK2_TFILT], 1u));
+	gov2_set_live_est(&g_gov2, GK2_RES, gpu > pr ? gpu - pr : 0u);
+	gov2_set_live_est(&g_gov2, GK2_LTRI, ltri_us);
+}`,
+		}
+		_, fs := bbPfGovScan(files)
+		if len(fs) != 0 {
+			t.Fatalf("expected 0 findings for clean live-measured governor code, got %+v", fs)
+		}
+	})
+
+	t.Run("no_hardcoded_costs_ban_defaults_table", func(t *testing.T) {
+		files := sxStrMap{
+			"src/gov_v2.c": `
+static const gov2_knob_t gov2_knob_defaults[1] = {
+	{ 5u, GOV2_BN_GPU, 64u, 0u, 350u, 0u },
+};`,
+		}
+		_, fs := bbPfGovScan(files)
+		if !hasGovFinding(fs, "no-hardcoded-costs:") {
+			t.Fatalf("expected no-hardcoded-costs finding on gov2_knob_defaults, got %+v", fs)
+		}
+	})
+
+	t.Run("no_hardcoded_costs_ban_fallback_ternary_and_hy", func(t *testing.T) {
+		files := sxStrMap{
+			"src/gov.c": `
+#define GR_HYV 6000.0f
+static float gr_hyf = 5000.0f;
+void gov2_sync_knobs(u32 gpu, u32 pr, u32 ltri_us) {
+	gov2_set_save(GK2_RES, gpu > pr ? gpu - pr : 1200u);
+	gov2_set_live_est(&g_gov2, GK2_LTRI, ltri_us ? ltri_us : 500u);
+	gov2_set_live_est(&g_gov2, GK2_TFILT, 350u);
+	gov2_set_save_nz(GK2_PTL, gov_cl_est[CL_PTL]);
+}`,
+		}
+		_, fs := bbPfGovScan(files)
+		if !hasGovFinding(fs, "hardcoded numeric microsecond fallback ternary") ||
+			!hasGovFinding(fs, "hardcoded non-zero microsecond literal") ||
+			!hasGovFinding(fs, "gov2_set_save_nz") ||
+			!hasGovFinding(fs, "GR_HYV") {
+			t.Fatalf("expected fallback ternary + literal + gov2_set_save_nz + GR_HYV findings, got %+v", fs)
+		}
+	})
 }

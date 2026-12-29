@@ -34,20 +34,20 @@ enum gov2_cp_e {
 #define GOV2_TRIM_WLDN 0x04u
 
 /* Per-knob behavioral flags */
-#define GOV2_KF_SMOOTH_DWELL 0x01u /* base_lv only + >=60f/~2s continuous headroom dwell */
+#define GOV2_KF_SMOOTH_DWELL 0x01u /* base_lv only + blood-decal anti-pop dwell (GK2_DEC) */
 
-/* Asymmetric deadband, restore dwell, cooldown & hysteresis constants (#1387/#1456) */
-#define GOV2_DEADBAND_SHED_US  0    /* Hard VSync ceiling: any sustained gpu_eff > tgt_us sheds to lock 60.0 FPS */
-#define GOV2_DEADBAND_REST_US  900
-#define GOV2_REST_HYST_US      600u /* Additive net-headroom margin above step_save_us before restoring */
-#define GOV2_BOUNCE_HYST_US    300u /* Extra headroom margin per consecutive restore->re-shed bounce */
-#define GOV2_DWELL_SMOOTH_30HZ 60u  /* 2.0 s (4 windows) unbroken headroom dwell for GL_DEC / GL_TFILT */
-#define GOV2_DWELL_SMOOTH_60HZ 120u
-#define GOV2_DWELL_FAST_30HZ   30u  /* 1.0 s (2 consecutive windows) unbroken headroom dwell for other knobs */
-#define GOV2_DWELL_FAST_60HZ   60u
-#define GOV2_COOLDOWN_30HZ     90u  /* 3.0 s (6 windows) base post-shed restore cooldown @ 30 Hz */
-#define GOV2_COOLDOWN_60HZ     180u /* 3.0 s (6 windows) base post-shed restore cooldown @ 60 Hz */
-#define GOV2_BOUNCE_MAX        3u   /* Exponential backoff cap: 1x..8x (3 s -> 6 s -> 12 s -> 24 s) */
+/* Asymmetric deadband, hysteresis, dwell & online EWMA Gain ID constants (#1387/#1456) */
+#define GOV2_DEADBAND_SHED_US  0     /* Hard VSync ceiling: sustained gpu_eff > tgt_us sheds to lock 60.0 FPS */
+#define GOV2_DEADBAND_REST_US  400   /* Minimum under-target margin before integrating restore */
+#define GOV2_REST_HYST_US      350u  /* Schmitt-trigger hysteresis margin above EWMA-measured step_save_us */
+#define GOV2_DWELL_DEC_30HZ    30u   /* ~1.0 s blood-decal anti-pop dwell @ 30 Hz (GK2_DEC only) */
+#define GOV2_DWELL_DEC_60HZ    60u   /* ~1.0 s blood-decal anti-pop dwell @ 60 Hz (GK2_DEC only) */
+#define GOV2_DWELL_REST_FR     8u    /* Short ~133 ms @ 60 Hz noise-rejection gate for first restore */
+#define GOV2_DWELL_CHAIN_FR    4u    /* Smooth 4-frame (~67 ms) consecutive-rung cadence (matches GID settle) */
+#define GOV2_GID_SETTLE_FR     4u    /* 1f GPU pipeline lag + 3f med3 flush */
+#define GOV2_GID_ORTH_MAX_US   1200u /* Stationarity guard on orthogonal CPU/GPU domain */
+#define GOV2_GID_MIN_FLOOR     50u   /* Physical lower clamp for accepted direct step observation (us) */
+#define GOV2_GID_MAX_CEIL      12000u /* Physical upper bound for single-step observation (us) */
 #define GOV2_PSI_REFAULT_THR   4u
 
 /* Canonical Governor v2 knob IDs (CL_IP strictly excluded -- frame-owned) */
@@ -64,16 +64,40 @@ enum gov2_knob_id_e {
 	GK2_AI    = 9u  /* CL_AI:    AI perception detail (v=0, g=5) */
 };
 
+/* Static knob metadata (ZERO hardcoded microsecond costs -- enforced by bb-pf-gov). */
+typedef struct gov2_knob_spec_s {
+	uint8_t max_step;
+	uint8_t bn_mask;
+	uint8_t vis_cost_q4; /* owner (v+g)*16; zero-impact LTRI = 4 */
+	uint8_t flags;       /* GOV2_KF_* */
+} gov2_knob_spec_t;
+
+_Static_assert(sizeof(gov2_knob_spec_t) == 4u, "gov2_knob_spec_t layout");
+
 typedef struct gov2_knob_s {
 	uint8_t  max_step;
 	uint8_t  bn_mask;
 	uint8_t  vis_cost_q4;  /* owner (v+g)*16; zero-impact LTRI = 4 */
 	uint8_t  flags;        /* GOV2_KF_* */
-	uint16_t step_save_us; /* live or prior per-step saving (us) */
-	uint16_t rsv;
+	uint16_t step_save_us; /* Runtime-only measured cost (us): 0 until live profiler/EWMA measures */
+	uint16_t live_est_us;  /* Latest live profiler estimate (us) from gov2_sync_knobs() */
 } gov2_knob_t;
 
 _Static_assert(sizeof(gov2_knob_t) == 8u, "gov2_knob_t layout");
+
+/* Online Per-Knob Integer Q8 EWMA Gain Identification (#1456, 72 B BSS, 0 heap). */
+typedef struct gov2_gid_s {
+	uint32_t gain_q8[GOV2_KNOB_N]; /* 40 B: Q8 EWMA measured step_save_us */
+	uint32_t pre_us;               /*  4 B: pre-step primary med3 */
+	uint32_t pre_other_us;         /*  4 B: pre-step orthogonal med3 */
+	uint16_t obs_cnt[GOV2_KNOB_N]; /* 20 B: accepted online observations per knob */
+	uint8_t  pend_knob;            /*  1 B: 0..GOV2_KNOB_N-1 or 0xFF idle */
+	int8_t   pend_dir;             /*  1 B: +1 shed, -1 restore */
+	uint8_t  wait_fr;              /*  1 B: settle countdown */
+	uint8_t  trim_seen;            /*  1 B: intra_trimmed latched during settle */
+} gov2_gid_t;
+
+_Static_assert(sizeof(gov2_gid_t) == 72u, "gov2_gid_t <= 128B");
 
 typedef struct gov2_state_s {
 	uint32_t    r_cpu[3];
@@ -83,16 +107,16 @@ typedef struct gov2_state_s {
 	uint32_t    tail_us[GOV2_CP_N];
 	int32_t     pi_i;
 	uint16_t    dwell_fr[GOV2_KNOB_N];
-	uint16_t    cooldown_fr[GOV2_KNOB_N];   /* Post-shed restore cooldown remaining (frames) */
-	uint16_t    bounce_arm_fr[GOV2_KNOB_N]; /* Post-restore bounce watch window (frames) */
-	uint8_t     bounce_cnt[GOV2_KNOB_N];    /* Consecutive restore->re-shed bounces (0..GOV2_BOUNCE_MAX) */
-	uint8_t     base_lv[GOV2_KNOB_N];       /* Smooth inter-frame baseline (never mutated mid-frame) */
-	uint8_t     intra_lv[GOV2_KNOB_N];      /* Transient 1-frame shadow reset at frame start/Present */
+	uint8_t     base_lv[GOV2_KNOB_N];  /* Smooth inter-frame baseline (never mutated mid-frame) */
+	uint8_t     intra_lv[GOV2_KNOB_N]; /* Transient 1-frame shadow reset at frame start/Present */
 	uint8_t     trim_mask;
 	uint8_t     last_bn;
 	uint8_t     last_knob;
-	uint8_t     ltri_ok; /* 1=GPU has headroom for GL_LTRI CPU->GPU trade */
+	uint8_t     ltri_ok;    /* 1=GPU has headroom for GL_LTRI CPU->GPU trade */
+	uint8_t     rest_chain; /* 1=sustained headroom restore chain active (4f rung cadence) */
+	uint8_t     rsv[3];
 	gov2_knob_t knobs[GOV2_KNOB_N];
+	gov2_gid_t  gid;
 } gov2_state_t;
 
 /* Memory v2 Arbiter seam (ready for #1380 MmV2GetApi @ ordinal 453 & current memory.h). */
@@ -160,6 +184,8 @@ static inline uint32_t gov2_mem_keep_score(uint8_t vis_impact, uint32_t cpu_us_p
 }
 
 void     gov2_init(gov2_state_t *g);
+void     gov2_gid_reset(gov2_state_t *g);
+void     gov2_set_live_est(gov2_state_t *g, uint32_t k, uint32_t est_us);
 void     gov2_frame_start(gov2_state_t *g);
 uint8_t  gov2_intra_eval(gov2_state_t *g, uint32_t cp, uint32_t elapsed_us,
                          uint32_t rem_n1_us, int32_t lead_us, uint32_t tgt_us,

@@ -19,21 +19,28 @@ import (
 const govExceptions = "tools/h7/data/gov_exceptions.tsv"
 
 var (
-	bbPfModule    = setOf("src/pf.c", "src/pf.h", "src/pf_q.h", "src/pf_ov.c", "src/pf_contract.h")
-	bbGovModule   = setOf("src/gov.c", "src/gov.h", "src/gov_contract.h")
-	bbGovClasses  = setOf("pf", "gov", "shadow")
-	bbPfWriteRe   = sxRe(`\bPF_(?:SPAN|R0|T0|ADD|LEAF)\s*\(\s*(PQ_[A-Z0-9_]+)`)
-	bbPfAnyWrRe   = sxRe(`\bPF_(?:SPAN|R0|T0|ADD|LEAF)\s*\(\s*(?:PQ_)?([A-Z0-9_]+)`)
-	bbPfCycRe     = sxRe(`\bpf_cyc\s*\[`)
-	bbPfShadowRe  = sxRe(`\bstatic\b[^;=\n]*\b[A-Za-z_][A-Za-z0-9_]*(?:cyc|avg|ema|usec|fps)[A-Za-z0-9_]*\s*(?:=|\[\s*\d+)`)
-	bbGovDirectRe = sxRe(`\b(?:pf_mean|gov_last[A-Za-z0-9_]*|st_fps10|dv_avail_min|mem_free)\b`)
-	bbLrTabRe     = sxRe(`(?s)\blr_tab\s*\[[^\]]*\][^{=]*=\s*\{(.*?)\};`)
-	bbLrRowRe     = sxRe(`\{([^{}]+)\}`)
-	bbPqRe        = sxRe(`\b(PQ_[A-Z0-9_]+)\b`)
-	bbGovLevRe    = sxRe(`\b(GOV_LEV_[A-Z0-9_]+)\b`)
-	bbGovCacheRe  = sxRe(`(?s)\bgov_cache_register\s*\(([^;]*?)\)`)
-	bbGovLvWrRe   = sxRe(`(?:\+\+|--)\s*\bgov_lv\s*\[[^\]]*\]|\bgov_lv\s*\[[^\]]*\]\s*(?:[+\-*/%&|^]=|=[^=]|\+\+|--)`)
-	bbMemGovStRe  = sxRe(`\bmem_gov_step\s*\(`)
+	bbPfModule       = setOf("src/pf.c", "src/pf.h", "src/pf_q.h", "src/pf_ov.c", "src/pf_contract.h")
+	bbGovModule      = setOf("src/gov.c", "src/gov.h", "src/gov_v2.c", "src/gov_v2.h", "src/gov_contract.h")
+	bbGovClasses     = setOf("pf", "gov", "shadow")
+	bbPfWriteRe      = sxRe(`\bPF_(?:SPAN|R0|T0|ADD|LEAF)\s*\(\s*(PQ_[A-Z0-9_]+)`)
+	bbPfAnyWrRe      = sxRe(`\bPF_(?:SPAN|R0|T0|ADD|LEAF)\s*\(\s*(?:PQ_)?([A-Z0-9_]+)`)
+	bbPfCycRe        = sxRe(`\bpf_cyc\s*\[`)
+	bbPfShadowRe     = sxRe(`\bstatic\b[^;=\n]*\b[A-Za-z_][A-Za-z0-9_]*(?:cyc|avg|ema|usec|fps)[A-Za-z0-9_]*\s*(?:=|\[\s*\d+)`)
+	bbGovDirectRe    = sxRe(`\b(?:pf_mean|gov_last[A-Za-z0-9_]*|st_fps10|dv_avail_min|mem_free)\b`)
+	bbLrTabRe        = sxRe(`(?s)\blr_tab\s*\[[^\]]*\][^{=]*=\s*\{(.*?)\};`)
+	bbLrRowRe        = sxRe(`\{([^{}]+)\}`)
+	bbPqRe           = sxRe(`\b(PQ_[A-Z0-9_]+)\b`)
+	bbGovLevRe       = sxRe(`\b(GOV_LEV_[A-Z0-9_]+)\b`)
+	bbGovCacheRe     = sxRe(`(?s)\bgov_cache_register\s*\(([^;]*?)\)`)
+	bbGovLvWrRe      = sxRe(`(?:\+\+|--)\s*\bgov_lv\s*\[[^\]]*\]|\bgov_lv\s*\[[^\]]*\]\s*(?:[+\-*/%&|^]=|=[^=]|\+\+|--)`)
+	bbMemGovStRe     = sxRe(`\bmem_gov_step\s*\(`)
+	bbGovConstKnobRe = sxRe(`\bstatic\s+const\s+gov2_knob_t\b`)
+	bbGovDefTabRe    = sxRe(`(?s)\bgov2_knob_defaults\s*\[[^\]]*\][^{=]*=\s*\{(.*?)\};`)
+	bbGovSaveInitRe  = sxRe(`\.(?:step_)?save_us\s*=\s*[1-9]\d*`)
+	bbGovSetTernRe   = sxRe(`\bgov2_set_(?:save[A-Za-z0-9_]*|live_est)\s*\([^;]*\?[^;]*:\s*[1-9]\d*[uUlL]*\s*\)`)
+	bbGovSetLitRe    = sxRe(`\bgov2_set_(?:save[A-Za-z0-9_]*|live_est)\s*\([^();]*,\s*[1-9]\d*[uUlL]*\s*\)`)
+	bbGovSetNzRe     = sxRe(`\bgov2_set_save_nz\b`)
+	bbGovHardHyRe    = sxRe(`\bGR_HYV\b|\bgr_hyf\s*=\s*[1-9]`)
 )
 
 func init() {
@@ -61,6 +68,9 @@ func bbPfGovScan(files sxStrMap) (sxIntMap, sxFindings) {
 		}
 		m := bbMemMaskC(files[rel])
 		masked[rel] = m
+		if strings.HasPrefix(rel, "src/gov") {
+			findings = append(findings, bbGovCheckNoHardcodedCosts(rel, m)...)
+		}
 		if !bbGovModule[rel] {
 			for _, lm := range bbGovLevRe.FindAllStringSubmatch(m, -1) {
 				levUsed[lm[1]] = true
@@ -195,6 +205,47 @@ func bbPfGovScan(files sxStrMap) (sxIntMap, sxFindings) {
 		}
 	}
 	return sites, findings
+}
+
+func bbGovCheckNoHardcodedCosts(rel, masked string) sxFindings {
+	var out sxFindings
+	fail := func(msg, fix string) {
+		out = append(out, *hwFail(rel, "bb-pf-gov", "no-hardcoded-costs: "+msg, fix))
+	}
+	if bbGovConstKnobRe.MatchString(masked) {
+		fail("static const gov2_knob_t table carries hardcoded step_save_us costs",
+			"use gov2_knob_spec_t (no microsecond fields) and populate step_save_us at runtime via live profiler + EWMA")
+	}
+	if tab := bbGovDefTabRe.FindStringSubmatch(masked); len(tab) == 2 {
+		for _, rm := range bbLrRowRe.FindAllStringSubmatch(tab[1], -1) {
+			row := rm[1]
+			if len(strings.Split(row, ",")) >= 5 || bbGovSaveInitRe.MatchString(row) {
+				fail("gov2_knob_defaults row contains hardcoded microsecond cost: {"+xtr(row)+"}",
+					"remove step_save_us/save_us initializer; seed from live profiler and online EWMA gain ID")
+			}
+		}
+	}
+	if bbGovSaveInitRe.MatchString(masked) && !bbGovDefTabRe.MatchString(masked) {
+		fail("hardcoded non-zero .step_save_us/.save_us initializer",
+			"initialize step_save_us to 0 and learn live via profiler + online EWMA gain ID")
+	}
+	if bbGovSetTernRe.MatchString(masked) {
+		fail("hardcoded numeric microsecond fallback ternary in gov2_set_save*/gov2_set_live_est",
+			"pass 0u when unmeasured instead of a hardcoded microsecond constant")
+	}
+	if bbGovSetLitRe.MatchString(masked) {
+		fail("hardcoded non-zero microsecond literal passed to gov2_set_save*/gov2_set_live_est",
+			"pass live profiler measurements only (0u when unmeasured)")
+	}
+	if bbGovSetNzRe.MatchString(masked) {
+		fail("gov2_set_save_nz retains stale/hardcoded prior costs",
+			"call gov2_set_live_est() directly with live profiler values (0u when unmeasured)")
+	}
+	if bbGovHardHyRe.MatchString(masked) {
+		fail("hardcoded upscale microsecond constant (GR_HYV / non-zero gr_hyf init)",
+			"initialize gr_hyf = 0.0f and learn upscale cost strictly from live gov_hy_us")
+	}
+	return out
 }
 
 func parseBBGovList(text string) (sxIntMap, sxFindings) {

@@ -116,7 +116,7 @@ struct glever {
 };
 static struct glever gl[GL_N] __attribute__((aligned(4))) = {
     { GK_NONE, 0,              0, 0, 0,                       2000000u, 2000000u, 0, 0, 0, 0 },  /* GL_OCC: reserved (governor M0) */
-    { GK_CPU, GR_CPU,          0, 2, 0,                       2000000u, 2000000u, 0, 0, 300, 0 },
+    { GK_CPU, GR_CPU,          0, 2, 0,                       2000000u, 2000000u, 0, 0, 0, 0 },
     { GK_GPU, GR_CPU | GR_GPU, 5, 4, PHB(GM_LGT_) | PHB(GM_SPL_), 150000u, 1500000u, 0, 0, 0, 0 },   /* #1252: v=3, g=2 -> impact 5 */
     { GK_GPU, GR_GPU,          4, (TFL_RUNG_COUNT - 1u), PHB(GM_SKY_) | PHB(GM_OBJ_) | PHB(GM_BSP1_) | PHB(GM_FLR_) | PHB(GM_SHD_) | PHB(GM_P2_) | PHB(GM_P4_), 150000u, 2000000u, 0, 0, 0, 0 },  /* #1286/#1353/#1374/#1381 GL_TFILT: incl. GM_SKY|GM_FLR so ui.map ring scales down */
     { GK_GPU, GR_CPU | GR_GPU, 1, 4, PHB(GM_DC1_) | PHB(GM_DC2_), 150000u, 1500000u, 0, 0, 0, 0 },   /* v=1, g=0 -> impact 1 */
@@ -669,9 +669,8 @@ static float gr_p(u32 lv)                 /* pixels at level lv / pixels at max 
     float h = (float)(gov_res_maxH - (lv > gov_res_steps ? gov_res_steps : lv) * GR_STEP) / (float)gov_res_maxH;
     return h * h;
 }
-#define GR_HYV   6000.0f
-static float gr_hyf = 5000.0f, gr_hynow;  /* fixed part (us); window mean of the measured upscale */
-static float gr_hy(u32 lv) { return lv ? gr_hyf + GR_HYV * gr_p(lv) : 0.0f; }
+static float gr_hyf = 0.0f, gr_hynow;     /* live measured upscale EMA & window mean (us; 0 until measured) */
+static float gr_hy(u32 lv) { return lv ? (gr_hynow > 0.0f ? gr_hynow : gr_hyf) : 0.0f; }
 static float gr_scene(u32 g, u32 lv)      /* the GPU time without our upscale */
 {
     float s = (float)g - (lv ? (gr_hynow > 0.0f ? gr_hynow : gr_hy(lv)) : 0.0f);
@@ -846,40 +845,26 @@ static void gov2_apply_levers(const u8 lv[GOV2_KNOB_N])
     gov_lod_k  = gov_odt_en ? gov_lod_tab[gov_lv[GL_SHD] > 4u ? 4u : gov_lv[GL_SHD]] : 1.0f;
 }
 
-static void gov2_set_save(u32 k, u32 est)
-{
-    est = est > 65535u ? 65535u : est;
-    if (est || !g_gov2.base_lv[k])
-        g_gov2.knobs[k].step_save_us = (u16)est;
-}
-
-static void gov2_set_save_nz(u32 k, u32 est)
-{
-    u32 cur = g_gov2.knobs[k].step_save_us;
-    est = est > 65535u ? 65535u : est;
-    g_gov2.knobs[k].step_save_us = (u16)(est ? est : cur);
-}
-
 PF_CO static void gov2_sync_knobs(u32 gpu)
 {
     u32 j, ltri_us, lv, nxt, pr;
     g_gov2.knobs[GK2_RES].max_step = (u8)(gov_res_steps > 255u ? 255u : gov_res_steps);
     if (gph_have) {
-        gov2_set_save(GK2_DEC,   gov_gpu_est(GL_DEC));
-        gov2_set_save(GK2_RAD,   gov_gpu_est(GL_RAD));
-        gov2_set_save(GK2_TFILT, gl_tfilt_est(g_gov2.base_lv[GK2_TFILT], 1u));
-        gov2_set_save(GK2_SHD,   gov_gpu_est(GL_SHD));
-        gov2_set_save(GK2_WLDN,  gov_gpu_est(GL_WLDN));
+        gov2_set_live_est(&g_gov2, GK2_DEC,   gov_gpu_est(GL_DEC));
+        gov2_set_live_est(&g_gov2, GK2_RAD,   gov_gpu_est(GL_RAD));
+        gov2_set_live_est(&g_gov2, GK2_TFILT, gl_tfilt_est(g_gov2.base_lv[GK2_TFILT], 1u));
+        gov2_set_live_est(&g_gov2, GK2_SHD,   gov_gpu_est(GL_SHD));
+        gov2_set_live_est(&g_gov2, GK2_WLDN,  gov_gpu_est(GL_WLDN));
     }
     lv = g_gov2.base_lv[GK2_RES];
     nxt = lv + (u32)(lv < gov_res_steps);
     pr = (u32)(s32)gr_predict(gpu, lv, nxt);
-    gov2_set_save(GK2_RES, gpu > pr ? gpu - pr : 1200u);
+    gov2_set_live_est(&g_gov2, GK2_RES, gpu > pr ? gpu - pr : 0u);
     ltri_us = lr_own_ok(LR_LTRI, GR_CPU) ? lr_own(LR_LTRI, GR_CPU, &j) : 0u;
-    gov2_set_save(GK2_LTRI, ltri_us ? ltri_us : 500u);
-    gov2_set_save_nz(GK2_PTL, gov_cl_est[CL_PTL]);
-    gov2_set_save_nz(GK2_TL,  gov_cl_est[CL_TL]);
-    gov2_set_save_nz(GK2_AI,  gov_cl_est[CL_AI]);
+    gov2_set_live_est(&g_gov2, GK2_LTRI, ltri_us);
+    gov2_set_live_est(&g_gov2, GK2_PTL, gov_cl_est[CL_PTL]);
+    gov2_set_live_est(&g_gov2, GK2_TL,  gov_cl_est[CL_TL]);
+    gov2_set_live_est(&g_gov2, GK2_AI,  gov_cl_est[CL_AI]);
 }
 
 /* Transient 1-frame intra-frame apply (NEVER touches GL_DEC -> zero blood-splatter flicker). */
@@ -1068,11 +1053,9 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
     gw_nlast = gw_n;
     gw_t = gw_n = gw_cpu = gw_gpu = gw_gw = gw_gpun = 0; gw_ls = gw_lq = 0.0f;
     if (gw_hyn) {
-        float m = (float)gw_hy / (float)gw_hyn, f = m - GR_HYV * gr_p(gov_lv[GL_RES]);
+        float m = (float)gw_hy / (float)gw_hyn;
         gr_hynow = m;
-        if (f < 1000.0f) f = 1000.0f;
-        if (f > 15000.0f) f = 15000.0f;
-        gr_hyf = 0.7f * gr_hyf + 0.3f * f;
+        gr_hyf = gr_hyf > 0.0f ? (0.7f * gr_hyf + 0.3f * m) : m;
     } else gr_hynow = 0.0f;
     gw_hy = gw_hyn = 0;
 #ifdef TELEM
@@ -1165,7 +1148,7 @@ void gov_reset(void)
     gov_zero(gw_ph, GPH_N); gov_zero(gph_avg, GPH_N); gov_zero(gph_med3, GPH_N);
     gov_zero(&gph_r3[0][0], GPH_N * 3u); gph_r3_i = gph_r3_n = gov_c3_i = gov_c3_n = gov_g3_i = gov_g3_n = gov_w3_i = gov_w3_n = 0u;
     gph_have = 0; gov_ph_new = 0; gov_omni = gw_omni = gov_oarea = gw_oarea = gov_sarea = gw_sarea = 0; gw_ls = gw_lq = gw_se = 0.0f;
-    gr_hyf = 5000.0f; gr_hynow = 0.0f; gw_hy = gw_hyn = 0;
+    gr_hyf = 0.0f; gr_hynow = 0.0f; gw_hy = gw_hyn = 0;
     gr_F = 0.6f; gr_hn = 0; gov_gpu_lim = gov_gpu_why = gov_gpu_med = 0; gov_res_F = 600u; gov_res_changes = 0;
     for (i = 0; i < CL_N; i++) { gov_cl_lv[i] = 0; gov_cl_est[i] = 0; }
     gov_meter[GL_SEAM] = 0;
