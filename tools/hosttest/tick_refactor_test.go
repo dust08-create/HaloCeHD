@@ -420,3 +420,297 @@ func TestTickRefactorAndPentiumIIIISA(t *testing.T) {
 		t.Fatalf("forbidden non-PIII / 64-bit-div instruction in tick_sched.s: %q", m)
 	}
 }
+
+const interpTickGrowDriver = `
+#define H7_INTERP_TICK_HOSTTEST 1
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include <string.h>
+#include <math.h>
+#include "interp.c"
+
+static int fails;
+static void chk(const char *name, int cond) {
+	if (!cond) {
+		fprintf(stderr, "FAIL %s\n", name);
+		fails++;
+	}
+}
+
+/* Host harness mirroring Halo's object table + pp_ip_rebind() contiguous [ip_prev | ip_pool | ip_save] reloc */
+struct ht_ohdr {
+	u16 salt;
+	u8  flags;
+	u8  type;
+	u32 pad;
+	u8 *datum;
+};
+
+#define HT_NOBJ 8u
+#define HT_OBJ_BYTES 0x400u
+static struct ht_ohdr g_ht_hdrs[HT_NOBJ];
+static u8             g_ht_objs[HT_NOBJ][HT_OBJ_BYTES] __attribute__((aligned(16)));
+static u32            g_ht_nodes[HT_NOBJ];
+static u32            g_ht_max = HT_NOBJ;
+static u32            g_ht_tick = 0u;
+static u32            g_ht_reduced = 0u;
+static u8             g_ht_will_step[HT_NOBJ];
+
+/* Contiguous relocatable pool block mirroring present_pacing.c:pp_ip_rebind() */
+static u8  *g_blk;
+static u32  g_blk_bytes;
+static u32  g_grow_calls;
+static u32  g_allow_grow = 1u;
+
+static int ip_tick_table(ip_hdr_t *hdr_out, u32 *max_out) {
+	*hdr_out = (ip_hdr_t)g_ht_hdrs;
+	*max_out = g_ht_max;
+	return 1;
+}
+static const u8 *ip_tick_hdr(ip_hdr_t hdr, u32 i) {
+	return (const u8 *)(((const struct ht_ohdr *)hdr) + i);
+}
+static u32 ip_tick_cur(void) { return g_ht_tick; }
+static int ip_was_seen(const u8 *o, ip_hdr_t hdr, u32 max) {
+	(void)o; (void)hdr; (void)max;
+	return 1;
+}
+static float *ip_nodes(const u8 *o, u32 *n) {
+	u32 i;
+	for (i = 0u; i < HT_NOBJ; i++) {
+		if (o == g_ht_objs[i]) {
+			*n = g_ht_nodes[i];
+			return (float *)(g_ht_objs[i] + 0x1B0u);
+		}
+	}
+	*n = 0u;
+	return NULL;
+}
+
+u32 tick_any_reduced(void) { return g_ht_reduced; }
+u32 tick_will_step(u32 idx, u32 cur_tick) {
+	(void)cur_tick;
+	return idx < HT_NOBJ ? (u32)g_ht_will_step[idx] : 1u;
+}
+void tick_interp_params(u32 idx, u32 cur_tick, u8 *out_stride, u8 *out_ticks_since) {
+	(void)idx; (void)cur_tick;
+	*out_stride = 1u; *out_ticks_since = 0u;
+}
+
+static void ht_alloc_block(u32 nf) {
+	u32 hdr_b = IP_MAXOBJ * (u32)sizeof(struct ip_ent);
+	u32 tot   = hdr_b + nf * 4u * 2u;
+	u8 *nb = (u8 *)malloc(tot);
+	if (!nb) abort();
+	memset(nb, 0, tot);
+	ip_prev   = (struct ip_ent *)nb;
+	ip_pool   = (float *)(nb + hdr_b);
+	ip_save   = ip_pool + nf;
+	ip_pool_n = nf;
+	ip_save_n = nf;
+	g_blk = nb;
+	g_blk_bytes = tot;
+}
+
+/* Exact simulation of memory.c mem_copy_reloc() + present_pacing.c pp_ip_rebind():
+ * copies old contiguous block linearly into a brand-new larger allocation, poisons
+ * the freed old block, and shifts ip_save to new_base + hdr + nf_new * 4 (filled with
+ * NaN poison) so any failure to flush ip_save before grow causes immediate corruption! */
+u32 pp_ip_need_nodes(u32 nodes) {
+	u32 hdr_b = IP_MAXOBJ * (u32)sizeof(struct ip_ent);
+	u32 nf_new = (nodes + 8u) * IP_NODEF;
+	u32 tot_new = hdr_b + nf_new * 4u * 2u;
+	u8 *nb;
+	g_grow_calls++;
+	if (!g_allow_grow) return 0u;
+	nb = (u8 *)malloc(tot_new);
+	if (!nb) return 0u;
+	memset(nb, 0xFF, tot_new); /* NaN poison across all newly grown / shifted regions */
+	memcpy(nb, g_blk, g_blk_bytes);
+	memset(g_blk, 0xDD, g_blk_bytes); /* poison old block before free */
+	free(g_blk);
+	g_blk = nb;
+	g_blk_bytes = tot_new;
+	ip_prev   = (struct ip_ent *)nb;
+	ip_pool   = (float *)(nb + hdr_b);
+	ip_save   = ip_pool + nf_new;
+	/* Explicitly poison shifted ip_save so uncopied reads fail loudly */
+	memset(ip_save, 0xFF, nf_new * 4u);
+	ip_pool_n = nf_new;
+	ip_save_n = nf_new;
+	return 1u;
+}
+
+static void ht_fill_obj(u32 idx, u32 nn, float base_val, float cx) {
+	u8 *o = g_ht_objs[idx];
+	float *c = (float *)(o + 0x50u);
+	float *nd = (float *)(o + 0x1B0u);
+	u32 k;
+	memset(o, 0, HT_OBJ_BYTES);
+	o[0x64] = 0u; /* biped (blendable) */
+	*(s16 *)(o + 0x1A2u) = 0x1B0;
+	c[0] = cx; c[1] = cx + 1.0f; c[2] = cx + 2.0f;
+	for (k = 0u; k < nn * IP_NODEF; k++) nd[k] = base_val + (float)k * 0.01f;
+	g_ht_nodes[idx] = nn;
+	g_ht_hdrs[idx].salt = (u16)(0x100u + idx);
+	g_ht_hdrs[idx].type = 0u;
+	g_ht_hdrs[idx].datum = o;
+}
+
+static int ht_check_obj_pool(u32 idx, u32 nn, float base_val, float cx) {
+	const struct ip_ent *e = &ip_prev[idx];
+	u32 k, want_h = ((u32)g_ht_hdrs[idx].salt << 16) | idx;
+	const float *p;
+	if (e->handle != want_h || e->nodes != (u16)nn) return 0;
+	if (e->off + nn * IP_NODEF > ip_pool_n) return 0;
+	if (fabsf(e->c[0] - cx) > 1e-5f || fabsf(e->c[1] - (cx + 1.0f)) > 1e-5f || fabsf(e->c[2] - (cx + 2.0f)) > 1e-5f)
+		return 0;
+	p = ip_pool + e->off;
+	for (k = 0u; k < nn * IP_NODEF; k++) {
+		float want = base_val + (float)k * 0.01f;
+		if (!(p[k] == p[k]) || fabsf(p[k] - want) > 1e-5f) return 0;
+	}
+	return 1;
+}
+
+int main(void) {
+	ip_on = 1u;
+	ip_hdr_on = 1u;
+	ip_seen_on = 0u;
+
+	/* ---- Scenario A: Mid-loop ip_pool growth while stage == 1 (tick_any_reduced() == 1) ----
+	 * Start with tight pool = 8 nodes (104 floats): fits objects 0..3 (2 nodes each = 8 nodes).
+	 * On Tick 0, only objects 0..3 are active. On Tick 1, objects 4 & 5 appear (2 nodes each),
+	 * triggering pp_ip_need_nodes() right at object 4 AFTER objects 0..3 were staged into ip_save! */
+	ht_alloc_block(8u * IP_NODEF);
+	g_ht_max = 4u;
+	g_ht_tick = 0u;
+	g_ht_reduced = 0u;
+	for (u32 i = 0u; i < 4u; i++) {
+		g_ht_will_step[i] = 1u;
+		ht_fill_obj(i, 2u, 10.0f * (float)(i + 1u), 1.0f + (float)i);
+	}
+	ip_tick();
+	chk("tick0_ready", ip_ready == 1u && g_grow_calls == 0u);
+	for (u32 i = 0u; i < 4u; i++)
+		chk("tick0_obj_intact", ht_check_obj_pool(i, 2u, 10.0f * (float)(i + 1u), 1.0f + (float)i));
+
+	/* Tick 1: enable reduced-rate staging (stage == 1).
+	 * Object 1 is skipped (tick_will_step==0 -> MUST retain tick-0 matrices 20.x & centre 2.0!).
+	 * Objects 0, 2, 3 step (new matrices 100.x, 300.x, 400.x).
+	 * Object 4 arrives mid-loop and forces pp_ip_need_nodes() grow + reloc + shifted NaN ip_save.
+	 * Object 5 arrives after grow (matrices 600.x). */
+	g_ht_tick = 1u;
+	g_ht_reduced = 1u;
+	g_ht_max = 6u;
+	g_ht_will_step[0] = 1u;
+	g_ht_will_step[1] = 0u; /* skipped 15 Hz object before growth! */
+	g_ht_will_step[2] = 1u;
+	g_ht_will_step[3] = 1u;
+	g_ht_will_step[4] = 1u;
+	g_ht_will_step[5] = 1u;
+	ht_fill_obj(0u, 2u, 100.0f, 10.0f);
+	ht_fill_obj(1u, 2u, 200.0f, 20.0f); /* mutated in datum, but skipped -> prev must stay 20.x / 2.0! */
+	ht_fill_obj(2u, 2u, 300.0f, 30.0f);
+	ht_fill_obj(3u, 2u, 400.0f, 40.0f);
+	ht_fill_obj(4u, 2u, 500.0f, 50.0f);
+	ht_fill_obj(5u, 2u, 600.0f, 60.0f);
+	ip_tick();
+
+	chk("tick1_triggered_midloop_grow", g_grow_calls == 1u);
+	chk("tick1_obj0_pre_grow_intact", ht_check_obj_pool(0u, 2u, 100.0f, 10.0f));
+	chk("tick1_obj1_pre_grow_preserved_prev", ht_check_obj_pool(1u, 2u, 20.0f, 2.0f));
+	chk("tick1_obj2_pre_grow_intact", ht_check_obj_pool(2u, 2u, 300.0f, 30.0f));
+	chk("tick1_obj3_pre_grow_intact", ht_check_obj_pool(3u, 2u, 400.0f, 40.0f));
+	chk("tick1_obj4_grow_trigger_intact", ht_check_obj_pool(4u, 2u, 500.0f, 50.0f));
+	chk("tick1_obj5_post_grow_intact", ht_check_obj_pool(5u, 2u, 600.0f, 60.0f));
+
+	free(g_blk);
+
+	/* ---- Scenario B: Mid-loop grow REFUSED (OOM) while stage == 1 ----
+	 * Pool holds 5 nodes (65 floats). Objects 0 & 1 use 2 nodes each (4 nodes used).
+	 * Object 2 needs 3 nodes -> overflows, pp_ip_need_nodes returns 0 (refused).
+	 * Object 3 needs 1 node -> fits in remaining 1 node!
+	 * Verify objects 0, 1 (staged before refusal) AND object 3 (written after refusal) are intact. */
+	g_grow_calls = 0u;
+	g_allow_grow = 0u;
+	ht_alloc_block(5u * IP_NODEF);
+	g_ht_max = 2u;
+	g_ht_tick = 10u;
+	g_ht_reduced = 0u;
+	g_ht_will_step[0] = 1u; g_ht_will_step[1] = 1u;
+	ht_fill_obj(0u, 2u, 11.0f, 1.0f);
+	ht_fill_obj(1u, 2u, 22.0f, 2.0f);
+	ip_tick();
+
+	g_ht_tick = 11u;
+	g_ht_reduced = 1u;
+	g_ht_max = 4u;
+	g_ht_will_step[0] = 0u; /* skipped -> must keep 11.x / 1.0 */
+	g_ht_will_step[1] = 1u;
+	g_ht_will_step[2] = 1u;
+	g_ht_will_step[3] = 1u;
+	ht_fill_obj(0u, 2u, 111.0f, 11.0f);
+	ht_fill_obj(1u, 2u, 222.0f, 22.0f);
+	ht_fill_obj(2u, 3u, 333.0f, 33.0f); /* overflows 5-node cap, grow refused */
+	ht_fill_obj(3u, 1u, 444.0f, 44.0f); /* fits in remaining 1 node */
+	ip_tick();
+
+	chk("oom_grow_attempted", g_grow_calls == 1u);
+	chk("oom_obj0_preserved_prev", ht_check_obj_pool(0u, 2u, 11.0f, 1.0f));
+	chk("oom_obj1_staged_flushed", ht_check_obj_pool(1u, 2u, 222.0f, 22.0f));
+	chk("oom_obj2_skipped_cleanly", ip_prev[2].handle == 0u);
+	chk("oom_obj3_post_refusal_intact", ht_check_obj_pool(3u, 1u, 444.0f, 44.0f));
+
+	free(g_blk);
+	if (fails) return 1;
+	puts("OK interp_tick_grow");
+	return 0;
+}
+`
+
+func TestInterpTickMidLoopGrowthStaging(t *testing.T) {
+	srcDir, err := filepath.Abs(filepath.Join("..", "..", "src"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	driverPath := filepath.Join(dir, "interp_tick_grow_driver.c")
+	if err := os.WriteFile(driverPath, []byte(interpTickGrowDriver), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	exe := filepath.Join(dir, "interp_tick_grow_driver")
+	if runtime.GOOS == "windows" {
+		exe += ".exe"
+	}
+
+	var tried strings.Builder
+	builtCC := ""
+	for _, cc := range hostCCs() {
+		env := append(os.Environ(), "PATH="+filepath.Dir(cc)+string(os.PathListSeparator)+os.Getenv("PATH"))
+		args := []string{"-O2", "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", srcDir, driverPath, "-lm", "-o", exe}
+		cmd := exec.Command(cc, args...)
+		cmd.Env = env
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			fmt.Fprintf(&tried, "%s: %v\n%s\n", cc, err, out)
+			continue
+		}
+		builtCC = cc
+		break
+	}
+	if builtCC == "" {
+		t.Fatalf("failed to compile interp_tick_grow_driver:\n%s", tried.String())
+	}
+
+	cmd := exec.Command(exe)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("interp_tick_grow_driver (%s) failed: %v\nstdout:\n%s\nstderr:\n%s", builtCC, err, stdout.String(), stderr.String())
+	}
+	if got := strings.TrimSpace(strings.ReplaceAll(stdout.String(), "\r\n", "\n")); got != "OK interp_tick_grow" {
+		t.Fatalf("unexpected output: %q", got)
+	}
+}

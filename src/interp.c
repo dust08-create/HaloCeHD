@@ -20,7 +20,19 @@
  * Observer cameras 0x271550 + i * 0x29C: +0 position, +0x20 forward, +0x2C up, +0x38 fov (the
  * observer is updated every frame from the tick state: prev = the raw camera of the last frame
  * before the frame's first tick). */
+#ifndef H7_INTERP_TICK_HOSTTEST
 #include "helpers.h"
+#else
+#include <stdint.h>
+#include <string.h>
+typedef uint8_t  u8;
+typedef uint16_t u16;
+typedef uint32_t u32;
+typedef int32_t  s32;
+typedef int16_t  s16;
+#define S291_SCOPE(x) ((void)0)
+#define STOCK_MEMMOVE(d, s, n) memmove((d), (s), (n))
+#endif
 #include "tick_sched.h"
 
 u32  tick_any_reduced(void);
@@ -61,7 +73,9 @@ u32 *ip_hash;                          /* per prev-pool node: hash of cur at the
 u32  ip_hn;                            /* dynamic hash capacity = ip_pool_n / 13 + 1 (#1344) */
 u32  ip_tick_nodes;                    /* live nodes requested in last ip_tick (#1344) */
 u32 *ip_pfh;                           /* IP_MAXOBJ: object handle the mask belongs to */
+#ifndef H7_INTERP_TICK_HOSTTEST
 static u32 ip_hvalid;                  /* ip_hash holds last render's values for the current layout */
+#endif
 u32 *ip_bhash;                         /* per save-pool node: hash of the blended value written */
 u32 *ip_pfm;                           /* IP_MAXOBJ x 4 words: nodes seen changing between ticks */
 u8  *ip_pfd;                           /* IP_MAXOBJ: frames left before that mask is forgotten */
@@ -70,7 +84,9 @@ u32 ip_pf_obj, ip_pf_nodes, ip_w_obj, ip_w_nodes;          /* this frame */
 u32 pp_ip_need_nodes(u32 nodes); /* present_pacing.c (#1359/#1360) */
 u32 ip_pf_obj_pk, ip_pf_nodes_pk, ip_w_obj_pk, ip_w_nodes_pk; /* peaks for the overlay */
 float ip_fmax;                         /* decaying max of frac (constant-lag rule) */
+#ifndef H7_INTERP_TICK_HOSTTEST
 static u32 ip_fhold;
+#endif
 struct { u32 n, nodes, full, jump; } ip_st;   /* last render: objects blended, nodes, pool full, jumps */
 
 /* #303 (#218 B1): where ip_tick / ip_begin / ip_end spend their time, per stage. TELEM only (the I3_* macros are empty in the other flavours: 0 release bytes);
@@ -121,12 +137,15 @@ static __attribute__((noinline)) void i3_lap(u32 c)
 
 /* GCC pads every array of 32 B or more to 32 B on x86 unless an alignment is stated (as ui_opts.c): the arrays below ask for
  * their element alignment only; none of them is touched by an aligned SSE load or store. */
+#ifndef H7_INTERP_TICK_HOSTTEST
 static float ip_cam_last[IP_NOBS][10] __attribute__((aligned(4))), ip_cam_prev[IP_NOBS][10] __attribute__((aligned(4))), ip_cam_save[IP_NOBS][10] __attribute__((aligned(4)));   /* 10 floats used (pos / fwd / up / fov) */
 static u32 ip_cam_have, ip_cam_cut;
+#endif
 /* (tried drawing cameras that move between ticks raw (CAMPF): HW: heavy judder even
  * driving straight - the vehicle camera moves between ticks but still steps with them. Removed in
  * pace6; the real fix is blending before the director / observer, ROADMAP section 2.) */
 
+#ifndef H7_INTERP_TICK_HOSTTEST
 static inline u32 ip_tag(u32 handle)
 {
     u32 tags = *(const u32 *)0x39CE24;
@@ -150,6 +169,9 @@ static float *ip_nodes(const u8 *o, u32 *n)
     *n = c;
     return (float *)(o + off);
 }
+#else
+static float *ip_nodes(const u8 *o, u32 *n);
+#endif
 
 static inline int ip_blendable_t(u32 t) { return t <= 5 || t == 7; }   /* skip scenery, controls, light fixtures, placeholders, sound scenery */
 static inline int ip_blendable(const u8 *o) { return ip_blendable_t(o[0x64]); }
@@ -178,6 +200,20 @@ u32 ip_lazy_n = 90, ip_quiet, ip_lazy, ip_lazy_frames;
 #define IP_SEEN_BITS 11
 u32 *ip_seen;                            /* 2048 x { datum, frame } (pool) */
 u32 ip_frame = 16, ip_seen_on = 1, ip_unseen, ip_unseen_pk;
+#ifndef H7_INTERP_TICK_HOSTTEST
+typedef u32 ip_hdr_t;
+static inline int ip_tick_table(ip_hdr_t *hdr_out, u32 *max_out)
+{
+    u32 arr = *(const u32 *)0x2FC6AC, hdr;
+    if (!arr) return 0;
+    hdr = *(const u32 *)(arr + 0x34);
+    if (!hdr) return 0;
+    *hdr_out = hdr;
+    *max_out = *(const u16 *)(arr + 0x20);
+    return 1;
+}
+static inline const u8 *ip_tick_hdr(ip_hdr_t hdr, u32 i) { return (const u8 *)(hdr + i * 12u); }
+static inline u32 ip_tick_cur(void) { u32 gt = *(const u32 *)0x2F8CA0; return gt ? *(const u32 *)(gt + 0xC) : 0u; }
 static int ip_was_seen(const u8 *o, u32 hdr, u32 max)
 {
     u32 lvl;
@@ -195,23 +231,28 @@ static int ip_was_seen(const u8 *o, u32 hdr, u32 max)
     }
     return 0;
 }
+#else
+typedef uintptr_t ip_hdr_t;
+static int ip_tick_table(ip_hdr_t *hdr_out, u32 *max_out);
+static const u8 *ip_tick_hdr(ip_hdr_t hdr, u32 i);
+static u32 ip_tick_cur(void);
+static int ip_was_seen(const u8 *o, ip_hdr_t hdr, u32 max);
+#endif
 /* before every game tick */
 void ip_tick(void)
 {
     S291_SCOPE(S9_IPT);                                   /* #291 S0 */
-    u32 arr = *(const u32 *)0x2FC6AC, hdr, max, i, used = 0, cur_tick, stage, old_n = ip_pool_n;
+    ip_hdr_t hdr;
+    u32 max, i, used = 0, cur_tick, stage, old_n = ip_pool_n;
     float *dst_pool;
     I3_T0();
     I3_HDRMARK();
     ip_ticked = 1;
     ip_nticks++;
     if (ip_lazy) { ip_ready = 0; return; }
-    if (!ip_on || !ip_prev || !ip_pool || !arr) { ip_ready = 0; return; }
-    hdr = *(const u32 *)(arr + 0x34);
-    max = *(const u16 *)(arr + 0x20);
-    if (!hdr) { ip_ready = 0; return; }
+    if (!ip_on || !ip_prev || !ip_pool || !ip_tick_table(&hdr, &max)) { ip_ready = 0; return; }
     if (max > IP_MAXOBJ) max = IP_MAXOBJ;
-    { u32 gt = *(const u32 *)0x2F8CA0; cur_tick = gt ? *(const u32 *)(gt + 0xC) : 0u; }
+    cur_tick = ip_tick_cur();
     /* #1415: when reduced-rate (15/10 Hz) objects exist, stage new prev pool in ip_save so
      * skipped objects preserve their last-stepped prev snapshot across the stride window. */
     stage = (ip_ready && ip_save && ip_save_n >= ip_pool_n && tick_any_reduced()) ? 1u : 0u;
@@ -226,7 +267,7 @@ void ip_tick(void)
         float prev_c0 = e->c[0], prev_c1 = e->c[1], prev_c2 = e->c[2];
         e->handle = 0;
         if (i >= max) { I3_LAP(I3_TE); continue; }
-        h = (const u8 *)(hdr + i * 12);
+        h = ip_tick_hdr(hdr, i);
         if (*(const u16 *)h == 0) { I3_LAP(I3_TE); continue; }
         I3_TYPECHK(h);
         if (ip_hdr_on && !ip_blendable_t(h[3])) { I3_LAP(I3_TB); continue; }
@@ -242,9 +283,15 @@ void ip_tick(void)
         if (!nd) continue;
         ip_tick_nodes += n;
         if (used + n * IP_NODEF > ip_pool_n) {
+            if (stage) {
+                /* Flush staged objects 0..i-1 into ip_pool BEFORE pp_ip_need_nodes() / mem_copy_reloc()
+                 * relocates & shifts ip_save, preventing torn snapshots on mid-loop growth (#1415). */
+                if (used) ip_copy(ip_pool, ip_save, used);
+                stage = 0u;
+                dst_pool = ip_pool;
+            }
             if (!pp_ip_need_nodes(ip_tick_nodes) || used + n * IP_NODEF > ip_pool_n) continue;
             e = &ip_prev[i]; /* re-latch after mem_copy_reloc() */
-            stage = 0u;
             dst_pool = ip_pool;
         }
         hnd = ((u32)*(const u16 *)h << 16) | i;
@@ -269,6 +316,8 @@ void ip_tick(void)
     if (stage && used) ip_copy(ip_pool, ip_save, used);
     ip_ready = 1;
 }
+
+#ifndef H7_INTERP_TICK_HOSTTEST
 
 static inline float ip_rsq(float x)                    /* 1/sqrt, one Newton step */
 {
@@ -644,3 +693,4 @@ void ip_end(void)
         for (i = 0; i < IP_NOBS; i++) if (ip_cam_have & (1u << i)) ip_cam_put(i, ip_cam_save[i]);
     }
 }
+#endif /* !H7_INTERP_TICK_HOSTTEST */
