@@ -203,7 +203,7 @@ static void host_reset_all(void)
     flr_bank_busy = flr_overflow = flr_emit_fail = flr_map_flushes = flr_partial_wait = 0u;
     host_kicks = host_emit_cnt = host_slot_overwrites = host_emit_fail = host_push_fail = host_endvis_fb = 0u;
     host_ev_n = host_pb_n = host_gown_open = host_gown_end_cls = 0u;
-    host_proj_ok = 1u; host_box_hid = 0; occ_valid = 0u; flr_hiz_on = 1u; flr_wfi_on = 1u;
+    host_proj_ok = 1u; host_box_hid = 0; occ_valid = 0u; flr_hiz_on = 1u;
     host_proj_ctr[0] = 640.0f; host_proj_ctr[1] = 360.0f; host_proj_ctr[2] = 0.5f;
     host_proj_half[0] = 10.0f; host_proj_half[1] = 10.0f;
 }
@@ -443,14 +443,7 @@ int main(void)
     eq("p1459_pb6_z2",     host_pb_words[6], 0u);
     eq("p1459_no_fb",      host_endvis_fb, 0u);
 
-    /* Verify flr_wfi_on=0 emits compact 3-dword packet; push failure falls back to FLR_END_VIS; report failure still disables ZPASS. */
-    host_reset_all();
-    flr_wfi_on = 0u;
-    host_queue_pb[0] = &host_pb_pool[3];
-    flr_update(); flr_batch_begin(); (void)flr_test_c(0u, p_far, 0.5f); flr_batch_end();
-    eq("p1459_nowfi_n",    host_pb_n, 3u);
-    eq("p1459_nowfi_hdr",  host_pb_words[0], (2u << 18) | 0x17CCu);
-
+    /* Verify push failure and report failure both fall back to FLR_END_VIS cleanly. */
     host_reset_all();
     host_push_fail = 1u;
     host_queue_pb[0] = &host_pb_pool[3];
@@ -462,9 +455,8 @@ int main(void)
     host_queue_pb[0] = &host_pb_pool[3];
     flr_update(); flr_batch_begin(); (void)flr_test_c(0u, p_far, 0.5f); flr_batch_end();
     eq("p1459_repfail_cnt", flr_emit_fail, 1u);
-    eq("p1459_repfail_off", host_pb_n, 2u);
-    eq("p1459_repfail_hdr", host_pb_words[0], (1u << 18) | 0x17CCu);
-    eq("p1459_repfail_val", host_pb_words[1], 0u);
+    eq("p1459_repfail_fb",  host_endvis_fb, 1u);
+    eq("p1459_repfail_bal", host_gown_open, 0u);
 
     /* 10. #1459 regression: stock 0x63C00 floor(v) (not floor(v+0.5)) and half<1.0f clamping (even negative half). */
     host_reset_all();

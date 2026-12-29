@@ -72,7 +72,6 @@ struct flr_bank {
 /* Runtime controls (all flavours default ON; TELEM A/B escape pokes) */
 u32 flr_async_on = 1u;                              /* 0 = stock 0x60460 / 0x60560 / 0x62240 path (with ld_flare meter) */
 u32 flr_hiz_on   = 1u;                              /* 1 = conservative occ_zb / Hi-Z pre-cull skips GPU quad + sun_glow */
-u32 flr_wfi_on   = 1u;                              /* 1 = NV097 WAIT_FOR_IDLE (0x0110) brackets ZPASS=0 + GET_REPORT (#1459) */
 
 /* Lightweight diagnostic counters (read via xbx peek) */
 u32 flr_st_tested, flr_st_gpu, flr_st_hiz, flr_st_drained;
@@ -186,18 +185,15 @@ FLR_NOSSE static void flr_check_mapgen(void)
  * across multi-page 3-bank rotations. */
 FLR_NOSSE static u32 flr_bank_ready(const struct flr_bank *bk, const struct flr_rec *recs)
 {
-    u32 j;
+    u32 j, ready = 1u;
     if (bk->gpu_n == 0u) return 1u;
     if (!gown_landed(bk->last_entry)) return 0u;
-    if (!recs) return 1u;
-    for (j = 0u; j < (u32)bk->count; j++) {
+    for (j = 0u; recs && j < (u32)bk->count; j++) {
         flr_rep_t e = recs[j].entry;
-        if (e && !gown_landed(e)) {
-            flr_partial_wait++;
-            return 0u;
-        }
+        ready &= (u32)(!e || gown_landed(e));
     }
-    return 1u;
+    flr_partial_wait += ready ^ 1u;
+    return ready;
 }
 
 /* Non-blocking oldest-first FIFO drain: preserves strict temporal ordering on *pb.
@@ -271,22 +267,16 @@ FLR_NOSSE void flr_batch_end(void)
 /* #1459: C entry points migrated out of src/asm/40_gpu_timing.asm (flr_update_hook / flr_issue_wrap). */
 FLR_NOSSE void flr_update_entry(void)
 {
-    if (flr_async_on) {
-        flr_update();
-        return;
-    }
-    ((void (*)(void))0x00060460u)();
+    uintptr_t fn = flr_async_on ? (uintptr_t)flr_update : 0x00060460u;
+    ((void (*)(void))fn)();
 }
 
 FLR_NOSSE void flr_issue_entry(void)
 {
-    if (!flr_async_on) {
-        ((void (*)(void))0x00060560u)();
-        return;
-    }
-    flr_batch_begin();
+    u32 on = flr_async_on;
+    if (on) flr_batch_begin();
     ((void (*)(void))0x00060560u)();
-    flr_batch_end();
+    if (on) flr_batch_end();
 }
 
 /* Stock 0x637A0 (q_flare_project): EDX = pos, stdcall (float radius, float ctr[3], float half[2]), ret 12.
@@ -347,33 +337,16 @@ static flr_rep_t flr_emit_quad(u32 slot, s32 x0, s32 y0, s32 x1, s32 y1, float z
     FLR_D3D_V4F(0u, fx0, fy1, z, 1.0f);
     FLR_D3D_END();
     e = gown_report(slot);
-    if (!e) {
-        if (push_begin(2)) {
-            PUSH_HDR(0x17CCu, 1u);                      /* fail-safe: never leave ZPASS_COUNT_ENABLE=1 */
-            PUSH_EMIT(0u);
-            (void)push_end();
-        }
-        gown_end(GOR_FLR, GO_REPORT);
-        return 0u;
-    }
-    if (flr_wfi_on) {
-        if (push_begin(7)) {
-            PUSH_HDR(0x0110u, 1u);                      /* NV097_WAIT_FOR_IDLE: drain Z-ROP into ZPASS_PIXEL_CNT */
-            PUSH_EMIT(0u);
-            PUSH_HDR(0x17CCu, 2u);                      /* ZPASS_COUNT_ENABLE = 0, GET_REPORT */
-            PUSH_EMIT(0u);
-            PUSH_EMIT((e & 0x02FFFFFFu) | 0x01000000u);
-            PUSH_HDR(0x0110u, 1u);                      /* NV097_WAIT_FOR_IDLE: retire GET_REPORT before next CLEAR_REPORT */
-            PUSH_EMIT(0u);
-            if (!push_end()) FLR_END_VIS(slot);         /* fail-safe: never leave ZPASS_COUNT_ENABLE=1 */
-        } else {
-            FLR_END_VIS(slot);
-        }
-    } else if (push_begin(3)) {
-        PUSH_HDR(0x17CCu, 2u);                          /* ZPASS_COUNT_ENABLE = 0, GET_REPORT */
+    if (!e) { FLR_END_VIS(slot); gown_end(GOR_FLR, GO_REPORT); return 0u; }
+    if (push_begin(7)) {
+        PUSH_HDR(0x0110u, 1u);                      /* NV097_WAIT_FOR_IDLE: drain Z-ROP into ZPASS_PIXEL_CNT */
+        PUSH_EMIT(0u);
+        PUSH_HDR(0x17CCu, 2u);                      /* ZPASS_COUNT_ENABLE = 0, GET_REPORT */
         PUSH_EMIT(0u);
         PUSH_EMIT((e & 0x02FFFFFFu) | 0x01000000u);
-        if (!push_end()) FLR_END_VIS(slot);             /* fail-safe: never leave ZPASS_COUNT_ENABLE=1 */
+        PUSH_HDR(0x0110u, 1u);                      /* NV097_WAIT_FOR_IDLE: retire GET_REPORT before next CLEAR_REPORT */
+        PUSH_EMIT(0u);
+        if (!push_end()) FLR_END_VIS(slot);         /* fail-safe: never leave ZPASS_COUNT_ENABLE=1 */
     } else {
         FLR_END_VIS(slot);
     }
