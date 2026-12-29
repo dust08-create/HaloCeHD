@@ -393,6 +393,12 @@ PF_CO static void pf_overhead(u32 k)
     pf_us[PQ_PFOVH] = n * pf_stamp_cy / k;
 }
 #endif
+static const oxos_kern_prof_t k_pf_kp_zero;
+static const oxos_mm_v2_api_t k_pf_mm_zero;
+const oxos_kern_prof_t *pf_kp_ptr = &k_pf_kp_zero;
+static oxos_kern_prof_t pf_kp_prev;
+pf_kern_delta_t pf_kp_delta;
+
 static u32 pf_vbl0;                                  /* the VBL_WAIT sum at the last frame close */
 static u32 pf_wdelta(const u32 *sum, u32 *prev)       /* the cycles added since the last close: the old page's formatter clears the sum (it fell by less than half the range), a wrap is modular */
 {
@@ -441,7 +447,13 @@ PF_CO static void pf_frame(u32 frame_us, u32 cpu_us, u32 gw_us, u32 active)
     pf_us[PQ_LCLIP] = gov_meter[1];
     pf_us[PQ_IP] = gov_cyc_ip / k;                    /* (read before the core moves it into its window) */
     pf_close_row(PQ_GOV, k);
-    top = pf_us[PQ_TICK] + pf_us[PQ_FXF] + pf_us[PQ_SEAM] + pf_us[PQ_CULL] + pf_us[PQ_IP] + pf_us[PQ_GOV];   /* the disjoint top-level buckets: their sum + REST = cpu_us */
+    /* #1411: Ring-0 OXOS kernel overhead & XCRSWAP deltas (subtracted from REST via top -> 0 double-counting) */
+    pf_kern_frame_delta(pf_kp_ptr, &pf_kp_prev, k, &pf_kp_delta);
+    pf_us[PQ_KERN_MM]   = pf_kp_delta.mm_us;
+    pf_us[PQ_KERN_ZRAM] = pf_kp_delta.zram_us;
+    pf_us[PQ_KERN_IRQ]  = pf_kp_delta.irq_us;
+    top = pf_us[PQ_TICK] + pf_us[PQ_FXF] + pf_us[PQ_SEAM] + pf_us[PQ_CULL] + pf_us[PQ_IP] + pf_us[PQ_GOV]
+        + pf_us[PQ_KERN_MM] + pf_us[PQ_KERN_ZRAM] + pf_us[PQ_KERN_IRQ];   /* the disjoint top-level buckets: their sum + REST = cpu_us */
 #ifdef TELEM
     for (i = PQ_SND; i <= PQ_OBSV; i++) top += pf_us[i];
     pf_us[PQ_DEV_OVH] = dev_overhead_us;             /* (dev_frame ran in gov_tick: this frame's) */
@@ -580,6 +592,28 @@ u32 pf_frame_t0;
 u8 pf_life_head, pf_stall_head;
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")
+
+/* #1411: Bind Ring-0 OXOS kern_prof pointer once at boot (100% branchless, NULL-safe
+ * and backwards-compatible with older Ordinal 453 kernels lacking the kern_prof tail). */
+PF_CO void pf_kern_boot_attach(const oxos_mm_v2_api_t *api)
+{
+    uintptr_t ap = (uintptr_t)api;
+    const oxos_mm_v2_api_t *sa = (const oxos_mm_v2_api_t *)pf_k_sel_ptr(ap, (uintptr_t)&k_pf_mm_zero, ap != 0u);
+    u32 has_tail = (u32)(ap != 0u)
+                 & (u32)(sa->abi_ver >= 2u)
+                 & (u32)(sa->struct_size >= (u32)(offsetof(oxos_mm_v2_api_t, kern_prof) + sizeof(sa->kern_prof)));
+    const oxos_mm_v2_api_t *ta = (const oxos_mm_v2_api_t *)pf_k_sel_ptr(ap, (uintptr_t)&k_pf_mm_zero, (uintptr_t)has_tail);
+    const oxos_kern_prof_t *kp = ta->kern_prof;
+    pf_kp_ptr = (const oxos_kern_prof_t *)pf_k_sel_ptr((uintptr_t)kp, (uintptr_t)&k_pf_kp_zero, (uintptr_t)(kp != 0));
+    pf_kp_prev = *pf_kp_ptr;
+}
+
+/* #1411: Per-frame Ring-0 counter delta consumer (100% branchless, 0 __udivdi3, 0 SSE2). */
+PF_CO void pf_kern_frame_delta(const oxos_kern_prof_t *kp, oxos_kern_prof_t *prev,
+                               u32 tsc_per_us, pf_kern_delta_t *out)
+{
+    pf_kern_frame_delta_core(kp, prev, tsc_per_us, out);
+}
 
 /* #1390: Snapshot live intra-frame elapsed CPU cursor + exact N-1 pass breakdown + N+1 lead. */
 PF_CO void pf_intra_snap(pf_intra_t *out)

@@ -11,7 +11,7 @@
 #include <memory/memory.h>
 #include <hardware/usb/pad_reports.h>
 #include <debugger/debug_port.h>
-
+#include <oxos_mm_v2.h>
 namespace xk::core {
 
 constexpr ULONG SWI_APC = 1u << APC_LEVEL, SWI_DISPATCH = 1u << DISPATCH_LEVEL;
@@ -223,13 +223,12 @@ void StartHangDumps() {
     HangDumpThreadReady = CreateSystemThread(RunHangDumps, nullptr, 0, 1) != nullptr;
 }
 #endif
-
+static uint32_t s_irq_prof_depth;
 // Called from the IRQ entry stubs with interrupts disabled.
 extern "C" void KiDispatchHardwareInterrupt(ULONG irq) {
-    if (hardware::chipset::IsSpuriousIrq(irq))
-        return;
-    // The start-up watchdog (diagnostics/boot_marks.cpp) gets the interrupted eip: in the IRQ stub's frame, past this function's frame and the registers the
-    // stub saved.
+    if (hardware::chipset::IsSpuriousIrq(irq)) return;
+    uint32_t kp_t0 = (s_irq_prof_depth++ == 0u) ? oxos_mm_rdtsc32() : 0u;
+    // The start-up watchdog (diagnostics/boot_marks.cpp) gets the interrupted eip: in the IRQ stub's frame, past this function's frame and the registers the stub saved.
     if (irq == 0)
         diagnostics::BootMarkWatchdog(((PULONG)__builtin_frame_address(0) + 3)[9], KiPcr.Irql, KiPcr.PrcbData.CurrentThread == &IdleThreadObject);
 #if H720_WATCHDOG
@@ -275,7 +274,8 @@ extern "C" void KiDispatchHardwareInterrupt(ULONG irq) {
             HalDisableSystemInterrupt(irq);
             KiPcr.Irql = old;
             hardware::chipset::SetIrqlMask(old);
-            return;
+            if (--s_irq_prof_depth == 0u) g_oxos_kern_prof.irq_tsc += oxos_mm_rdtsc32() - kp_t0;
+            g_oxos_kern_prof.irq_cnt++; return;
         }
     }
 #endif
@@ -303,6 +303,9 @@ extern "C" void KiDispatchHardwareInterrupt(ULONG irq) {
     if (irq == 0)
         WatchdogServicePending();
 #endif
+    if (--s_irq_prof_depth == 0u)
+        g_oxos_kern_prof.irq_tsc += oxos_mm_rdtsc32() - kp_t0;
+    g_oxos_kern_prof.irq_cnt++;
     if (PendingSoftwareInterrupts)
         DeliverSoftwareInterrupts();
 }

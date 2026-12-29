@@ -168,6 +168,7 @@ void     mem_tag_tail_register(void);
 /* #1380: Thin branchless Ring-0 OXOS MM v2 bridge (ordinal 453) & 64MB SIM pressure helper */
 void     mm_bridge_attach(const oxos_mm_v2_api_t *api);
 void     mem_v2_boot_attach(void);
+const oxos_mm_v2_api_t *mem_v2_api_get(void);
 uint32_t mem_bind_client_v2(uint32_t *h, const oxos_mm_contract_t *c, uint32_t init_b);
 void     mem_unbind_client_v2(uint32_t h);
 uint32_t mem_need_v2(uint32_t h, uint32_t live_b);

@@ -161,9 +161,12 @@ static const oxos_mm_v2_api_t k_mm_noop_api = {
     OXOS_MM_V2_ABI_VER, (uint32_t)sizeof(oxos_mm_v2_api_t),
     mm_noop_bind, mm_noop_u32, mm_noop_need, mm_noop_alloc, mm_noop_free,
     mm_noop_gov, mm_noop_u32, mm_noop_recl, mm_noop_inf, mm_noop_reg,
-    mm_noop_ds, mm_noop_df, mm_noop_led, mm_noop_zst
+    mm_noop_ds, mm_noop_df, mm_noop_led, mm_noop_zst,
+    0
 };
 static const oxos_mm_v2_api_t *g_mm_api = &k_mm_noop_api;
+
+const oxos_mm_v2_api_t *mem_v2_api_get(void) { return g_mm_api; }
 
 void mm_bridge_attach(const oxos_mm_v2_api_t *api)
 {

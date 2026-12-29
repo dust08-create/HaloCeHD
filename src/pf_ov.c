@@ -245,6 +245,19 @@ static u16 *ov_ph(u16 *d, const u32 *a, const char *nm, u32 first, u32 cnt)     
 #endif
 #define OV_USED_ALL (OV_A32(OVS_MMSTATS)[1] - OV_A32(OVS_MMSTATS)[2])   /* pages in use (a macro: no symbol of its own in release) */
 static u16 *ov_mb(u16 *d, u32 pg) { return ov_tenths(d, (pg * 10u) >> 8); }                                 /* pages -> MB.x */
+#if defined(PLAYTEST) || defined(TELEM)
+/* #1411: XCRSWAP (Xbox Compressed RAM Swap) top-line readout: physical(effective)MB (0 B release, 0 branches). */
+static u16 *ov_xcrswap_fmt(u16 *d, const oxos_kern_prof_t *kp)
+{
+    u32 pt = pf_xcrswap_phys_tenths(kp->zram_stored_b);
+    u32 et = pf_xcrswap_eff_tenths(kp->zram_pages);
+    d = pf_put(d, " XCRSWAP ");
+    d = ov_tenths(d, pt);
+    *d++ = '(';
+    d = ov_tenths(d, et);
+    return pf_put(d, ")MB");
+}
+#endif
 #if defined(TELEM) || defined(DBG_STATS)
 static u16 *ov_ph_head(u16 *d, const u32 *a, const char *nm)   /* the GPU phase columns PRE .. GLOW (the release line 3 and the --dbg-stats phase lines) */
 {
@@ -267,6 +280,9 @@ static u16 *ov_n_l1(u16 *d, u32 lv)                     /* line 1: FPS only at t
     d = pf_put(d, vs == 1u ? "  VSYNC SOFT" : vs == 2u ? "  VSYNC ADAPTIVE" : "  VSYNC ON");
     d = pf_put(d, "  OUT "); d = ov_dec(d, ph[0]); *d++ = 'x'; d = ov_dec(d, ph[1]);
     { u32 tp = OV_A32(OVS_MMSTATS)[1], af = mem_arena_free_bytes() >> 12, u = OV_USED_ALL > af + OV_DEV_PG ? OV_USED_ALL - af - OV_DEV_PG : 0u; d = pf_put(d, "  FREE "); d = ov_mb(d, tp > u ? tp - u : 0u); d = ov_sl(d, "/", tp >> 8); d = pf_put(d, "MB"); }   /* top FREE = total - (ALL - ARENA_FREE - DEV) */
+#if defined(PLAYTEST) || defined(TELEM)
+    d = ov_xcrswap_fmt(d, pf_kp_ptr);
+#endif
     if (g_thermal_ptr) {
         const volatile u8 *th = (const volatile u8 *)g_thermal_ptr;
         if (*(const volatile u32 *)th == 0x31543748u && (*(const volatile u32 *)(th + 0x2Cu) & 1u)) {
@@ -283,7 +299,11 @@ static u16 *ov_buckets(u16 *d, const char *tick)          /* the CPU work bucket
 {
     static const struct { const char *nm; u8 q; } row[] __attribute__((aligned(4))) = {
         { 0, PQ_TICK }, { " (AI ", PQ_AI }, { " OBJ ", PQ_OBJ }, { " FX ", PQ_FXF }, { " GEAA ", PQ_SEAM },
-        { " CULL ", PQ_CULL }, { " IP ", PQ_IP }, { " GOV ", PQ_GOV }, { " REND ", PQ_REST } };
+        { " CULL ", PQ_CULL }, { " IP ", PQ_IP }, { " GOV ", PQ_GOV }, { " REND ", PQ_REST }
+#if defined(PLAYTEST) || defined(TELEM)
+        , { " KRN_MM ", PQ_KERN_MM }, { " XCRSWAP ", PQ_KERN_ZRAM }, { " KRN_IRQ ", PQ_KERN_IRQ }
+#endif
+    };
     u32 i;
     for (i = 0; i < sizeof row / sizeof row[0]; i++) {
         d = ov_lab(d, row[i].nm ? row[i].nm : tick, pf_mean[row[i].q]);

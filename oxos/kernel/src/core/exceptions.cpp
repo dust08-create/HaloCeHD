@@ -1,10 +1,10 @@
 // Structured exception handling: trap translation, handler dispatch, raise, unwind, stack walks (spec/stock/14).
 #include <core/core.h>
+#include <oxos_mm_v2.h>
 #include <diagnostics/diagnostics.h>
 #include <arch/arch.h>
 #include <runtime/runtime.h>
 #include <debugger/debug_port.h>
-
 namespace xk::core {
 
 constexpr ULONG EXCEPTION_NONCONTINUABLE = 1, EXCEPTION_UNWINDING = 2, EXCEPTION_EXIT_UNWIND = 4, EXCEPTION_NESTED_CALL = 0x10;
@@ -157,7 +157,7 @@ void ForgetTrapHandler() {
     TrapHandler = nullptr;
 }
 
-extern "C" void KiDispatchTrap(KTRAP_FRAME_XK *Frame) {
+static void KiDispatchTrapInner(KTRAP_FRAME_XK *Frame) {
     auto handler = TrapHandler;
     if ((Frame->Vector == 14 || Frame->Vector == 1) && handler && handler(reinterpret_cast<OXOS_TRAP_FRAME *>(Frame), TrapContext))
         return; // an extension's (spec/oxos_internal/50 §4.1): a page fault on a page it took away, the single step after it
@@ -278,6 +278,17 @@ extern "C" void KiDispatchTrap(KTRAP_FRAME_XK *Frame) {
     Frame->Ebp = context.Ebp;
     Frame->Eip = context.Eip;
     Frame->EFlags = context.EFlags;
+}
+
+extern "C" void KiDispatchTrap(KTRAP_FRAME_XK *Frame) {
+    if (Frame->Vector == 14) {
+        uint32_t t0 = oxos_mm_rdtsc32();
+        KiDispatchTrapInner(Frame);
+        g_oxos_kern_prof.pf_handler_tsc += oxos_mm_rdtsc32() - t0;
+        g_oxos_kern_prof.pf_cnt++;
+        return;
+    }
+    KiDispatchTrapInner(Frame);
 }
 
 // Called by RtlRaiseException with the caller's context.
