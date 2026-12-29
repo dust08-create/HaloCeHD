@@ -99,10 +99,13 @@ static void vsm_field_shift_y(float *r, u32 parity, u32 ramp_idx)
 }
 /* F540_SHIFT_END */
 
+#include "wldn_opt.c"                   /* #1316: bit-exact BSP Pass 6 zero-fog skip (gpu module) */
+
 GT_GR void gm_wb_c(u8 *wb_flag)
 {
     u32 vbl, curf, qd;
     *wb_flag = 1;
+    wldn_p6_win_reset();
     if (arena_act) *(volatile u8 *)0x2E350D = 1;
     vbl = *(volatile const u32 *)0x1F8C80u;
     curf = res_field_peek_c();

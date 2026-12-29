@@ -468,7 +468,37 @@ GM_THUNK gm_p2,    GM_P2,    0x075780
 GM_THUNK gm_p3,    GM_P3,    0x054010
 GM_THUNK gm_p4,    GM_P4,    0x054010
 GM_THUNK gm_trs,   GM_TRS,   0x054010
-GM_THUNK gm_p6,    GM_P6,    0x074D10
+GM_THUNK gm_p6,    GM_P6,    wldn_p6_setup
+; #1316 (Parent: #1297): bit-exact BSP Pass 6 zero-fog skip (0x74D10 + 0x54010 cb 0x62270).
+; Both thunks preserve every GP register and EFLAGS; wldn_p6_draw matches 0x54010's stdcall ret 0x14.
+wldn_p6_setup:
+    pushfd
+    pushad
+    cld
+    call    OCC_wldn_p6_setup_c
+    test    eax, eax
+    jnz     .skip
+    popad
+    popfd
+    jmp     0x074D10
+.skip:
+    popad
+    popfd
+    ret
+wldn_p6_draw:
+    pushfd
+    pushad
+    cld
+    call    OCC_wldn_p6_draw_c
+    test    eax, eax
+    jnz     .skip
+    popad
+    popfd
+    jmp     0x054010
+.skip:
+    popad
+    popfd
+    ret     0x14
 GM_THUNK gm_bspe,  GM_FXP,   0x10C300
 GM_THUNK gm_tr1,   GM_TR1,   OCC_gm_trs_a
 GM_THUNK gm_wat,   GM_WAT,   0x054C10
