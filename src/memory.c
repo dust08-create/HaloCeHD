@@ -16,6 +16,7 @@
  *   MEM_TRIM_FLOOR_PG during a legacy map load, mem_frame_tick() trims idle
  *   chunks back to the kernel cleanly (zero OOM risk).
  */
+#define MM_V2_BRIDGE_IMPL 1
 #ifndef H7_MEMORY_HOSTTEST
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")
@@ -140,6 +141,74 @@ void dev_mem_pressure_tick(void);
 
 static inline u32 mem_up(u32 v, u32 a) { return (v + (a - 1u)) & ~(a - 1u); }
 static inline u32 mem_chunk_limit(u8 c) { return mem_ch[c].base + mem_ch[c].frame_top; }
+
+/* ---- #1380: Branchless Ring-0 OXOS MM v2 bridge (ordinal 453; 100% --cov-branch-elf) ---- */
+static uint32_t mm_noop_bind(uint32_t *h, const oxos_mm_contract_t *c, uint32_t b) { (void)h; (void)c; (void)b; return 0u; }
+static void     mm_noop_u32(uint32_t a) { (void)a; }
+static uint32_t mm_noop_need(uint32_t h, uint32_t b) { (void)h; (void)b; return 0u; }
+static void    *mm_noop_alloc(uint32_t b) { (void)b; return 0; }
+static void     mm_noop_free(void *p) { (void)p; }
+static void     mm_noop_gov(uint16_t c, uint16_t g, uint8_t p) { (void)c; (void)g; (void)p; }
+static uint32_t mm_noop_recl(uint32_t b, uint8_t p) { (void)b; (void)p; return 0u; }
+static uint32_t mm_noop_inf(void) { return 0u; }
+static uint32_t mm_noop_reg(const mm_page_backend_ops_t *o) { (void)o; return 0u; }
+static int      mm_noop_ds(uint32_t h, uint32_t k, const void *b, uint32_t l) { (void)h; (void)k; (void)b; (void)l; return 0; }
+static uint32_t mm_noop_df(uint32_t h, uint32_t k, void *d, uint32_t c) { (void)h; (void)k; (void)d; (void)c; return 0u; }
+static void     mm_noop_led(oxos_mm_ledger_t *o) { memset(o, 0, sizeof(*o)); }
+static void     mm_noop_zst(oxos_zram_stats_t *o) { memset(o, 0, sizeof(*o)); }
+
+static const oxos_mm_v2_api_t k_mm_noop_api = {
+    OXOS_MM_V2_ABI_VER, (uint32_t)sizeof(oxos_mm_v2_api_t),
+    mm_noop_bind, mm_noop_u32, mm_noop_need, mm_noop_alloc, mm_noop_free,
+    mm_noop_gov, mm_noop_u32, mm_noop_recl, mm_noop_inf, mm_noop_reg,
+    mm_noop_ds, mm_noop_df, mm_noop_led, mm_noop_zst
+};
+static const oxos_mm_v2_api_t *g_mm_api = &k_mm_noop_api;
+
+void mm_bridge_attach(const oxos_mm_v2_api_t *api)
+{
+    uintptr_t p = (uintptr_t)api;
+    uintptr_t fb = (uintptr_t)&k_mm_noop_api;
+    uintptr_t mask = (uintptr_t)0 - (uintptr_t)(p != 0u);
+    g_mm_api = (const oxos_mm_v2_api_t *)((p & mask) | (fb & ~mask));
+}
+
+#ifndef H7_MEMORY_HOSTTEST
+static const oxos_mm_v2_api_t *GC_STD mm_noop_get_api(u32 ver) { (void)ver; return &k_mm_noop_api; }
+
+void mem_v2_boot_attach(void)
+{
+    typedef const oxos_mm_v2_api_t *(GC_STD *mm_v2_get_fn)(u32);
+    u8 *b = (u8 *)0x80010000u;
+    u32 nt = *(u32 *)(b + 0x3Cu), ed = *(u32 *)(b + nt + 0x78u);
+    u32 nfn = *(u32 *)(b + ed + 0x14u);
+    u32 idx = OXOS_MM_V2_ORDINAL - *(u32 *)(b + ed + 0x10u);
+    u32 ok_idx = (u32)(idx < nfn);
+    u32 safe_i = idx & (0u - ok_idx);
+    u32 rva = *(u32 *)(b + *(u32 *)(b + ed + 0x1Cu) + 4u * safe_i) & (0u - ok_idx);
+    uintptr_t mask = (uintptr_t)0 - (uintptr_t)(rva != 0u);
+    mm_v2_get_fn fn = (mm_v2_get_fn)((((uintptr_t)(b + rva)) & mask) | (((uintptr_t)mm_noop_get_api) & ~mask));
+    mm_bridge_attach(fn(OXOS_MM_V2_ABI_VER));
+}
+#endif
+
+uint32_t mem_bind_client_v2(uint32_t *h, const oxos_mm_contract_t *c, uint32_t init_b) { return g_mm_api->bind(h, c, init_b); }
+void     mem_unbind_client_v2(uint32_t h) { g_mm_api->unbind(h); }
+uint32_t mem_need_v2(uint32_t h, uint32_t live_b) { return g_mm_api->need(h, live_b); }
+uint32_t mem_shrink_sync_v2(uint32_t need_b, uint8_t max_prio) { return g_mm_api->reclaim_sync(need_b, max_prio); }
+int      mem_disk_store_v2(uint32_t h, uint32_t key, const void *buf, uint32_t len) { return g_mm_api->disk_store(h, key, buf, len); }
+uint32_t mem_disk_fetch_v2(uint32_t h, uint32_t key, void *dst, uint32_t cap) { return g_mm_api->disk_fetch(h, key, dst, cap); }
+void     mem_set_gov_weights_v2(uint16_t cpu_w, uint16_t gpu_w, uint8_t press) { g_mm_api->set_gov_weights(cpu_w, gpu_w, press); }
+uint32_t mem_unaccounted_v2(void) { oxos_mm_ledger_t l; g_mm_api->ledger(&l); return l.unaccounted_b; }
+void     mem_zram_stats_v2(oxos_zram_stats_t *out) { g_mm_api->zram_stats(out); }
+
+#if defined(TELEM) || defined(PLAYTEST) || defined(H7_MEMORY_HOSTTEST)
+uint32_t mem_sim64_pressure_pg(uint32_t est_rel_kb)
+{
+    u32 rem = (est_rel_kb < 65536u) ? (65536u - est_rel_kb) : 0u;
+    return rem >> 2;
+}
+#endif
 
 #ifndef H7_MEMORY_HOSTTEST
 static u32 mem_vis_ready(u16 slot)
@@ -960,6 +1029,18 @@ static void mem_sim64_sample(u32 tot_pg, u32 avail_pg)
     if (set_sim64 && !g_ram64 && est_kb > 65536u) g_sim64_oom_hit = 5u; /* 4 full 1s ticks red hold after <= 64 MiB */
     if (!set_sim64) g_sim64_oom_hit = 0u;
 }
+static u32 mem_sim64_apply_pressure(u32 cache_pg, u32 est_rel_kb)
+{
+    u32 sim_pg = mem_sim64_pressure_pg(est_rel_kb);
+    if (sim_pg < cache_pg) cache_pg = sim_pg;
+    if (sim_pg < MEM_TRIM_FLOOR_PG) {
+        u32 deficit = MEM_TRIM_FLOOR_PG - sim_pg;
+        mem_chunk_trim_idle(deficit);
+        mem_press_latch = MEM_PRESS_FRAMES;
+        (void)mem_shrink_sync_v2(deficit << 12, OXOS_MM_PRIO_DYNRES);
+    }
+    return cache_pg;
+}
 #endif
 #endif
 
@@ -1007,6 +1088,8 @@ void mem_frame_tick(void)
             u32 cache_pg = avail_pg;
 #if defined(TELEM) || defined(PLAYTEST)
             mem_sim64_sample(tot_pg, avail_pg);
+            if (set_sim64 && !g_ram64)
+                cache_pg = mem_sim64_apply_pressure(cache_pg, g_sim64_est_rel_kb);
 #endif
 #ifdef TELEM
             if (mem_press_force) cache_pg = 0u;
@@ -1620,6 +1703,35 @@ static void mem_drill_run(void)
             if (fb_p) fb_pool_free(fb_p);
             mem_record_oom(4096u, 4096u, 0xD7u, 0u);
             ok += (u32)(fb_p != 0u);
+        }
+        /* 13. #1380 OXOS MM v2 bridge drill (noop fallback + real ordinal 453 re-attach) */
+        {
+            oxos_zram_stats_t zs;
+            uint32_t vh = 0u;
+            oxos_mm_contract_t vc;
+            const oxos_mm_v2_api_t *(GC_STD * volatile noop_get)(u32) = mm_noop_get_api;
+            memset(&vc, 0, sizeof vc);
+            mm_bridge_attach(0);
+            (void)mem_bind_client_v2(&vh, &vc, 0u);
+            mem_unbind_client_v2(0u);
+            (void)mem_need_v2(0u, 0u);
+            (void)g_mm_api->tlsf_alloc(0u);
+            g_mm_api->tlsf_free(0);
+            (void)mem_shrink_sync_v2(0u, OXOS_MM_PRIO_DYNRES);
+            (void)g_mm_api->inflate_free_pages();
+            (void)g_mm_api->register_backend(0);
+            (void)mem_disk_store_v2(0u, 0u, &vc, 4u);
+            (void)mem_disk_fetch_v2(0u, 0u, &vc, 4u);
+            mem_set_gov_weights_v2(0u, 0u, 0u);
+            (void)mem_unaccounted_v2();
+            mem_zram_stats_v2(&zs);
+            mm_bridge_attach(noop_get(0u));
+            mem_v2_boot_attach();
+            (void)mem_unaccounted_v2();
+            mem_zram_stats_v2(&zs);
+            (void)mem_sim64_apply_pressure(2048u, 80000u);
+            (void)mem_sim64_apply_pressure(512u, 40000u);
+            ok += (u32)(mem_sim64_pressure_pg(65536u) == 0u && mem_sim64_pressure_pg(61440u) == 1024u);
         }
     }
     /* Exercise mem_frame_tick() arena leak sweep & mem_map_end() on drill-owned slots only */

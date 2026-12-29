@@ -4,11 +4,12 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path"
 	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -60,9 +61,7 @@ func layoutQualifiedName(symbol string) string {
 		return ""
 	}
 	scopes := strings.Split(strings.TrimRight(m[2], "@"), "@")
-	for i, j := 0, len(scopes)-1; i < j; i, j = i+1, j-1 {
-		scopes[i], scopes[j] = scopes[j], scopes[i]
-	}
+	slices.Reverse(scopes)
 	if scopes[0] == "xk" {
 		scopes = scopes[1:]
 	}
@@ -120,20 +119,10 @@ func bootOnlyUsers(c *layoutConfig, lines []string) (int, []string, error) {
 			}
 		}
 	}
-	var names []string
-	for s := range bootSyms {
-		names = append(names, s)
-	}
-	sort.Strings(names)
 	var bad []string
-	for _, sym := range names {
+	for _, sym := range slices.Sorted(maps.Keys(bootSyms)) {
 		owner := bootSyms[sym]
-		var objs []string
-		for o := range used[sym] {
-			objs = append(objs, o)
-		}
-		sort.Strings(objs)
-		for _, o := range objs {
+		for _, o := range slices.Sorted(maps.Keys(used[sym])) {
 			if b := path.Base(strings.ReplaceAll(o, "\\", "/")); b != owner && !boot[b] {
 				bad = append(bad, fmt.Sprintf("  %s (boot-only, from %s) is used by %s", sym, owner, o))
 			}
@@ -156,13 +145,8 @@ func crossingErrors(lines []string) []string {
 			}
 		}
 	}
-	var names []string
-	for n := range no64KCrossing {
-		names = append(names, n)
-	}
-	sort.Strings(names)
 	var errs []string
-	for _, n := range names {
+	for _, n := range slices.Sorted(maps.Keys(no64KCrossing)) {
 		size := no64KCrossing[n]
 		a, ok := found[n]
 		switch {

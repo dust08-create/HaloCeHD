@@ -10,6 +10,7 @@
 #define OXOS_SDK_IN_KERNEL // oxos_sdk.h without oxos_kernel.h: the kernel has its own types
 #include <oxos_sdk.h> // OXOS_KEPT_MEMORY_HIGHEST
 #include <filesystems/filesystems.h>
+#include <oxos_mm_v2.h>
 
 namespace xk::memory {
 
@@ -808,6 +809,7 @@ void InitMemoryManager(bool QuickReboot) {
     SystemPteRange.LastCommittedPte = SystemPteRange.FirstCommittedPte;
     InitPool();
     InitializeVirtualMemory();
+    oxos_mm_v2_init(nullptr, 0u, NumberOfPhysicalPages << PAGE_SHIFT);
 }
 
 } // namespace xk::memory

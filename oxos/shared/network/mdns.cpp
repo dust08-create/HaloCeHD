@@ -10,6 +10,8 @@
 
 namespace oxos::network {
 
+#if !(defined(OXOS_KERNEL) && defined(H720_PROBE1) && H720_PROBE1)
+
 namespace {
 
 constexpr uint16_t MDNS_PORT = 5353, TYPE_A = 1, TYPE_ANY = 255, CLASS_IN = 1;
@@ -90,5 +92,7 @@ void MdnsReceived(const uint8_t *SourceMac, const uint8_t *SourceIp, uint16_t So
     else
         SendIp(MDNS_MAC, MDNS_IP, NET_UDP, 8 + n, 255);
 }
+
+#endif // !(OXOS_KERNEL && H720_PROBE1)
 
 } // namespace oxos::network

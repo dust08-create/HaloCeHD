@@ -12,6 +12,8 @@
 
 namespace oxos::network {
 
+#if !(defined(OXOS_KERNEL) && defined(H720_PROBE1) && H720_PROBE1)
+
 // The descriptors (ReceiveCount receive, then TransmitCount transmit) in the caller's uncached page: the card and the processor both change them. The frame
 // buffers, NIC_BUFFER bytes for each descriptor, in ordinary cached memory: the MCPX's DMA keeps the processor's cache coherent, and an uncached buffer made
 // every byte the stack reads a trip to RAM (the upload ran at a tenth of its speed).
@@ -130,5 +132,7 @@ uint32_t ReceiveFrames() {
     }
     return n;
 }
+
+#endif // !(OXOS_KERNEL && H720_PROBE1)
 
 } // namespace oxos::network

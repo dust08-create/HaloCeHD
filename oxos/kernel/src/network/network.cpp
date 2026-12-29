@@ -11,6 +11,10 @@ namespace xk::network {
 #pragma code_seg(".xkb")
 #pragma const_seg(".xka$y")
 
+#if H720_PROBE1
+bool StartNetwork() { return false; }
+void StopNetwork() {}
+#else
 // The rings: 64 receive buffers hold 64 full frames, more than the 64 KB a TCP sender may have in flight, so frames that arrive while the caller writes to the
 // disk are not lost.
 constexpr ULONG RX_COUNT = 64, TX_COUNT = 32;
@@ -77,5 +81,6 @@ void StopNetwork() {
         MmFreeSystemMemory(Tcp, TcpSize);
     Descriptors = Frames = Tcp = nullptr;
 }
+#endif // !H720_PROBE1
 
 } // namespace xk::network

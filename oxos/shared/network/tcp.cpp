@@ -18,6 +18,8 @@
 
 namespace oxos::network {
 
+#if !(defined(OXOS_KERNEL) && defined(H720_PROBE1) && H720_PROBE1)
+
 constexpr uint16_t MSS = 1460;
 constexpr uint32_t RETRY_MS = 1000, RETRIES = 8, CLOSE_MS = 2000;
 constexpr uint8_t FIN = 0x01, SYN = 0x02, RST = 0x04, PSH = 0x08, ACK = 0x10;
@@ -426,5 +428,7 @@ void CloseTcp(int32_t Id) {
     c->FinQueued = true;
     TransmitConnection(c);
 }
+
+#endif // !(OXOS_KERNEL && H720_PROBE1)
 
 } // namespace oxos::network

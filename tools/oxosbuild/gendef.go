@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -76,8 +76,8 @@ func genDefWithWatchdog(table, out, nm string, objects []string, watchdog bool) 
 					return err
 				}
 			}
-			found := append([]string(nil), cpp[symbol]...)
-			sort.Strings(found)
+			found := slices.Clone(cpp[symbol])
+			slices.Sort(found)
 			if len(found) != 1 {
 				if len(found) == 0 {
 					return fmt.Errorf("%s: %s: no kernel function of that name", at, symbol)
@@ -112,9 +112,7 @@ func qualifiedName(symbol string) string {
 			if len(parts) == 0 {
 				return ""
 			}
-			for i, j := 0, len(parts)-1; i < j; i, j = i+1, j-1 {
-				parts[i], parts[j] = parts[j], parts[i]
-			}
+			slices.Reverse(parts)
 			return strings.Join(parts, "::")
 		}
 		c := part[0]

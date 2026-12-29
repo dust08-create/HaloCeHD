@@ -21,6 +21,10 @@ namespace xk::webserver {
 #pragma code_seg(".xkb")
 #pragma const_seg(".xka$y")
 
+#if H720_PROBE1
+bool Start(NTSTATUS, char *, ULONG) { return false; }
+void Stop() {}
+#else
 // The server's strings, named so they land in boot-only .xka$y with the code: clang puts anonymous
 // mergeable literals in resident .rdata despite the const_seg above (the webpage.cpp PageHtml pattern).
 static const char kFmtSS[] = "%s %s";
@@ -796,5 +800,6 @@ void Stop() {
     MmFreeSystemMemory(Server, sizeof(UPLOADP_SERVER));
     Server = nullptr;
 }
+#endif // !H720_PROBE1
 
 } // namespace xk::webserver

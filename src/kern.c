@@ -38,6 +38,7 @@ typedef u32 __attribute__((aligned(1))) kern_u32u;   /* a dword at any byte (the
  * MmAllocateContiguousMemoryEx), and widening only the first leaves the clamp for every request above 0x7FCF and drops it for those between: the
  * ceiling has to change in OXOS itself (#771). */
 void ud_boot(void);                                     /* diskmode.c (filesystem module, #786): the saved DISK SPEED, on this kernel only if it is ours */
+void mem_v2_boot_attach(void);                          /* memory.c (#1380): attach OXOS ordinal 453 oxos_mm_v2_api (branchless noop fallback) */
 extern u8 set_fan_floor, set_temp_cpu, set_temp_board, set_temp_hdd;   /* ui_opts.c: COOLING & FAN settings */
 
 /* Push saved COOLING & FAN menu targets/floor into OXOS H720Thermal (ordinal 452). No-op on stock/Cerbios. */
@@ -100,6 +101,7 @@ void kern_boot(void)
     if (!g_oxos) kern_widen();
     g_thermal_ptr = kx_has(452u) ? (u32)kx_export(452u) : 0u;
     kern_thermal_apply();
+    mem_v2_boot_attach();                               /* #1380: bind OXOS Ring-0 MM v2 vtable (@453) or branchless noop fallback */
 #ifdef DETCTR
     ks_stats = kx_has(446u) ? (u32)kx_export(446u) : 0u;        /* (kx_has bounds-checks the table: a stock or Cerbios table ends before 446) */
 #endif
