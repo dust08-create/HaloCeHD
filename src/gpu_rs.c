@@ -84,17 +84,23 @@ static void tf_stage(u32 s, u32 tex, u32 filt)
 #ifndef H7_TFL_HOSTTEST
 #define TFL_GRO           __attribute__((target("general-regs-only"), optimize("Os")))
 #define TFL_REG           __attribute__((regparm(2)))
+#define TFL_STD           GC_STD
 #define TFL_TSS(s)        ((volatile u32 *)(0x18F180u + (s) * 0x80u))
 #define TFL_DEVTEX(s)     (*(volatile const u32 *)((u32)(GC_DEV) + 0xBA0u + (s) * 4u))
 #define TFL_DIRTY         (*(u32 *)((u32)(GC_DEV) + 8u))
 #define TFL_DEV_LODBIAS   (*(volatile u32 *)((u32)(GC_DEV) + 0x50Cu)) /* re 0x1863c5: fadd [edx+0x50c] */
 #define TFL_ATEST_ON()    (GC_RS[TF_RS_ATEST] != 0u)
+#define TFL_WATER_DRAW(g) ((void (GC_STD *)(void *))0x00064F90u)(g)
 typedef u32 tfl_ptr_t;
 #else
 #define TFL_GRO
 #define TFL_REG
+#define TFL_STD
 #ifndef TFL_ATEST_ON
 #define TFL_ATEST_ON()    (0u)
+#endif
+#ifndef TFL_WATER_DRAW
+#define TFL_WATER_DRAW(g) ((void)(g))
 #endif
 #endif
 extern u32 g_res_cur;                                         /* #1393: 0..8 mode index (DynRes 6 != Field 7/8) */
@@ -212,6 +218,27 @@ TFL_GRO TFL_REG void tfl_settex(tfl_ptr_t tex, u32 stage)
     } else if (st == 1u) {
         u8 el = (u8)tfl_eligible(tex);
         if (el != tfl_elig1) { tfl_elig1 = el; TFL_DIRTY |= 0x10u; }
+    }
+}
+
+/* #1449: Pin shader_transparent_water (0x64F90, sole caller 0x66510 @0x68266) at stock filtering
+ * & 0.0f global LOD bias across all GL_TFILT rungs and display modes. water_draw runs up to 4
+ * textured passes (0x64A20 RT6 ripple gen on Stages 0..3, base alpha/color on Stage 0, and
+ * reflection+ripple using 4-mip swizzled RT6 on Stage 0 + reflection cubemap on Stage 3 with
+ * shader+0xE0 Stage-0 MIPMAPLODBIAS). Clearing g_tfl_eff and dirtying TFL_DIRTY bit 0x10 on entry
+ * flushes clean stock NV2A registers (preventing prior-draw AF/+bias leakage), and restoring
+ * g_tfl_eff + dirtying bit 0x10 on exit re-arms GL_TFILT for the next non-water draw. Zero RAM. */
+TFL_GRO void TFL_STD tfl_water_draw(void *group)
+{
+    u8 saved = g_tfl_eff;
+    if (saved) {
+        g_tfl_eff = 0u;
+        TFL_DIRTY |= 0x10u;
+    }
+    TFL_WATER_DRAW(group);
+    if (saved) {
+        g_tfl_eff = saved;
+        TFL_DIRTY |= 0x10u;
     }
 }
 
