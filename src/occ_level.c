@@ -48,7 +48,17 @@ static u8 *occ_rbc_aux, *occ_ch_pool, *occ_tv_pool;
 static u32 occ_rbc_aux_b, occ_ch_cap, occ_tv_cap, ch_used, tv_used;
 static mem_handle_t occ_h_rbc, occ_h_rbc_aux;
 #define rbc occ_rbc
-static u32 rbc_ib;
+static u32 rbc_ib, rbc_frame_seen;
+/* #1378: live byte demand for occ_rbc (2x hash load factor + 4096 vte table); 0 when idle so mem_frame_tick() decays to min_bytes (92 KiB). */
+/* OCC_RBC_LIVE_NEED_BEGIN */
+static inline u32 occ_rbc_live_need(u32 seen)
+{
+    u32 b;
+    if (!seen) return 0u;
+    b = seen * 2u * (u32)sizeof(struct rbox) + (4096u * 8u);
+    return b > (152u << 10) ? (152u << 10) : b;
+}
+/* OCC_RBC_LIVE_NEED_END */
 #define CH_T cht_cur                     /* runtime chunk size (occ_cht 8 / 16 / 32) */
 u32 occ_cht = 8u, occ_chmin = 1u;         /* occ_chmin: classify a chunk only if >= 1/occ_chmin of it needs a test (0: always)
                                            * HW b30 (env cull pass / frame): 32 + always 1245 us (chunks hidden 11);
@@ -71,7 +81,7 @@ static void occ_level_apply_rbc(void)
     occ_rbc = (struct rbox *)(uintptr_t)occ_h_rbc.base_addr;
     occ_vt_tab = (struct vte *)((u8 *)occ_rbc + (sizeof(struct rbox) << occ_rb_bits));
     memset(occ_rbc, 0, occ_h_rbc.granted_bytes);
-    rbc_ib = 0; ch_used = 0; tv_used = 0;
+    rbc_ib = 0; rbc_frame_seen = 0; ch_used = 0; tv_used = 0;
 }
 static void occ_level_apply_aux(void)
 {
@@ -94,7 +104,7 @@ MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 96u << 10, 384u << 10, 51
 static void occ_rbc_rebind(void *base, uint32_t granted, void *ctx)
 {
     (void)ctx;
-    if (!base || !granted) { occ_rbc = 0; occ_vt_tab = 0; rbc_ib = 0; return; }
+    if (!base || !granted) { occ_rbc = 0; occ_vt_tab = 0; rbc_ib = 0; rbc_frame_seen = 0; return; }
     occ_level_apply_rbc();
 }
 static void occ_rbc_aux_rebind(void *base, uint32_t granted, void *ctx)
@@ -112,15 +122,7 @@ static __attribute__((unused)) void occ_level_mem_release(void)
     mem_release(&occ_h_rbc);
     mem_release(&occ_h_rbc_aux);
     occ_rbc = 0; occ_vt_tab = 0; occ_rbc_aux = 0; occ_ch_pool = 0; occ_tv_pool = 0;
-    occ_rbc_aux_b = 0; occ_ch_cap = 0; occ_tv_cap = 0; ch_used = 0; tv_used = 0; rbc_ib = 0;
-}
-static u32 rbc_frame_seen;
-static u32 occ_rbc_live_need(u32 seen)
-{
-    u32 need;
-    if (!seen) return 0u;
-    need = seen * 2u * (u32)sizeof(struct rbox) + 4096u * 8u;
-    return need > (152u << 10) ? (152u << 10) : need;
+    occ_rbc_aux_b = 0; occ_ch_cap = 0; occ_tv_cap = 0; ch_used = 0; tv_used = 0; rbc_ib = 0; rbc_frame_seen = 0;
 }
 static void occ_level_mem_init(void)
 {
@@ -304,8 +306,8 @@ static struct rbox *range_box(const struct range *g)
     const u16 *ix = g->idx;
     u32 i, nt = g->ntri > 20000 ? 20000 : g->ntri, hit, fp;
     struct rbox *e = range_slot(g, &hit, &fp), *ret = 0;
-    rbc_frame_seen++;
     if (!e) return 0;
+    rbc_frame_seen++;
     if (hit) return (e->ok & 1u) ? e : 0;
     u32 mt0 = PF_T0(CULL_RBC_MISS);
     occ_st.rbmiss++;
