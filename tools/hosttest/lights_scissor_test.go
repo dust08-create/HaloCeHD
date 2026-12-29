@@ -84,6 +84,26 @@ static int host_entry_is_spot(lsc_addr_t lent)
     return idx < 4u ? host_is_spot[idx] : 0;
 }
 
+static u32 host_diff_begin_calls;
+static u32 host_tss_calls;
+static u32 host_tss[4][32];
+static u32 host_tss_before_begin;
+
+static void host_diff_begin(void)
+{
+    host_diff_begin_calls++;
+    /* Mirror stock 0x77D80: Stage 2 & 3 MAG=2 (LINEAR), MIN=1 (POINT), MIP=1 (POINT) */
+    host_tss[2][13] = 2u; host_tss[2][14] = 1u; host_tss[2][15] = 1u;
+    host_tss[3][13] = 2u; host_tss[3][14] = 1u; host_tss[3][15] = 1u;
+}
+
+static void host_set_tss(u32 stage, u32 state, u32 val)
+{
+    if (!host_diff_begin_calls) host_tss_before_begin++;
+    host_tss_calls++;
+    if (stage < 4u && state < 32u) host_tss[stage][state] = val;
+}
+
 #define LIGHT_TAB               ((lsc_addr_t)host_light_tab)
 #define LSC_LIGHT_TAB_N         host_light_tab_n
 #define LSC_CAM_POS             host_cam_pos
@@ -92,6 +112,8 @@ static int host_entry_is_spot(lsc_addr_t lent)
 #define LSC_RES_CUR             host_res_cur
 #define LSC_IS_SPOT(lent)       host_entry_is_spot(lent)
 #define LSC_SET_SCISSORS(c,e,r) host_set_scissors((c), (e), (r))
+#define LSC_DIFF_BEGIN()        host_diff_begin()
+#define LSC_SET_TSS(s,st,v)     host_set_tss((s), (st), (v))
 
 #include "lights.c"
 
@@ -321,6 +343,28 @@ int main(void)
             check("done_filler", host_scis_last_rects[i*4] == 0 && host_scis_last_rects[i*4+1] == 0 &&
                                  host_scis_last_rects[i*4+2] == 1 && host_scis_last_rects[i*4+3] == 1);
         }
+    }
+
+    /* 10. #1427: lgt_diff_begin runs stock 0x77D80 first, then upgrades Stage 2 & 3
+     * MINFILTER (14) & MIPFILTER (15) from POINT (1) -> LINEAR (2) without touching Stage 0/1 or MAG (13). */
+    reset_state();
+    {
+        memset(host_tss, 0x33, sizeof(host_tss));
+        host_diff_begin_calls = 0u;
+        host_tss_calls = 0u;
+        host_tss_before_begin = 0u;
+        lgt_diff_begin();
+        check("diff_begin_called_once", host_diff_begin_calls == 1u);
+        check("diff_begin_ordered_first", host_tss_before_begin == 0u);
+        check("diff_begin_4_tss_calls", host_tss_calls == 4u);
+        check("diff_s2_mag_linear", host_tss[2][13] == 2u);
+        check("diff_s2_min_linear", host_tss[2][14] == 2u);
+        check("diff_s2_mip_linear", host_tss[2][15] == 2u);
+        check("diff_s3_mag_linear", host_tss[3][13] == 2u);
+        check("diff_s3_min_linear", host_tss[3][14] == 2u);
+        check("diff_s3_mip_linear", host_tss[3][15] == 2u);
+        check("diff_s0_untouched", host_tss[0][14] == 0x33333333u && host_tss[0][15] == 0x33333333u);
+        check("diff_s1_untouched", host_tss[1][14] == 0x33333333u && host_tss[1][15] == 0x33333333u);
     }
 
     if (fails) return 1;
