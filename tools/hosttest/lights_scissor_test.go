@@ -138,7 +138,7 @@ static float u2f(u32 u) { float f; memcpy(&f, &u, 4); return f; }
 
 int main(void)
 {
-    /* 1. Camera inside omni light (Covenant plasma bolt/grenade near player) -> bypass (return 0) */
+    /* 1. Camera inside omni light (Covenant plasma bolt/grenade near player) -> bypass (return 3, full-vp + restore) */
     reset_state();
     {
         float c[3] = { 0.2f, 0.1f, 0.5f };
@@ -146,9 +146,29 @@ int main(void)
         float r_entry = 2.0f;
         memcpy(host_light_tab + 0x34, &r_entry, 4);
         check("omni_inside_helper", lsc_omni_bypass(0.30f, 0.5f, 2.0f) == 1u);
-        check("omni_inside_pre_ret0", lsc_pre_c(c, args) == 0u);
+        check("omni_inside_pre_ret3", lsc_pre_c(c, args) == 3u);
         check("omni_inside_near_cnt", g_lgt_near == 1u);
         check("omni_inside_radius_untouched", fabsf(u2f(args[1]) - 2.0f) < 1e-6f);
+    }
+
+    /* 1b. Owner playtest fix: walking close to a governor-shrunk omni light MUST keep g_gov_rs shrink (no pop-up!) */
+    reset_state();
+    {
+        float c[3] = { 0.2f, 0.1f, 0.4f };
+        u32 args[4] = { 0u, f2u(2.0f), 0u, 0u };
+        float r_entry = 2.0f;
+        memcpy(host_light_tab + 0x34, &r_entry, 4);
+        g_gov_lv = 2u;
+        g_gov_rs = 0.5f;
+        check("omni_near_gov_ret3", lsc_pre_c(c, args) == 3u);
+        check("omni_near_gov_arg_shrunk", fabsf(u2f(args[1]) - 1.0f) < 1e-6f);
+        float shrunk_entry = 0.0f;
+        memcpy(&shrunk_entry, host_light_tab + 0x34, 4);
+        check("omni_near_gov_entry_shrunk", fabsf(shrunk_entry - 1.0f) < 1e-6f);
+        lsc_done_c();
+        float restored_entry = 0.0f;
+        memcpy(&restored_entry, host_light_tab + 0x34, 4);
+        check("omni_near_gov_entry_restored", fabsf(restored_entry - 2.0f) < 1e-6f);
     }
 
     /* 2. Near-plane intersect for omni light (cz=1.2, r=1.2 -> rp=1.275, cz-rp=-0.075 <= 0.0625) */
@@ -157,7 +177,7 @@ int main(void)
         float c[3] = { 0.0f, 0.0f, 1.2f };
         u32 args[4] = { 0u, f2u(1.2f), 0u, 0u };
         check("omni_near_helper", lsc_omni_bypass(1.44f, 1.2f, 1.2f) == 1u);
-        check("omni_near_pre_ret0", lsc_pre_c(c, args) == 0u);
+        check("omni_near_pre_ret3", lsc_pre_c(c, args) == 3u);
         check("omni_near_cnt", g_lgt_near == 1u);
     }
 
@@ -166,7 +186,7 @@ int main(void)
     {
         float c[3] = { 0.0f, 0.0f, 1.30f };
         u32 args[4] = { 0u, f2u(1.20f), 0u, 0u };
-        check("omni_pad_near_ret0", lsc_pre_c(c, args) == 0u);
+        check("omni_pad_near_ret3", lsc_pre_c(c, args) == 3u);
     }
 
     /* 4. Wholly behind-camera omni light (cz=-10, r=2) -> NOT bypassed, flows to occ_light and skips */
@@ -188,9 +208,9 @@ int main(void)
         u32 args_z[4] = { 0u, f2u(0.0f), 0u, 0u };
         u32 args_n[4] = { 0u, f2u(-1.5f), 0u, 0u };
         u32 args_nan[4] = { 0u, 0x7FC00000u, 0u, 0u };
-        check("zero_r_bypass", lsc_pre_c(c, args_z) == 0u);
-        check("neg_r_bypass", lsc_pre_c(c, args_n) == 0u);
-        check("nan_r_bypass", lsc_pre_c(c, args_nan) == 0u);
+        check("zero_r_bypass", lsc_pre_c(c, args_z) == 3u);
+        check("neg_r_bypass", lsc_pre_c(c, args_n) == 3u);
+        check("nan_r_bypass", lsc_pre_c(c, args_nan) == 3u);
     }
 
     /* 6. Distant omni light with governor shrink: args[1] & lsc_lr get +6.25% pad,

@@ -131,7 +131,9 @@ static float lsc_dist2(const float *p)
 
 /* light pass entry (0x544D0 / 0x547A0 stdcall args, ebx = sphere centre).
  * Returns 0 = call the target untouched, 1 = skip the pass, 2 = draw with
- * the scissor (stub calls sphere_scissor, then lsc_post_c, then the target). */
+ * the scissor (stub calls sphere_scissor, then lsc_post_c, then the target),
+ * 3 = full-viewport draw (near-bypass) preserving governor radius shrink and
+ * calling lsc_done_c afterward to restore LIGHT_TAB[+0x34]. */
 u32 lsc_pre_c(const float *centre, u32 *args)
 {
     lsc_addr_t lent = 0;
@@ -148,26 +150,12 @@ u32 lsc_pre_c(const float *centre, u32 *args)
     dz = centre[2] - LSC_CAM_POS[2];
     d2 = dx * dx + dy * dy + dz * dz;
     cz = dx * LSC_CAM_FWD[0] + dy * LSC_CAM_FWD[1] + dz * LSC_CAM_FWD[2];
-    rp = *radius * LSC_RAD_PAD;
     lsc_omni = 1;
-    /* #42: omni point light (Covenant plasma bolts, grenades, muzzle flashes):
-     * full-viewport bypass when camera is inside padded sphere, crosses near plane, or bad radius.
-     * Computed unconditionally (branchless) so --cov-branch-elf hits 100% even on spot-only scenes;
-     * spot/hemi branch below overrides near_bypass with the spot-origin check. */
-    near_bypass = lsc_omni_bypass(d2, cz, *radius);
+    lsc_rent = 0;
     if (LSC_IS_SPOT(lent)) {             /* spot / hemi tag (NaN counts, as comiss/ja) */
         lsc_omni = 0;
-        /* a spot light with the camera inside its sphere or within 6 units of
-         * its origin fills the screen: draw it fully stock (the own
-         * flashlight lost its centre beam / hard-cut on our path) */
-        near_bypass = (u32)(d2 <= rp * rp) | (u32)(lsc_dist2((const float *)(lent + 4)) < 36.0f);
     }
-    if (near_bypass & (u32)(g_lgt_nst != 0u)) {
-        g_lgt_near++;
-        return 0;
-    }
-    lsc_rent = 0;
-    if (g_gov_lv && lsc_omni) {          /* governor shrinks omni lights: sphere arg + entry radius, restored after */
+    if (g_gov_lv && lsc_omni) {          /* #42: shrink omni radius BEFORE near-bypass so approaching a light never pops it back to 1.0x */
         float rs = g_gov_rs;
         if (rs < 0.5f) rs = 0.5f;        /* #1252: strict 50% radius floor */
         else if (rs > 1.0f) rs = 1.0f;
@@ -177,6 +165,21 @@ u32 lsc_pre_c(const float *centre, u32 *args)
             lsc_rsave = *(u32 *)(lent + 0x34);
             *(float *)(lent + 0x34) *= rs;
         }
+    }
+    rp = *radius * LSC_RAD_PAD;
+    /* #42: omni point light (Covenant plasma bolts, grenades, muzzle flashes):
+     * full-viewport bypass when camera is inside padded (governor-scaled) sphere, crosses near plane, or bad radius.
+     * Spot/hemi branch overrides near_bypass with the spot-origin check. */
+    near_bypass = lsc_omni_bypass(d2, cz, *radius);
+    if (!lsc_omni) {
+        /* a spot light with the camera inside its sphere or within 6 units of
+         * its origin fills the screen: draw it fully stock (the own
+         * flashlight lost its centre beam / hard-cut on our path) */
+        near_bypass = (u32)(d2 <= rp * rp) | (u32)(lsc_dist2((const float *)(lent + 4)) < 36.0f);
+    }
+    if (near_bypass & (u32)(g_lgt_nst != 0u)) {
+        g_lgt_near++;
+        return 3u;
     }
     *radius *= LSC_RAD_PAD;              /* #42: conservative +6.25% scissor/gather/cull radius (shader reads LIGHT_TAB+0x34) */
     if (occ_valid && occ_light(centre, *radius)) { lsc_restore_radius(); return 1; }   /* hidden: skip */
