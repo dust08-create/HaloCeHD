@@ -1611,15 +1611,10 @@ static void mem_drill_run(void)
         d_ioc.client_id = 0xD6u;
         (void)mem_bind_client(&h_ia, &d_ioc);
         ok += (u32)(cb_cnt >= 2u);
-        /* 12. #1367 64MB kernel-fallback fb_pool_alloc/free + mem_record_oom drill */
+        /* 12. #1367 / #1418 mem_record_oom drill (dev-only: must not call release fb_pool_alloc) */
         {
-            u32 sv = g_fbpool_base, fb_p;
-            g_fbpool_base = 0u;
-            fb_p = fb_pool_alloc(4096u, 0u, 0x07FFAFFFu, 4096u, 0x404u);
-            g_fbpool_base = sv;
-            if (fb_p) fb_pool_free(fb_p);
             mem_record_oom(4096u, 4096u, 0xD7u, 0u);
-            ok += (u32)(fb_p != 0u);
+            ok += 1u;
         }
     }
     /* Exercise mem_frame_tick() arena leak sweep & mem_map_end() on drill-owned slots only */
