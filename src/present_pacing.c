@@ -11,9 +11,17 @@
  * by pointer or value (g_ir, g_pp, g_boot_pp, g_cur_physH, g_ovl_fr, g_wait_run, g_tl_late, the IP_EN_SRC byte:
  * a rating build points that define at a different byte, so the stub reads it, not this file). */
 extern u32 gov_cyc_ip;                    /* gov.c: TSC of the interpolation work since the last frame */
+extern u32 g_res_cur;                     /* gpu_res.c */
+extern u8  set_fps;                       /* ui_opts.c */
 void ip_tick(void);                       /* interp.c */
 void ip_begin(void);
 void ip_end(void);
+
+static inline u32 pp_ip_active(u32 ip_en)
+{
+    return ip2_want_active(ip_en, (u32)*(volatile const u16 *)STK_MAP_TYPE,
+                           (u32)(set_fps == 0u && g_res_cur != 7u));
+}
 
 /* Interpolation wraps (interp.c): the option byte and the governor meter. ip_en is the IP_EN_SRC byte the stub
  * read (g_ip_en, or the rating build's byte). The meter is the region clock (rt_tsc: TELEM slow-down point),
@@ -25,7 +33,7 @@ void ip_end(void);
 void pp_ip_tick_c(u32 ip_en)
 {
     u32 t;
-    ip_on = ip_en;
+    ip_on = pp_ip_active(ip_en);
     t = rt_tsc();
     ip_tick();
     gov_cyc_ip += rt_tsc() - t;
@@ -253,27 +261,26 @@ u32 pp_wd_beat_arg_c(void)                /* #763 S2 heartbeat: a loading screen
 }
 #endif
 
-/* Elastic CONTINUOUS interpolation pools (#1344, MEM_FLAG_USAGE_FLOOR):
- * Fixed tables = 141,312 B (ip_prev 48 KB + ip_svl 32 KB + ip_seen 16 KB + ip_pfm 32 KB + ip_pfh 8 KB + ip_pfd 2 KB).
- * Remaining bytes scale ip_pool + ip_save + ip_hash + ip_bhash continuously at 112 B/node (13*4*2 + 4*2) + 8 B (+1 hash). */
+/* Elastic CONTINUOUS interpolation pools (#1344, #95, MEM_FLAG_USAGE_FLOOR):
+ * 0 B allocated in main menu (STK_MAP_TYPE == 2) or locked 30 FPS (!set_fps && g_res_cur != 7).
+ * In gameplay: fixed tables = 98,304 B (ip_prev 48 KB + ip_svl 32 KB + ip_seen 16 KB);
+ * remaining bytes scale ip_pool + ip_save continuously at 104 B/node (13*4*2). */
 #define PP_IP_MAXOBJ      2048u
 #define PP_IP_SEEN_BYTES  (8u << 11)
-#define PP_IP_FIXED_B     (PP_IP_MAXOBJ * (24u + 16u + 16u + 4u + 1u) + PP_IP_SEEN_BYTES) /* 141,312 B */
+#define PP_IP_FIXED_B     (PP_IP_MAXOBJ * (24u + 16u) + PP_IP_SEEN_BYTES) /* 98,304 B (96 KB) */
 #define PP_IP_MIN_BYTES   (160u << 10)
 #define PP_IP_MAX_BYTES   (676u << 10)
 #define PP_IP_MAX_FLOATS  65536u
+#define PP_IP_NODE_BYTES  (13u * 4u * 2u) /* 104 B/node */
 
 struct ip_hdr {
     u8  prev[PP_IP_MAXOBJ * 24u];
     u8  svl[PP_IP_MAXOBJ * 16u];
     u8  seen[PP_IP_SEEN_BYTES];
-    u32 pfm[PP_IP_MAXOBJ * 4u];
-    u32 pfh[PP_IP_MAXOBJ];
-    u8  pfd[PP_IP_MAXOBJ];
 };
 _Static_assert(sizeof(struct ip_hdr) == PP_IP_FIXED_B, "ip_hdr exact fixed prefix");
 MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, PP_IP_MIN_BYTES, PP_IP_MIN_BYTES,
-                 PP_IP_MAX_BYTES, 0u, MEM_PRIO_DEFAULT | MEM_FLAG_USAGE_FLOOR, sizeof(struct ip_hdr) + 8u, PQ_IP);
+                 PP_IP_MAX_BYTES, 0u, MEM_PRIO_DEFAULT | MEM_FLAG_USAGE_FLOOR, sizeof(struct ip_hdr), PQ_IP);
 
 static mem_handle_t pp_h_ip;
 
@@ -281,46 +288,43 @@ static mem_handle_t pp_h_ip;
 static u32 pp_ip_floats_for_bytes(u32 granted)
 {
     u32 nodes, nf;
-    if (granted <= PP_IP_FIXED_B + 8u) return 0u;
-    nodes = (granted - PP_IP_FIXED_B - 8u) / 112u;
+    if (granted <= PP_IP_FIXED_B) return 0u;
+    nodes = (granted - PP_IP_FIXED_B) / PP_IP_NODE_BYTES;
     nf = nodes * 13u;
     return nf > PP_IP_MAX_FLOATS ? PP_IP_MAX_FLOATS : nf;
 }
 static u32 pp_ip_bytes_for_nodes(u32 nodes)
 {
-    return PP_IP_FIXED_B + 8u + nodes * 112u;
+    return PP_IP_FIXED_B + nodes * PP_IP_NODE_BYTES;
 }
 /* IP_CONT_END */
 
 static void pp_ip_clear(void)
 {
-    ip_prev = 0; ip_svl = 0; ip_seen = 0; ip_pool = 0; ip_save = 0; ip_aux = 0;
-    ip_pfm = 0; ip_pfh = 0; ip_pfd = 0;
-    ip_hash = 0; ip_hn = 0; ip_ready = 0; ip_nsv = 0; ip_pool_n = 0; ip_save_n = 0;
+    ip_prev = 0; ip_svl = 0; ip_seen = 0; ip_pool = 0; ip_save = 0;
+    ip_ready = 0; ip_nsv = 0; ip_pool_n = 0; ip_save_n = 0;
 }
 
-/* #1351/#1359/#1360: IoC on_rebind callback; preserves struct ip_hdr (0..138 KB) across reloc. */
+/* #1351/#1359/#1360/#95: IoC on_rebind callback; preserves struct ip_hdr (0..96 KB) across reloc. */
 static void pp_ip_rebind(void *base, uint32_t granted, void *ctx)
 {
     struct ip_hdr *h = (struct ip_hdr *)base;
     u32 nf, fresh;
     u8 *p;
     (void)ctx;
-    if (!base || granted <= PP_IP_FIXED_B + 8u) { pp_ip_clear(); return; }
+    if (!base || granted <= PP_IP_FIXED_B) { pp_ip_clear(); return; }
     nf = pp_ip_floats_for_bytes(granted);
     fresh = (!ip_prev || nf < ip_tick_nodes * 13u);
-    ip_hash = 0; ip_hn = 0; ip_nsv = 0;
-    ip_prev = h->prev; ip_svl = h->svl; ip_seen = h->seen;
-    ip_pfm = h->pfm;   ip_pfh = h->pfh; ip_pfd  = h->pfd;
+    ip_nsv = 0;
+    ip_prev = (struct ip_ent *)h->prev; ip_svl = (struct ip_sv *)h->svl; ip_seen = (u32 *)h->seen;
     if (fresh) {
         ip_ready = 0;
         memset(h->prev, 0, sizeof h->prev);
-        memset(h->seen, 0, sizeof h->seen + sizeof h->pfm + sizeof h->pfh + sizeof h->pfd);
+        memset(h->seen, 0, sizeof h->seen);
     }
     p = (u8 *)base + sizeof(struct ip_hdr);
-    ip_pool = (void *)p; p += nf * 4u;
-    ip_save = (void *)p; p += nf * 4u;
-    ip_aux  = p;
+    ip_pool = (float *)p; p += nf * 4u;
+    ip_save = (float *)p;
     ip_pool_n = nf;
     ip_save_n = nf;
 }
@@ -339,17 +343,21 @@ void pp_ip_map_teardown(void) /* called from ui_map_load_hook before MAP_LOAD_FU
 
 void pp_ip_render_pre_c(u32 ip_en)
 {
+    u32 active = pp_ip_active(ip_en);
     ip_low = g_ip_low;
-    ip_pffix = g_pffix;
-    ip_on = ip_en;
-    if (!ip_en || ip_alloc_failed) return;
+    ip_on = active;
+    if (!active) {
+        if (pp_h_ip.id) pp_ip_map_teardown();
+        return;
+    }
+    if (ip_alloc_failed) return;
     if (!ip_prev) {
         static const mem_client_desc_t d = {
             .contract = { .req = { 0xC114u, 64u, PP_IP_MIN_BYTES, PP_IP_MIN_BYTES, PP_IP_MAX_BYTES,
                 (u16)(MEM_PRIO_DEFAULT | MEM_FLAG_USAGE_FLOOR), (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU,
                 (u8)MEM_OOM_DEGRADE, 0u }, .step_bytes = 0u,
                 .profile = (u8)MEM_PROFILE_CONTINUOUS, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0u },
-            .fixed_hdr_bytes = sizeof(struct ip_hdr) + 8u, .elem_bytes = 112u, .grow_quantum = 4096u,
+            .fixed_hdr_bytes = sizeof(struct ip_hdr), .elem_bytes = PP_IP_NODE_BYTES, .grow_quantum = 4096u,
             .disk_max_bytes = 0u, .on_rebind = pp_ip_rebind, .ctx = 0,
             .client_id = 0xC114u, .pf_stage = PQ_IP, .domain = GOV_DOM_CPU_CACHE, .base_prio = MEM_PRIO_DEFAULT
         };
