@@ -60,12 +60,12 @@ static void AcquireSMBus() {
     if (KeGetCurrentIrql() >= DISPATCH_LEVEL && !SMBusLock.Header.SignalState)
         SMBusRaisedWhileBusy = SMBusRaisedWhileBusy + 1;
     if (KeGetCurrentIrql() < DISPATCH_LEVEL)
-        KeWaitForSingleObject(&SMBusLock, Executive, KernelMode, FALSE, nullptr);
+        core::WaitForObject(&SMBusLock);
 }
 
 static void ReleaseSMBus() {
     if (KeGetCurrentIrql() < DISPATCH_LEVEL)
-        KeSetEvent(&SMBusLock, 0, FALSE);
+        core::SignalEvent(&SMBusLock);
 }
 
 // Transfer size: 1 byte, or with the word flag 2 bytes, or 4 bytes for the 32-bit devices at 0xE0-0xE7 (the 1.6 video encoder; the 5838 kernel's rule,
@@ -710,7 +710,7 @@ static void NTAPI SmcDpcRoutine(PKDPC, PVOID, PVOID, PVOID) {
         XK_SERIAL("smc: event %#lx\n", reason);
         HandleSmcEvents(reason);
     }
-    KeSetEvent(&SMBusLock, 0, FALSE);
+    core::SignalEvent(&SMBusLock);
 }
 
 #if H720_PROBE1
@@ -785,7 +785,7 @@ static void NTAPI ThermalDpcRoutine(PKDPC, PVOID, PVOID, PVOID) {
         }
     }
     b.Samples++;
-    KeSetEvent(&SMBusLock, 0, FALSE);
+    core::SignalEvent(&SMBusLock);
 }
 #endif
 

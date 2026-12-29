@@ -214,9 +214,7 @@ static void DiskCountdown(const char *Title, const char *What, ULONG Seconds, UL
     for (ULONG left = Seconds; left; left--) {
         XK_SERIAL("disk: %s (%s): formatting it as exFAT in %lu s\n", Title, What, left);
         user_interface::ShowFormatCountdown(Title, What, left);
-        LARGE_INTEGER second;
-        second.QuadPart = -10000000;
-        KeDelayExecutionThread(KernelMode, FALSE, &second);
+        core::SleepMilliseconds(1000);
     }
     user_interface::ShowFormatCountdown(nullptr, nullptr, 0);
 }
@@ -431,7 +429,7 @@ static bool HostCheckFatx(ULONGLONG Start, ULONGLONG Length, void *Ctx) {
 void DetectDiskLayout() {
     if (DiskLayoutKnown)
         return;
-    KeWaitForSingleObject(&DiskLayoutLock, Executive, KernelMode, FALSE, nullptr);
+    core::WaitForObject(&DiskLayoutLock);
     if (!DiskLayoutKnown) {
         // A blank or foreign disk is formatted only on a cold boot, while the boot-only code that recognises it is there: a quick reboot finds the disk the
         // cold boot left.
@@ -455,7 +453,7 @@ void DetectDiskLayout() {
         DiskLayoutKnown = 1;
         hardware::ide::HostProofAfterLayout();
     }
-    KeSetEvent(&DiskLayoutLock, 0, FALSE);
+    core::SignalEvent(&DiskLayoutLock);
 }
 #else
         bool coldBoot = memory::BootPagesPresent();
@@ -480,7 +478,7 @@ void DetectDiskLayout() {
         XK_SERIAL("disk: format %s\n", DiskHasEXFATLayout ? "exFAT" : DiskHasForeignLayout ? "foreign (no partitions)" : "FATX");
         DiskLayoutKnown = 1;
     }
-    KeSetEvent(&DiskLayoutLock, 0, FALSE);
+    core::SignalEvent(&DiskLayoutLock);
 }
 #endif
 
@@ -554,11 +552,11 @@ NTSTATUS NTAPI FormatHardDisk(PCSZ KeepPath) {
             return status;
     }
     DetectDiskLayout();
-    KeWaitForSingleObject(&DiskLayoutLock, Executive, KernelMode, FALSE, nullptr);
+    core::WaitForObject(&DiskLayoutLock);
     DISK_FORMAT_FILE file = {path, data, length};
     NTSTATUS status = DiskFormat(KeepPath ? &file : nullptr);
     DiskReformatted = TRUE;
-    KeSetEvent(&DiskLayoutLock, 0, FALSE);
+    core::SignalEvent(&DiskLayoutLock);
     if (data)
         MmFreeSystemMemory(data, allocated);
     return status;
@@ -575,7 +573,7 @@ NTSTATUS NTAPI DeleteHardDiskPartitions(ULONG CountdownSeconds) {
     if (KeGetCurrentIrql() != PASSIVE_LEVEL)
         return STATUS_INVALID_PARAMETER;
     DetectDiskLayout();
-    KeWaitForSingleObject(&DiskLayoutLock, Executive, KernelMode, FALSE, nullptr);
+    core::WaitForObject(&DiskLayoutLock);
     ULONGLONG starts[14];
     ULONG count = 0;
     for (ULONG i = 1; i < 15; i++) {
@@ -590,7 +588,7 @@ NTSTATUS NTAPI DeleteHardDiskPartitions(ULONG CountdownSeconds) {
     }
     DiskReformatted = TRUE;
     XK_SERIAL("disk: all partitions deleted: %#lx\n", status);
-    KeSetEvent(&DiskLayoutLock, 0, FALSE);
+    core::SignalEvent(&DiskLayoutLock);
     return status;
 }
 #endif

@@ -26,9 +26,7 @@ static UCHAR LastAddress;         // the last address given
 static DEVICE_FOUND DeviceFound;  // SetUpDevices's caller
 
 static void SleepMs(ULONG Ms) {
-    LARGE_INTEGER wait;
-    wait.QuadPart = -10000LL * Ms;
-    KeDelayExecutionThread(KernelMode, FALSE, &wait);
+    core::SleepMilliseconds(Ms);
 }
 
 static void SetUpDevice(bool LowSpeed, ULONG Depth);

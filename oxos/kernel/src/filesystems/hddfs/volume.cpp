@@ -130,7 +130,7 @@ static void HDDFSAcquire(bool Shared) {
         w.Thread = me;
         RwQueue(HDDFSRw, &w);
         KiUnlockDispatcherDatabase(old);
-        KeWaitForSingleObject(&w.Wake, Executive, KernelMode, FALSE, nullptr);
+        core::WaitForObject(&w.Wake);
         waited = true;
     }
     (void)waited;
@@ -207,7 +207,7 @@ static void HDDFSRelease(bool Shared) {
             (void)raised;
 #endif
         }
-        KeSetEvent(&w->Wake, 0, FALSE); // last: the waiter may run and its frame go away
+        core::SignalEvent(&w->Wake); // last: the waiter may run and its frame go away
     });
     KiUnlockDispatcherDatabase(old);
     KeLeaveCriticalRegion();
@@ -917,7 +917,7 @@ static void NTAPI HDDFSSweeperThread(PVOID) {
         if (asked || HDDFSGrowHasPending())
             HDDFSPublishPending(asked);
         if (asked)
-            KeSetEvent(&HDDFSPublishDone, 0, FALSE);
+            core::SignalEvent(&HDDFSPublishDone);
     }
 }
 
@@ -936,7 +936,7 @@ void HDDFSPublishAll(ULONG WaitMs) {
     KIRQL irql = KeGetCurrentIrql();
     if (irql > DISPATCH_LEVEL)
         return;
-    KeSetEvent(&HDDFSPublishRequest, 0, FALSE);
+    core::SignalEvent(&HDDFSPublishRequest);
     if (irql != PASSIVE_LEVEL || !WaitMs)
         return;
     LARGE_INTEGER t;

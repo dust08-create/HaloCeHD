@@ -204,6 +204,7 @@ BOOT_ENTRIES := $(BOOT_ENTRIES),hardware::ide::HostAdoptLayout,hardware::ide::Ho
 BOOT_ENTRIES := $(BOOT_ENTRIES),hardware::chipset::InitRtc,hardware::chipset::InitRtcLate,hardware::chipset::InitPit
 BOOT_ENTRIES := $(BOOT_ENTRIES),hardware::chipset::InitPci,hardware::chipset::InitAcpiPm,hardware::video::InitGraphicsEngine
 BOOT_ENTRIES := $(BOOT_ENTRIES),hardware::chipset::DetectHardware,hardware::chipset::InitSmcColdBoot,core::CalibrateStall
+BOOT_ENTRIES := $(BOOT_ENTRIES),hardware::video::InitVideo,hardware::ide::CountDiskPowerCycle
 # The quick-reboot copy of the initialised .data (src/arch/entry.S).
 KI_DATA_COPY_SIZE := $(shell sed -n 's/^\#define KI_DATA_COPY_SIZE \(0x[0-9A-Fa-f]*\).*/\1/p' src/arch/entry.S)
 

@@ -484,6 +484,12 @@ typedef void(NTAPI *PKSYSTEM_ROUTINE)(PVOID StartRoutine, PVOID StartContext);
 namespace xk::core {
 PKTHREAD CreateSystemThread(void(NTAPI *StartRoutine)(PVOID), PVOID Context, ULONG StackSize, LONG Priority);
 void TerminateThread() __attribute__((noreturn));
+// The calling thread sleeps for Milliseconds (a wait in kernel mode that nothing alerts; 0 yields): the kernel's own pauses, in one place.
+void SleepMilliseconds(ULONG Milliseconds);
+// The kernel's own waits and signals, in one place each (a call with one argument where the exports take five and three): a wait for Object with no
+// time limit, in kernel mode, that nothing alerts; and Event set with no priority boost.
+NTSTATUS WaitForObject(PVOID Object);
+void SignalEvent(PKEVENT Event);
 // The priority floor of the file system lock's owner (thread.cpp, priority_floor.h); callers are at DISPATCH_LEVEL.
 constexpr ULONG FLOOR_RAISED = 1; // the floor changed the thread's priorities
 constexpr ULONG FLOOR_BUSY = 2;   // refused: another thread has the floor (its owner never reached Leave)

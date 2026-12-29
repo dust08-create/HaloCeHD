@@ -206,14 +206,14 @@ NTSTATUS CciReadBlock(VD_SLOT *s, VD_PART *p, ULONG Block, PUCHAR Out) {
 NTSTATUS ReadImage(VD_SLOT *s, ULONGLONG Offset, PUCHAR Buffer, ULONG Length) {
 #if !H720_BESPOKE
     if (s->Type == 'd') {
-        KeWaitForSingleObject(&s->Lock, Executive, KernelMode, FALSE, nullptr);
+        core::WaitForObject(&s->Lock);
         NTSTATUS status = STATUS_SUCCESS;
         for (; Length && NT_SUCCESS(status); Offset += VD_SECTOR, Buffer += VD_SECTOR, Length -= VD_SECTOR) {
             ULONG i = Offset >= s->Part[1].Start && s->Parts > 1 ? 1 : 0;
             VD_PART *p = &s->Part[i];
             status = CciReadBlock(s, p, (ULONG)((Offset - p->Start) / VD_SECTOR), Buffer);
         }
-        KeSetEvent(&s->Lock, 0, FALSE);
+        core::SignalEvent(&s->Lock);
         return status;
     }
 #endif
@@ -346,9 +346,7 @@ void Unmount(ULONG n) {
     if (s->Device && s->Device->MountedOrSelfDevice != s->Device)
         IoDismountVolume(s->Device);
     while (s->Busy) { // requests that started before the unmount
-        LARGE_INTEGER t;
-        t.QuadPart = -10000;
-        KeDelayExecutionThread(KernelMode, FALSE, &t);
+        core::SleepMilliseconds(1);
     }
     if (s->LinkMade) {
         io::DeleteLink(SavedVirtualDiscs[n - 1].Link);
@@ -588,7 +586,7 @@ NTSTATUS MountRequest(ULONG Slot, const UCHAR *In, ULONG InLength) {
         return Complete(Irp, STATUS_SUCCESS);
     if (code == IOCTL_VD_MOUNT || code == IOCTL_VD_MOUNT2 || code == IOCTL_VD_UNMOUNT || code == IOCTL_VD_UNMOUNT2) {
         // As NKPatcher's attach: a mount first unmounts its target (the control device: every slot).
-        KeWaitForSingleObject(&VirtualDiscMountLock, Executive, KernelMode, FALSE, nullptr);
+        core::WaitForObject(&VirtualDiscMountLock);
         if (n)
             Unmount(n);
         else
@@ -598,7 +596,7 @@ NTSTATUS MountRequest(ULONG Slot, const UCHAR *In, ULONG InLength) {
             status = MountRequest(n, (const UCHAR *)st->Parameters.DeviceIoControl.InputBuffer, st->Parameters.DeviceIoControl.InputBufferLength);
         }
         VirtualDiscLastMountStatus = status;
-        KeSetEvent(&VirtualDiscMountLock, 0, FALSE);
+        core::SignalEvent(&VirtualDiscMountLock);
         return Complete(Irp, status);
     }
     VD_SLOT *s = n ? &VirtualDiscSlots[n - 1] : nullptr;
@@ -644,20 +642,20 @@ NTSTATUS MountRequest(ULONG Slot, const UCHAR *In, ULONG InLength) {
 }
 
 [[gnu::noinline]] void UnmountVirtualDiscsImpl() {
-    KeWaitForSingleObject(&VirtualDiscMountLock, Executive, KernelMode, FALSE, nullptr);
+    core::WaitForObject(&VirtualDiscMountLock);
     if (VirtualDiscSlots[0].Mounted || VirtualDiscSlots[1].Mounted)
         VirtualDiscLaunchUnmounts = VirtualDiscLaunchUnmounts + 1;
     UnmountAll();
-    KeSetEvent(&VirtualDiscMountLock, 0, FALSE);
+    core::SignalEvent(&VirtualDiscMountLock);
 }
 
 [[gnu::noinline]] void RestoreVirtualDiscMountsImpl() {
-    KeWaitForSingleObject(&VirtualDiscMountLock, Executive, KernelMode, FALSE, nullptr);
+    core::WaitForObject(&VirtualDiscMountLock);
     for (ULONG n = 1; n <= VD_SLOTS; n++) {
         if (SavedVirtualDiscs[n - 1].InUse && !VirtualDiscSlots[n - 1].Mounted)
             Attach(n);
     }
-    KeSetEvent(&VirtualDiscMountLock, 0, FALSE);
+    core::SignalEvent(&VirtualDiscMountLock);
 }
 
 #pragma code_seg()

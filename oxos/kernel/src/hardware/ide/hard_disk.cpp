@@ -1267,7 +1267,8 @@ static void CopyIdentifyString(const USHORT *words, ULONG count, char *out, STRI
 }
 
 // End of disk init (cold boot, retail units): count the power cycle in the refurb record (on the disk, so it runs on a system thread: the title launcher calls
-// it).
+// it). Boot-only code (.xkb).
+#pragma code_seg(".xkb")
 void CountDiskPowerCycle() {
     if (titles::ConsoleGameRegion & 0x80000000)
         return;
@@ -1296,6 +1297,7 @@ void CountDiskPowerCycle() {
         ExReadWriteRefurbInfo(info, sizeof(info), TRUE);
     }
 }
+#pragma code_seg()
 
 // #790 (probe 15c): the first thing of every disk start-up, quick or cold, whatever the kernel before left the drive and the bus master doing (probes 15 and 15b
 // froze on a start after a title had put the drive above UDMA 2): the bus master is stopped and its status cleared, the controller goes to UDMA 2 (the byte the
