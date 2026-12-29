@@ -17,13 +17,13 @@
 #pragma GCC target("no-sse,no-mmx")
 #pragma GCC optimize("Os")
 
-#define UI_LIST_COUNT   17u             /* (the asm no longer mirrors the list, page and row counts: only C reads them since #413) */
-#define UI_PAGE_COUNT   9u              /* PAGE_COUNT */
+#define UI_LIST_COUNT   15u             /* (the asm no longer mirrors the list, page and row counts: only C reads them since #413) */
+#define UI_PAGE_COUNT   8u              /* PAGE_COUNT (DYNAMIC RESOLUTION submenu retired in #1190) */
 #define UI_PAGE_MAXR    7u              /* PAGE_MAXR */
 #if defined(TELEM) || defined(PLAYTEST)
-#define UI_OPT_COUNT    31u             /* total rows in mod_options (+1 PLAYTEST|TELEM 64MB SIM row; first 29 = MOD_OPT_COUNT ini-persisted) */
+#define UI_OPT_COUNT    27u             /* total rows in mod_options (+1 PLAYTEST|TELEM 64MB SIM row; first 25 = MOD_OPT_COUNT ini-persisted) */
 #else
-#define UI_OPT_COUNT    30u             /* total rows in mod_options (first 29 = MOD_OPT_COUNT in 20_menu.asm are ini-persisted) */
+#define UI_OPT_COUNT    26u             /* total rows in mod_options (first 25 = MOD_OPT_COUNT in 20_menu.asm are ini-persisted) */
 #endif
 /* GCC pads every array of 32 B or more to 32 B on x86 unless an alignment is stated: the strings and tables ask for what the asm had
  * (every string carries UI_A2 - without it each >= 32 B help string is 32-aligned and the padding is cave bytes) */
@@ -67,16 +67,6 @@ static const char s_fps30[] UI_A2 = "30 FPS";
 static const char s_fps60[] UI_A2 = "60 FPS";
 static const char s_vsoft[] UI_A2 = "SOFT";
 static const char s_vsad[] UI_A2 = "ADAPTIVE";
-static const char s_r720[] UI_A2 = "1280X720";
-static const char s_r648[] UI_A2 = "1152X648";
-static const char s_r576[] UI_A2 = "1024X576";
-static const char s_r540[] UI_A2 = "960X540";
-static const char s_r468[] UI_A2 = "832X468";  /* exact 16:9, H multiple of 36 */
-static const char s_r432[] UI_A2 = "768X432";
-static const char s_r360[] UI_A2 = "640X360";
-static const char s_r324[] UI_A2 = "576X324";  /* governor */
-static const char s_r288[] UI_A2 = "512X288";
-static const char s_r252[] UI_A2 = "448X252";
 static const char s_udma2[] UI_A2 = "UDMA 2";
 static const char s_udma3[] UI_A2 = "UDMA 3";
 static const char s_udma4[] UI_A2 = "UDMA 4";
@@ -88,7 +78,6 @@ static const char s_pg_res[] UI_A2 = "RESOLUTION";
 static const char s_pg_aa[] UI_A2 = "ANTI-ALIASING";
 static const char s_pg_fps[] UI_A2 = "FRAME RATE & VSYNC";
 static const char s_pg_adv[] UI_A2 = "ADVANCED";
-static const char s_pg_dyn[] UI_A2 = "DYNAMIC RESOLUTION";
 static const char s_pg_svimp[] UI_A2 = "SAVE IMPORT";
 static const char s_pg_svcnf[] UI_A2 = "IMPORT SAVES";
 static const char s_pg_cool[] UI_A2 = "COOLING & FAN";
@@ -307,11 +296,7 @@ static const char s_lbl_stats[] UI_A2 = "STATS OVERLAY:";
 static const char s_lbl_shot[] UI_A2 = "SCREENSHOT KEYS:";
 static const char s_lbl_vsync_menu[] UI_A2 = "VSYNC (MENU):";
 static const char s_lbl_fps_menu[] UI_A2 = "FRAME RATE (MENU):";
-static const char s_lbl_dyn_menu[] UI_A2 = "DYNAMIC RES (MENU):";
-static const char s_lbl_dyn_sp[] UI_A2 = "DYNAMIC RES (SP):";
-static const char s_lbl_dyn_mp[] UI_A2 = "DYNAMIC RES (MP):";
-static const char s_lbl_dyn_max[] UI_A2 = "DYN RES MAX:";
-static const char s_lbl_dyn_min[] UI_A2 = "DYN RES MIN:";
+static const char s_lbl_dyn_sp[] UI_A2 = "DYNAMIC RES:";
 static const char s_lbl_aniso[] UI_A2 = "ANISO:";
 static const char s_lbl_tfilt[] UI_A2 = "TEX FILTER:";
 static const char s_lbl_tfilt_adapt[] UI_A2 = "ADAPTIVE TEXTURING:";
@@ -349,8 +334,6 @@ UI_LIST(list_stats, 3, s_off, s_stf, s_stl);              /* release: no DEV lev
 UI_LIST(list_shot,  4, s_shk_bb, s_shk_back, s_shk_l3r3, s_shk_custom);
 UI_LIST(list_fps,   2, s_fps30, s_fps60);
 UI_LIST(list_vsync, 3, s_on, s_vsoft, s_vsad);   /* value = position: 0 ON / 1 SOFT / 2 ADAPTIVE (no uncapped mode, D-arch-77) */
-UI_LIST(list_dmax,  5, s_r720, s_r648, s_r576, s_r540, s_r468);
-UI_LIST(list_dmin,  9, s_r360, s_r432, s_r468, s_r540, s_r576, s_r720, s_r324, s_r288, s_r252);
 UI_LIST(list_disk,  7, s_udma2, s_udma3, s_udma4, s_udma5, s_udma6, s_udma1, s_udma0);   /* DISK SPEED: the value is the index, UDMA 2 + value; the last two only show a drive below UDMA 2 (diskmode.h) */
 UI_LIST(list_svdrv, 12, s_drv_e, s_drv_c, s_drv_f, s_drv_g, s_drv_h, s_drv_i, s_drv_j, s_drv_k, s_drv_l, s_drv_m, s_drv_n, s_none_found);   /* SAVE IMPORT: scan order + NONE FOUND */
 UI_LIST(list_fan,   9, s_fan_auto, s_p20, s_p30, s_p40, s_p50, s_p60, s_p70, s_p80, s_p100);
@@ -361,11 +344,11 @@ UI_LIST(list_thdd,  5, s_c40, s_c45, s_c50, s_c55, s_c60);
 /* the list table: index = list id (the order mod_options' list ids and AA_LIST_ID name) */
 const u32 *const mod_lists[UI_LIST_COUNT] UI_A4 = {
     (const u32 *)&list_res, (const u32 *)&list_onoff, (const u32 *)&list_msaa, (const u32 *)&list_aniso, (const u32 *)&list_shot,
-    (const u32 *)&list_fps, (const u32 *)&list_dmax, (const u32 *)&list_dmin, (const u32 *)&list_tfilt, (const u32 *)&list_stats,
+    (const u32 *)&list_fps, (const u32 *)&list_tfilt, (const u32 *)&list_stats,
     (const u32 *)&list_vsync, (const u32 *)&list_disk, (const u32 *)&list_svdrv,
     (const u32 *)&list_fan, (const u32 *)&list_tcpu, (const u32 *)&list_tboard, (const u32 *)&list_thdd,
 };
-_Static_assert(sizeof(mod_lists) / sizeof(mod_lists[0]) == 17, "MOD_LIST_COUNT");
+_Static_assert(sizeof(mod_lists) / sizeof(mod_lists[0]) == 15, "MOD_LIST_COUNT");
 
 const u8 aa_p2i[10] UI_A2 = { 0, 9, 1, 3, 5, 6, 2, 4, 7, 8 };   /* spinner position -> ini value */
 const u8 aa_i2p[10] UI_A2 = { 0, 2, 6, 3, 7, 4, 5, 8, 9, 1 };   /* ini value -> spinner position */
@@ -385,11 +368,7 @@ u8 set_vsync_menu;                      /* ON (per map type; 0 ON / 1 SOFT / 2 A
 u8 set_vsync_sp;
 u8 set_vsync_mp;
 u8 set_fps_menu;                        /* 30 (per map type) */
-u8 set_dyn_menu;                        /* dynamic resolution, main menu (OFF; ini dynres_menu, #514) */
-u8 set_dyn_sp;                          /* dynamic resolution */
-u8 set_dyn_mp;
-u8 set_dyn_max;                         /* 1280x720 */
-u8 set_dyn_min;                         /* 640x360 */
+u8 set_dyn_sp;                          /* #1190: single DYNAMIC RES toggle (OFF/ON; ini dynres_sp) */
 u8 set_fps_sp;
 u8 set_fps_mp;
 u8 set_aniso;                           /* #1217: ANISO 0=OFF, 1=2X, 2=4X, 3=8X */
@@ -435,8 +414,6 @@ static const u16 help_shot[] UI_A2     = { H_SK0, H_SK1, H_SK2, H_SK3 };
 static const u16 help_vsync[] UI_A2    = { H_VS1, H_VS3, H_VS2 };
 static const u16 help_fps[] UI_A2      = { H_FP0, H_FP1 };
 static const u16 help_dyn[] UI_A2      = { H_DY0, H_DY1 };
-static const u16 help_dmax[] UI_A2     = { H_DX0, H_DX0, H_DX0, H_DX0, H_DX0 };
-static const u16 help_dmin[] UI_A2     = { H_DN0, H_DN0, H_DN0, H_DN0, H_DN0, H_DN0, H_DN0, H_DN0, H_DN0 };
 static const u16 help_disk[] UI_A2     = { H_DK0, H_DK1, H_DK1, H_DK1, H_DK1, H_DK0, H_DK0, H_DKU, H_DKL, H_DKT };   /* 7 values, then the states UNAVAIL, LOCK, FELL (UD_HELP_N) */
 static const u16 help_svdrv[] UI_A2    = { H_SV_INIT, H_SV_INIT };
 static const u16 help_fan[] UI_A2      = { H_FN0, H_FN1, H_FN1, H_FN1, H_FN1, H_FN1, H_FN1, H_FN1, H_FN1 };
@@ -460,30 +437,26 @@ const struct ui_opt mod_options[UI_OPT_COUNT] UI_A4 = {
     UI_OPT(s_lbl_msaa_menu,  2, set_msaa_menu,  help_msaa,     "msaa_menu"),
     UI_OPT(s_lbl_msaa_sp,    2, set_msaa_sp,    help_msaa,     "msaa_sp"),
     UI_OPT(s_lbl_msaa_mp,    2, set_msaa_mp,    help_msaa,     "msaa_mp"),
-    UI_OPT(s_lbl_stats,      9, set_stats,      help_stats,    "debug_stats"),
+    UI_OPT(s_lbl_stats,      7, set_stats,      help_stats,    "debug_stats"),
     UI_OPT(s_lbl_shot,       4, set_shot,       help_shot,     "screenshot_keys"),
-    UI_OPT(s_lbl_vsync_menu, 10, set_vsync_menu, help_vsync,   "vsyn3_menu"),
-    UI_OPT(s_lbl_vsync_sp,   10, set_vsync_sp,  help_vsync,    "vsyn3_sp"),
-    UI_OPT(s_lbl_vsync_mp,   10, set_vsync_mp,  help_vsync,    "vsyn3_mp"),
+    UI_OPT(s_lbl_vsync_menu, 8, set_vsync_menu, help_vsync,    "vsyn3_menu"),
+    UI_OPT(s_lbl_vsync_sp,   8, set_vsync_sp,   help_vsync,    "vsyn3_sp"),
+    UI_OPT(s_lbl_vsync_mp,   8, set_vsync_mp,   help_vsync,    "vsyn3_mp"),
     UI_OPT(s_lbl_fps_menu,   5, set_fps_menu,   help_fps,      "fps_menu"),
     UI_OPT(s_lbl_fps_sp,     5, set_fps_sp,     help_fps,      "fps_sp"),
     UI_OPT(s_lbl_fps_mp,     5, set_fps_mp,     help_fps,      "fps_mp"),
-    UI_OPT(s_lbl_dyn_sp,     1, set_dyn_sp,     help_dyn,      "dynres_sp"),
-    UI_OPT(s_lbl_dyn_mp,     1, set_dyn_mp,     help_dyn,      "dynres_mp"),
-    UI_OPT(s_lbl_dyn_max,    6, set_dyn_max,    help_dmax,     "dynres_max"),
-    UI_OPT(s_lbl_dyn_min,    7, set_dyn_min,    help_dmin,     "dynres_min"),
+    UI_OPT(s_lbl_dyn_sp,     1, set_dyn_sp,     help_dyn,      "dynres_sp"),     /* #1190: single DYNAMIC RES toggle on RESOLUTION page */
     UI_OPT(s_lbl_aniso,      3, set_aniso,      help_aniso,    "aniso"),
-    UI_OPT(s_lbl_tfilt,      8, set_tfilt,      help_tfilt,    "tfilt"),
+    UI_OPT(s_lbl_tfilt,      6, set_tfilt,      help_tfilt,    "tfilt"),
     UI_OPT(s_lbl_tfilt_adapt,1, set_tfilt_adapt,help_tfilt_adapt, "tfilt_adapt"),
     UI_OPT(s_lbl_popts,      1, set_popts,      help_popts,    "adaptive_quality"),   /* governor ADAPTIVE QUALITY */
-    UI_OPT(s_lbl_dyn_menu,   1, set_dyn_menu,   help_dyn,      "dynres_menu"),   /* appended (#514): ini key order = row order */
-    UI_OPT(s_lbl_disk,      11, set_disk,       help_disk,     "disk_speed"),    /* appended (#786): DISK SPEED, on the ADVANCED page */
+    UI_OPT(s_lbl_disk,       9, set_disk,       help_disk,     "disk_speed"),    /* appended (#786): DISK SPEED, on the ADVANCED page */
     UI_OPT(s_lbl_disk,       1, set_disk_try,   help_disk,     "disk_try"),      /* #786: on no page (no row, no spinner): it only gives the "trying" mark its ini line; 0 / 1 = OFF / ON of list 1 */
-    UI_OPT(s_lbl_fan_floor, 13, set_fan_floor,  help_fan,      "fan_floor"),     /* appended (#1053): COOLING & FAN */
-    UI_OPT(s_lbl_temp_cpu,  14, set_temp_cpu,   help_tcpu,     "temp_cpu"),
-    UI_OPT(s_lbl_temp_board,15, set_temp_board, help_tboard,   "temp_board"),
-    UI_OPT(s_lbl_temp_hdd,  16, set_temp_hdd,   help_thdd,     "temp_hdd"),
-    UI_OPT(s_lbl_svdrv,     12, sv_ui_dummy,    help_svdrv,    0),               /* #772 S4: SAVE IMPORT drive spinner (key 0: never persisted in halo_hd.ini) */
+    UI_OPT(s_lbl_fan_floor, 11, set_fan_floor,  help_fan,      "fan_floor"),     /* appended (#1053): COOLING & FAN */
+    UI_OPT(s_lbl_temp_cpu,  12, set_temp_cpu,   help_tcpu,     "temp_cpu"),
+    UI_OPT(s_lbl_temp_board,13, set_temp_board, help_tboard,   "temp_board"),
+    UI_OPT(s_lbl_temp_hdd,  14, set_temp_hdd,   help_thdd,     "temp_hdd"),
+    UI_OPT(s_lbl_svdrv,     10, sv_ui_dummy,    help_svdrv,    0),               /* #772 S4: SAVE IMPORT drive spinner (key 0: never persisted in halo_hd.ini) */
 #if defined(TELEM) || defined(PLAYTEST)
     UI_OPT(s_lbl_sim64,      1, set_sim64,      help_dyn,      0),               /* #1367: 64MB SIM session toggle (key 0: 0 release bytes) */
 #endif
@@ -507,22 +480,22 @@ static const struct ui_act mod_acts[3] UI_A4 = {
  * ------------------------------------------------------------------------- */
 enum {
     O_RES_MENU, O_RES_SP, O_RES_MP, O_MSAA_MENU, O_MSAA_SP, O_MSAA_MP, O_STATS, O_SHOT, O_VSYNC_MENU, O_VSYNC_SP, O_VSYNC_MP,
-    O_FPS_MENU, O_FPS_SP, O_FPS_MP, O_DYN_SP, O_DYN_MP, O_DYN_MAX, O_DYN_MIN, O_ANISO, O_TFILT, O_TFILT_ADAPT, O_POPTS, O_DYN_MENU,
+    O_FPS_MENU, O_FPS_SP, O_FPS_MP, O_DYN_SP, O_ANISO, O_TFILT, O_TFILT_ADAPT, O_POPTS,
     O_DISK, O_DISK_TRY, O_FAN_FLOOR, O_TEMP_CPU, O_TEMP_BOARD, O_TEMP_HDD, O_SVIMP_DRV
 #if defined(TELEM) || defined(PLAYTEST)
     , O_SIM64
 #endif
 };
-_Static_assert(O_TEMP_HDD + 1u == 29u && O_SVIMP_DRV == 29u, "first 29 rows = MOD_OPT_COUNT (20_menu.asm ini-persisted)");
-/* the root page: seven rows that open the sub pages (links only: ui_menu.c asserts it, the live-apply of a root row is gone) */
-#define UI_ROOT_ROWS    UI_LINK(1), UI_LINK(2), UI_LINK(3), UI_LINK(4), UI_LINK(5), UI_LINK(6), UI_LINK(8)
-#define UI_ROOT_N       7u
-#define UI_ROOT_ALL_LINKS ((UI_LINK(1) & UI_LINK(2) & UI_LINK(3) & UI_LINK(4) & UI_LINK(5) & UI_LINK(6) & UI_LINK(8) & 0x8000u) != 0 && sizeof((const u32[]){ UI_ROOT_ROWS }) == UI_ROOT_N * sizeof(u32))
+_Static_assert(O_TEMP_HDD + 1u == 25u && O_SVIMP_DRV == 25u, "first 25 rows = MOD_OPT_COUNT (20_menu.asm ini-persisted)");
+/* the root page: six rows that open the sub pages (links only: ui_menu.c asserts it, the live-apply of a root row is gone) */
+#define UI_ROOT_ROWS    UI_LINK(1), UI_LINK(2), UI_LINK(3), UI_LINK(4), UI_LINK(5), UI_LINK(7)
+#define UI_ROOT_N       6u
+#define UI_ROOT_ALL_LINKS ((UI_LINK(1) & UI_LINK(2) & UI_LINK(3) & UI_LINK(4) & UI_LINK(5) & UI_LINK(7) & 0x8000u) != 0 && sizeof((const u32[]){ UI_ROOT_ROWS }) == UI_ROOT_N * sizeof(u32))
 struct ui_page { const char *title; u32 link_help; u32 rows_n; u32 row[UI_PAGE_MAXR]; };   /* link_help = offset into the inflated help blob */
 _Static_assert(sizeof(struct ui_page) == 40 && UI_PAGE_MAXR == 7, "mod_pages row: 12 + 4 * PAGE_MAXR (read by ui_menu.c / ui_inject.c)");
 const struct ui_page mod_pages[UI_PAGE_COUNT] UI_A4 = {
     { s_item, H_LK0, UI_ROOT_N, { UI_ROOT_ROWS } },
-    { s_pg_res, H_LK1, 3, { O_RES_MENU, O_RES_SP, O_RES_MP, 0, 0, 0, 0 } },
+    { s_pg_res, H_LK1, 4, { O_RES_MENU, O_RES_SP, O_RES_MP, O_DYN_SP, 0, 0, 0 } },
     { s_pg_aa, H_LK2, 4, { O_MSAA_MENU, O_MSAA_SP, O_MSAA_MP, O_ANISO, 0, 0, 0 } },
     { s_pg_fps, H_LK3, 6, { O_FPS_MENU, O_FPS_SP, O_FPS_MP, O_VSYNC_MENU, O_VSYNC_SP, O_VSYNC_MP, 0 } },
 #if defined(TELEM) || defined(PLAYTEST)
@@ -530,15 +503,14 @@ const struct ui_page mod_pages[UI_PAGE_COUNT] UI_A4 = {
 #else
     { s_pg_adv, H_LK4, 4, { O_POPTS, O_STATS, O_SHOT, O_DISK, 0, 0, 0 } },
 #endif
-    { s_pg_dyn, H_LK5, 5, { O_DYN_MENU, O_DYN_SP, O_DYN_MP, O_DYN_MAX, O_DYN_MIN, 0, 0 } },
-    { s_pg_svimp, H_LK6, 3, { O_SVIMP_DRV, UI_LINK(7), UI_ACT(A_SV_RESTART), 0, 0, 0, 0 } },
+    { s_pg_svimp, H_LK6, 3, { O_SVIMP_DRV, UI_LINK(6), UI_ACT(A_SV_RESTART), 0, 0, 0, 0 } },
     { s_pg_svcnf, H_LK7, 2, { UI_ACT(A_SV_CONFIRM), UI_ACT(A_SV_CANCEL), 0, 0, 0, 0, 0 } },
     { s_pg_cool, H_LK8, 4, { O_FAN_FLOOR, O_TEMP_CPU, O_TEMP_BOARD, O_TEMP_HDD, 0, 0, 0 } },
 };
-_Static_assert(sizeof(mod_pages) / sizeof(mod_pages[0]) == 9, "PAGE_COUNT");
+_Static_assert(sizeof(mod_pages) / sizeof(mod_pages[0]) == 8, "PAGE_COUNT");
 _Static_assert(O_MSAA_MENU == 3 && UI_AA_LIST == 2, "O_MSAA_MENU (ui_menu.c) / AA_LIST_ID (20_menu.asm, 60_debug_tools.asm)");
 /* new-tag count the injection allocates (ui_inject.c K_TOTAL): K_PAGES + PAGE_COUNT * PAGE_K = (1 + 2 * lists) + pages * (6 + 2 * PAGE_MAXR) */
-_Static_assert(1 + 2 * UI_LIST_COUNT + UI_PAGE_COUNT * (6 + 2 * UI_PAGE_MAXR) + 4 == 219, "K_TOTAL (ui_inject.c): the pages and lists, plus the 4 EXIT GAME tags (#802)");
+_Static_assert(1 + 2 * UI_LIST_COUNT + UI_PAGE_COUNT * (6 + 2 * UI_PAGE_MAXR) + 4 == 195, "K_TOTAL (ui_inject.c): the pages and lists, plus the 4 EXIT GAME tags (#802)");
 _Static_assert(sizeof(help_disk) / sizeof(help_disk[0]) == UD_HELP_N && sizeof(list_disk.s) / sizeof(list_disk.s[0]) == UD_LIST, "DISK SPEED: the values and the states (diskmode.h)");
 
 /* description pic remap for the 6-item profile edit list (the bitmap has 5 pics) */
@@ -597,8 +569,8 @@ u32 ui_map_pick(void)
     static const u8 res_l2m[4] = { 2u, 3u, 4u, 7u };
     u32 res = res_l2m[*map_pick[0][i] & 3u];   /* list_res 0..3 -> res_modes[] 2=480P WIDE, 3=720P, 4=1080I, 7=1080I FIELD */
     set_vsync = *map_pick[2][i];
-    set_dyn = i == 2u ? set_dyn_menu : i ? set_dyn_mp : set_dyn_sp;
-    set_fps = (res == 7u && !set_dyn) ? 1u : *map_pick[3][i]; /* #1189: 1080I FIELD locks 60 FPS */
+    set_dyn = set_dyn_sp; /* #1190: single DYNAMIC RES toggle on RESOLUTION page */
+    set_fps = (res == 7u) ? 1u : *map_pick[3][i]; /* #1189: 1080I FIELD always locks 60 FPS */
     return res | (u32)*map_pick[1][i] << 8;
 }
 #pragma GCC pop_options

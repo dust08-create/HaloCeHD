@@ -315,7 +315,7 @@ const govV2WeightsAndFieldDynResDriver = `
 #include "gov_v2.h"
 
 /* Stubs for globals imported by src/dyn_res.c under H7_DYN_RES_HOSTTEST */
-uint8_t  set_dyn, set_dyn_max, set_dyn_min, set_fps, set_vsync;
+uint8_t  set_dyn, set_fps, set_vsync;
 uint32_t g_res_cur, g_res_pending, g_loading_override, g_hy_active, g_resolve_push;
 
 /* Pull in real production src/dyn_res.c declarations/definitions */
@@ -444,16 +444,26 @@ int main(void) {
 		check("intra_leaves_base_wldn_zero", g.base_lv[GK2_WLDN] == 0u);
 	}
 
-	/* 6. 3-mode DynRes table invariants:
+	/* 6. Unified 240p..1080p isotropic ladder + 1080I FIELD horizontal-only ladder invariants:
 	 *    - All widths % 16 == 0 (64-byte NV2A pitch alignment) & heights % 2 == 0.
+	 *    - 1080I (mode 1) starts at 1920x1080 (idx 0) -> 432x240 (idx 13, 13 steps).
+	 *    - 720P  (mode 0) starts at 1280x720  (idx 4) -> 432x240 (idx 13,  9 steps).
 	 *    - 1080I FIELD keeps H == 540 across EVERY level 0..5 (zero combing, #1393 shift intact).
 	 *    - Exact 16:9 aspect ratio (540/W) * (W/960) == 9/16 across every FIELD width.
 	 *    - dyn_predict_save_us() monotonic & dyn_fb_mem_need() strictly shrinks with lv. */
 	{
-		const uint16_t want_fw[DYN_LV_N] = { 1920u, 1600u, 1440u, 1280u, 1120u, 960u };
+		const uint16_t want_fw[DYN_FIELD_N] = { 1920u, 1600u, 1440u, 1280u, 1120u, 960u };
+		check("max_lv_720p_9",   dyn_mode_max_lv(DYN_M_720P) == 9u);
+		check("max_lv_1080i_13", dyn_mode_max_lv(DYN_M_1080I) == 13u);
+		check("max_lv_field_5",  dyn_mode_max_lv(DYN_M_FIELD) == 5u);
+		check("iso_1080i_start", dyn_step_for(DYN_M_1080I, 0u).w == 1920u && dyn_step_for(DYN_M_1080I, 0u).h == 1080u);
+		check("iso_720p_start",  dyn_step_for(DYN_M_720P,  0u).w == 1280u && dyn_step_for(DYN_M_720P,  0u).h ==  720u);
+		check("iso_1080i_floor", dyn_step_for(DYN_M_1080I, 13u).w == 432u && dyn_step_for(DYN_M_1080I, 13u).h == 240u);
+		check("iso_720p_floor",  dyn_step_for(DYN_M_720P,   9u).w == 432u && dyn_step_for(DYN_M_720P,   9u).h == 240u);
 		for (uint32_t m = 0u; m <= DYN_M_FIELD; m++) {
+			uint32_t maxl = dyn_mode_max_lv(m);
 			uint32_t prev_mem = 0xFFFFFFFFu, prev_save = 0u;
-			for (uint32_t lv = 0u; lv < DYN_LV_N; lv++) {
+			for (uint32_t lv = 0u; lv <= maxl; lv++) {
 				dyn_step_t s = dyn_step_for(m, lv);
 				check("dyn_w_64b_pitch_aligned", (s.w % 16u) == 0u);
 				check("dyn_h_even", (s.h % 2u) == 0u);
@@ -462,6 +472,8 @@ int main(void) {
 					check("field_w_ladder_exact", s.w == want_fw[lv]);
 					float aspect = (540.0f / (float)s.w) * ((float)s.w / 960.0f);
 					check("field_aspect_16_9", fabsf(aspect - (9.0f / 16.0f)) < 1e-6f);
+				} else {
+					check("iso_h_ge_240", s.h >= 240u);
 				}
 				uint32_t mem = dyn_fb_mem_need(m, lv, 3u);
 				check("fb_mem_4k_aligned", (mem & 4095u) == 0u);
@@ -469,7 +481,7 @@ int main(void) {
 				prev_mem = mem;
 				if (lv > 0u) {
 					uint32_t sv = dyn_predict_save_us(m, 0u, lv, 16000u);
-					check("predict_save_monotonic", sv > prev_save);
+					check("predict_save_monotonic", sv >= prev_save && sv > 0u);
 					prev_save = sv;
 				}
 			}
@@ -487,7 +499,7 @@ int main(void) {
 			mock_res_compute, mock_res_halo_apply, mock_take_screenshot
 		};
 		/* 7a. 1080I FIELD (mode == 7) with set_dyn = 1: horizontal-only (H=540 fixed) */
-		set_dyn = 1u; set_dyn_max = 0u; set_dyn_min = 0u; set_fps = 0u; set_vsync = 1u;
+		set_dyn = 1u; set_fps = 0u; set_vsync = 1u;
 		u32 out_mode = dyn_request_c(DYN_FIELD_MODE, &b);
 		check("field_req_keeps_mode7",   out_mode == DYN_FIELD_MODE);
 		check("field_req_sets_ir1",      mock_modes[77] == 1u && mock_modes[47] == 0u);
@@ -496,8 +508,8 @@ int main(void) {
 		check("field_req_init_1920x540", g_dyn_W == 1920u && g_dyn_H == 540u && mock_modes[75] == 1920u && mock_modes[76] == 540u);
 
 		g_res_cur = DYN_FIELD_MODE;
-		for (uint32_t lv = 1u; lv < DYN_LV_N; lv++) {
-			u32 w = dyn_field_w(lv);
+		for (uint32_t lv = 1u; lv < DYN_FIELD_N; lv++) {
+			u32 w = dyn_step_w(DYN_M_FIELD, lv);
 			dyn_set_level_c((s32)w, &b);
 			check("field_step_h_always_540", g_dyn_H == 540u && mock_modes[76] == 540u && mock_res_H == 540u);
 			check("field_step_w_matches",    g_dyn_W == w && mock_modes[75] == w && mock_res_W == w);
@@ -512,39 +524,41 @@ int main(void) {
 		dyn_set_level_c(2560, &b);
 		check("field_clamp_hi_1920x540", g_dyn_W == 1920u && g_dyn_H == 540u && mock_modes[76] == 540u);
 
-		/* 7b. Regular 1080I (mode == 4) with set_dyn = 1: strictly isotropic 16:9 (1920x1080 -> 960x540) */
-		set_dyn = 1u; set_dyn_max = 0u; set_dyn_min = 0u; set_fps = 0u; set_vsync = 1u;
+		/* 7b. Regular 1080I (mode == 4) with set_dyn = 1: unified isotropic 16:9 (1920x1080 -> 432x240) */
+		set_dyn = 1u; set_fps = 0u; set_vsync = 1u;
 		out_mode = dyn_request_c(DYN_1080I_MODE, &b);
 		check("1080i_req_keeps_mode4",    out_mode == DYN_1080I_MODE);
 		check("1080i_req_sets_ir1",       mock_modes[47] == 1u && mock_modes[77] == 0u);
 		check("1080i_req_keeps_vsync",    set_vsync == 1u);
-		check("1080i_req_init_1920x1080", g_dyn_W == 1920u && g_dyn_H == 1080u && mock_modes[45] == 1920u && mock_modes[46] == 1080u);
+		check("1080i_req_init_1920x1080", g_dyn_W == 1920u && g_dyn_H == 1080u && g_dyn_minH == 240u && mock_modes[45] == 1920u && mock_modes[46] == 1080u);
 
 		g_res_cur = DYN_1080I_MODE;
-		for (uint32_t lv = 1u; lv < DYN_LV_N; lv++) {
+		for (uint32_t lv = 1u; lv < DYN_ISO_N; lv++) {
 			dyn_step_t st = dyn_step_for(DYN_M_1080I, lv);
-			dyn_set_level_c((s32)dyn_1080i_h(lv), &b);
+			dyn_set_level_c((s32)dyn_step_h(DYN_M_1080I, lv), &b);
 			check("1080i_step_wh_matches",  g_dyn_W == st.w && g_dyn_H == st.h && mock_modes[45] == st.w && mock_modes[46] == st.h);
-			check("1080i_step_16_9_exact",  (g_dyn_W * 9u) == (g_dyn_H * 16u));
 			check("1080i_step_64b_aligned", (mock_modes[45] % 16u) == 0u && (mock_modes[46] % 2u) == 0u);
 			check("1080i_step_mode4",       mock_last_compute_mode == DYN_1080I_MODE);
 		}
-		dyn_set_level_c(300, &b);
-		check("1080i_clamp_lo_960x540",   g_dyn_W == 960u && g_dyn_H == 540u);
+		dyn_set_level_c(100, &b);
+		check("1080i_clamp_lo_432x240",   g_dyn_W == 432u && g_dyn_H == 240u);
 		dyn_set_level_c(2000, &b);
 		check("1080i_clamp_hi_1920x1080", g_dyn_W == 1920u && g_dyn_H == 1080u);
 
-		/* 7c. Standard 720p (mode == 3) with set_dyn = 1 stays intact */
-		set_dyn = 1u; set_dyn_max = 0u; set_dyn_min = 0u; set_fps = 1u; set_vsync = 1u;
+		/* 7c. Standard 720p (mode == 3) with set_dyn = 1: unified isotropic 1280x720 -> 432x240 */
+		set_dyn = 1u; set_fps = 1u; set_vsync = 1u;
 		out_mode = dyn_request_c(3u, &b);
 		check("720p_req_returns_dyn6", out_mode == DYN_MODE);
 		check("720p_req_resets_1080_ir", mock_modes[47] == 0u && mock_modes[77] == 0u && mock_modes[45] == 1920u && mock_modes[46] == 1080u && mock_modes[75] == 1920u && mock_modes[76] == 540u);
-		check("720p_req_init_1280x720", g_dyn_W == 1280u && g_dyn_H == 720u && mock_modes[65] == 1280u && mock_modes[66] == 720u);
+		check("720p_req_init_1280x720", g_dyn_W == 1280u && g_dyn_H == 720u && g_dyn_minH == 240u && mock_modes[65] == 1280u && mock_modes[66] == 720u);
 		g_res_cur = DYN_MODE;
-		dyn_set_level_c(576, &b);
-		check("720p_step_1024x576", g_dyn_H == 576u && g_dyn_W == 1024u && mock_modes[65] == 1024u && mock_modes[66] == 576u && mock_last_compute_mode == DYN_MODE);
-		dyn_set_level_c(360, &b);
-		check("720p_step_640x360", g_dyn_H == 360u && g_dyn_W == 640u && mock_modes[65] == 640u && mock_modes[66] == 360u);
+		for (uint32_t lv = 1u; lv <= dyn_mode_max_lv(DYN_M_720P); lv++) {
+			dyn_step_t st = dyn_step_for(DYN_M_720P, lv);
+			dyn_set_level_c((s32)dyn_step_h(DYN_M_720P, lv), &b);
+			check("720p_step_wh_matches",  g_dyn_W == st.w && g_dyn_H == st.h && mock_modes[65] == st.w && mock_modes[66] == st.h);
+			check("720p_step_64b_aligned", (mock_modes[65] % 16u) == 0u && (mock_modes[66] % 2u) == 0u);
+			check("720p_step_mode6",       mock_last_compute_mode == DYN_MODE);
+		}
 	}
 
 	if (fails) return 1;
@@ -618,6 +632,29 @@ func TestGovV2WeightsAndFieldDynRes(t *testing.T) {
 	for _, banned := range []string{"__udivdi3", "__divdi3", "pmuludq", "paddq", "addpd", "mulpd", "divpd", "cvtsd2"} {
 		if strings.Contains(asm, banned) {
 			t.Fatalf("src/dyn_res.c emitted banned PIII/64-bit-div symbol or SSE2 op: %s", banned)
+		}
+	}
+
+	// Verify #1190 UI simplification in src/ui_opts.c: DYNAMIC RESOLUTION submenu + min/max retired,
+	// single DYNAMIC RES: toggle lives as row 4 on RESOLUTION page.
+	uiOpts, err := os.ReadFile(filepath.Join(srcDir, "ui_opts.c"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	uiSrc := string(uiOpts)
+	for _, mustHave := range []string{
+		`#define UI_PAGE_COUNT   8u`,
+		`#define UI_ROOT_N       6u`,
+		`s_lbl_dyn_sp[] UI_A2 = "DYNAMIC RES:"`,
+		`{ s_pg_res, H_LK1, 4, { O_RES_MENU, O_RES_SP, O_RES_MP, O_DYN_SP, 0, 0, 0 } }`,
+	} {
+		if !strings.Contains(uiSrc, mustHave) {
+			t.Fatalf("src/ui_opts.c missing expected #1190 menu simplification: %s", mustHave)
+		}
+	}
+	for _, mustNotHave := range []string{"s_pg_dyn", "list_dmax", "list_dmin", "dynres_max", "dynres_min"} {
+		if strings.Contains(uiSrc, mustNotHave) {
+			t.Fatalf("src/ui_opts.c still contains retired DynRes submenu/slider symbol: %s", mustNotHave)
 		}
 	}
 }
