@@ -17,19 +17,17 @@ g_ip_low                equ OCC_g_ip_low        ; constant-lag interpolation (al
 g_pffix                 equ OCC_g_pffix         ; per-frame nodes follow the blended root
 pp_flip_arg             equ OCC_pp_flip_arg     ; AA/copy flip argument vsync_apply chose (0x300 / 0x304)
 
-; CreateDevice call hook (0x7FB7A): capture Halo's present parameters (the 16 dwords at entry [esp + 0x20])
-; into g_boot_pp, then tail-jump with the caller's stdcall stack untouched. EAX / ECX / EDX / EFLAGS kept by
-; the stub, ESI / EDI callee-saved in C: every register the asm copy kept is kept.
+; CreateDevice call hook (0x7FB7A): capture Halo's present parameters (the 16 dwords at entry [esp + 0x14])
+; into OCC_g_boot_pp, then tail-jump with the caller's stdcall stack untouched.
 createdevice_hook:
     pushfd
     cld
     push    eax
     push    ecx
     push    edx
-    push    g_boot_pp
-    push    dword [esp + 40]              ; pp (entry [esp + 0x20], five pushes down)
+    push    dword [esp + 36]              ; pp (entry [esp + 0x14], four pushes down)
     call    OCC_pp_createdevice_c
-    add     esp, 8
+    add     esp, 4
     pop     edx
     pop     ecx
     pop     eax
@@ -65,7 +63,7 @@ present_hook:
     push    eax
     push    ecx
     push    edx
-    push    g_ovl_fr
+    push    OCC_g_ovl_fr
     push    g_wait_run
     call    OCC_pp_ovl_end_c
     add     esp, 8
@@ -77,8 +75,8 @@ present_hook:
     call    ovl_gmark                         ; GPU time after the overlay
     call    late_upscale                  ; split screen 480W + MSAA
     call    vsync_apply                   ; VSYNC: right before the flip
-    call    hy_rtt_present                ; governor 3D still in the temp (no HUD hook this frame) -> stretch now
-    call    aa1x_present                  ; governor AA + dyn: targets back, Present copies the 1x composite
+    call    OCC_hy_rtt_present_hook       ; governor 3D still in the temp (no HUD hook this frame) -> stretch now
+    call    OCC_aa1x_present_hook         ; governor AA + dyn: targets back, Present copies the 1x composite
 %ifdef TELEM
     call    cv0_p0                        ; culler v2 V0 fence right before the flip (40_gpu_timing.asm)
 %endif
@@ -87,9 +85,7 @@ present_hook:
     push    eax
     push    ecx
     push    edx
-    push    dword [g_cur_physH]
     call    OCC_pp_tb_tick_c
-    add     esp, 4
     pop     edx
     pop     ecx
     pop     eax
@@ -99,7 +95,7 @@ present_hook:
 %endif
     call    fl0_gmark                     ; #1171: GPU timestamp right before D3D_PRESENT (real FLIP wait start)
     call    D3D_PRESENT                   ; stdcall, consumes caller's args
-    mov     byte [g_aa1x_pres], 0
+    mov     byte [OCC_g_aa1x_pres], 0
     call    pp_gmark                      ; governor GPU time of Present's copy / flip (+ our overlay)
 %ifdef TELEM
     call    t0d_pr                        ; end-of-frame fence probe (bit 32) right after Present (40_gpu_timing.asm)
@@ -109,9 +105,7 @@ present_hook:
     push    eax
     push    ecx
     push    edx
-    push    g_ir
     call    OCC_pp_late_up_restore_c
-    add     esp, 4
     pop     edx
     pop     ecx
     pop     eax
@@ -145,18 +139,22 @@ present_hook:
 %endif
     cld                                   ; stats: resolves / hybrid this frame (present_pacing.c)
     call    OCC_pp_resolve_latch_c
-    call    hybrid_end                    ; back to the 854x480 state for the next frame
-    cld                                   ; a pending mode switch, taken once (present_pacing.c):
-    push    dword [g_boot_pp]             ; never captured -> can't reset
+    call    OCC_hybrid_end                ; back to the logical state for the next frame
+    cld                                   ; a pending mode switch, taken once (present_pacing.c)
     call    OCC_pp_res_take_c
-    add     esp, 4
     test    eax, eax
     js      .x
-    call    res_switch
+    push    eax
+    call    OCC_res_switch_c
+    add     esp, 4
 .x: call    tsc_calibrate                 ; CPU clock measured from boot on
     call    dyn_tick                      ; dynamic resolution controller
-    call    sync_screen_alias
-    call    loading_override_present
+    call    OCC_sync_screen_alias
+%ifdef PLAYTEST
+    mov     al, [OCC_g_loading_seen]
+    mov     [g_pt_loading], al
+%endif
+    call    OCC_loading_present_and_req
     call    dbg_present_tick              ; screenshot / ini save / stats (PART 4)
     cld
     call    OCC_pp_frame_end_c            ; #1206: release MEM_LIFE_FRAME culler scratch after occ_pub, then mem_frame_tick()
@@ -181,11 +179,8 @@ dbg_overlay_late:
     pushfd
     pushad
     cld
-    movzx   eax, byte [g_hd]
-    push    viewport_full
     push    g_st_x1
     push    dword [g_cap_state]
-    push    eax
 %ifdef PLAYTEST
     push    pt_overlay_flags              ; snapshot notice / pause-menu build tag
 %else
@@ -193,7 +188,7 @@ dbg_overlay_late:
 %endif
     push    dbg_draw_overlay
     call    OCC_pp_dbg_overlay_late_c
-    add     esp, 24
+    add     esp, 16
     popad
     popfd
     ret
@@ -201,16 +196,11 @@ dbg_overlay_late:
 ; Called from present_hook before Present. Split screen in 480P WIDE / DYN
 ; (hybrid path did not run because there are 2+ views): stretch the
 ; logical image to the full screen once, here, right before presenting.
-; The decision and state are C (pp_late_upscale_c); hy_upscale is passed in.
 late_upscale:
     pushfd
     pushad
     cld
-    push    dword [g_pp + 0x10]           ; MultiSampleType (multisample only)
-    push    g_ir
-    push    hy_upscale
     call    OCC_pp_late_upscale_c
-    add     esp, 12
     popad
     popfd
     ret
@@ -239,10 +229,8 @@ vsync_apply:
 %else
     push    0
 %endif
-    push    dword [g_boot_pp + 0x30]      ; Halo's own presentation interval
-    push    dword [g_cur_physH]           ; 1080I never tears
     call    OCC_pp_vsync_apply_c
-    add     esp, 12
+    add     esp, 4
     mov     ecx, [pp_flip_arg]
     cmp     [0x185544], ecx
     je      .x

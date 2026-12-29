@@ -1,16 +1,11 @@
 /* res_switch.c - resolution / D3D mode switch and Halo alias fixups.
  *
- * Migrated from src/asm/32_res_switch.asm (#55, pure ASM->C port).
- * Included into the src/occ.c single translation unit inside #pragma GCC optimize("Os").
+ * Wave 2 (#55): src/asm/32_res_switch.asm is retired; C owns the mode-switch
+ * state and calls D3D/mod helpers directly via inline thiscall/stdcall helpers
+ * (zero res_sw_ctx bridge table, zero ASM thunks).
  *
- * All ASM-owned globals, equates, and custom-ABI / thiscall / stdcall D3D thunks
- * are bridged through struct res_sw_ctx populated by 32_res_switch.asm, so this
- * file introduces zero fragile extern links to ASM-only labels and contains zero
- * inline assembly or direct cycle-counter reads.
- *
- * Calling safety: callers in 32_res_switch.asm preserve all GPRs via pushad/popad
- * and do NOT save XMM/MMX state (no occ_xsave), so every entry point uses
- * target("no-sse,no-mmx") (Pentium III ISA, general regs only).
+ * Calling safety: callers do NOT save XMM/MMX state around mode switches, so
+ * every entry point uses target("no-sse,no-mmx") (Pentium III ISA).
  */
 
 #ifndef RES_SW_ATTR
@@ -21,113 +16,76 @@
 #endif
 #endif
 
-
 #ifndef RES_SW_PTR
 #define RES_SW_U32P(addr)     ((volatile u32 *)(addr))
 #endif
 
-/* Bridge table populated statically in src/asm/32_res_switch.asm.
- * Field order is ABI-locked with res_sw_ctx in 32_res_switch.asm (67 x u32 = 268 B). */
-struct res_sw_ctx {
-    u32 d3d_dev;                           /* 0x000: D3D_DEV base address */
-    u32 dyn_mode;                          /* 0x004: DYN_MODE equate */
-    u32 res_fallback_mode;                 /* 0x008: RES_FALLBACK_MODE equate */
+#define RES_SW_D3D_DEV        0x18F800u
+#define RES_SW_D3D_MINIPORT   (RES_SW_D3D_DEV + 0x2308u)
+#define RES_SW_DYN_MODE       6u
+#define RES_SW_FALLBACK_MODE  3u
 
-    u32 *g_res_switch_mode;                /* 0x00C */
-    u32 *g_cur_dynmax;                     /* 0x010 */
-    u32 *g_cur_dynH;                       /* 0x014 */
-    u32 *g_res_depth_desc;                 /* 0x018 */
-    u32 *g_res_did_reset;                  /* 0x01C */
-    u32 *g_force_reset;                    /* 0x020 */
-    u8  *g_halo_noq;                       /* 0x024 */
+/* C-owned mode-switch state (retired from src/asm/32_res_switch.asm). */
+u32 g_res_switch_mode;
+u32 g_cur_dynmax;
+u32 g_cur_dynH;
+u32 g_res_depth_desc;
+u32 g_res_did_reset;
+u32 g_force_reset;
+u8  g_halo_noq;
 
-    u32 *g_res_cur;                        /* 0x028 */
-    u32 *g_res_ms;                         /* 0x02C */
-    u32 *g_cur_ms;                         /* 0x030 */
-    u32 *g_res_bbcount;                    /* 0x034 */
-    u32 *g_cur_bbcount;                    /* 0x038 */
-    u32 *g_dyn_maxH;                       /* 0x03C */
-    u32 *g_dyn_H;                          /* 0x040 */
-    u8  *arena_on;                         /* 0x044: OCC_arena_on */
-    u8  *arena_app;                        /* 0x048: OCC_arena_app */
-
-    u32 *g_res_physW;                      /* 0x04C */
-    u32 *g_cur_physW;                      /* 0x050 */
-    u32 *g_res_physH;                      /* 0x054 */
-    u32 *g_cur_physH;                      /* 0x058 */
-    u32 *g_res_flags;                      /* 0x05C */
-    u32 *g_cur_flags;                      /* 0x060 */
-    u32 *g_boot_pp;                        /* 0x064: 16 dwords */
-    u32 *g_pp;                             /* 0x068: 16 dwords */
-
-    u32 *g_res_tmp;                        /* 0x06C */
-    u32 *g_res_last_hr;                    /* 0x070 */
-    u32 *g_res_fallbacks;                  /* 0x074 */
-    u32 *g_req_msaa;                       /* 0x078 */
-    u32 *g_ir;                             /* 0x07C */
-    u32 *g_hy_va;                          /* 0x080 */
-    u32 *g_res_switches;                   /* 0x084 */
-    u32 *g_res_pending;                    /* 0x088 */
-    u32 *g_res_W;                          /* 0x08C */
-    u32 *g_res_H;                          /* 0x090 */
-    u32 *g_res_pitchW;                     /* 0x094 */
-    u32 *g_resolve_va;                     /* 0x098 */
-    u32  g_resolve_surf;                   /* 0x09C: address of g_resolve_surf */
-
-    u32  (*res_compute)(u32 mode);         /* 0x0A0 */
-    void (*gown_res_begin)(void);          /* 0x0A4 */
-    void (*gown_res_end)(u32 did_reset);   /* 0x0A8 */
-    u32  (*is_flip_pending)(void);         /* 0x0AC */
-    void (*block_vblank)(void);            /* 0x0B0 */
-    void (*hybrid_free)(void);             /* 0x0B4 */
-    void (*resolve_free)(void);            /* 0x0B8 */
-    void (*gsurf_mode_switch_free)(void);  /* 0x0BC */
-    void (*tile1080_apply)(void);          /* 0x0C0 */
-    void (*free_fb)(void);                 /* 0x0C4 */
-    s32  (*init_fb)(u32 *pp);              /* 0x0C8 */
-    u32  (*surfhelp)(void);                /* 0x0CC */
-    void (*set_video_mode)(const u32 *pp, u32 surfhelp); /* 0x0D0 */
-    void (*set_rt)(u32 depth_surf);        /* 0x0D4 */
-    void (*clear_bb)(void);                /* 0x0D8 */
-    void (*clear_front_buffers)(void);     /* 0x0DC */
-    void (*resolve_alloc)(void);           /* 0x0E0 */
-    void (*hybrid_alloc)(void);            /* 0x0E4 */
-    void (*aa1x_alloc)(void);              /* 0x0E8 */
-    void (*kickoff)(void);                 /* 0x0EC */
-    void (*waitstep)(void);                /* 0x0F0 */
-    u32  (*res_site_desc)(void);           /* 0x0F4 */
-    u32  (*arena_switch)(u32 w, u32 h);    /* 0x0F8 */
-    void (*release)(u32 obj);              /* 0x0FC */
-    void (*create_tex)(u32 w, u32 h);      /* 0x100 */
-    void (*get_surf_level)(u32 tex);       /* 0x104 */
-    void (*apply_sites_wp)(void);          /* 0x108 */
-};
+/* Defined in src/res_modes.c (included right after this file in occ.c). */
+extern u32 g_res_ms, g_res_bbcount, g_cur_physW, g_cur_physH, g_res_flags, g_cur_flags;
+extern u32 g_boot_pp[16], g_pp[16], g_res_tmp, g_res_last_hr, g_res_fallbacks;
+extern u32 g_req_msaa, g_ir, g_res_switches, g_res_pitchW;
+extern void res_compute(u32 mode_idx);
+extern u32  res_site_desc(void);
+extern void res_apply_sites_wp(u32 verify);
 
 #if defined(__i386__)
-_Static_assert(sizeof(struct res_sw_ctx) == 0x10C, "res_sw_ctx ABI size mismatch");
-#endif
-
-static u32 RES_SW_ATTR res_sw_diff(u32 *const *p, u32 n)
+#define RES_SW_THIS __attribute__((thiscall))
+static inline u32 RES_SW_ATTR res_d3d_is_flip_pending(void)
+{ return ((u32 (RES_SW_THIS *)(u32))0x18A1A0u)(RES_SW_D3D_MINIPORT); }
+static inline void RES_SW_ATTR res_d3d_block_vblank(void)
+{ ((void (PP_STD *)(void))0x181170u)(); }
+static inline void RES_SW_ATTR res_d3d_free_fb(void)
+{ ((void (RES_SW_THIS *)(u32))0x1888F0u)(RES_SW_D3D_DEV); }
+static inline s32 RES_SW_ATTR res_d3d_init_fb(u32 *pp)
+{ return ((s32 (RES_SW_THIS *)(u32, u32 *))0x1889F0u)(RES_SW_D3D_DEV, pp); }
+static inline u32 RES_SW_ATTR res_d3d_surfhelp(void)
+{ return ((u32 (PP_STD *)(u32))0x1811E0u)(RES_SW_D3D_DEV + 0x2168u); }
+static inline void RES_SW_ATTR res_d3d_set_video_mode(const u32 *pp, u32 sh)
 {
-    while (n--) {
-        if (*p[0] != *p[1])
-            return 1;
-        p += 2;
-    }
-    return 0;
+    ((void (RES_SW_THIS *)(u32, u32, u32, u32, u32, u32, u32, u32))0x18A018u)(
+        RES_SW_D3D_MINIPORT, pp[0], pp[1], pp[11], pp[10], pp[2], pp[12], sh);
 }
+static inline void RES_SW_ATTR res_d3d_set_rt(u32 depth_surf)
+{ ((void (PP_STD *)(u32, u32))0x1812C0u)(RES_SW_D3D_DEV + 0x2150u, depth_surf); }
+static inline void RES_SW_ATTR res_d3d_clear_bb(void)
+{ ((void (PP_STD *)(u32, u32, u32, u32, u32, u32))0x1830A0u)(0u, 0u, 3u, 0u, 0x3F800000u, 0u); }
+static inline void RES_SW_ATTR res_d3d_kickoff(void)
+{ ((void (RES_SW_THIS *)(u32))0x188180u)(RES_SW_D3D_DEV); }
+static inline void RES_SW_ATTR res_d3d_waitstep(void)
+{ ((void (PP_STD *)(void))0x187F50u)(); }
+static inline void RES_SW_ATTR res_d3d_release(u32 obj)
+{ ((void (PP_STD *)(u32))0x1849D0u)(obj); }
+static inline void RES_SW_ATTR res_d3d_create_tex(u32 w2, u32 h2)
+{ ((void (PP_STD *)(u32, u32, u32, u32, u32, u32, u32))0x180E60u)(w2, h2, 1u, 1u, 0x12u, 0u, 0x2E35ACu); }
+static inline void RES_SW_ATTR res_d3d_get_surf_level(u32 tex)
+{ ((void (PP_STD *)(u32, u32, u32))0x184B60u)(tex, 0u, 0x2E35B4u); }
+#endif
 
 struct res_pp_blk { u32 w[16]; };
 struct res_sf_blk { u32 w[6]; };
-static void RES_SW_ATTR res_sw_load_pp(const struct res_sw_ctx *c)
+static void RES_SW_ATTR res_sw_load_pp(void)
 {
-    u32 *pp = c->g_pp;
-    *(struct res_pp_blk *)pp = *(const struct res_pp_blk *)c->g_boot_pp;
-    pp[0x00 / 4] = *c->g_res_physW;
-    pp[0x04 / 4] = *c->g_res_physH;
-    pp[0x28 / 4] = *c->g_res_flags;
-    pp[0x0C / 4] = *c->g_res_bbcount;
-    pp[0x10 / 4] = *c->g_res_ms;
+    u32 *pp = g_pp;
+    *(struct res_pp_blk *)pp = *(const struct res_pp_blk *)g_boot_pp;
+    pp[0x00 / 4] = (u32)g_res_physW;
+    pp[0x04 / 4] = (u32)g_res_physH;
+    pp[0x28 / 4] = g_res_flags;
+    pp[0x0C / 4] = g_res_bbcount;
+    pp[0x10 / 4] = g_res_ms;
 }
 
 #define RES_GPU_IDLE_US 250000u /* 250 ms real wall time via calibrated pf_tsc_us */
@@ -511,8 +469,9 @@ void RES_SW_ATTR tb_program_flip_ring(u32 phys_h)
     tb_pgraph_surf_last = TB_PGRAPH_SURF;
 }
 
-void RES_SW_ATTR pp_tb_tick_c(u32 phys_h)
+void RES_SW_ATTR pp_tb_tick_c(void)
 {
+    u32 phys_h = g_cur_physH;
     u32 inf = TB_DEV_FPUT - TB_DEV_FGET;
     tb_pgraph_surf_last = TB_PGRAPH_SURF;
     if (inf < 8u && inf > tb_inflight_max) tb_inflight_max = inf;
@@ -545,19 +504,20 @@ void RES_SW_ATTR pp_tb_tick_c(u32 phys_h)
     }
 }
 
-u32 RES_SW_ATTR tb_skip_lim_c(u32 phys_h)
+u32 RES_SW_ATTR tb_skip_lim_c(void)
 {
     return tb_should_skip_lim(tb_on, set_fps, TB_DEV_NUMBUFS, (TB_MSTYPE & 0x3000u) != 0u,
-                              phys_h, TB_DEV_FPUT - TB_DEV_FGET, g_loading_seen);
+                              g_cur_physH, TB_DEV_FPUT - TB_DEV_FGET, g_loading_seen);
 }
 
+#if defined(__i386__)
 /* Flush + wait until PFIFO drained (Put == Get) and PGRAPH is idle (0xFD400700 == 0), bounded to 250 ms.
  * Returns 1 when idle, 0 on timeout (caller restores current mode state and retries). */
-int RES_SW_ATTR res_gpu_idle_c(const struct res_sw_ctx *c)
+int RES_SW_ATTR res_gpu_idle_c(void)
 {
-    volatile u32 *dev = RES_SW_U32P(c->d3d_dev);
+    volatile u32 *dev = RES_SW_U32P(RES_SW_D3D_DEV);
     u32 t0, cap = pf_tsc_us * RES_GPU_IDLE_US;
-    c->kickoff();
+    res_d3d_kickoff();
     t0 = pf_now();
     for (;;) {
         u32 put = dev[0];
@@ -567,18 +527,18 @@ int RES_SW_ATTR res_gpu_idle_c(const struct res_sw_ctx *c)
             return 1;
         if ((u32)(pf_now() - t0) >= cap)
             return 0;
-        c->waitstep();
+        res_d3d_waitstep();
     }
 }
 
 /* Halo window/title-safe globals, screen/depth/RT7 descriptors, quarter-size
  * texture (unless g_halo_noq) and the resolution site table. */
-void RES_SW_ATTR res_halo_apply_c(const struct res_sw_ctx *c)
+void RES_SW_ATTR res_halo_apply_c(void)
 {
     volatile u16 *win = (volatile u16 *)0x1F8C5C;
     volatile u32 *rh = (volatile u32 *)0x2E359C; /* 0:a0 1:a1 2:bb 3:dp 4:qtex 6:qsurf 21:dpa 22:rt7 */
-    u32 w = *c->g_res_W, h = *c->g_res_H, dev = c->d3d_dev;
-    u32 bb_sz = RES_SW_U32P(dev + 0x2160)[0];
+    u32 w = (u32)g_res_W, h = (u32)g_res_H;
+    u32 bb_sz = RES_SW_U32P(RES_SW_D3D_DEV + 0x2160u)[0];
     u32 sz, desc, dd, bb, dp, a;
 
     /* --- Halo fixups: window + title safe (3/40 .. 37/40 of each axis) */
@@ -593,21 +553,21 @@ void RES_SW_ATTR res_halo_apply_c(const struct res_sw_ctx *c)
     /* alias pitch from the REAL surface (1080: D3D picks pitch 10240, not
      * 1920*4 -> zoom/screen effects sheared at 1080i). With an MSAA resolve
      * target the aliases point at that 1x surface instead. */
-    sz = *c->g_resolve_va ? RES_SW_U32P(c->g_resolve_surf + 0x10)[0] : bb_sz;
+    sz = g_resolve_va ? g_resolve_surf[4] : bb_sz;
     if (sz != 0)
-        *c->g_res_pitchW = ((sz >> 24) + 1u) << 4; /* pitch/64 -> pixels (32bpp) */
+        g_res_pitchW = ((sz >> 24) + 1u) << 4; /* pitch/64 -> pixels (32bpp) */
 
     /* framebuffer alias descriptors */
-    desc = c->res_site_desc();
+    desc = res_site_desc();
     bb = rh[2];
     dp = rh[3];
 
     if ((a = rh[0]) != 0)
         RES_SW_U32P(a)[4] = desc;
 
-    dd = *c->g_res_depth_desc;
+    dd = g_res_depth_desc;
     if ((a = rh[1]) != 0) {
-        u32 dsz = RES_SW_U32P(dev + 0x21AC)[0];
+        u32 dsz = RES_SW_U32P(RES_SW_D3D_DEV + 0x21ACu)[0];
         RES_SW_U32P(a)[4] = desc;
         RES_SW_U32P(a)[1] = RES_SW_U32P(bb)[1]; /* data = backbuffer data */
 
@@ -619,7 +579,7 @@ void RES_SW_ATTR res_halo_apply_c(const struct res_sw_ctx *c)
         dd = desc;
         if (dsz != 0)
             dd = (dd & 0x00FFFFFFu) | (dsz & 0xFF000000u);
-        *c->g_res_depth_desc = dd;
+        g_res_depth_desc = dd;
     }
 
     if ((a = rh[21]) != 0) {
@@ -638,94 +598,93 @@ void RES_SW_ATTR res_halo_apply_c(const struct res_sw_ctx *c)
     }
 
     /* quarter-size effect texture: recreate at W/2 x H/2 (unless g_halo_noq) */
-    if (*c->g_halo_noq == 0 && c->arena_switch(w, h) == 0) {
-        if ((a = rh[6]) != 0) c->release(a);
-        if ((a = rh[4]) != 0) c->release(a);
+    if (g_halo_noq == 0 && arena_switch(w, h) == 0) {
+        if ((a = rh[6]) != 0) res_d3d_release(a);
+        if ((a = rh[4]) != 0) res_d3d_release(a);
         rh[4] = 0;
         rh[6] = 0;
-        c->create_tex(w >> 1, h >> 1);
-        if ((a = rh[4]) != 0) c->get_surf_level(a);
+        res_d3d_create_tex(w >> 1, h >> 1);
+        if ((a = rh[4]) != 0) res_d3d_get_surf_level(a);
     }
 
-    /* --- code/data sites (WP-off / CLI bracket stays in 32_res_switch.asm) */
-    c->apply_sites_wp();
+    /* --- code/data sites under CR0.WP off / CLI */
+    res_apply_sites_wp(0u);
 }
 
-void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
+void RES_SW_ATTR res_switch_c(u32 mode)
 {
-    u32 eff;
     u32 do_reset = 0;
     u32 sm;
 
-    *c->g_res_switch_mode = mode;
-    eff = c->res_compute(mode);
-    *c->g_res_did_reset = 0;
+    g_res_switch_mode = mode;
+    res_compute(mode);
+    g_res_did_reset = 0;
 
-    if (*c->g_force_reset != 0 || res_sw_diff(&c->g_res_ms, 2u)) {
+    if (g_force_reset != 0 || g_res_ms != g_cur_ms || g_res_bbcount != g_cur_bbcount) {
         do_reset = 1;
-    } else if (eff != *c->g_res_cur) {
+    } else if (mode != g_res_cur) {
         /* .changed: same frame buffers? -> skip the D3D reset */
-        do_reset = res_sw_diff(&c->g_res_physW, 3u);
-    } else if (eff == c->dyn_mode && *c->g_dyn_maxH != *c->g_cur_dynmax) {
+        do_reset = ((u32)g_res_physW != g_cur_physW || (u32)g_res_physH != g_cur_physH || g_res_flags != g_cur_flags);
+    } else if (mode == RES_SW_DYN_MODE && g_dyn_maxH != g_cur_dynmax) {
         /* Changing dynamic-resolution bounds requires a full reset. */
         do_reset = 1;
-    } else if (!(eff == c->dyn_mode && *c->g_dyn_H != *c->g_cur_dynH) &&
-               *c->arena_on == *c->arena_app) {
+    } else if (!(mode == RES_SW_DYN_MODE && g_dyn_H != g_cur_dynH) &&
+               arena_on == arena_app) {
         return;
     }
 
     /* --- flush + wait for GPU idle (on timeout, restore current mode and retry next Present) */
-    if (!res_gpu_idle_c(c)) {
-        (void)c->res_compute(*c->g_res_cur);
+    if (!res_gpu_idle_c()) {
+        res_compute(g_res_cur);
         if (++res_idle_retries <= 4u)
-            *c->g_res_pending = mode;
+            g_res_pending = mode;
         else
             res_idle_retries = 0;
         return;
     }
     res_idle_retries = 0;
-    c->gown_res_begin();
+    gown_res_begin();
 
     if (do_reset) {
         u32 saved_h;
         s32 hr;
         u32 depth;
-        u32 *pp = c->g_pp;
+        u32 *pp = g_pp;
 
-        *c->g_res_did_reset = 1;
-        res_sw_load_pp(c);
+        g_res_did_reset = 1;
+        res_sw_load_pp();
 
         /* let queued flips retire before the flip chain is torn down (#1171: drain both
          * D3D is_flip_pending and FPUT-FGET, wait one extra vblank edge so any active vblank
          * ISR NV_PGRAPH_INCREMENT finishes, and clear stale deferred FLIP_STALL bit). */
-        *c->g_res_tmp = 8;
-        while (c->is_flip_pending() != 0 ||
-               (s32)(RES_SW_U32P(c->d3d_dev + 0x2B60u)[0] - RES_SW_U32P(c->d3d_dev + 0x2518u)[0]) > 0) {
-            c->block_vblank();
-            if (--(*c->g_res_tmp) == 0)
+        g_res_tmp = 8;
+        while (res_d3d_is_flip_pending() != 0 ||
+               (s32)(RES_SW_U32P(RES_SW_D3D_DEV + 0x2B60u)[0] - RES_SW_U32P(RES_SW_D3D_DEV + 0x2518u)[0]) > 0) {
+            res_d3d_block_vblank();
+            if (--g_res_tmp == 0)
                 break;
         }
-        c->block_vblank();
-        RES_SW_U32P(c->d3d_dev + 0x000Cu)[0] &= ~0x100u;
+        res_d3d_block_vblank();
+        RES_SW_U32P(RES_SW_D3D_DEV + 0x000Cu)[0] &= ~0x100u;
 
-        c->hybrid_free();
-        c->resolve_free();
-        c->gsurf_mode_switch_free();
-        c->tile1080_apply();
+        hybrid_free();
+        resolve_free();
+        gsurf_mode_free_all();
+        tile1080_apply();
 
         /* #1335: release quarter-size effect texture BEFORE fb_pool_resize so its D3D contiguous
          * surface never pins upper 64 MB during a 720P -> 1080I pool grow (recreated in res_halo_apply_c). */
-        if (*c->g_halo_noq == 0 && *c->arena_on == 0) {
+        if (g_halo_noq == 0 && arena_on == 0) {
             volatile u32 *rh = RES_SW_U32P(0x2E359Cu);
             u32 qa;
-            if ((qa = rh[6]) != 0) c->release(qa);
-            if ((qa = rh[4]) != 0) c->release(qa);
+            if ((qa = rh[6]) != 0) res_d3d_release(qa);
+            if ((qa = rh[4]) != 0) res_d3d_release(qa);
             rh[4] = 0;
             rh[6] = 0;
         }
 
         /* --- frame buffers */
-        c->free_fb();
+        res_d3d_free_fb();
         fb_pool_resize(pp[0x04 / 4], pp[0x10 / 4]);
         /* 1080I: allocate flip surfaces 8 rows taller (1088); 1080I FIELD: 4 rows taller (544 = 34*16)
          * for NV2A 16-row PFB tile alignment and bottom-line wrap guard. */
@@ -734,32 +693,30 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
             pp[0x04 / 4] = 1088u;
         else if (saved_h == 540u)
             pp[0x04 / 4] = 544u;
-        hr = c->init_fb(pp);
+        hr = res_d3d_init_fb(pp);
         pp[0x04 / 4] = saved_h;
-        *c->g_res_last_hr = (u32)hr;
+        g_res_last_hr = (u32)hr;
 
         if (hr < 0) {
             /* OOM -> free partial allocation, then fall back to plain 720P */
-            c->free_fb();
+            res_d3d_free_fb();
             fb_pool_resize(720u, 0u);
-            (*c->g_res_fallbacks)++;
-            *c->g_req_msaa = 0;
-            *c->g_res_switch_mode = c->res_fallback_mode;
-            (void)c->res_compute(c->res_fallback_mode);
-            res_sw_load_pp(c);
-            (void)c->init_fb(pp);
+            g_res_fallbacks++;
+            g_req_msaa = 0;
+            g_res_switch_mode = RES_SW_FALLBACK_MODE;
+            res_compute(RES_SW_FALLBACK_MODE);
+            res_sw_load_pp();
+            (void)res_d3d_init_fb(pp);
         }
 
         /* --- video mode */
         if (!g_1080_enc_probed) {
             u32 enc = 0u;
             g_1080_enc_probed = 1u;
-            TB_AV_ENC_OPT(RES_SW_U32P(c->d3d_dev + 0x2308u)[0], 0x10u, 0u, &enc);
+            TB_AV_ENC_OPT(RES_SW_U32P(RES_SW_D3D_DEV + 0x2308u)[0], 0x10u, 0u, &enc);
             g_1080_enc_inv = res_field_inv_for_enc(enc);
         }
-#if defined(__i386__)
         res_install_field_hooks();
-#endif
         /* #1189: TILED 1920x544 + D3DPRESENTFLAG_FIELD (bit 24 = 0x01000000: halves Pitch at 0x18572E,
          * disables TV flicker filter via AvSendTVEncoderOption(0x0B, 0) at 0x185774, and syncs field
          * counter via AvSendTVEncoderOption(0x0F) at 0x185786). Clear bit 21 (0x200000) so single-field
@@ -767,13 +724,13 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
         g_1080_field_inv = g_1080_enc_inv;
         if (saved_h == 540u) {
             pp[0x04 / 4] = 1080u;
-            c->set_video_mode(pp, c->surfhelp());
+            res_d3d_set_video_mode(pp, res_d3d_surfhelp());
             pp[0x04 / 4] = 540u;
-            RES_SW_U32P(c->d3d_dev + 0x2510u)[0] =
-                (RES_SW_U32P(c->d3d_dev + 0x2510u)[0] | 0x01000000u) & ~0x00200000u;
-            RES_SW_U32P(c->d3d_dev + 0x2B28u)[0] = 0u;
+            RES_SW_U32P(RES_SW_D3D_DEV + 0x2510u)[0] =
+                (RES_SW_U32P(RES_SW_D3D_DEV + 0x2510u)[0] | 0x01000000u) & ~0x00200000u;
+            RES_SW_U32P(RES_SW_D3D_DEV + 0x2B28u)[0] = 0u;
         } else {
-            c->set_video_mode(pp, c->surfhelp());
+            res_d3d_set_video_mode(pp, res_d3d_surfhelp());
         }
         vbl_pll_valid = 0u;
 #ifdef TELEM
@@ -792,47 +749,48 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
         }
 
         /* --- render target = new back buffer + depth */
-        depth = (RES_SW_U32P(c->d3d_dev + 0x2198)[0] != 0)
-                    ? (c->d3d_dev + 0x219C)
+        depth = (RES_SW_U32P(RES_SW_D3D_DEV + 0x2198u)[0] != 0)
+                    ? (RES_SW_D3D_DEV + 0x219Cu)
                     : 0;
-        c->set_rt(depth);
-        c->clear_bb();
-        c->clear_front_buffers();
-        c->resolve_alloc();
-        c->hybrid_alloc();
+        res_d3d_set_rt(depth);
+        res_d3d_clear_bb();
+        dyn_clear_front_c();
+        resolve_alloc(pp[4]);
+        hybrid_alloc(g_ir, (u32)g_res_W, (u32)g_res_H);
 
-        *c->g_cur_physW = pp[0x00 / 4];
-        *c->g_cur_physH = pp[0x04 / 4];
-        *c->g_cur_flags = pp[0x28 / 4];
-        *c->g_cur_bbcount = pp[0x0C / 4];
-        *c->g_cur_ms = pp[0x10 / 4];
-        *c->g_cur_dynmax = *c->g_dyn_maxH;
+        g_cur_physW = pp[0x00 / 4];
+        g_cur_physH = pp[0x04 / 4];
+        g_cur_flags = pp[0x28 / 4];
+        g_cur_bbcount = pp[0x0C / 4];
+        g_cur_ms = pp[0x10 / 4];
+        g_cur_dynmax = g_dyn_maxH;
     } else {
         /* .halo */
-        if (*c->g_ir != 0) {
-            if (*c->g_hy_va == 0)
-                c->hybrid_alloc();
+        if (g_ir != 0) {
+            if (g_hy_va == 0)
+                hybrid_alloc(g_ir, (u32)g_res_W, (u32)g_res_H);
         } else {
-            c->hybrid_free();
+            hybrid_free();
         }
     }
 
-    c->aa1x_alloc();
-    res_halo_apply_c(c);
-    *c->g_cur_dynH = *c->g_dyn_H;
-    sm = *c->g_res_switch_mode;
-    *c->g_res_cur = sm;
-    (*c->g_res_switches)++;
-    c->gown_res_end(do_reset);
+    aa1x_alloc(g_ir);
+    res_halo_apply_c();
+    g_cur_dynH = g_dyn_H;
+    sm = g_res_switch_mode;
+    g_res_cur = sm;
+    g_res_switches++;
+    gown_res_end(do_reset);
     if (do_reset)
-        tb_program_flip_ring(*c->g_cur_physH);
+        tb_program_flip_ring(g_cur_physH);
 
     /* switching INTO 1080I sometimes leaves scan-out in a bad state;
      * schedule one forced full reset on the next present. */
-    if (do_reset && (*c->g_cur_physH == 1080u || *c->g_cur_physH == 540u)) {
-        u32 fr = (*c->g_force_reset == 0);
-        *c->g_force_reset = fr;
+    if (do_reset && (g_cur_physH == 1080u || g_cur_physH == 540u)) {
+        u32 fr = (g_force_reset == 0);
+        g_force_reset = fr;
         if (fr)
-            *c->g_res_pending = sm;
+            g_res_pending = sm;
     }
 }
+#endif

@@ -165,34 +165,34 @@ u32 GC_FAST ui_opts_save(u32 w)
 
 /* does res_compute keep this AA type (an ini value) in the effective mode eff? 1080-class physical height has no D3D AA (SEAM is valid there);
  * supersample types only in the direct (non-IR) modes (was aa_ok, 30_res_modes.asm) */
-static u32 ui_aa_ok(u32 ini, u32 eff, const u32 *rm, const u8 *ss)
+static u32 ui_aa_ok(u32 ini, u32 eff)
 {
     if (ini == 0) return 1;                         /* (callers pass aa_p2i[position < UI_AA_N]: ini is always < UI_AA_N) */
     if (ini == UI_AA_SEAM) return 1;                /* every mode, 1080I included */
-    if (rm[eff * UI_RM_STRIDE + UI_RM_H] >= 1080 || eff == 7u) return 0;
-    if (ss[ini] == 0) return 1;
-    return rm[eff * UI_RM_STRIDE + UI_RM_IR] == 0;
+    if (res_modes[eff * UI_RM_STRIDE + UI_RM_H] >= 1080 || eff == 7u) return 0;
+    if (ms_ss[ini] == 0) return 1;
+    return res_modes[eff * UI_RM_STRIDE + UI_RM_IR] == 0;
 }
 
 /* The AA skip. Spinner values are display positions (aa_p2i -> ini value). If the focused row is one of the three ANTI-ALIASING rows and the
  * spinner shows an AA type that res_compute would clamp in that row's resolution mode, move on to the next valid entry in the direction the
  * player was turning (wraps; entry 0 OFF is always valid). Runs every frame the row is focused, so the native spinner never rests on an
  * unusable entry. Called with the row's option index r (not a link). */
-static __attribute__((noinline)) void ui_aa_skip(u32 r, u32 sp, const u32 *rm, const u8 *ss)
+static __attribute__((noinline)) void ui_aa_skip(u32 r, u32 sp)
 {
     u32 a = r - O_MSAA_MENU, res, eff, cur, prev, n;
     s32 dir;
     static const u8 ui_res_l2m[4] = { 2u, 3u, 4u, 7u };
     if (a >= UI_AA_ROWS) return;                    /* (a row below the first AA row wraps to a huge number) */
     res = ui_res_l2m[*aa_row_res[a] & 3u];          /* list_res 0..3 -> res_modes 2,3,4,7 (1080I FIELD) */
-    eff = rm[res * UI_RM_STRIDE + UI_RM_EFF];
+    eff = res_modes[res * UI_RM_STRIDE + UI_RM_EFF];
     if (*aa_row_dyn[a]) eff = UI_DYN_MODE;         /* (every row has one, #514) */   /* DYNAMIC RESOLUTION on for this map type -> mode 6 */
     cur = W16(sp, 0x3C);                            /* value now */
     if (cur >= UI_AA_N) return;
     prev = aa_prev[a];                              /* value last frame (0xFF = first focus since the page opened) */
     if (prev == 0xFFu) {                            /* first focus, nobody turned it yet: an invalid stored value goes to res_compute's own */
-        if (!ui_aa_ok(aa_p2i[cur], eff, rm, ss)) {  /* clamp target, so what is shown, saved and played agree */
-            if (rm[eff * UI_RM_STRIDE + UI_RM_H] >= 1080 || eff == 7u) cur = 0;   /* 1080-class: no AA (OFF, position 0) */
+        if (!ui_aa_ok(aa_p2i[cur], eff)) {          /* clamp target, so what is shown, saved and played agree */
+            if (res_modes[eff * UI_RM_STRIDE + UI_RM_H] >= 1080 || eff == 7u) cur = 0;   /* 1080-class: no AA (OFF, position 0) */
             else cur = aa_i2p[1];                   /* supersample in an IR mode: res_compute plays 2X multisample */
         }
     } else {
@@ -200,7 +200,7 @@ static __attribute__((noinline)) void ui_aa_skip(u32 r, u32 sp, const u32 *rm, c
         if (cur > prev) { if (prev == 0 && cur == UI_AA_N - 1) dir = -1; }   /* up - but last entry after 0 is a wrap backward */
         else if (cur < prev) { if (cur != 0 || prev != UI_AA_N - 1) dir = -1; }   /* down - but 0 after the last entry is a wrap forward */
         for (n = UI_AA_N; n; n--) {                 /* at most one lap (entry 0 is always valid) */
-            if (ui_aa_ok(aa_p2i[cur], eff, rm, ss)) goto done;   /* (cur is the display position, aa_ok takes the ini value) */
+            if (ui_aa_ok(aa_p2i[cur], eff)) goto done;   /* (cur is the display position, aa_ok takes the ini value) */
             cur += (u32)dir;
             if ((s32)cur < 0) cur = UI_AA_N - 1;
             if (cur >= UI_AA_N) cur = 0;
@@ -248,7 +248,7 @@ static void ui_edit_list(u32 w)
 }
 
 /* gdi fn 2 on a mod page: help line = help_base[page][focused row] + spinner value, after the AA skip */
-static void ui_help(u32 w, const u32 *rm, const u8 *ss)
+static void ui_help(u32 w)
 {
     s32 pg = ui_page_of(w);
     u32 row, foc, idx = 0, sp, help, d;
@@ -294,7 +294,7 @@ static void ui_help(u32 w, const u32 *rm, const u8 *ss)
             W16(sp, 0x3C) = (u16)v;
             help += ud_help_off(v);
         } else {
-            ui_aa_skip(r, sp, rm, ss);              /* AA rows skip entries the mode can't use (a link / action row is no AA row: it returns) */
+            ui_aa_skip(r, sp);                      /* AA rows skip entries the mode can't use (a link / action row is no AA row: it returns) */
             ui_tfilt_skip(r, sp);                   /* #1374: ANISO/TEX FILTER lock out when ADAPTIVE QUALITY is ON */
             ui_fps_skip(r, sp);                     /* #1189: FPS locks to 60 in 1080I FIELD */
             help += W16(sp, 0x3C);
@@ -304,11 +304,11 @@ static void ui_help(u32 w, const u32 *rm, const u8 *ss)
     if (d) W16(d, 0x40) = (u16)help;                /* string index */
 }
 
-/* the gdi fn 2 dispatcher (stub gdi2_dispatch in 20_menu.asm: push ms_ss, res_modes, ECX) */
-void GC_STD ui_gdi2(u32 w, const u32 *rm, const u8 *ss)
+/* direct gdi fn 2 entry (GDI_TABLE slot 2, 0x208938): engine calls fn(ECX = widget), ret */
+void GC_FAST ui_gdi2(u32 w)
 {
     if (W32(w, 0) == g_edit_list_tag) ui_edit_list(w);
-    else ui_help(w, rm, ss);
+    else ui_help(w);
 }
 
 /* event fn 87 (#802, D-arch-284): YES in the EXIT GAME confirm (the engine's slot 87 was the demos launch flag; ui_inject points it here). Engine

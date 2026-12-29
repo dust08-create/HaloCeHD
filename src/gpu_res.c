@@ -67,14 +67,19 @@ u32 loading_tick(void)
     return 1;
 }
 
-/* after every Present, with this frame's seen flag still set. Returns 1 when the override ended: the stub requests the map's mode
- * (res_request_for_map) with the override already off. */
+/* after every Present, with this frame's seen flag still set. Returns 1 when the override ended. */
 u32 loading_present(void)
 {
     u32 end = g_loading_override && !g_loading_seen;
     if (end) { g_loading_override = 0; g_force_plain = 0; }
     g_loading_seen = 0;
     return end;
+}
+
+extern void res_request_for_map(void);
+void loading_present_and_req(void)
+{
+    if (loading_present()) res_request_for_map();
 }
 
 /* ---------------------------------------------------------------------------

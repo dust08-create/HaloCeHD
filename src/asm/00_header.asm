@@ -10,7 +10,6 @@
 %define KERNEL_BASE             0x80010000
 %define OCC_HYB                         ; #1206 Slice A: culler hybrid V1 in all flavours (src/occ_hyb.c; occ.c defines the same)
 %define ORDINAL_HalWriteSMBusValue      0x32
-%define ORDINAL_MmAllocateContiguous    0xA6
 %define ORDINAL_HalReturnToFirmware     0x31   ; 49 (v1 misnamed this MmQueryStatistics)
 %define ORDINAL_MmQueryStatistics       0xB5   ; 181
 
@@ -82,8 +81,7 @@
 %define g_screen_bounds_0       0x2FC6F4
 %define g_screen_bounds_1       0x2FC6F8
 
-; gpu_own.c regions from asm (values = src/gpu_own.c GOR_* / GO_*; the emu_gown.py check of each site's region id was deleted, D-proc-116).
-; GOWN_B region / GOWN_E region, classes: every register and EFLAGS kept (gown_ab / gown_ae, 34_msaa_resolve.asm).
+; gpu_own.c regions from asm (values = src/gpu_own.c GOR_* / GO_*).
 GOR_MARK    equ 5
 GOR_RESOLVE equ 16
 GOR_SHOT    equ 21
@@ -97,17 +95,17 @@ GO_VS       equ 0x40
 GO_TEX      equ 0x80
 GO_KEEPRT   equ 0x100
 GO_COPY     equ GO_DEFER | GO_RS | GO_PS | GO_VS | GO_TEX     ; D3D's AA-copy protocol (save 0x184E50 .. restore 0x184FE0)
-%macro GOWN_B 1
-    push    %1
-    call    gown_ab
-%endmacro
-%macro GOWN_E 2
-    push    %2
-    push    %1
-    call    gown_ae
-%endmacro
 
-; D3D Functions
+; D3D / Game Addresses shared by remaining ASM files
+%define D3D_DEV                 0x18F800
+%define D3D_KICKOFF             0x188180
+%define D3D_WAITSTEP            0x187F50
+%define D3D_RELEASE             0x1849D0
+%define D3D_STATE_SAVE          0x184E50
+%define D3D_AACOPY_SETUP        0x184D80
+%define D3D_STATE_RESTORE       0x184FE0
+%define D3D_STARTPUSH           0x188660
+%define MAP_TYPE_ADDR           0x2DEA24
 %define D3D_SetViewport         0x1817F0
 %define d3d_draw_textured_quad  0x697C0
 

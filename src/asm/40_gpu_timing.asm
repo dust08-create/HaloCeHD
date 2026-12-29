@@ -250,7 +250,7 @@ hyb_p0:                                       ; right before D3D_PRESENT (after 
     je      .n
     pushad
     call    occ_xsave
-    push    dword [g_res_pending]
+    push    dword [OCC_g_res_pending]
     call    OCC_hyb_present
     add     esp, 4
     call    occ_xrest
@@ -277,7 +277,15 @@ gm_wb:
     popad
     popfd
 %endif
-    call    hy_rtt_begin                      ; governor 3D into the hybrid temp (before window begin sets the target)
+    cmp     dword [OCC_g_hy_va], 0            ; governor 3D into the hybrid temp (before window begin sets the target)
+    je      .nrtt
+    pushad
+    cld
+    call    occ_xsave
+    call    OCC_hy_rtt_begin
+    call    occ_xrest
+    popad
+.nrtt:
     pushfd                                    ; C (src/gpu_timing.c gm_wb_c): g_wb_flag = 1, and while the arena is in
     cld                                       ; force re-arm the water ripple flag (RT 2..5 share RT 6's memory);
     push    eax                               ; every register and EFLAGS kept for the stock window begin
@@ -512,8 +520,8 @@ gm_post:
     call    OCC_gm_seam_vis_c                 ; vis (src/gpu_timing.c): the stats overlay shows SEAM's ms
     push    eax                               ; (st_lv DETAILED / DEV, or set_pstats; FPS-only level: no SEAM field)
     push    dword [g_gcal]
-    push    dword [g_res_H]
-    push    dword [g_res_W]
+    push    dword [OCC_g_res_H]
+    push    dword [OCC_g_res_W]
     call    OCC_fa_s_seam                     ; seam_post(W, H, gcal, vis) via its attribution stub (fa.c SEAM)
     add     esp, 16
 .nsm:
@@ -523,8 +531,8 @@ gm_post:
                                               ; Read-only on Halo's targets: no depth bound, Z / stencil off.
     je      .nbu
     push    dword [g_gcal]
-    push    dword [g_res_H]
-    push    dword [g_res_W]
+    push    dword [OCC_g_res_H]
+    push    dword [OCC_g_res_W]
     call    OCC_burst_post
     add     esp, 12
 .nbu:

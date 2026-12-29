@@ -48,6 +48,7 @@ telem_boot:                                   ; kernel_init: addresses the C sid
     mov     dword [edi + 84], g_tl_memcyc
     mov     dword [edi + 88], OCC_dev_last
     mov     dword [OCC_slw_fn], slow_rpt      ; C region points (helpers.h rt_tsc, fa.c thunks)
+    mov     dword [OCC_rt74_tex_fn], rt74_tex ; screen_tex_hook probe (gpu_resolve.c)
     mov     edi, OCC_t0d_src                  ; (T0d-2): vblank time / period, burn, fps target for src/dev/t0d.c
     mov     dword [edi + 0], g_vbl_tsc
     mov     dword [edi + 4], g_vbl_per
@@ -405,7 +406,7 @@ telem_file_tick:
     mov     byte [OCC_telem_apply_req], 0
     TL_AT   8
     pushad
-    call    res_request_for_map
+    call    OCC_res_request_for_map
     inc     dword [OCC_telem_applied]
     popad
     TL_AT   0

@@ -81,7 +81,7 @@ ui_map_load_hook:
     pushfd
     cmp     byte [0x2DE9C0], 0            ; previous map loaded?
     je      .skip_gpu_idle
-    call    res_gpu_idle                  ; drain GPU before freeing MEM_LIFE_MAP DMA/culler pools
+    call    OCC_res_gpu_idle_c            ; drain GPU before freeing MEM_LIFE_MAP DMA/culler pools
 .skip_gpu_idle:
     call    OCC_pp_ip_map_teardown        ; #1344: reset ip_pools state
     call    OCC_mem_map_end               ; #1360: release ALL MEM_LIFE_MAP elastic clients cleanly across map loads
@@ -100,15 +100,15 @@ ui_map_load_hook:
     call    OCC_mem_tag_tail_register     ; #1293 S1: reclaim [used_end .. g_tag_cache_base + 22 MiB)
 .skip_tag_tail:
     call    OCC_ui_inject                     ; the tag injection (src/ui_inject.c)
-    call    res_request_for_map               ; SP/MP resolution per map
+    call    OCC_res_request_for_map           ; SP/MP resolution per map
     popfd
     popad
     jmp     [ui_map_load_ret]
 ui_map_load_ret: dd 0
 
 ; ---------------------------------------------------------------------------
-; the menu events are src/ui_menu.c (#413, slice U3 of #55). Event fn 3 (mod_opts_init) is the engine's EVT table entry itself: OCC_ui_opts_init
-; (a GC_FAST function, ret 4, patch table 11). The two stubs below keep what stays asm: the save's three asm calls and the gdi fn's arguments.
+; the menu events are src/ui_menu.c (#413, slice U3 of #55). Event fn 3 (OCC_ui_opts_init) and
+; GDI fn 2 (OCC_ui_gdi2) are direct engine table entries in image.tsv.
 ; ---------------------------------------------------------------------------
 
 ; event fn 4: save this page's spinner values (A = accept + back). ECX = menu widget instance.
@@ -117,20 +117,11 @@ mod_opts_save:
     call    OCC_ui_opts_save
     test    eax, eax
     jz      .done
-    call    res_request_for_map               ; apply resolution now
+    call    OCC_res_request_for_map           ; apply resolution now
     mov     dword [g_ini_dirty], 1            ; save D:\halo_hd.ini
     call    shot_opt_saved                    ; CUSTOM screenshot keys -> capture
 .done:
     mov     al, 1
     ret     4
-
-; gdi fn 2 dispatcher (ECX = widget instance): profile edit list -> description remap, mod pages -> help line = help_base[page][focused row]
-; + spinner value, with the AA skip. res_modes and ms_ss (30_res_modes.asm) are the AA skip's data; ui_gdi2 is stdcall (pops the 12 B).
-gdi2_dispatch:
-    push    ms_ss
-    push    res_modes
-    push    ecx
-    call    OCC_ui_gdi2
-    ret
 
 ; ############################################################################

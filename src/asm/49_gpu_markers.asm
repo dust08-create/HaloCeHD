@@ -2,6 +2,7 @@
 ; equates, and data labels for src/gpu_markers.c (#55 ASM->C migration).
 ; All 6 raw rdtsc sites moved to pf_now() in src/gpu_markers.c.
 ; ---------------------------------------------------------------------------
+OVL_SLOT0 equ 0x700 ; report slot registry: 40_gpu_timing.asm
 HY_SLOT0 equ 0x710  ; report slot registry: 40_gpu_timing.asm
 PP_SLOT0 equ 0x720  ; report slot registry: 40_gpu_timing.asm
 LM_SLOT0 equ 0x44E  ; report slot registry: 40_gpu_timing.asm
@@ -35,9 +36,7 @@ lim_wrap:
     push    eax
     push    ecx
     push    edx
-    push    dword [g_cur_physH]
     call    OCC_tb_skip_lim_c
-    add     esp, 4
     test    eax, eax
     pop     edx
     pop     ecx
@@ -234,7 +233,7 @@ gm_ctx:
     dd g_gmark                                ; 0x040
     dd g_gm_cheap                             ; 0x044
     dd g_gm_kick                              ; 0x048
-    dd g_ovl_iss                              ; 0x04C
+    dd OCC_g_ovl_iss                          ; 0x04C
     dd g_hy_iss                               ; 0x050
     dd hy_open                                ; 0x054
     dd g_pp_iss                               ; 0x058
