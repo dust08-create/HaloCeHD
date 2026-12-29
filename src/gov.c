@@ -1298,8 +1298,10 @@ static s32 gg_step(u32 frame_tsc)
     g_cpu_bound = gov_busy > 950u && gov_ema * 100u > cap * 105u ? 1u : 0u;
     allow = 0;
     if (g_popts_eff & GG_POPT_LTRI) allow |= 2u;
-    if (g_popts_eff & GG_POPT_GOV)
-        allow |= 4u | 16u | 64u | 128u | GBIT(GL_WLDN) | GBIT(GL_TFILT); /* #1374: folded into ADAPTIVE QUALITY */
+    if (g_popts_eff & GG_POPT_GOV) {
+        allow |= 4u | 16u | 64u | 128u | GBIT(GL_WLDN);
+        allow |= GBIT(GL_TFILT) & (0u - (u32)(set_aniso == 0u)); /* #1190: static 1X..8X overrides ONLY GL_TFILT */
+    }
     steps = 0;
     {
         u32 ok_pend = (u32)(g_res_pending == 0xFFFFFFFFu) & (u32)(!g_dyn_test);
@@ -1334,9 +1336,9 @@ static s32 gg_step(u32 frame_tsc)
     g_lgt_live = gov_lv[1] < 2u ? 1u : 0u;
     g_gov_lv = gov_lv[2] > 4u ? 4u : gov_lv[2];
     {
-        /* #1393: unified branchless adaptive/manual sync (manual set_aniso 0..3 == rungs 3..0) */
-        u32 m = -(u32)((gov_allow & GBIT(GL_TFILT)) != 0u);
-        tfl_sync_rung((u8)((gov_lv[GL_TFILT] & m) | ((3u - (set_aniso & 3u)) & ~m)));
+        /* #1393/#1190: unified branchless adaptive/static sync (0=ADAPTIVE, 1..4=static 1X..8X -> rungs 3..0) */
+        u32 m = 0u - (u32)((gov_allow & GBIT(GL_TFILT)) != 0u);
+        tfl_sync_rung((u8)((gov_lv[GL_TFILT] & m) | ((u32)tfl_aniso_to_rung(set_aniso) & ~m)));
     }
     wldn_p4_set_gov((u8)gov_lv[GL_WLDN]);
     h = 0xFFFFFFFFu;

@@ -635,8 +635,11 @@ func TestGovV2WeightsAndFieldDynRes(t *testing.T) {
 		}
 	}
 
-	// Verify #1190 UI simplification in src/ui_opts.c: DYNAMIC RESOLUTION submenu + min/max retired,
-	// single DYNAMIC RES: toggle lives as row 4 on RESOLUTION page.
+	// Verify #1190 UI simplification in src/ui_opts.c, src/ui_menu.c, and src/gov.c:
+	// - DYNAMIC RESOLUTION submenu + min/max remain retired (UI_PAGE_COUNT=8, UI_ROOT_N=6)
+	// - RESOLUTION page holds all 6 rows (RES Menu/SP/MP + DYN Menu/SP/MP)
+	// - O_ANISO is always clickable (ui_tfilt_skip deleted), list_aniso has ADAPTIVE + 1X/2X/4X/8X,
+	//   and static set_aniso != 0 disables ONLY GL_TFILT in src/gov.c while keeping other AQ knobs live.
 	uiOpts, err := os.ReadFile(filepath.Join(srcDir, "ui_opts.c"))
 	if err != nil {
 		t.Fatal(err)
@@ -645,16 +648,31 @@ func TestGovV2WeightsAndFieldDynRes(t *testing.T) {
 	for _, mustHave := range []string{
 		`#define UI_PAGE_COUNT   8u`,
 		`#define UI_ROOT_N       6u`,
-		`s_lbl_dyn_sp[] UI_A2 = "DYNAMIC RES:"`,
-		`{ s_pg_res, H_LK1, 4, { O_RES_MENU, O_RES_SP, O_RES_MP, O_DYN_SP, 0, 0, 0 } }`,
+		`UI_LIST(list_aniso, 4, s_off, s_2x, s_4x, s_8x);`,
+		`{ s_pg_res, H_LK1, 6, { O_RES_MENU, O_RES_SP, O_RES_MP, O_DYN_MENU, O_DYN_SP, O_DYN_MP, 0 } }`,
+		`set_dyn = (i == 2u) ? set_dyn_menu : i ? set_dyn_mp : set_dyn_sp;`,
 	} {
 		if !strings.Contains(uiSrc, mustHave) {
-			t.Fatalf("src/ui_opts.c missing expected #1190 menu simplification: %s", mustHave)
+			t.Fatalf("src/ui_opts.c missing expected #1190 menu config: %s", mustHave)
 		}
 	}
 	for _, mustNotHave := range []string{"s_pg_dyn", "list_dmax", "list_dmin", "dynres_max", "dynres_min"} {
 		if strings.Contains(uiSrc, mustNotHave) {
 			t.Fatalf("src/ui_opts.c still contains retired DynRes submenu/slider symbol: %s", mustNotHave)
 		}
+	}
+	uiMenu, err := os.ReadFile(filepath.Join(srcDir, "ui_menu.c"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(uiMenu), "ui_tfilt_skip") {
+		t.Fatalf("src/ui_menu.c still contains ui_tfilt_skip (O_ANISO must always be clickable)")
+	}
+	govSrc, err := os.ReadFile(filepath.Join(srcDir, "gov.c"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(govSrc), `allow |= GBIT(GL_TFILT) & (0u - (u32)(set_aniso == 0u));`) {
+		t.Fatalf("src/gov.c missing branchless set_aniso==0 gate on GBIT(GL_TFILT)")
 	}
 }

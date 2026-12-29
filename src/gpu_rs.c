@@ -139,10 +139,10 @@ TFL_GRO void tfl_res_sync(void)
 }
 
 #ifdef H7_TFL_HOSTTEST
-/* Hosttest alias matching gov.c's manual set_aniso (0..3 -> rungs 3..0) mapping. */
+/* Hosttest alias matching gov.c's set_aniso (0=OFF/1X fallback, 1=2X, 2=4X, 3=8X -> rungs 3..0) mapping. */
 static inline void tfl_sync_manual(u8 aniso_idx)
 {
-    tfl_sync_rung((u8)(3u - (aniso_idx & 3u)));
+    tfl_sync_rung(tfl_aniso_to_rung(aniso_idx));
 }
 #endif
 
