@@ -17,7 +17,8 @@ OCC_HOT_BEGIN                              /* #1206 Slice D: -O2 up to the end o
  * ------------------------------------------------------------------------------------ */
 #define MAXR 1024
 struct range { u16 *idx; u32 ntri; const u8 *vb; u32 stride; u32 vcount; u16 *cidx; u32 cn; };
-static struct range rng[MAXR];
+_Static_assert(sizeof(struct range) * MAXR <= HIZ_CACHE_FXS_OFF, "rng fits occ_v2_cache");
+static struct range *rng;
 static u32 nrng;
 static u8 occ_rng_alpha[MAXR];            /* the range's shader is alpha tested (SEAM leaves those to stage 5) */
 struct ulog { u16 *p; u16 a, b, c, pad; };
@@ -30,7 +31,7 @@ void occ_bsp_range(u16 *idx, u32 ntri, const u8 *vb, u32 stride, u32 alpha)
 {
     CV_SCOPE(CV_WALK);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
     T0D_EV(2);
-    if (!occ_valid || !idx || !vb) return;
+    if (!occ_valid || !idx || !vb || !rng) return;
     if (nrng < MAXR) {
         rng[nrng].idx = idx; rng[nrng].ntri = ntri; rng[nrng].vb = vb; rng[nrng].stride = stride; rng[nrng].vcount = occ_vcount; rng[nrng].cidx = 0; rng[nrng].cn = 0;
         occ_rng_alpha[nrng] = alpha != 0;
@@ -336,7 +337,7 @@ void occ_cull_ranges(void)
 #ifdef OCC_HYB
     hyb_late_poll();                      /* a late GPU depth landed by now? (telemetry) */
 #endif
-    if (!occ_valid || !occ_log || occ_early) return;          /* done before BSP1 */
+    if (!occ_valid || !occ_log || occ_early || !rng) return;          /* done before BSP1 */
     if (occ_mism != occ_mism0 || occ_chk_i != nrng) return;   /* BSP1 drew other ranges: don't touch */
     if (occ_log_n == 0) log_ib = DYN_IB;
     else if (DYN_IB != log_ib) return;
@@ -371,11 +372,23 @@ u8 g_seam_occ;                                    /* the GEAA force was applied:
 extern u8 set_occ, g_seam_menu;
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")
+static void occ_cull_bind_rng(void *p)
+{
+    if (!p) {
+        rng = 0; nrng = 0; occ_early = 0;
+#ifdef OCC_HYB
+        hyb_snap_invalidate();
+#endif
+        return;
+    }
+    if (!rng) memset(p, 0, MAXR * (u32)sizeof(struct range));
+    rng = (struct range *)p;
+}
 void occ_on_tick(void)
 {
-    if (*(volatile u16 *)STK_MAP_TYPE == 2u) { g_occ_on = 0; g_occ_last = 0xFFu; return; }
+    if (*(volatile u16 *)STK_MAP_TYPE == 2u) { g_occ_on = 0; g_occ_last = 0xFFu; (void)hiz_v2_mem_sync(0u, 0u, 0u); return; }
     if (g_seam_menu) { g_occ_on = 2; g_seam_occ = 1; g_occ_last = set_occ; return; }
-    if (set_occ != g_occ_last || g_seam_occ) { g_occ_last = set_occ; g_seam_occ = 0; g_occ_on = set_occ ? 2u : 0u; }
+    if (set_occ != g_occ_last || g_seam_occ) { g_occ_last = set_occ; g_seam_occ = 0; g_occ_on = set_occ ? 2u : 0u; if (!g_occ_on) (void)hiz_v2_mem_sync(0u, 0u, 0u); }
 }
 #pragma GCC pop_options
 

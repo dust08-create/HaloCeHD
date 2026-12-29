@@ -127,7 +127,7 @@ static void occ_level_mem_init(void)
             .pf_stage = PQ_CULL_RBC_MISS, .domain = GOV_DOM_CPU_CACHE, .base_prio = 140u, .reserved = { 0, 0, 0 }
         };
         (void)mem_bind_client(&occ_h_rbc, &d);
-    } else (void)mem_need(&occ_h_rbc, occ_h_rbc.granted_bytes);
+    } else (void)mem_need(&occ_h_rbc, ((u32)sizeof(struct rbox) << occ_rb_bits) + (VT_N * (u32)sizeof(struct vte)));
     if (!occ_rbc_aux) {
         static const mem_client_desc_t d = {
             .contract = {
@@ -327,6 +327,7 @@ static u32 range_class(const float *b)
     if (n) return n == 1u;                              /* 1: wholly behind the camera; 2: crosses the near plane */
     x0 = o[0]; y0 = o[1]; x1 = o[2]; y1 = o[3]; qf = o[5];
     rtype = 1;
+    if (!hiz_v2_query_occ_box(x0, y0, x1, y1, o[4])) return 1;
     if (box_hidden0(x0, y0, x1, y1, o[4])) return 1;
     if (!hiz_ok) return 0;
     if (x0 < -2.0f || y0 < -2.0f || x1 > (float)OW + 2.0f || y1 > (float)OH + 2.0f) return 0;   /* (keep per-tri frustum culling) */
@@ -342,7 +343,7 @@ static void cull_early_impl(void)
 {
     u32 t0 = PF_R0(CULL), r, i, ib, d;
     occ_early = 0;
-    if (!occ_valid || !occ_log || !occ_cbuf) return;
+    if (!occ_valid || !occ_log || !occ_cbuf || !rng) return;
     if (occ_mism != occ_mism0) return;
     ib = DYN_IB;
     if (!ib || (ib & 1)) return;
@@ -517,7 +518,7 @@ s32 occ_sub(const u16 *idx, u32 ntri)
     CV_SCOPE(CV_SUB);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
     u32 k, m;
     T0D_EV(16);
-    if (!occ_early) return -1;
+    if (!occ_early || !rng) return -1;
     k = hslot(idx);
     for (m = 0; m < (1u << HBITS); m++, k = (k + 1) & ((1u << HBITS) - 1)) {
         u32 e = htab[k];

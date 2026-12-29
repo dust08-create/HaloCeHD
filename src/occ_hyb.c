@@ -228,15 +228,21 @@ static void hy_rows_of(const struct hy_cam *c)
 
 /* ---- occluder snapshot (occ_restore, before nrng = 0; rng[] untouched until next frame's walk) ---- */
 static u32 hy_n, hy_snap_fno, hy_snap_ib, hy_snap_map, hy_snap_win, hy_snap_ok, hy_ntri;
-static inline u32 hy_use(u32 r) { return !occ_rng_alpha[r] && rng[r].vb && (rng[r].cidx ? rng[r].cn : rng[r].ntri); }
+static inline u32 hy_use(u32 r) { return rng && !occ_rng_alpha[r] && rng[r].vb && (rng[r].cidx ? rng[r].cn : rng[r].ntri); }
 static inline const u16 *hy_ix(u32 r) { return rng[r].cidx ? rng[r].cidx : rng[r].idx; }
 static inline u32 hy_nt(u32 r) { return rng[r].cidx ? rng[r].cn : rng[r].ntri > 20000u ? 20000u : rng[r].ntri; }
+
+void hyb_snap_invalidate(void)
+{
+	hy_snap_ok = 0u;
+	hy_n = 0u;
+}
 
 void hyb_snap(void)
 {
 	CV_SCOPE(CV_HYB);
 	u32 r, nt = 0;
-	if (!hyb_on || !nrng) return;
+	if (!hyb_on || !nrng || !rng) return;
 	hy_snap_ok = 0;
 	if (!hy_primary || !log_ib || DYN_IB != log_ib) return;
 	for (r = 0; r < nrng; r++) if (hy_use(r)) nt += hy_nt(r);
@@ -252,7 +258,7 @@ void hyb_snap(void)
 __attribute__((target("no-sse,no-mmx"))) void hyb_snap_flush(void)
 {
 	u32 r, nt = 0;
-	if (!hy_snap_ok) return;
+	if (!hy_snap_ok || !rng) return;
 	for (r = 0; r < hy_n; r++) { rng[r].cidx = 0; rng[r].cn = 0; }
 	for (r = 0; r < hy_n; r++) if (hy_use(r)) nt += hy_nt(r);
 	hy_ntri = nt;
@@ -1333,6 +1339,7 @@ u32 hyb_collect(void)
 		hy_collect_zb(hp.k, occ_zb, hiz, hizx, zx0, zx1);
 	}
 	zb_clr = occ_zb; occ_zb_dirty = 0; hiz_ok = 1;
+	hiz_v2_ingest_zb(occ_zb);
 	hyb_used = 1; HY_ST_INC(H_USED); hy_code(HC_USED);
 	if (hp.scn_ok) { hyb_scn_used = 1; HY_ST_INC(H_SCN_USED); }   /* #1206 Slice B: occ_scen_raster only builds the hi-Z */
 	hy_rb_cyc = PF_CLOSE(CULL_HYB, t0);

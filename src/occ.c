@@ -26,6 +26,7 @@ typedef int s32;
 typedef short s16;
 #include "helpers.h"
 #include "memory.h"                      /* L1 memory manager runtime contract (#477) */
+#include "occ_hiz_v2.h"                  /* #1376 Slice 1: Tier-3 5-level D16 Max-Z Hi-Z pyramid */
 #include "stock/stock.h"                 /* STK_MAP_TYPE (occ_on_tick) */
 #ifdef TELEM
 #include "dev/dbg_flight.h"              /* #1021: Tier-2 flight macros (0 B unless -DH7_DBG_FLIGHT) */
@@ -199,9 +200,6 @@ static inline void cv_leave_i(u32 *p) { if (*p != 0xFFu) cv_leave(p); }   /* (of
 #define CV_SCOPE(c)
 #endif
 extern u32 occ_pf;                       /* governor prefetch bits (below) */
-#ifndef EXALLOC_OCC
-#define EXALLOC_OCC(n) ((*(void *(__attribute__((stdcall)) **)(u32))0x1D66A0)(n))
-#endif
 static inline int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 #include "hal/fmath.h"                   /* minf / maxf (one body, shared with src/hal/proj.c) */
 #include "hal/fctx.h"                    /* fc_w: occ_frame reads the window's camera basis (#196) */
@@ -243,7 +241,7 @@ static inline void proj(const float *v, float *s)
 /* returns 1 when the frustum gives a usable projection */
 static u32 hiz_ok;                        /* tile hi-Z valid this window */
 extern u32 occ_rec_n;
-u32 occ_win_id;
+u32 occ_win_id, occ_frame_no;
 void occ_restore(void);
 extern u32 occ_chk_i, occ_mism;
 static u32 occ_mism0;
@@ -267,6 +265,7 @@ extern u32 hyb_scn_used;                  /* (occ_hyb.c): ... and it already hol
 static u32 hy_primary;                    /* window 0, not the mirror pass (occ_frame) */
 void hyb_snap(void);
 void hyb_snap_flush(void);
+void hyb_snap_invalidate(void);
 void hyb_late_poll(void);
 void hyb_frame(void);
 #endif
@@ -330,6 +329,7 @@ u32 occ_frame(void)
     sxk = (float)OW / (tmax - tmin);
     syk = (float)OH / (umax - umin);
     proj_setup();
+    hiz_v2_frame_begin(cP, cF, occ_frame_no);
     occ_zb_dirty = 1;                                   /* the clear is lazy (occ_zb_flush) */
     occ_valid = 1;
     return 1;
@@ -338,7 +338,6 @@ u32 occ_frame(void)
 /* end of a frame (Present): publish the counters */
 float front = 1.0f;                       /* +1: area > 0 is front facing */
 extern u32 occ_bf_skip, occ_tiny_skip;
-u32 occ_frame_no;
 static void t0d_frame(void);
 #ifdef OCC_DISK_WIP                           /* #1206 Slice D: the <map>.occ disk LRU is deferred (default OFF), see src/occ_disk.c and culler.md */
 static void occ_disk_tick(void);
@@ -408,6 +407,7 @@ void gov_cache_register(mem_handle_t *h, u32 owner_id, u8 domain, u8 base_prio, 
 #include "occ_objects.c"
 #include "occ_scenery.c"
 #include "occ_pbj.c"
+#include "occ_hiz_v2.c"
 /* ---- #1206 Slice 3: Culler memory contract lifecycle + occ_pub tail (migrated from 45_occ_glue.asm) ---- */
 extern u8 set_pstats;
 #if defined(TELEM) || defined(PLAYTEST)
@@ -488,6 +488,7 @@ u32 occ_mem_prep(void)
     occ_scenery_mem_init();
     occ_level_mem_init();
     occ_objects_mem_init();
+    (void)hiz_v2_mem_sync((u32)(g_occ_on != 0u && *(volatile u16 *)STK_MAP_TYPE != 2u), pbc_mapgen, HIZ_CACHE_TARGET_BYTES);
     pbj_shrink_poll();                    /* #1206 Slice D: once a frame, not on every draw */
     occ_rec_on = (u32)set_pstats;
 #if defined(TELEM) || defined(PLAYTEST)

@@ -103,7 +103,7 @@ static void sort_range(u32 *l, int n, float *key)
         l[j + 1] = h; key[j + 1] = k;
     }
 }
-u32 occ_sorted;
+u32 occ_sorted, occ_v2_vis_live;
 void occ_obj_sort(u32 n1)
 {
     CV_SCOPE(CV_OBJ);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
@@ -133,6 +133,47 @@ void occ_obj_sort(u32 n1)
     sort_range(l, (int)n1, sort_key);
     sort_range(l + n1, n - (int)n1, sort_key + n1);   /* second group: keys are positions n1.. */
     occ_sorted += (u32)n;
+    if (occ_valid) {
+        const hiz_v2_pyr_t *pyr = hiz_v2_cur_pyr();
+        u32 vis_cnt = 0u;
+        for (i = 0; i < n; i += 4) {
+            hiz_v2_aabb4_t batch;
+            u32 k, rem = (u32)(n - i) > 4u ? 4u : (u32)(n - i), mask;
+            for (k = 0u; k < 4u; k++) {
+                const float *o = (k < rem) ? (const float *)(*(const u32 *)(tab + 8u + (l[i + (int)k] & 0xFFFFu) * 12u)) : 0;
+                batch.x0[k] = 0.0f; batch.y0[k] = 0.0f; batch.x1[k] = 63.0f; batch.y1[k] = 31.0f;
+                batch.min_z[k] = 0u; batch.near_clip[k] = 1u;
+                if (o) {
+                    float r = o[0x5C / 4], v[3];
+                    if (r > 0.0f && r < 1000.0f) {
+                        view(o + 0x50 / 4, v);
+                        if (v[2] + r < 0.0f) {
+                            batch.x0[k] = 64.0f; batch.x1[k] = 64.0f; batch.min_z[k] = 0xFFFFu; batch.near_clip[k] = 0u;
+                        } else if (v[2] - r >= ZN) {
+                            float iz = 1.0f / v[2], ix = v[0] * iz, iy = v[1] * iz;
+                            float izn = 1.0f / (v[2] - r), t = r * izn;
+                            float qn = QK * izn * 1.02f + 2.0f;
+                            if (qn < 65535.0f && qn >= 0.0f) {
+                                batch.x0[k] = ((ix - t - tx0) * sxk - 1.0f) * 0.25f;
+                                batch.x1[k] = ((ix + t - tx0) * sxk + 1.0f) * 0.25f;
+                                batch.y0[k] = ((ty1 - iy - t) * syk - 1.0f) * (32.0f / 144.0f);
+                                batch.y1[k] = ((ty1 - iy + t) * syk + 1.0f) * (32.0f / 144.0f);
+                                batch.min_z[k] = (u16)(65535u - (u32)(int)qn);
+                                batch.near_clip[k] = 0u;
+                            }
+                        }
+                    }
+                }
+            }
+            mask = hiz_v2_aabb_visible4(pyr, &batch);
+            for (k = 0u; k < rem; k++) {
+                u32 id = l[i + (int)k] & (HIZ_VIS_MAX_OBJS - 1u);
+                hiz_v2_vis_set(id, (mask >> k) & 1u);
+                vis_cnt += hiz_v2_vis_bit(id);
+            }
+        }
+        occ_v2_vis_live = vis_cnt;
+    }
 }
 
 /* TRANSPARENT LIST MEASUREMENT: Halo's sorted transparent entries (0x2E34B8,
@@ -143,9 +184,15 @@ void occ_obj_sort(u32 n1)
 #define FX_R 1.0f
 #define FX_N 384
 #define TR_BASE (*(const u32 *)0x2E34B8)
-static float fxs[FX_N][4];
+_Static_assert(FX_N * 4u * sizeof(float) <= HIZ_CACHE_PRIORS_OFF - HIZ_CACHE_FXS_OFF, "fxs fits occ_v2_cache");
+static float (*fxs)[4];
 static u16 fxs_stamp[FX_N];                       /* #1206 Slice D: u16 (window id & 0xFFFF; occ_fx_stamps_wrap zeroes them when the id wraps) */
-static void occ_fx_stamps_wrap(void) { u32 i; for (i = 0; i < FX_N; i++) fxs_stamp[i] = 0; }
+static __attribute__((target("no-sse,no-mmx"))) void occ_fx_stamps_wrap(void) { u32 i; for (i = 0; i < FX_N; i++) fxs_stamp[i] = 0; }
+static __attribute__((target("no-sse,no-mmx"))) void occ_objects_bind_fxs(void *p)
+{
+    if (!p) { fxs = 0; occ_fx_stamps_wrap(); return; }
+    fxs = (float (*)[4])p;
+}
 u32 occ_fx(const u8 *e)
 {
     CV_SCOPE(CV_FX);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
@@ -160,7 +207,7 @@ u32 occ_fx(const u8 *e)
     occ_st.fxh += h;
 #endif
     i = base && (u32)e >= base ? ((u32)e - base) / 0xA0u : FX_N;
-    if (i < FX_N && fxs_stamp[i] && fxs_stamp[i] == (u16)occ_win_id && occ_valid) {   /* exact part sphere (unique window id) */
+    if (fxs && i < FX_N && fxs_stamp[i] && fxs_stamp[i] == (u16)occ_win_id && occ_valid) {   /* exact part sphere (unique window id) */
         rtype_sph = 7;
         h = occ_sphere(fxs[i], fxs[i][3]);
         rtype_sph = 3;
@@ -418,7 +465,7 @@ void occ_fx_submit(const u32 *ctx, const u8 *partp44, u32 entry)
 {
     CV_SCOPE(CV_FX);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
     u32 i, base = TR_BASE;
-    if (!occ_valid || !entry || !base || entry < base) return;
+    if (!occ_valid || !entry || !base || entry < base || !fxs) return;
     i = (entry - base) / 0xA0u;
     if (i >= FX_N || base + i * 0xA0u != entry) return;
     fxs_stamp[i] = 0;

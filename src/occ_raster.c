@@ -314,6 +314,7 @@ void occ_hiz_build(void)
         }
     }
     hiz_ok = 1;
+    hiz_v2_ingest_zb(occ_zb);
     d = PF_CLOSE(CULL, t0);
     occ_st.c_hiz += d;
 }

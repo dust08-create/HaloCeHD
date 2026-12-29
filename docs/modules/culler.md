@@ -8,14 +8,14 @@ Feed visibility information to later draws and edge AA (`occ_publish`, `sem_vis`
 
 ## Owns
 
-All elastic culler caches (`occ_rbc`, `occ_rbc_aux`, `occ_sctri`, `occ_pcache`, `dch_t`, `occ_pbj`) bind via `#1360` `mem_bind_client()` / `mem_need()` with centralized `mem_frame_tick()` decay (`occ_pbj` tagged `MEM_FLAG_FENCE_DEFER`); `dch_t` uses `#1342` LIFO decal-stacking culling.
+All elastic culler caches (`occ_rbc`, `occ_rbc_aux`, `occ_sctri`, `occ_pcache`, `dch_t`, `occ_pbj`, `occ_v2_hiz`, `occ_v2_cache`) bind via `#1360` / `#1380` `mem_bind_client()` + `oxos_mm_v2` `mem_need()` with centralized `mem_frame_tick()` decay (`occ_pbj` and `occ_v2_hiz` tagged `MEM_FLAG_FENCE_DEFER`); `dch_t` uses `#1342` LIFO decal-stacking culling.
 
 The `occ*` visibility files, `cv0.c` and the two assembly glue files are listed in the module map.
 `OW=256`, `OH=144`, `zbuf` and camera/object globals are declared in `src/occ.c`.
 Camera position/forward/up are at 0x2FC6C8/0x2FC6D4/0x2FC6E0; object table is at [0x2FC6AC] (`CAM_POS`, `OBJ_TAB`).
 Opaque BSP draw call 0x78654 redirects the stock 0x7A2F0 draw; caster culling owns 0x5A98E (`occ_draw` glue, `shd_pre`, patch table).
 
-Files: `src/asm/45_occ_glue.asm`, `src/asm/52_cbsp.asm`, `src/dev/cv0.c`, `src/occ.c`, `src/occ_cull.c`, `src/occ_draw.c`, `src/occ_hyb.c`, `src/occ_level.c`, `src/occ_objects.c`, `src/occ_raster.c`, `src/occ_scenery.c`, `src/occ_tests.c`.
+Files: `src/asm/45_occ_glue.asm`, `src/asm/52_cbsp.asm`, `src/dev/cv0.c`, `src/occ.c`, `src/occ_cull.c`, `src/occ_draw.c`, `src/occ_hiz_v2.h`, `src/occ_hiz_v2.c`, `src/occ_hyb.c`, `src/occ_level.c`, `src/occ_objects.c`, `src/occ_raster.c`, `src/occ_scenery.c`, `src/occ_tests.c`.
 
 ## Does NOT own
 
@@ -179,3 +179,12 @@ First end-to-end migration of a major feature across `memory`, `profiling`, `gov
 - **Zero-stall lifecycle:** Polled once per frame from `occ_publish()` (inside `occ_xsave`/`occ_xrest`) via `occ_disk_tick()`. Header loads use synchronous `0x60` I/O; record reads are unbuffered async (`0x48` `FILE_NO_INTERMEDIATE_BUFFERING`, max 1 in flight) with immediate CPU fallback on miss/in-flight/corrupt CRC. Writes run only once at end of map-start grace or explicit `#ifdef TELEM` `occ_disk_flush_req`.
 - **`fc_pred` & OOM precedence:** `od_pick_prefetch()` selects the closest on-disk entry within 64 world units of `fc_pred.pos_n1`/`pos_n2`/`pos_med` (when `fc_pred.valid`); skipped whenever `mem_pressure_active()`.
 - **Counters & pokes:** `occ_disk_hits`, `occ_disk_misses`, `occ_disk_reads`, `occ_disk_writes`, `occ_disk_bad`, `occ_disk_pf_iss`, `occ_disk_gen`, `occ_disk_bytes`; `#ifdef TELEM` pokes `occ_disk_off`, `occ_disk_flush_req`.
+
+## Tier-3 Heterogeneous Compute Hi-Z Culler v2 (`#1376`, folds `#1232` — Slice 1)
+- **True 5-level `D16` Max-Z Hi-Z mip pyramid (`src/occ_hiz_v2.h`, `src/occ_hiz_v2.c`):** `64x32 -> 32x16 -> 16x8 -> 8x4 -> 4x2` (`2,728` texels × 2 B × 2 double-buffered = `10,912 B`, `12 KiB` ceiling). `hiz_v2_ingest_zb()` runs live after both `hyb_collect()` (GPU path) and `occ_hiz_build()` (CPU fallback), converting reciprocal `q` (`0`=far, `65535`=near) to conservative `D16` Max-Z (`0xFFFF - min_q`) and building all 5 mip levels (`p->valid = 1`).
+- **1-frame conservative reprojection guard & O(1) queries:** `hiz_v2_frame_begin()` invalidates the prior pyramid on camera cut/teleport (`> 4` world units, `> 45°` turn, or non-consecutive frame). `hiz_v2_aabb_visible()` is branchless and 100% conservative on invalid pyramid, near-plane clip, screen-edge clamp, inverted rect, and depth tie (zero false culls). `hiz_v2_aabb_visible4()` executes a Pentium III SSE1 4-wide batch AABB test (`-march=pentium3 -Os -mno-sse2`, 0 SSE2, 0 `__udivdi3`) inside `occ_obj_sort()`.
+- **1-bit visibility export for `#1415` Tick v2:** `hiz_v2_vis_set()` / `hiz_v2_vis_bit(obj_id)` exports a `2,048`-object (`256 B`) 1-bit visibility mask updated live every frame so occluded dynamic objects can throttle cleanly to 15 Hz.
+- **Memory contracts & `mem_exceptions.tsv` retirements:**
+  - `occ_v2_hiz` (`ELASTIC`, `0..12 KiB`, `0 B` in menu, `< 50 us` OOM release, prio 60): double-buffered 5-level `D16` Max-Z pyramid.
+  - `occ_v2_cache` (`Z_LRU`, `0..512 KiB` RAM / `4 MiB` disk `Z:\h720\occ\<map>.occ`, prio 40): per-map conservative cluster/portal visibility priors + managed backing for `rng[1024]` (`28,672 B`) and `fxs[384][4]` (`6,144 B`), retiring `src/occ.c`, `src/occ_cull.c`, and `src/occ_objects.c` (`34,816 B` static `.bss`, 5 exception sites) off `tools/h7/data/mem_exceptions.tsv`.
+- **Hosttest:** `tools/hosttest/occ_hiz_v2_test.go` (`TestHiZV2ConservativeNoFalseCull`) compiles real `src/occ_hiz_v2.c` + `oxos/kernel/modules/mm_v2/oxos_mm_v2_core.c` and verifies 5-level Max-Z mip construction, 10,000-box zero-false-cull fuzzing, near-plane/clamp/tie/cut invariants, true occlusion + `hiz_v2_vis_bit == 0`, `occ_v2_hiz`/`occ_v2_cache` `0 B` menu + grow/reclaim/`Z:` spill-reload, and `i686-elf-gcc -march=pentium3 -Os -mno-sse2` 0 SSE2 / 0 `__udivdi3`.

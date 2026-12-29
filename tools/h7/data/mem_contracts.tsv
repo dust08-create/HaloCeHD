@@ -20,3 +20,5 @@ flr_ring	src/flare.c	FIXED	12	12	12	NONE	0	3x340x12B = 12,240B 3-bank async flar
 gpu_preempt	src/gpu_preempt.c	FIXED	5	5	5	NONE	0	128x32B gp_slots (4096B) + 8x128B gp_fsnap (1024B) = 5,120B fixed GPU preemption tables	#1171
 fb_pool	src/fb_pool.c	STEPPED	18944	18944	43520	NONE	0	#1335/#1189 mode-sized FB/Z/AA pool: 720P/480W/GEAA 18.5 MiB (+24 MiB reclaimed), 720P 2x MSAA 30 MiB (+12.5 MiB), 1080I/4x MSAA 42.5 MiB	#1189
 ip_pools	src/present_pacing.c	CONTINUOUS	160	160	676	NONE	0	#1344 continuous usage-floored interp pools (138KB fixed incl ip_seen + 112B/node scalable pool; 4-scene live max 184 nodes <= 160KB min, saves ~611KB)	#1344
+occ_v2_hiz	src/occ_hiz_v2.c	CONTINUOUS	0	12	12	NONE	0	#1376 ELASTIC 2x 5-level D16 Max-Z Hi-Z pyramid (64x32..4x2 = 2728x2x2 = 10912B, 12KB ceil, 0B menu, <50us OOM release)	#1376
+occ_v2_cache	src/occ_hiz_v2.c	CONTINUOUS	0	64	512	Z_LRU	4096	#1376 Z_LRU per-map conservative cluster/portal visibility priors + occ rng/fxs backing (Z:\h720\occ\<map>.occ, 0B floor, 512KB RAM, 4096KB disk)	#1376

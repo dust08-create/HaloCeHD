@@ -134,7 +134,7 @@ u32 occ_chk_i, occ_mism;
 void occ_bsp1_check(const u16 *idx, u32 ntri)
 {
     CV_SCOPE(CV_CHK);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
-    if (!occ_valid) return;
+    if (!occ_valid || !rng) return;
     if (occ_chk_i >= nrng || rng[occ_chk_i].idx != idx || rng[occ_chk_i].ntri != ntri) occ_mism++;
     occ_chk_i++;
 }
@@ -188,6 +188,7 @@ static u32 obj_rect0(const float *datum, const s32 *vp, s32 *rc)
     fx0 = (ix - t - tx0) * sxk; fx1 = (ix + t - tx0) * sxk;
     fy0 = (ty1 - iy - t) * syk; fy1 = (ty1 - iy + t) * syk;
     if (fx1 < -2.0f || fy1 < -2.0f || fx0 > (float)OW + 2.0f || fy0 > (float)OH + 2.0f) { occ_st.frust++; occ_st.occl++; return 1; }   /* off screen */
+    if (!hiz_v2_query_occ_box(fx0, fy0, fx1, fy1, QK * izn)) { occ_st.occl++; return 1; }
     qn = QK * izn * 1.02f + 2.0f;
     if (qn >= 65535.0f) return 0;
     need = (u32)(int)qn;

@@ -8,6 +8,11 @@
 #include "mem_contract.h"
 #include "../oxos/kernel/modules/mm_v2/oxos_mm_v2.h"
 
+/* Legacy kernel pool macro for still-unmigrated mem_exceptions.tsv callers (shotfs.c, tick.c). */
+#ifndef EXALLOC_OCC
+#define EXALLOC_OCC(n) ((*(void *(__attribute__((stdcall)) **)(uint32_t))0x1D66A0)(n))
+#endif
+
 /* Optional hard compile-time raw allocator poison for standalone migrated units (#1153/#1380).
  * Unity builds (src/occ.c) enforce the same ban via h7 bb-memory across all non-exempt files. */
 #if defined(H7_MM_STRICT_POISON) && defined(__GNUC__) && !defined(MM_V2_BRIDGE_IMPL) && !defined(H7_MM_HOSTTEST)

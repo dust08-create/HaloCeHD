@@ -9,6 +9,8 @@
     "src/occ_cull.c",
     "src/occ_draw.c",
     "src/occ_disk.c",
+    "src/occ_hiz_v2.h",
+    "src/occ_hiz_v2.c",
     "src/occ_hyb.c",
     "src/occ_level.c",
     "src/occ_objects.c",
