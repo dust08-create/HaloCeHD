@@ -36,8 +36,6 @@
 %define GAMEPAD_STRIDE      0x28
 %define GAMEPAD_BACK_TICKS  0x1D
 %define HALO_GETTICKCOUNT   0x013030      ; XAPI GetTickCount = [KeTickCount] (ms, PIT based)
-%define KIMP_EXALLOCATEPOOL 0x1D66A0      ; kernel import slot, ordinal 14
-%define SHOT_BUF_SIZE       0x10000
 %define INPUT_UPDATE        0x0E3750      ; input_update (pads -> 0x276A5C)
 %define INPUT_UPDATE_CALL   0x0BD746      ; main loop CALL
 %define KIMP_MMFREECONTIG_K 0x1D66DC      ; kernel MmFreeContiguousMemory import slot
@@ -171,6 +169,7 @@ f_status:      dd 0
 %define FILE_OPEN_IF        3
 %define FILE_OVERWRITE_IF   5
 %define OPT_FILE            0x60          ; sync non-alert | non-directory
+%define OPT_FILE_DMA        0x68          ; sync non-alert | non-directory | FILE_NO_INTERMEDIATE_BUFFERING
 %define OPT_DIR             0x21          ; directory | sync non-alert
 
 ; ---------------------------------------------------------------------------
@@ -442,22 +441,15 @@ g_cap_text_done: times 80 dw 0          ; worst case: 'SCREENSHOT KEYS: ' + all 
 ; screenshot
 ; ---------------------------------------------------------------------------
 take_screenshot:
-    ; no D3D LockRect (dbg1 froze: Lock2DSurface/BlockOnResource on the
-    ; front buffer). Read the surface struct directly, CPU address = Data |
-    ; 0x80000000 (contiguous memory identity map), validate, stage rows through
-    ; a 64KB pool buffer.
+    ; #50: zero-WC-CPU-read 512-byte aligned BMP FATX DMA screenshots.
+    ; Untile front buffer via NV2A GPU copy into a transient page-aligned linear temp
+    ; (fb_pool_alloc), then DMA pixels directly to FATX (FILE_NO_INTERMEDIATE_BUFFERING)
+    ; via OCC_ss_shot_write_bmp with zero CPU reads of WC memory and zero static stage buffer.
     pushad
     mov     dword [g_shot_surf], 0
     mov     dword [g_shot_tva], 0
+    mov     dword [g_shot_alloc], 0
     call    gpu_idle
-    cmp     dword [g_shot_buf], 0
-    jne     .havebuf
-    push    SHOT_BUF_SIZE
-    call [KIMP_EXALLOCATEPOOL]
-    mov     [g_shot_buf], eax
-    test    eax, eax
-    jz      .x
-.havebuf:
     ; front buffer surface (GetBackBuffer(-1) = dev+0x2168, AddRef'd)
     push    g_shot_surf
     push    0
@@ -498,18 +490,17 @@ take_screenshot:
     mov     eax, [g_res_physH]
     mov     [edi + 4], eax
 .dims:
-    ; sanity: 32bpp rows fit the pitch, buffer inside 128MB, row fits the stage
+    ; sanity: 32bpp rows fit the pitch, buffer inside 128MB
     mov     dword [edi + 16], 0           ; g_shot_ok
     mov     eax, [edi]
     shl     eax, 2
     cmp     eax, [edi + 8]
     ja      .names
-    cmp     eax, SHOT_BUF_SIZE
-    ja      .names
     mov     eax, [edi + 8]
     mul     dword [edi + 4]
     test    edx, edx
     jnz     .names
+    mov     edx, eax                      ; pitch * h bytes
     mov     ecx, [esi + 0x04]             ; Data
     and     ecx, 0x7FFFFFFF
     add     eax, ecx
@@ -518,18 +509,26 @@ take_screenshot:
     ja      .names
     or      ecx, 0x80000000               ; direct view (fine for untiled buffers)
     mov     [edi + 12], ecx
+    mov     [g_shot_alloc], edx
     inc     dword [edi + 16]              ; g_shot_ok 0 -> 1 (direct view)
-    ; 720P frame buffers are TILED; a CPU read sees tile order (dbg3
-    ; garbage) and 0xF0000000 isn't a linear view (dbg4 noise). Let the GPU
-    ; untile: D3D's own copy (as Present's AA copy) into a linear temp surface.
+    ; 720P frame buffers are TILED; let the GPU untile into a tightly packed linear
+    ; temp surface (4 KiB page-aligned -> 512 B FATX DMA aligned).
     call    shot_gpu_copy
     cmp     dword [g_shot_tva], 0
-    je      .names
+    je      .chkstride
     mov     eax, [g_shot_tva]
     mov     [edi + 12], eax
     mov     eax, [g_shot_tpitch]
     mov     [edi + 8], eax
+    mov     eax, [g_shot_talloc]
+    mov     [g_shot_alloc], eax
     inc     dword [edi + 16]              ; g_shot_ok 1 -> 2 = via GPU copy
+.chkstride:
+    mov     eax, [edi]                    ; direct FATX DMA requires tightly packed pitch == W * 4
+    shl     eax, 2
+    cmp     eax, [edi + 8]
+    je      .names
+    mov     dword [edi + 16], 0
 .names:
 %ifdef PLAYTEST
     mov     esi, [g_pt_shot_path]         ; bug snapshot -> <bug folder>\screen.bmp
@@ -539,7 +538,7 @@ take_screenshot:
     je      .x
     mov     eax, GENERIC_WRITE_SYNC
     mov     ecx, FILE_OVERWRITE_IF
-    mov     edx, OPT_FILE
+    mov     edx, OPT_FILE_DMA
     mov     ebx, 0x80
     call    f_open
     test    eax, eax
@@ -547,18 +546,17 @@ take_screenshot:
     jmp     .x
 .plainname:
 %endif
-    ; D:\screenshots: ss_shot_begin (shotfs.c) scans the folder once, trims it to the limits (oldest shot and its occ
-    ; dump deleted), checks the free space (64 MiB floor) and returns a handle on shotNNNN.tmp; the shot is renamed to .bmp after
-    ; the last checked write (ss_shot_end), so a short .bmp never exists.
+    ; D:\screenshots: ss_shot_begin (shotfs.c) scans the folder once (via fx_dbuf), trims to limits,
+    ; checks free space (64 MiB floor) and opens shotNNNN.tmp with FILE_NO_INTERMEDIATE_BUFFERING (0x68).
     cmp     dword [g_shot_ok], 0          ; no capture -> no file (and no .txt any more)
     je      .x
     mov     eax, [g_shot_w]
     imul    eax, [g_shot_h]
     shl     eax, 2
-    add     eax, 54 + SHOT_OCC_ROOM       ; the BMP + room for its occ dump
+    add     eax, 512 + SHOT_OCC_ROOM      ; 512 B aligned BMP + room for its occ dump
     call    occ_xsave
     push    eax
-    push    dword [g_shot_buf]
+    push    0                             ; ss_scan uses fx_dbuf (no 64 KB stage buffer)
     call    OCC_ss_shot_begin
     add     esp, 8
     call    occ_xrest
@@ -572,50 +570,27 @@ take_screenshot:
 .bmp:
     mov     [g_shot_handle], eax
     mov     dword [g_fw_err], 0
-    ; header (top-down 32bpp)
-    mov     edi, bmp_hdr
-    mov     eax, [g_shot_w]
-    mov     [edi + 18], eax
-    mov     ecx, [g_shot_h]
-    neg     ecx
-    mov     [edi + 22], ecx
-    imul    eax, [g_shot_h]
-    shl     eax, 2
-    mov     [edi + 34], eax
-    add     eax, 54
-    mov     [edi + 2], eax
-    mov     eax, [g_shot_handle]
-    mov     esi, edi
-    mov     ecx, 54
-    call    .wr
-    ; rows -> stage buffer -> file
-    mov     esi, [g_shot_src]
-    mov     ebx, [g_shot_h]
-    mov     edi, [g_shot_buf]
-.row:
-    test    ebx, ebx
-    jz      .flush
-    mov     eax, [g_shot_buf]
-    add     eax, SHOT_BUF_SIZE
-    sub     eax, edi                      ; room left
-    mov     ecx, [g_shot_w]
-    shl     ecx, 2
-    cmp     eax, ecx
-    jae     .copy
-    call    .write_stage
-.copy:
-    push    esi
-    mov     ecx, [g_shot_w]
-    rep     movsd
-    pop     esi
-    add     esi, [g_shot_pitch]
-    dec     ebx
-    jmp     .row
-.flush:
-    call    .write_stage
+    call    occ_xsave
+    push    dword [g_shot_alloc]
+    push    dword [g_shot_h]
+    push    dword [g_shot_w]
+    push    dword [g_shot_src]
+    push    dword [g_shot_handle]
+    call    OCC_ss_shot_write_bmp         ; 512 B header + direct FATX DMA from pixel_va (0 WC CPU reads)
+    add     esp, 20
+    call    occ_xrest
+    test    eax, eax
+    jnz     .bmpok
+    mov     dword [g_fw_err], 1
+.bmpok:
 %ifdef PLAYTEST
-    cmp     dword [g_pt_shot_path], 0     ; a bug folder's screen.bmp: closed as it is (checked + counted by pt_fwrite_acc)
+    cmp     dword [g_pt_shot_path], 0     ; a bug folder's screen.bmp: record bytes written and close
     je      .plainend
+    test    eax, eax
+    jz      .ptclose
+    mov     eax, [OCC_ss_shot_eof]
+    mov     [g_pt_shot_wr], eax
+.ptclose:
     mov     eax, [g_shot_handle]
     call    f_close
     jmp     .counted
@@ -656,26 +631,6 @@ take_screenshot:
     call    D3D_RELEASE                   ; balance GetBackBuffer's AddRef
 .nosurf:
     popad
-    ret
-.wr:                                      ; EAX = handle, ESI = buffer, ECX = length (all registers kept)
-%ifdef PLAYTEST
-    cmp     dword [g_pt_shot_path], 0
-    je      .wr0
-    jmp     pt_fwrite_acc                 ; bug folder: checked, counted
-.wr0:
-%endif
-    jmp     f_write                       ; sets g_fw_err on a failed / short write
-.write_stage:                             ; write [g_shot_buf, EDI) and reset EDI
-    push    esi
-    mov     ecx, edi
-    mov     esi, [g_shot_buf]
-    sub     ecx, esi
-    jz      .ws0
-    mov     eax, [g_shot_handle]
-    call    .wr
-.ws0:
-    mov     edi, [g_shot_buf]
-    pop     esi
     ret
 
 ; shot_fail : ECX = ss_err (1 disk full, 2 folder limit, 3 create / rename failed, 4 write failed): breadcrumb
@@ -795,6 +750,7 @@ ALIGN 4
 ;  buffers have pitch 10240 -> 11MB didn't fit the pool, 1920*4 = 8.3MB does.
 shot_gpu_copy:
     pushad
+    mov     dword [g_shot_talloc], 0
     mov     eax, [g_shot_w]
     shl     eax, 2
     add     eax, 63
@@ -803,6 +759,7 @@ shot_gpu_copy:
     mul     dword [g_shot_h]
     add     eax, 0xFFF
     and     eax, ~0xFFF
+    mov     [g_shot_talloc], eax
     push    0x404                         ; PAGE_READWRITE | PAGE_WRITECOMBINE
     push    0x4000
     push    0x07FFAFFF
@@ -912,7 +869,7 @@ ALIGN 4
 g_shot_next:    dd 0
 g_shot_handle:  dd 0
 g_shot_surf:    dd 0
-g_shot_buf:     dd 0
+g_shot_alloc:   dd 0
 g_shot_w:       dd 0
 g_shot_h:       dd 0
 g_shot_pitch:   dd 0
@@ -920,12 +877,8 @@ g_shot_src:     dd 0
 g_shot_ok:      dd 0
 g_shot_tpitch:  dd 0
 g_shot_tva:     dd 0                      ; linear temp copy (kernel contiguous)
+g_shot_talloc:  dd 0                      ; 4 KiB-aligned size of g_shot_tva
 g_shot_tsurf:   times 6 dd 0
-bmp_hdr:        db 'BM'
-                dd 0, 0, 54               ; size, reserved, pixel offset
-                dd 40, 0, 0               ; BITMAPINFOHEADER: size, w, h
-                dw 1, 32                  ; planes, bpp
-                dd 0, 0, 2835, 2835, 0, 0 ; BI_RGB, image size, dpi, colours
 
 ; ---------------------------------------------------------------------------
 ; settings .ini  (key=value, value = index into the option's list)

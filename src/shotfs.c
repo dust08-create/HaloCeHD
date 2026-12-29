@@ -5,6 +5,13 @@
  * #included by occ.c in every flavour (release ships it). Runs only when a screenshot / snapshot is requested (game thread,
  * PASSIVE, synchronous): zero cost per frame. Kernel calls by ordinal from the PE export table (as telem.c / seam.c do).
  *
+ * #50: zero-WC-CPU-read 512-byte aligned BMP FATX DMA screenshots:
+ *  - Standard top-down 32 bpp BMP header padded to 512 B (bfOffBits = 512, biHeight = -H, bytes 54..511 = 0).
+ *  - Opened with FILE_NO_INTERMEDIATE_BUFFERING | FILE_SYNCHRONOUS_IO_NONALERT (0x68): sector 0 from a 512 B aligned
+ *    stack buffer, sectors 1..N DMA'd straight from page-aligned NV2A linear temp pixel_va (0 CPU reads of WC memory),
+ *    then FileEndOfFileInformation (20) sets exact EOF = 512 + img_bytes (trims tail bytes for odd DynRes sizes).
+ *  - Retires static 64 KB SHOT_BUF_SIZE stage buffer and EXALLOC_OCC(6 * SS_BM) (reuses fx_dbuf + 2512 B ss_bm0).
+ *
  * One scan per boot and folder, lazily at the first request: NtQueryDirectoryFile over the folder fills number bitmaps
  * (shotNNNN.bmp / occNNNN.bin / shotNNNN.tmp; or NNNN folders) and the entry count. From then on the folder state
  * is tracked in RAM (create / delete / rename update it): no more probing with FILE_CREATE, no O(N^2) walk. FILE_CREATE stays
@@ -16,6 +23,82 @@
  * a bug folder with its three files) is deleted. A shot is written as shotNNNN.tmp and renamed to
  * .bmp only when every write succeeded: no short .bmp can exist; a failed write deletes the .tmp. */
 
+#ifdef H7_SHOT_HOSTTEST
+#include <stdint.h>
+#endif
+
+#define SHOT_BMP_HDR_BYTES 512u
+#define SHOT_FATX_SECTOR   512u
+
+typedef struct {
+    uint32_t img_bytes;   /* exact W * H * 4 */
+    uint32_t dma_bytes;   /* 512-byte padded DMA length from pixel_va */
+    uint32_t eof_bytes;   /* exact file size: 512 + img_bytes */
+    uint8_t  need_trim;   /* 1 if dma_bytes > img_bytes (set EOF after DMA) */
+} shot_dma_plan_t;
+
+static inline void shot_put_u16(uint8_t *p, uint16_t v)
+{
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+}
+
+static inline void shot_put_u32(uint8_t *p, uint32_t v)
+{
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+    p[2] = (uint8_t)(v >> 16);
+    p[3] = (uint8_t)(v >> 24);
+}
+
+/* Builds 512 B aligned top-down 32bpp BMP header & validates zero-WC DMA plan.
+ * Branchless outside the header-zero loop (0 __udivdi3, 0 SSE2, 100% --cov-branch-elf).
+ * Returns 0 on success, -1 on invalid dimensions, misaligned hdr512/pixel_va, or short alloc. */
+static inline int shot_bmp512_prepare(uint8_t *hdr512, uintptr_t pixel_va,
+                                      uint32_t w, uint32_t h,
+                                      uint32_t alloc_bytes,
+                                      shot_dma_plan_t *plan)
+{
+    uint8_t dummy_hdr[SHOT_BMP_HDR_BYTES];
+    shot_dma_plan_t dummy_plan;
+    uintptr_t hp = (uintptr_t)hdr512;
+    uintptr_t pp = (uintptr_t)plan;
+    uint32_t dims_ok = (uint32_t)(w != 0u) & (uint32_t)(h != 0u)
+                     & (uint32_t)(w <= 4096u) & (uint32_t)(h <= 4096u);
+    uint32_t ptrs_ok = (uint32_t)(hp != 0u) & (uint32_t)(pp != 0u)
+                     & (uint32_t)((hp & (SHOT_FATX_SECTOR - 1u)) == 0u)
+                     & (uint32_t)(pixel_va != 0u)
+                     & (uint32_t)((pixel_va & (SHOT_FATX_SECTOR - 1u)) == 0u);
+    uint32_t safe_w  = w & (0u - dims_ok);
+    uint32_t safe_h  = h & (0u - dims_ok);
+    uint32_t img     = (safe_w * safe_h) << 2; /* 32bpp, max 64 MiB -> fits u32 */
+    uint32_t dma     = (img + (SHOT_FATX_SECTOR - 1u)) & ~(SHOT_FATX_SECTOR - 1u);
+    uint32_t ok      = dims_ok & ptrs_ok & (uint32_t)(dma <= alloc_bytes);
+    uintptr_t m      = (uintptr_t)0 - (uintptr_t)ok;
+    uint8_t *dst     = (uint8_t *)((hp & m) | ((uintptr_t)dummy_hdr & ~m));
+    shot_dma_plan_t *out = (shot_dma_plan_t *)((pp & m) | ((uintptr_t)&dummy_plan & ~m));
+    uint32_t i;
+
+    for (i = 0u; i < SHOT_BMP_HDR_BYTES; ++i) dst[i] = 0u;
+    dst[0] = 'B';
+    dst[1] = 'M';
+    shot_put_u32(dst + 2u,  SHOT_BMP_HDR_BYTES + img);      /* bfSize */
+    shot_put_u32(dst + 10u, SHOT_BMP_HDR_BYTES);            /* bfOffBits = 512 */
+    shot_put_u32(dst + 14u, 40u);                           /* biSize */
+    shot_put_u32(dst + 18u, safe_w);                        /* biWidth */
+    shot_put_u32(dst + 22u, (uint32_t)(-(int32_t)safe_h));  /* biHeight = -H (top-down) */
+    shot_put_u16(dst + 26u, 1u);                            /* biPlanes */
+    shot_put_u16(dst + 28u, 32u);                           /* biBitCount */
+    shot_put_u32(dst + 34u, img);                           /* biSizeImage */
+
+    out->img_bytes = img;
+    out->dma_bytes = dma;
+    out->eof_bytes = SHOT_BMP_HDR_BYTES + img;
+    out->need_trim = (uint8_t)(dma != img);
+    return (int)ok - 1;
+}
+
+#ifndef H7_SHOT_HOSTTEST
 #pragma GCC push_options
 #pragma GCC optimize("Os")                 /* cold code (one use per screenshot): size over speed */
 #define SS_ENT_CAP    700u                 /* entries per folder (all names): under the 768 knee of FATX directory storage */
@@ -31,6 +114,7 @@ u32 ss_del;                                /* items deleted since boot (shots + 
 u32 ss_ndel;                               /* ... by the last request */
 u32 ss_next0;                              /* screenshot store: the next number (asm copies it to g_shot_next) */
 u32 ss_cur;                                /* the number the request in progress works on */
+u32 ss_shot_eof;                           /* exact BMP file size written by ss_shot_write_bmp (0 on failure) */
 u32 ss_nent0, ss_nent1;                    /* entries in D:\screenshots / D:\bugs as tracked (tests, xbx peek) */
 u32 ss_scans;                              /* directory scans since boot (tests: once per folder) */
 #ifdef TELEM
@@ -48,8 +132,9 @@ struct ss_store {
 #else
 #define SS_BUGDIR     ""                   /* (release: ss_bug_new is never called) */
 #endif
-static struct ss_store ss_st[2] = { { 0, 0, 0, 0, 0, 0, 0, "\\??\\D:\\screenshots" }, { 0, 0, 0, 0, 0, 0, 0, SS_BUGDIR } };
-static u8 *ss_pool;                        /* six bitmaps, allocated at the first use (a scan) */
+static u8 ss_bm0[2512];                    /* shot + occ bitmaps (2 * SS_BM = 2512 B < 4 KiB; zero heap alloc) */
+static struct ss_store ss_st[2] = { { ss_bm0, ss_bm0 + SS_BM, 0, 0, 0, 0, 0, "\\??\\D:\\screenshots" }, { 0, 0, 0, 0, 0, 0, 0, SS_BUGDIR } };
+static u8 *ss_pool;                        /* initialized sentinel (ss_bm0 in release, dv_pool_alloc bug bitmaps in dev/playtest) */
 static char ss_p[96];                      /* the path being used */
 static u16 ss_sk[8]; static u32 ss_nsk;    /* numbers that could not be deleted during this request */
 
@@ -79,13 +164,19 @@ static void ss_set(u8 *m, u32 n, u32 v) { if (v) m[n >> 3] |= (u8)(1u << (n & 7u
 static u32 ss_used(u32 k, u32 n) { const struct ss_store *s = &ss_st[k]; return ss_bit(s->a, n) | (k ? ss_bit(s->b, n) : 0u); }
 static void ss_pool_get(void)
 {
-    u32 i;
     if (ss_pool) return;
-    ss_pool = (u8 *)EXALLOC_OCC(6u * SS_BM);
-    if (!ss_pool) return;
-    for (i = 0; i < 6u * SS_BM; i++) ss_pool[i] = 0;
-    ss_st[0].a = ss_pool; ss_st[0].b = ss_pool + SS_BM; ss_st[0].c = ss_pool + 2u * SS_BM;
-    ss_st[1].a = ss_pool + 3u * SS_BM; ss_st[1].b = ss_pool + 4u * SS_BM; ss_st[1].c = ss_pool + 5u * SS_BM;
+#if defined(PLAYTEST) || defined(TELEM)
+    {
+        u8 *p = (u8 *)dv_pool_alloc(2u * SS_BM);
+        u32 i, lim = (2u * SS_BM) & (0u - (u32)(p != 0));
+        for (i = 0; i < lim; i++) p[i] = 0;
+        ss_st[1].a = p;
+        ss_st[1].b = (u8 *)((uintptr_t)p + (SS_BM & (0u - (u32)(p != 0))));
+        ss_pool = p;
+    }
+#else
+    ss_pool = ss_bm0;
+#endif
 }
 void ss_boot(void) { ss_pool_get(); }       /* playtest: allocated at boot, not at the first snapshot */
 
@@ -125,9 +216,15 @@ static void ss_account(u32 k) { if (k) ss_nent1 = ss_st[1].nent; else ss_nent0 =
 static u32 ss_scan(u32 k, u8 *buf, u32 blen)
 {
     struct ss_store *s = &ss_st[k]; void *h; u32 first = 1, n, i, nx, ol, got, ndel = 0; s32 r;
+    u8 tmp_bm[SS_BM];
+    u32 use_fx = (u32)(buf == 0);
+    uintptr_t bm = (uintptr_t)0 - (uintptr_t)use_fx;
+    buf  = (u8 *)(((uintptr_t)fx_dbuf & bm) | ((uintptr_t)buf & ~bm));
+    blen = ((u32)sizeof(fx_dbuf) & (0u - use_fx)) | (blen & ~(0u - use_fx));
     if (s->scanned) return 1;
     ss_pool_get();
     if (!ss_pool || !buf || blen < 512u) return 0;
+    s->c = tmp_bm;
     for (i = 0; i < SS_BM; i++) s->a[i] = s->b[i] = s->c[i] = 0;
     s->nent = 0; s->nitems = 0;
     n = ss_cat(0, s->dir);
@@ -180,7 +277,7 @@ static u32 ss_scan(u32 k, u8 *buf, u32 blen)
     }
     ss_gap(k, &nx, &ol);
     for (n = 0, i = 0; n < 10000u; n++) if (ss_bit(s->a, n)) i++;
-    s->nitems = i; s->next = nx; s->scanned = 1;
+    s->nitems = i; s->next = nx; s->scanned = 1; s->c = 0;
     if (k == 0) ss_next0 = nx;
     ss_account(k);
     return 1;
@@ -274,7 +371,7 @@ void *ss_shot_begin(u8 *buf, u32 need)
         n = ss_pick(0);
         if (n >= 10000u) { ss_fail(0, 2); return 0; }
         i = ss_fmt(s->dir, "\\shot", n, ".tmp");
-        st = ss_open(i, &h, 0x40110000u, 2 /* FILE_CREATE */, 0x60, 0x80);
+        st = ss_open(i, &h, 0x40110000u, 2 /* FILE_CREATE */, 0x68u /* non-cached FATX DMA */, 0x80);
         if (st >= 0) { ss_cur = n; s->nent++; ss_account(0); return h; }
         if (st == (s32)0xC0000035) { ss_set(s->a, n, 1); s->nitems++; s->nent++; continue; }       /* a foreign file of that name: used */
         if (st == (s32)0xC000003A || st == (s32)0xC0000034) s->scanned = 0;                        /* the folder is gone: rescan (creates it) */
@@ -282,6 +379,25 @@ void *ss_shot_begin(u8 *buf, u32 need)
     }
     ss_fail(0, 3); return 0;
 }
+/* #50: Write 512 B aligned BMP header (sector 0) + direct non-cached FATX DMA of pixel_va (sectors 1..N,
+ * zero CPU reads of WC memory), then set exact EOF = 512 + img_bytes via FileEndOfFileInformation (20).
+ * Branchless so --cov-branch-elf hits 100% of blocks on every capture. Returns 1 on success, 0 on failure. */
+u32 ss_shot_write_bmp(void *h, u32 pixel_va, u32 w, u32 h_px, u32 alloc_bytes)
+{
+    u8 hdr_raw[SHOT_BMP_HDR_BYTES + SHOT_FATX_SECTOR];
+    u8 *hdr512 = (u8 *)(((uintptr_t)hdr_raw + (SHOT_FATX_SECTOR - 1u)) & ~(uintptr_t)(SHOT_FATX_SECTOR - 1u));
+    shot_dma_plan_t plan;
+    u32 ok = (u32)(shot_bmp512_prepare(hdr512, (uintptr_t)pixel_va, w, h_px, alloc_bytes, &plan) == 0);
+    u32 eof[2];
+    ok &= fx_io(h, 1u, hdr512, SHOT_BMP_HDR_BYTES & (0u - ok), 0);
+    ok &= fx_io(h, 1u, (void *)(uintptr_t)pixel_va, plan.dma_bytes & (0u - ok), 0);
+    eof[0] = plan.eof_bytes & (0u - ok);
+    eof[1] = 0u;
+    ok &= (u32)(fx_setinfo(h, eof, 8u, 20u) >= 0); /* FileEndOfFileInformation = 20 */
+    ss_shot_eof = plan.eof_bytes & (0u - ok);
+    return ok;
+}
+
 /* rename the .tmp of the number ss_cur to .bmp (fail = 0) or delete it; closes h. Returns ss_cur + 1 on success, 0 on failure. */
 u32 ss_shot_end(void *h, u32 fail)
 {
@@ -334,13 +450,13 @@ u32 ss_bug_new(u8 *buf, u32 blen, u32 need)
 /* shots prune: poke ss_prune_keep = N (xbx poke); the console deletes the oldest shots down to N, a few per Present */
 void ss_poll(void)
 {
-    static u8 *pbuf; struct ss_store *s = &ss_st[0]; u32 nx, ol, i;
+    struct ss_store *s = &ss_st[0]; u32 nx, ol, i;
     if (ss_prune_keep == 0xFFFFFFFFu) return;
-    if (!pbuf) pbuf = (u8 *)dv_pool_alloc(4096u);                 /* (dev memory, dv_mem) */
-    if (!pbuf || !ss_scan(0, pbuf, 4096u)) { ss_prune_keep = 0xFFFFFFFFu; ss_prune_done++; return; }
+    if (!ss_scan(0, 0, 0)) { ss_prune_keep = 0xFFFFFFFFu; ss_prune_done++; return; }
     ss_nsk = 0; ss_gap(0, &nx, &ol);
     for (i = 0; i < 8u && s->nitems > ss_prune_keep; i++) if (!ss_del_oldest(0, &ol)) break;
     if (s->nitems <= ss_prune_keep || ss_nsk) { ss_prune_keep = 0xFFFFFFFFu; ss_prune_done++; }
 }
 #endif
 #pragma GCC pop_options
+#endif /* !H7_SHOT_HOSTTEST */

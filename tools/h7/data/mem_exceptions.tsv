@@ -3,7 +3,6 @@
 # Shrink-only ratchet: new files and growing counts fail `h7 bb-memory`.
 # Populate grandfathered legacy counts during initial cmd_gate.go wire-up.
 src/asm/10_core_hooks.asm	alloc	1
-src/asm/60_debug_tools.asm	alloc	3
 src/asm/80_data.asm	alloc	1
 src/occ.c	alloc	3
 src/occ_cull.c	bss	1
@@ -12,7 +11,6 @@ src/seam.c	alloc	8
 src/seam_model.c	alloc	6
 src/seam_model_cache.c	alloc	1
 src/seam_skin.c	alloc	1
-src/shotfs.c	alloc	1
 src/sv_imp.c	alloc	1
 src/tick.c	alloc	2
 src/ui_inject.c	alloc	1
