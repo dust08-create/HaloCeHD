@@ -224,7 +224,13 @@ func runStage(ctx context.Context, e *Env) (*buildStage, error) {
 				return
 			}
 			do(st.Base, btv, baseG, false, func() error {
-				return e.extractPaths(ctx, e.MergeBase, baseTmp, "src")
+				if err := e.extractPaths(ctx, e.MergeBase, baseTmp, "src"); err != nil {
+					return err
+				}
+				// #1422: src/memory.h includes ../oxos/kernel/modules/mm_v2/oxos_mm_v2.h since #1380;
+				// extract oxos/kernel/modules when present in MergeBase (best-effort for pre-#1380 commits).
+				_ = e.extractPaths(ctx, e.MergeBase, baseTmp, "oxos/kernel/modules")
+				return nil
 			})
 		}()
 	}
