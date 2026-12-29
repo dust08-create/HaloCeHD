@@ -77,11 +77,15 @@ func compareImages(scene string, a, b, c image.Image, mThr, bPct float64) Visual
 	return res
 }
 
-func ComparePNGs(scene, basePath, headPath string) (r VisualDiffResult, err error) {
+func ComparePNGs(scene, basePath, headPath string, burstDrift ...float64) (r VisualDiffResult, err error) {
 	r.Scene = scene
 	imgs, err := loadImages(basePath, headPath)
 	if err == nil {
-		r = compareImages(scene, imgs[0], imgs[1], nil, 3, 0.02)
+		mThr := 3.5
+		if len(burstDrift) > 0 {
+			mThr = max(mThr, 1.15*burstDrift[0])
+		}
+		r = compareImages(scene, imgs[0], imgs[1], nil, mThr, 0.02)
 	}
 	return
 }

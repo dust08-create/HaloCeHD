@@ -302,3 +302,184 @@ func TestSmoke1080iRestoresPrevResAndChecksVblMidNeq(t *testing.T) {
 		t.Fatalf("expected gown_chk restored to 0 on failure, got %d", gown)
 	}
 }
+
+func TestCaptureStillDisablesAndRestoresPStats(t *testing.T) {
+	const aPStats = fakeBase + 0x260
+	bf := newBenchFake(t)
+	syms := rlSyms(map[string]uint32{
+		"telem_on": fakeBase + 0x200, "dv_avail_tot": fakeBase + 0x204, "dv_avail_min": fakeBase + 0x208,
+		"dv_avail_now": fakeBase + 0x20C, "dv_mem": fakeBase + 0x210, "dv_img": fakeBase + 0x214,
+		"telem_vp": fakeBase + 0x218, "xl_tick": fakeBase + 0x300,
+		"OCC_gown_chk": fakeBase + 0x224, "OCC_gown_first": fakeBase + 0x228,
+		"OCC_set_pstats": aPStats,
+	})
+	bf.env.nm("tbase", syms)
+	bf.env.nm("thead", syms)
+	bf.env.f.mem[aPStats-fakeBase] = 1
+
+	pokes := map[string][]byte{}
+	origPoke := bf.env.f.onPoke
+	bf.env.f.onPoke = func(addr uint32, d []byte) {
+		origPoke(addr, d)
+		if addr == aPStats && len(d) == 1 {
+			pokes[bf.env.f.tag] = append(pokes[bf.env.f.tag], d[0])
+		}
+	}
+	var grabs int
+	var maxDuringGrab byte
+	origExtra := bf.env.f.extra
+	bf.env.f.extra = func(f *fakeXL, op byte, session, seq uint32, q []byte, reply func(byte, []byte) []byte) ([][]byte, bool) {
+		if op == fqGblk {
+			grabs++
+			if v := f.mem[aPStats-fakeBase]; v > maxDuringGrab {
+				maxDuringGrab = v
+			}
+		}
+		return origExtra(f, op, session, seq, q, reply)
+	}
+	var minDuringTimed byte = 0xff
+	origFrame := bf.frameUS
+	bf.frameUS = func(tag string, seq uint32) uint32 {
+		if v := bf.env.f.mem[aPStats-fakeBase]; v < minDuringTimed {
+			minDuringTimed = v
+		}
+		return origFrame(tag, seq)
+	}
+
+	baseFile := locFile(t, "tbase.xbe", []byte("base-xbe-bytes"))
+	headFile := locFile(t, "thead.xbe", []byte("head-xbe-bytes"))
+	code, out, errs := bf.env.run("bench", "--scenes", "a30_sun", "--samples", "1", "--frames", "8",
+		"--base", baseFile, "--head", headFile, "--json")
+	if code != ExitOK {
+		t.Fatalf("bench failed: exit=%d\nout=%s\nerr=%s", code, out, errs)
+	}
+	if grabs < 4 || maxDuringGrab != 0 {
+		t.Fatalf("expected >=4 screenshot grab blocks with set_pstats=0, got grabs=%d maxDuringGrab=%d", grabs, maxDuringGrab)
+	}
+	if minDuringTimed != 1 || bf.env.f.mem[aPStats-fakeBase] != 1 {
+		t.Fatalf("expected set_pstats restored to 1 for timed pass and exit, got minDuringTimed=%d final=%d",
+			minDuringTimed, bf.env.f.mem[aPStats-fakeBase])
+	}
+	for _, tag := range []string{"tbase", "thead"} {
+		if got := pokes[tag]; len(got) != 2 || got[0] != 0 || got[1] != 1 {
+			t.Fatalf("pokes[%s] = %v, want [0 1]", tag, got)
+		}
+	}
+}
+
+func TestVisualOracleBurstDriftAndFailClosedBlock(t *testing.T) {
+	mk := func(bg color.RGBA, box bool, boxCol color.RGBA) *image.RGBA {
+		img := image.NewRGBA(image.Rect(0, 0, 64, 64))
+		for y := range 64 {
+			for x := range 64 {
+				img.SetRGBA(x, y, bg)
+			}
+		}
+		if box {
+			for y := 40; y < 52; y++ {
+				for x := 10; x < 20; x++ { // 12x10 = 120px = 2.93% >= 2%
+					img.SetRGBA(x, y, boxCol)
+				}
+			}
+		}
+		return img
+	}
+	save := func(p string, img image.Image) {
+		f, err := os.Create(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if err := png.Encode(f, img); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir := t.TempDir()
+	sky := color.RGBA{120, 160, 220, 255}
+	skyDrift := color.RGBA{125, 165, 225, 255} // mean_delta = 5.0, max_block_px = 0
+	pBase := filepath.Join(dir, "base.png")
+	pDrift := filepath.Join(dir, "drift.png")
+	pBlock := filepath.Join(dir, "block.png")
+	save(pBase, mk(sky, false, color.RGBA{}))
+	save(pDrift, mk(skyDrift, false, color.RGBA{}))
+	save(pBlock, mk(sky, true, color.RGBA{95, 135, 195, 255})) // delta=25 on 120px -> mean_delta=0.73, block=120px>=81px
+
+	// Without burst drift (floor 3.5), mean_delta=5.0 fails.
+	if r, err := ComparePNGs("a30", pBase, pDrift); err != nil || r.OK {
+		t.Fatalf("expected mean_delta=5.0 without drift to fail, got err=%v res=%+v", err, r)
+	}
+	// With burstDrift=4.5 -> 1.15*4.5=5.175 >= 5.0 and max_block_px=0 < 2% -> PASS.
+	if r, err := ComparePNGs("a30", pBase, pDrift, 4.5); err != nil || !r.OK {
+		t.Fatalf("expected mean_delta=5.0 <= 1.15*4.5 with block=0 to pass, got err=%v res=%+v", err, r)
+	}
+	// With burstDrift=4.0 -> 1.15*4.0=4.60 < 5.0 -> FAIL.
+	if r, err := ComparePNGs("a30", pBase, pDrift, 4.0); err != nil || r.OK {
+		t.Fatalf("expected mean_delta=5.0 > 1.15*4.0 to fail, got err=%v res=%+v", err, r)
+	}
+	// Missing groundbox/sky block (>=2%) MUST STILL FAIL CLOSED even with huge burstDrift.
+	if r, err := ComparePNGs("a30", pBase, pBlock, 10.0); err != nil || r.OK || r.MaxBlockPx != 120 || !strings.Contains(r.Reason, "contiguous changed block") {
+		t.Fatalf("expected >=2%% block to fail closed despite high burstDrift, got err=%v res=%+v", err, r)
+	}
+}
+
+func TestSystematicCheckNoiseAndAggregateGuard(t *testing.T) {
+	// 1. Live #1380 numbers: a10 +0.27ms (noise 1.43), a30 +0.40ms (noise 0.58), a50 -0.97ms, aggregate -0.97ms -> PASS.
+	base1380 := &BenchBuild{
+		Tag:          "base",
+		benchMetrics: benchMetrics{MedianMS: 20.0, GPUMedianMS: 15.0},
+		Scenes: []BenchScene{
+			{Scene: "a10", benchMetrics: benchMetrics{MedianMS: 16.0, NoiseMS: 1.43, GPUMedianMS: 10.0, GPUNoiseMS: 1.43}},
+			{Scene: "a50", benchMetrics: benchMetrics{MedianMS: 20.0, NoiseMS: 0.30, GPUMedianMS: 15.0, GPUNoiseMS: 0.30}},
+			{Scene: "a30", benchMetrics: benchMetrics{MedianMS: 25.0, NoiseMS: 0.58, GPUMedianMS: 20.0, GPUNoiseMS: 0.58}},
+		},
+	}
+	head1380 := &BenchBuild{
+		Tag:          "pr1380",
+		benchMetrics: benchMetrics{MedianMS: 19.03, GPUMedianMS: 14.03},
+		Scenes: []BenchScene{
+			{Scene: "a10", benchMetrics: benchMetrics{MedianMS: 16.27, NoiseMS: 1.43, GPUMedianMS: 10.27, GPUNoiseMS: 1.43}},
+			{Scene: "a50", benchMetrics: benchMetrics{MedianMS: 19.03, NoiseMS: 0.30, GPUMedianMS: 14.03, GPUNoiseMS: 0.30}},
+			{Scene: "a30", benchMetrics: benchMetrics{MedianMS: 25.40, NoiseMS: 0.58, GPUMedianMS: 20.40, GPUNoiseMS: 0.58}},
+		},
+	}
+	if ok, note := applyBenchCompare(base1380, head1380, M{}, false); !ok {
+		t.Fatalf("expected #1380 noisy +0.27/+0.40 with -0.97 aggregate to PASS, got FAIL (note=%q)", note)
+	}
+
+	// 2. Even if 2/3 scenes exceed 0.5*noise (+0.40ms inside 0.58ms noise), negative aggregate (-0.97ms) must NOT trigger systematic regression.
+	headAggWin := *head1380
+	headAggWin.Scenes = append([]BenchScene(nil), head1380.Scenes...)
+	headAggWin.Scenes[0].GPUMedianMS, headAggWin.Scenes[0].GPUNoiseMS = 10.40, 0.58
+	headAggWin.Scenes[0].MedianMS, headAggWin.Scenes[0].NoiseMS = 16.40, 0.58
+	baseAggWin := *base1380
+	baseAggWin.Scenes = append([]BenchScene(nil), base1380.Scenes...)
+	baseAggWin.Scenes[0].GPUNoiseMS, baseAggWin.Scenes[0].NoiseMS = 0.58, 0.58
+	if ok, note := applyBenchCompare(&baseAggWin, &headAggWin, M{}, false); !ok {
+		t.Fatalf("expected -0.97ms aggregate speedup to suppress systematic regression, got FAIL (note=%q)", note)
+	}
+
+	// 3. Genuine quiet systematic regression: 2/3 scenes +0.40ms with 0.10ms noise and aggregate +0.40ms -> FAIL CLOSED.
+	baseQuiet := &BenchBuild{
+		Tag:          "base",
+		benchMetrics: benchMetrics{MedianMS: 15.0, GPUMedianMS: 15.0},
+		Scenes: []BenchScene{
+			{Scene: "s1", benchMetrics: benchMetrics{MedianMS: 10.0, NoiseMS: 0.10, GPUMedianMS: 10.0, GPUNoiseMS: 0.10}},
+			{Scene: "s2", benchMetrics: benchMetrics{MedianMS: 15.0, NoiseMS: 0.10, GPUMedianMS: 15.0, GPUNoiseMS: 0.10}},
+			{Scene: "s3", benchMetrics: benchMetrics{MedianMS: 20.0, NoiseMS: 0.10, GPUMedianMS: 20.0, GPUNoiseMS: 0.10}},
+		},
+	}
+	headQuiet := &BenchBuild{
+		Tag:          "reg",
+		benchMetrics: benchMetrics{MedianMS: 15.40, GPUMedianMS: 15.40},
+		Scenes: []BenchScene{
+			{Scene: "s1", benchMetrics: benchMetrics{MedianMS: 10.40, NoiseMS: 0.10, GPUMedianMS: 10.40, GPUNoiseMS: 0.10}},
+			{Scene: "s2", benchMetrics: benchMetrics{MedianMS: 15.40, NoiseMS: 0.10, GPUMedianMS: 15.40, GPUNoiseMS: 0.10}},
+			{Scene: "s3", benchMetrics: benchMetrics{MedianMS: 20.00, NoiseMS: 0.10, GPUMedianMS: 20.00, GPUNoiseMS: 0.10}},
+		},
+	}
+	extra := M{}
+	ok, note := applyBenchCompare(baseQuiet, headQuiet, extra, false)
+	if ok || !strings.Contains(note, "systematic gpu regression on 2/3 scenes") || !strings.Contains(note, "systematic frame regression on 2/3 scenes") {
+		t.Fatalf("expected quiet 2/3 +0.40ms systematic GPU+frame regression to FAIL, got ok=%v note=%q", ok, note)
+	}
+}
