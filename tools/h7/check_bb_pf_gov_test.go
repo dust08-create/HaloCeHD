@@ -105,4 +105,25 @@ static const struct lr lr_tab[] = {
 			t.Fatalf("expected missing PQ_* finding, got %+v", fs)
 		}
 	})
+
+	t.Run("ban_l1_upward_calls_and_direct_pf_array_writes", func(t *testing.T) {
+		files := sxStrMap{
+			"src/pf_q.h":   `enum { PQ_OK = 1 };`,
+			"src/memory.c": `void m(void) { ui_notify(); }`,
+			"src/pf.c":     `void p(void) { rl_boot(); }`,
+			"src/fx.c":     `void f(void) { pf_med3[0] = 5; pf_ps[0] += 1; PF_SPAN(PQ_BOGUS); }`,
+		}
+		_, fs := bbPfGovScan(files)
+		for _, want := range []string{
+			"L1 memory upward call",
+			"L1 profiling upward call",
+			"direct write to pf_med3[]",
+			"direct write to pf_ps[]",
+			"undeclared profiler pass ID PQ_BOGUS",
+		} {
+			if !hasGovFinding(fs, want) {
+				t.Fatalf("missing expected finding %q in %+v", want, fs)
+			}
+		}
+	})
 }

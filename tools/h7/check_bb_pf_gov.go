@@ -19,13 +19,20 @@ import (
 const govExceptions = "tools/h7/data/gov_exceptions.tsv"
 
 var (
-	bbPfModule    = setOf("src/pf.c", "src/pf.h", "src/pf_q.h", "src/pf_ov.c", "src/pf_contract.h")
-	bbGovModule   = setOf("src/gov.c", "src/gov.h", "src/gov_contract.h")
-	bbGovClasses  = setOf("pf", "gov", "shadow")
-	bbPfWriteRe   = sxRe(`\bPF_(?:SPAN|R0|T0|ADD|LEAF)\s*\(\s*(PQ_[A-Z0-9_]+)`)
-	bbPfAnyWrRe   = sxRe(`\bPF_(?:SPAN|R0|T0|ADD|LEAF)\s*\(\s*(?:PQ_)?([A-Z0-9_]+)`)
-	bbPfCycRe     = sxRe(`\bpf_cyc\s*\[`)
-	bbPfShadowRe  = sxRe(`\bstatic\b[^;=\n]*\b[A-Za-z_][A-Za-z0-9_]*(?:cyc|avg|ema|usec|fps)[A-Za-z0-9_]*\s*(?:=|\[\s*\d+)`)
+	bbPfModule     = setOf("src/pf.c", "src/pf.h", "src/pf_q.h", "src/pf_ov.c", "src/pf_contract.h")
+	bbPfPsWriters  = setOf("src/pf.c", "src/pf_ov.c", "src/gpu_span.c", "src/gpu_markers.c", "src/gov_waits.c")
+	bbMemL1Files   = setOf("src/memory.c", "src/fb_pool.c", "src/gpu_arena.c")
+	bbPfL1Files    = setOf("src/pf.c", "src/pf_ov.c")
+	bbGovModule    = setOf("src/gov.c", "src/gov.h", "src/gov_contract.h", "src/gov_v2.c", "src/gov_v2.h")
+	bbGovClasses   = setOf("pf", "gov", "shadow")
+	bbPfWriteRe    = sxRe(`\bPF_(?:SPAN|R0|T0|ADD|LEAF)\s*\(\s*(PQ_[A-Z0-9_]+)`)
+	bbPfAnyWrRe    = sxRe(`\bPF_(?:SPAN|R0|T0|ADD|LEAF)\s*\(\s*(?:PQ_)?([A-Z0-9_]+)`)
+	bbPfCycRe      = sxRe(`\bpf_cyc\s*\[`)
+	bbPfMed3WrRe   = sxRe(`(?:\+\+|--)\s*\bpf_med3\s*\[[^\]]*\]|\bpf_med3\s*\[[^\]]*\]\s*(?:[+\-*/%&|^]=|=[^=]|\+\+|--)`)
+	bbPfPsWrRe     = sxRe(`(?:\+\+|--)\s*\bpf_ps\s*\[[^\]]*\]|\bpf_ps\s*\[[^\]]*\]\s*(?:[+\-*/%&|^]=|=[^=]|\+\+|--)`)
+	bbMemUpCallRe  = sxRe(`\b(?:ud_|fsx_|ui_|occ_|seam_|rl_)[A-Za-z0-9_]*\s*\(`)
+	bbPfUpCallRe   = sxRe(`\b(?:gov_|occ_|rl_|ui_)[A-Za-z0-9_]*\s*\(`)
+	bbPfShadowRe   = sxRe(`\bstatic\b[^;=\n]*\b[A-Za-z_][A-Za-z0-9_]*(?:cyc|avg|ema|usec|fps)[A-Za-z0-9_]*\s*(?:=|\[\s*\d+)`)
 	bbGovDirectRe = sxRe(`\b(?:pf_mean|gov_last[A-Za-z0-9_]*|st_fps10|dv_avail_min|mem_free)\b`)
 	bbLrTabRe     = sxRe(`(?s)\blr_tab\s*\[[^\]]*\][^{=]*=\s*\{(.*?)\};`)
 	bbLrRowRe     = sxRe(`\{([^{}]+)\}`)
@@ -54,6 +61,14 @@ func bbPfGovScan(files sxStrMap) (sxIntMap, sxFindings) {
 	cacheMeters := map[string]string{}
 	levUsed := sxSet{}
 	masked := sxStrMap{}
+	declaredPQ := sxSet{}
+	for _, qf := range []string{"src/pf_q.h", "src/pf.h", "src/pf.c"} {
+		if raw, ok := files[qf]; ok {
+			for _, pm := range bbPqRe.FindAllStringSubmatch(bbMemMaskC(raw), -1) {
+				declaredPQ[pm[1]] = true
+			}
+		}
+	}
 
 	for _, rel := range slices.Sorted(maps.Keys(files)) {
 		if (!sxHasSuffix(rel, ".c") && !sxHasSuffix(rel, ".h")) || hp(rel, "src/dev/") {
@@ -61,6 +76,23 @@ func bbPfGovScan(files sxStrMap) (sxIntMap, sxFindings) {
 		}
 		m := bbMemMaskC(files[rel])
 		masked[rel] = m
+		// #1153 / backbone.md §2.1: L1 layering DAG & profiler single-writer array guards
+		if bbMemL1Files[rel] {
+			if hit := bbMemUpCallRe.FindString(m); hit != "" {
+				findings = append(findings, *hwFail(rel, "bb-pf-gov", "L1 memory upward call "+xtr(hit)+" violates backbone §2.1 DAG", "remove upward call from L1 memory module; route callbacks via boot/IoC"))
+			}
+		}
+		if bbPfL1Files[rel] {
+			if hit := bbPfUpCallRe.FindString(m); hit != "" {
+				findings = append(findings, *hwFail(rel, "bb-pf-gov", "L1 profiling upward call "+xtr(hit)+" violates backbone §2.1 DAG", "remove upward call from L1 profiling module; pass read-only snapshots"))
+			}
+		}
+		if rel != "src/pf.c" && bbPfMed3WrRe.MatchString(m) {
+			findings = append(findings, *hwFail(rel, "bb-pf-gov", "direct write to pf_med3[] outside src/pf.c", "keep pf_med3[] single-writer inside src/pf.c"))
+		}
+		if !bbPfPsWriters[rel] && bbPfPsWrRe.MatchString(m) {
+			findings = append(findings, *hwFail(rel, "bb-pf-gov", "direct write to pf_ps[] outside profiler/timing emitters", "emit timing through PF_* macros in src/pf.c"))
+		}
 		if !bbGovModule[rel] {
 			for _, lm := range bbGovLevRe.FindAllStringSubmatch(m, -1) {
 				levUsed[lm[1]] = true
@@ -69,6 +101,9 @@ func bbPfGovScan(files sxStrMap) (sxIntMap, sxFindings) {
 		if !bbPfModule[rel] {
 			for _, pm := range bbPfWriteRe.FindAllStringSubmatch(m, -1) {
 				pq := pm[1]
+				if len(declaredPQ) > 0 && !declaredPQ[pq] {
+					findings = append(findings, *hwFail(rel, "bb-pf-gov", xsp("undeclared profiler pass ID %s", pq), "declare PQ_* ID in src/pf_q.h before using PF_* macros"))
+				}
 				if pqWriters[pq] == nil {
 					pqWriters[pq] = sxSet{}
 				}
