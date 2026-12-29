@@ -260,7 +260,7 @@ u32 kswap_check(struct ksw *K)
     struct kexpect ex; struct swap_in in; const char *why = 0; u32 rc, got = 0, which = 0, i;
     K->arg = 0;
     if (!swap_pin(&ex)) return KR_NOPIN;
-    if (K->ram_pages < 32768u) { K->arg = K->ram_pages / 256u; return KR_RAM; }
+    if (K->ram_pages < 16384u) { K->arg = K->ram_pages / 256u; return KR_RAM; }
     for (i = 0; i < sizeof hd - 1; i++)
         if (i >= K->game_len || (K->game[i] >= 'A' && K->game[i] <= 'Z' ? K->game[i] + 32 : K->game[i]) != hd[i]) return KR_PATH;
     if (!K->sec_size) return KR_NOSEC;
@@ -321,7 +321,7 @@ void ksw_text(u32 code, u32 arg)
 {
     ln_n = 0;
     s_("KSWAP REFUSED: ");
-    if (code == KR_RAM) { s_("RAM IS "); d_(arg); s_(" MB, NEED 128"); }
+    if (code == KR_RAM) { s_("RAM IS "); d_(arg); s_(" MB, NEED 64"); }
     else {
         s_(ksw_why(code));
         if (code == KR_FORBID || code == KR_TARGET || code == KR_LIVE) d_(arg);

@@ -35,6 +35,8 @@ typedef unsigned int   wd_u32;
 #define WD_CAUSE_SMC         6u          /* unexpected SMC reset event trapped (#763) */
 #define WD_CAUSE_GPU_QUIESCE 7u          /* PGRAPH still wedged in KiQuickRebootQuiesce (#763) */
 #define WD_CAUSE_REENTRANT   8u          /* re-entrant fault inside WdHandoff (#763) */
+#define WD_CAUSE_OOM         9u          /* fatal 64MB/heap OOM recovery (#1367) */
+#define WD_CRUMB_OOM         0x4F4Fu     /* 'OO' crumb flags tag in H7CR ring (#1367) */
 
 /* Boot stage breadcrumbs */
 #define WD_STAGE_EARLY     0u
