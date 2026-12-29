@@ -175,6 +175,34 @@ void zoom_apply_mask_rows(float *rows, const u8 mask[4], float xc, float yc, flo
 }
 
 #ifndef H7_ZOOM_HOSTTEST
+/* #35: Save/restore Halo's screen bounds (0x2FC6F4), window rect (0x2FEBBC), and title-safe rect
+ * (0x2FEBC4) to exact stock 640x480 values ({0,0,480,640} and 3/40 inset {36,48,444,592}) while
+ * rendering sniper HUD ticks & zoom numbers into the 4:3 pillarbox viewport_sniper (xoff, 0, uiw, H).
+ * Without resetting 0x2FEBC4, q_calculate_screen_position (0x0E07A0) reads 720p's (96,54) safe
+ * margins inside 640x480 bounds, shifting ticks/numbers right by +72px and down by +27px. */
+static u32 g_zhud_saved[6];
+
+void zoom_hud_push(void)
+{
+    volatile u32 *sb = (volatile u32 *)0x2FC6F4u;
+    volatile u32 *wr = (volatile u32 *)0x2FEBBCu;
+    g_zhud_saved[0] = sb[0]; g_zhud_saved[1] = sb[1];
+    g_zhud_saved[2] = wr[0]; g_zhud_saved[3] = wr[1];
+    g_zhud_saved[4] = wr[2]; g_zhud_saved[5] = wr[3];
+    sb[0] = 0x00000000u; sb[1] = 0x028001E0u; /* {y0=0,  x0=0,  y1=480, x1=640} */
+    wr[0] = 0x00000000u; wr[1] = 0x028001E0u; /* window_rect 640x480 */
+    wr[2] = 0x00300024u; wr[3] = 0x025001BCu; /* safe_rect 3/40 inset {y0=36, x0=48, y1=444, x1=592} */
+}
+
+void zoom_hud_pop(void)
+{
+    volatile u32 *sb = (volatile u32 *)0x2FC6F4u;
+    volatile u32 *wr = (volatile u32 *)0x2FEBBCu;
+    sb[0] = g_zhud_saved[0]; sb[1] = g_zhud_saved[1];
+    wr[0] = g_zhud_saved[2]; wr[1] = g_zhud_saved[3];
+    wr[2] = g_zhud_saved[4]; wr[3] = g_zhud_saved[5];
+}
+
 void GC_FAST zoom_scale_c(float *rows)
 {
     float kx, ky, xc, yc;

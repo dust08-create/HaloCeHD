@@ -233,20 +233,20 @@ RM_NO_SSE void rm_compute_c(const struct rm_ctx *c, u32 mode_idx) {
     c->viewport_phys[2]    = physW;
     c->viewport_phys[3]    = physH;
 
-    eff_h = rm_eff_disp_h(H, ana);
-    sw = (uiw * (640u * 3u)) / (eff_h * 4u);
-    c->viewport_sniper[2]         = sw;
-    c->viewport_sniper[3]         = 480u; /* #1394: reset height idempotently so hybrid_hud_720 never compounds physH/720 */
-    c->viewport_sniper_numbers[2] = sw;
-    c->viewport_sniper_numbers[3] = 480u;
-
-    sx = (((s32)(W - sw)) >> 1) - ((((s32)W - 640) * 3) / 40);
-    c->viewport_sniper[0]         = (u32)sx;
-    c->viewport_sniper_numbers[0] = (u32)sx;
-
-    sy = (((s32)(H - 480u)) >> 1) - (s32)((H - 480u) / 12u);
-    c->viewport_sniper[1]         = (u32)sy;
-    c->viewport_sniper_numbers[1] = (u32)(sy + 2);
+    /* #35: Scope mask scales to artist-intended 480p vertical fraction (H/480), so the sniper HUD
+     * ticks & zoom numbers use the exact 4:3 pillarbox viewport (xoff, 0, uiw, H) matching 480p. */
+    (void)eff_h;
+    (void)sw;
+    (void)sx;
+    (void)sy;
+    c->viewport_sniper[0]         = (u32)xoff;
+    c->viewport_sniper[1]         = 0u;
+    c->viewport_sniper[2]         = uiw;
+    c->viewport_sniper[3]         = H;
+    c->viewport_sniper_numbers[0] = (u32)xoff;
+    c->viewport_sniper_numbers[1] = (H * 2u + 240u) / 480u;
+    c->viewport_sniper_numbers[2] = uiw;
+    c->viewport_sniper_numbers[3] = H;
 
     c->constants_vec23_2x[0] = 0.625f / (float)W;
     c->constants_vec23_2x[5] = 1.125f / (float)H;

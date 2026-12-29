@@ -678,17 +678,10 @@ element_wrapper:
     pop     eax
     mov     [element_return_addr], eax
 
-    ; Save current bounds
-    mov     eax, [g_screen_bounds_0]
-    mov     [element_saved_bounds_0], eax
-    mov     eax, [g_screen_bounds_1]
-    mov     [element_saved_bounds_1], eax
+    ; #35: Save bounds + window/safe rects (0x2FC6F4, 0x2FEBBC/C4) and set exact 640x480
+    call    OCC_zoom_hud_push
 
-    ; Set 640x480 bounds
-    mov     dword [g_screen_bounds_0], 0
-    mov     dword [g_screen_bounds_1], BOUNDS_640x480
-
-    ; Set pillarbox viewport (160, 0, 960, 720)
+    ; Set pillarbox viewport (xoff, 0, uiw, H)
     push    viewport_sniper
     mov     eax, D3D_SetViewport
     call    eax
@@ -700,11 +693,8 @@ element_wrapper:
     ; Save return value
     mov     [element_return_value], eax
 
-    ; Restore bounds
-    mov     eax, [element_saved_bounds_0]
-    mov     [g_screen_bounds_0], eax
-    mov     eax, [element_saved_bounds_1]
-    mov     [g_screen_bounds_1], eax
+    ; Restore bounds + window/safe rects
+    call    OCC_zoom_hud_pop
 
     ; Restore viewport (the HUD pass may be running in a squeezed viewport)
     push    dword [hud_vp_restore]
@@ -740,17 +730,10 @@ meter_wrapper:
     pop     eax
     mov     [meter_return_addr], eax
 
-    ; Save current bounds
-    mov     eax, [g_screen_bounds_0]
-    mov     [meter_saved_bounds_0], eax
-    mov     eax, [g_screen_bounds_1]
-    mov     [meter_saved_bounds_1], eax
+    ; #35: Save bounds + window/safe rects (0x2FC6F4, 0x2FEBBC/C4) and set exact 640x480
+    call    OCC_zoom_hud_push
 
-    ; Set 640x480 bounds
-    mov     dword [g_screen_bounds_0], 0
-    mov     dword [g_screen_bounds_1], BOUNDS_640x480
-
-    ; Set sniper numbers viewport (2px lower than ticks)
+    ; Set sniper numbers viewport (scaled 4:3 pillarbox)
     push    viewport_sniper_numbers
     mov     eax, D3D_SetViewport
     call    eax
@@ -762,11 +745,8 @@ meter_wrapper:
     ; Save return value
     mov     [meter_return_value], eax
 
-    ; Restore bounds
-    mov     eax, [meter_saved_bounds_0]
-    mov     [g_screen_bounds_0], eax
-    mov     eax, [meter_saved_bounds_1]
-    mov     [g_screen_bounds_1], eax
+    ; Restore bounds + window/safe rects
+    call    OCC_zoom_hud_pop
 
     ; Restore viewport (the HUD pass may be running in a squeezed viewport)
     push    dword [hud_vp_restore]
