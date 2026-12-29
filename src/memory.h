@@ -179,6 +179,44 @@ uint32_t mem_unaccounted_v2(void);
 void     mem_zram_stats_v2(oxos_zram_stats_t *out);
 uint32_t mem_sim64_pressure_pg(uint32_t est_rel_kb);
 
+/* #1379: Standardized Z:\h720_lru.dat 4 KiB-sector-aligned disk LRU slab,
+ * layered beneath always-on Tier-1 XCRSWAP (@453 oxos_mm_v2_api_t). */
+#define MEM_ZLRU_SLOT_BYTES   4096u
+#define MEM_ZLRU_MAX_SLOTS    1024u  /* 4 MiB fixed-slot Z:\h720_lru.dat slab */
+#define MEM_ZLRU_MAX_CLIENTS  16u
+#define MEM_ZLRU_CLIENT_ALL   0xFFFFu
+#define MEM_ZLRU_TIER_NONE    0u
+#define MEM_ZLRU_TIER_XCR     1u     /* Tier 1: always-on XCRSWAP (@453) */
+#define MEM_ZLRU_TIER_DISK    2u     /* Tier 2: Z:\h720_lru.dat 4 KiB disk slab */
+
+typedef struct mem_zlru_io_s {
+    int (*write_4k)(uint32_t slot_idx, const void *buf4k, void *ctx);
+    int (*read_4k)(uint32_t slot_idx, void *buf4k, void *ctx);
+    void *ctx;
+} mem_zlru_io_t;
+
+typedef struct mem_zlru_stats_s {
+    uint16_t used_slots;
+    uint16_t free_slots;
+    uint32_t max_slots;
+    uint32_t disk_slots;
+    uint32_t disk_bytes;
+    uint32_t xcr_spills;
+    uint32_t disk_spills;
+    uint32_t xcr_hits;
+    uint32_t disk_hits;
+    uint32_t crc_fails;
+    uint32_t evict_drops;
+} mem_zlru_stats_t;
+
+void     mem_zlru_set_io(const mem_zlru_io_t *io);
+int      mem_zlru_register(uint16_t client_id, uint32_t max_slots);
+int      mem_zlru_spill(uint16_t client_id, uint32_t key, const void *buf, uint32_t len);
+uint32_t mem_zlru_reload(uint16_t client_id, uint32_t key, void *dst, uint32_t cap);
+uint32_t mem_zlru_evict_sync(uint16_t client_id, uint32_t target_free_slots);
+void     mem_zlru_stats(mem_zlru_stats_t *out);
+void     mem_zlru_reset(void);
+
 #ifdef TELEM
 extern uint32_t mem_inj_mode;
 extern uint32_t mem_drill_req;

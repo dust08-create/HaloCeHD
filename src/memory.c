@@ -122,6 +122,8 @@ static u8               mem_swept, mem_frame_chunk = 0xFFu, mem_low_wb_chunk = 0
 #ifndef H7_MEMORY_HOSTTEST
 void mem_sound_tick(u32 avail_pg);
 void mem_tex_tick(u32 avail_pg);
+static int fz_lru_write_4k(u32 slot_idx, const void *buf4k); /* fsx.c (#1379) */
+static int fz_lru_read_4k(u32 slot_idx, void *buf4k);        /* fsx.c (#1379) */
 #if defined(TELEM) || defined(PLAYTEST)
 extern u8 set_sim64;
 u32 g_sim64_oom_hit, g_sim64_raw_kb, g_sim64_dv_kb, g_sim64_est_rel_kb, g_sim64_peak_kb;
@@ -934,6 +936,8 @@ void mem_release(mem_handle_t *h)
             }
         }
         cb = mem_el[i].on_rebind; c = mem_el[i].ctx;
+        if ((mem_sl[i].flags & MEM_FL_Z_LRU) && mem_el[i].client_id)
+            (void)mem_zlru_evict_sync(mem_el[i].client_id, MEM_ZLRU_MAX_SLOTS);
         mem_charge(mem_sl[i].size, 0u);
         mem_sync_free();
         memset(&mem_sl[i], 0, sizeof mem_sl[i]);
@@ -1244,6 +1248,8 @@ uint32_t mem_bind_client(mem_handle_t *h, const mem_client_desc_t *d)
         el->fixed_hdr_b = d->fixed_hdr_bytes; el->elem_b = d->elem_bytes;
         el->grow_q = d->grow_quantum; el->disk_max_b = d->disk_max_bytes; el->target_b = d->contract.req.target_bytes;
         el->domain = d->domain; el->frame_used = d->fixed_hdr_bytes;
+        if ((d->contract.req.flags & MEM_FLAG_BACK_Z_LRU) && d->disk_max_bytes)
+            (void)mem_zlru_register(d->client_id, (d->disk_max_bytes + MEM_ZLRU_SLOT_BYTES - 1u) >> 12);
     }
     if (d->on_rebind) d->on_rebind((void *)(uintptr_t)h->base_addr, h->granted_bytes, d->ctx);
     return st;
@@ -1415,6 +1421,383 @@ uint32_t mem_map_end(void)
 
 __attribute__((noinline)) uint32_t mem_frame_leak_count(void) { return mem_frame_leaks; }
 __attribute__((noinline)) const mem_oom_fault_t *mem_last_oom_fault(void) { return &mem_oom_last; }
+
+/* ---- #1379: Standardized Z:\h720_lru.dat 4 KiB-sector-aligned disk LRU slab ----
+ * Layered beneath always-on Tier-1 XCRSWAP (@453 oxos_mm_v2_api_t):
+ *   Tier 0 (Hot RAM) -> Tier 1 (XCRSWAP compressed RAM) -> Tier 2 (Z:\h720_lru.dat).
+ * Directory, intrusive O(1) free-list, intrusive O(1) doubly-linked LRU, and 4 KiB
+ * partial-page staging buffer live inside a managed MEM_ZONE_GENERAL handle (0 B .bss). */
+#define ZLRU_NONE_IDX 0xFFFFu
+
+struct zlru_ent {
+    uint32_t key;
+    uint32_t crc32;
+    uint16_t client_id;
+    uint16_t payload_len;
+    uint16_t next_free;
+    uint16_t lru_prev;
+    uint16_t lru_next;
+    uint8_t  tier;
+    uint8_t  clean;
+};
+_Static_assert(sizeof(struct zlru_ent) == 20u, "zlru_ent layout");
+
+struct zlru_client {
+    uint16_t client_id;
+    uint16_t max_slots;
+    uint16_t used_slots;
+    uint16_t active;
+};
+_Static_assert(sizeof(struct zlru_client) == 8u, "zlru_client layout");
+
+struct zlru_slab {
+    uint16_t free_head;
+    uint16_t used_slots;
+    uint16_t lru_head;
+    uint16_t lru_tail;
+    uint32_t disk_slots;
+    uint32_t xcr_spills;
+    uint32_t disk_spills;
+    uint32_t xcr_hits;
+    uint32_t disk_hits;
+    uint32_t crc_fails;
+    uint32_t evict_drops;
+    struct zlru_client clients[MEM_ZLRU_MAX_CLIENTS];
+    struct zlru_ent    ent[MEM_ZLRU_MAX_SLOTS];
+    uint8_t            stage4k[MEM_ZLRU_SLOT_BYTES];
+};
+
+static mem_handle_t  g_zlru_dir_h __attribute__((aligned(4)));
+static mem_zlru_io_t g_zlru_io    __attribute__((aligned(4)));
+
+/* Compact nibble-table IEEE 802.3 CRC32 (64 B .rodata, integer-only, zero SSE2). */
+static uint32_t zlru_crc32(const uint8_t *p, uint32_t n)
+{
+    static const uint32_t t[16] = {
+        0x00000000u, 0x1DB71064u, 0x3B6E20C8u, 0x26D930ACu,
+        0x76DC4190u, 0x6B6B51F4u, 0x4DB26158u, 0x5005713Cu,
+        0xEDB88320u, 0xF00F9344u, 0xD6D6A3E8u, 0xCB61B38Cu,
+        0x9B64C2B0u, 0x86D3D2D4u, 0xA00AE278u, 0xBDBDF21Cu
+    };
+    uint32_t c = 0xFFFFFFFFu, i;
+    for (i = 0u; i < n; i++) {
+        c ^= p[i];
+        c = (c >> 4) ^ t[c & 15u];
+        c = (c >> 4) ^ t[c & 15u];
+    }
+    return ~c;
+}
+
+static inline void *mem_va_to_ptr(u32 va)
+{
+#if defined(H7_MEMORY_HOSTTEST) && !defined(H7_MEMORY_HOSTTEST_CUSTOM)
+    if (va >= HOST_POOL_VA && va < HOST_POOL_VA + HOST_POOL_SZ)
+        return (void *)(host_pool + (va - HOST_POOL_VA));
+    return 0;
+#else
+    return (void *)(uintptr_t)va;
+#endif
+}
+
+static struct zlru_slab *zlru_dir(void)
+{
+    return (g_zlru_dir_h.id && g_zlru_dir_h.base_addr)
+         ? (struct zlru_slab *)mem_va_to_ptr(g_zlru_dir_h.base_addr) : 0;
+}
+
+static int zlru_io_write_4k(uint32_t slot_idx, const void *buf4k)
+{
+    if (g_zlru_io.write_4k) return g_zlru_io.write_4k(slot_idx, buf4k, g_zlru_io.ctx);
+#ifndef H7_MEMORY_HOSTTEST
+    return fz_lru_write_4k(slot_idx, buf4k);
+#else
+    (void)slot_idx; (void)buf4k;
+    return -1;
+#endif
+}
+
+static int zlru_io_read_4k(uint32_t slot_idx, void *buf4k)
+{
+    if (g_zlru_io.read_4k) return g_zlru_io.read_4k(slot_idx, buf4k, g_zlru_io.ctx);
+#ifndef H7_MEMORY_HOSTTEST
+    return fz_lru_read_4k(slot_idx, buf4k);
+#else
+    (void)slot_idx; (void)buf4k;
+    return -1;
+#endif
+}
+
+static struct zlru_client *zlru_client_find(struct zlru_slab *s, uint16_t cid)
+{
+    uint32_t i;
+    for (i = 0u; i < MEM_ZLRU_MAX_CLIENTS; i++) {
+        if (s->clients[i].active && s->clients[i].client_id == cid) return &s->clients[i];
+    }
+    return 0;
+}
+
+static void zlru_lru_unlink(struct zlru_slab *s, uint16_t idx)
+{
+    struct zlru_ent *e = &s->ent[idx];
+    if (e->lru_prev != ZLRU_NONE_IDX) s->ent[e->lru_prev].lru_next = e->lru_next;
+    else if (s->lru_head == idx)      s->lru_head = e->lru_next;
+    if (e->lru_next != ZLRU_NONE_IDX) s->ent[e->lru_next].lru_prev = e->lru_prev;
+    else if (s->lru_tail == idx)      s->lru_tail = e->lru_prev;
+    e->lru_prev = ZLRU_NONE_IDX;
+    e->lru_next = ZLRU_NONE_IDX;
+}
+
+static void zlru_lru_push_head(struct zlru_slab *s, uint16_t idx)
+{
+    struct zlru_ent *e = &s->ent[idx];
+    e->lru_prev = ZLRU_NONE_IDX;
+    e->lru_next = s->lru_head;
+    if (s->lru_head != ZLRU_NONE_IDX) s->ent[s->lru_head].lru_prev = idx;
+    else s->lru_tail = idx;
+    s->lru_head = idx;
+}
+
+static void zlru_slot_free(struct zlru_slab *s, uint16_t idx)
+{
+    struct zlru_ent *e = &s->ent[idx];
+    struct zlru_client *c = zlru_client_find(s, e->client_id);
+    zlru_lru_unlink(s, idx);
+    if (e->tier == MEM_ZLRU_TIER_DISK && s->disk_slots) s->disk_slots--;
+    if (c && c->used_slots) c->used_slots--;
+    e->key = 0u; e->crc32 = 0u; e->client_id = 0u; e->payload_len = 0u;
+    e->tier = MEM_ZLRU_TIER_NONE; e->clean = 0u;
+    e->next_free = s->free_head;
+    s->free_head = idx;
+    if (s->used_slots) s->used_slots--;
+}
+
+void mem_zlru_set_io(const mem_zlru_io_t *io)
+{
+    if (io) g_zlru_io = *io;
+    else memset(&g_zlru_io, 0, sizeof g_zlru_io);
+}
+
+void mem_zlru_reset(void)
+{
+    if (g_zlru_dir_h.id) mem_release(&g_zlru_dir_h);
+    memset(&g_zlru_dir_h, 0, sizeof g_zlru_dir_h);
+}
+
+int mem_zlru_register(uint16_t client_id, uint32_t max_slots)
+{
+    struct zlru_slab *s;
+    struct zlru_client *c;
+    uint32_t i, cap;
+    if (client_id == 0u || client_id == MEM_ZLRU_CLIENT_ALL) return 0;
+    s = zlru_dir();
+    if (!s) {
+        mem_contract_t ct;
+        u32 bytes = mem_up((u32)sizeof(struct zlru_slab), MEM_DEF_ALIGN);
+        memset(&ct, 0, sizeof ct);
+        ct.req.owner_id     = 0x5A4Cu;
+        ct.req.align        = MEM_DEF_ALIGN;
+        ct.req.min_bytes    = bytes;
+        ct.req.target_bytes = bytes;
+        ct.req.max_bytes    = bytes;
+        ct.req.lifetime     = (u8)MEM_LIFE_PERM;
+        ct.req.mem_class    = (u8)MEM_CLASS_CPU;
+        ct.req.oom_policy   = (u8)MEM_OOM_REFUSE;
+        ct.profile          = (u8)MEM_PROFILE_FIXED;
+        ct.zone             = (u8)MEM_ZONE_GENERAL;
+        if (mem_acquire(&ct, &g_zlru_dir_h) > (u32)MEM_ST_DEGRADED || !g_zlru_dir_h.base_addr) return 0;
+        s = (struct zlru_slab *)mem_va_to_ptr(g_zlru_dir_h.base_addr);
+        if (!s) return 0;
+        memset(s, 0, sizeof *s);
+        s->free_head = 0u;
+        s->lru_head  = ZLRU_NONE_IDX;
+        s->lru_tail  = ZLRU_NONE_IDX;
+        for (i = 0u; i < MEM_ZLRU_MAX_SLOTS; i++) {
+            s->ent[i].next_free = (i + 1u < MEM_ZLRU_MAX_SLOTS) ? (uint16_t)(i + 1u) : ZLRU_NONE_IDX;
+            s->ent[i].lru_prev  = ZLRU_NONE_IDX;
+            s->ent[i].lru_next  = ZLRU_NONE_IDX;
+        }
+    }
+    cap = (max_slots == 0u || max_slots > MEM_ZLRU_MAX_SLOTS) ? MEM_ZLRU_MAX_SLOTS : max_slots;
+    c = zlru_client_find(s, client_id);
+    if (c) {
+        c->max_slots = (uint16_t)cap;
+        if (c->used_slots > c->max_slots)
+            (void)mem_zlru_evict_sync(client_id, (uint32_t)(c->used_slots - c->max_slots));
+        return 1;
+    }
+    for (i = 0u; i < MEM_ZLRU_MAX_CLIENTS; i++) {
+        if (!s->clients[i].active) {
+            s->clients[i].client_id  = client_id;
+            s->clients[i].max_slots  = (uint16_t)cap;
+            s->clients[i].used_slots = 0u;
+            s->clients[i].active     = 1u;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+uint32_t mem_zlru_evict_sync(uint16_t client_id, uint32_t target_free_slots)
+{
+    struct zlru_slab *s = zlru_dir();
+    uint32_t dropped = 0u;
+    uint16_t cur;
+    if (!s || target_free_slots == 0u) return 0u;
+    cur = s->lru_tail;
+    while (cur != ZLRU_NONE_IDX && dropped < target_free_slots) {
+        struct zlru_ent *e = &s->ent[cur];
+        uint16_t prev = e->lru_prev;
+        if (e->tier != MEM_ZLRU_TIER_NONE && e->clean &&
+            (client_id == MEM_ZLRU_CLIENT_ALL || e->client_id == client_id)) {
+            zlru_slot_free(s, cur);
+            s->evict_drops++;
+            dropped++;
+        }
+        cur = prev;
+    }
+    return dropped;
+}
+
+int mem_zlru_spill(uint16_t client_id, uint32_t key, const void *buf, uint32_t len)
+{
+    struct zlru_slab *s = zlru_dir();
+    struct zlru_client *c;
+    struct zlru_ent *e;
+    const void *src4k;
+    uint32_t i;
+    uint16_t idx;
+    if (!s || !buf || client_id == 0u || client_id == MEM_ZLRU_CLIENT_ALL ||
+        len == 0u || len > MEM_ZLRU_SLOT_BYTES)
+        return 0;
+
+    /* Overwrite existing (client_id, key) cleanly to avoid duplicate slots. */
+    for (i = 0u; i < MEM_ZLRU_MAX_SLOTS; i++) {
+        if (s->ent[i].tier != MEM_ZLRU_TIER_NONE &&
+            s->ent[i].client_id == client_id && s->ent[i].key == key) {
+            zlru_slot_free(s, (uint16_t)i);
+            break;
+        }
+    }
+
+    c = zlru_client_find(s, client_id);
+    if (c && c->max_slots && c->used_slots >= c->max_slots) {
+        if (!mem_zlru_evict_sync(client_id, 1u)) return 0;
+    }
+    if (s->free_head == ZLRU_NONE_IDX) {
+        if (!mem_zlru_evict_sync(MEM_ZLRU_CLIENT_ALL, 1u)) return 0;
+    }
+    if (s->free_head == ZLRU_NONE_IDX) return 0;
+
+    idx = s->free_head;
+    e = &s->ent[idx];
+    s->free_head = e->next_free;
+    e->next_free   = ZLRU_NONE_IDX;
+    e->client_id   = client_id;
+    e->key         = key;
+    e->payload_len = (uint16_t)len;
+    e->crc32       = zlru_crc32((const uint8_t *)buf, len);
+
+    /* Tier 1: Always-on XCRSWAP (@453) first (even under low RAM pressure). */
+    if (g_mm_api->disk_store((uint32_t)client_id, key, buf, len) > 0) {
+        e->tier  = MEM_ZLRU_TIER_XCR;
+        e->clean = 1u;
+        s->used_slots++;
+        s->xcr_spills++;
+        if (c) c->used_slots++;
+        zlru_lru_push_head(s, idx);
+        return 1;
+    }
+
+    /* Tier 2: Z:\h720_lru.dat 4 KiB-aligned disk slab (incompressible or XCRSWAP full). */
+    src4k = buf;
+    if (len < MEM_ZLRU_SLOT_BYTES) {
+        memcpy(s->stage4k, buf, len);
+        memset(s->stage4k + len, 0, MEM_ZLRU_SLOT_BYTES - len);
+        src4k = s->stage4k;
+    }
+    if (zlru_io_write_4k((uint32_t)idx, src4k) == 0) {
+        e->tier  = MEM_ZLRU_TIER_DISK;
+        e->clean = 1u;
+        s->used_slots++;
+        s->disk_slots++;
+        s->disk_spills++;
+        if (c) c->used_slots++;
+        zlru_lru_push_head(s, idx);
+        return 1;
+    }
+
+    /* Non-fatal rollback on I/O error (D-arch-65): return slot to O(1) free-list. */
+    e->key = 0u; e->crc32 = 0u; e->client_id = 0u; e->payload_len = 0u;
+    e->tier = MEM_ZLRU_TIER_NONE; e->clean = 0u;
+    e->next_free = s->free_head;
+    s->free_head = idx;
+    return 0;
+}
+
+uint32_t mem_zlru_reload(uint16_t client_id, uint32_t key, void *dst, uint32_t cap)
+{
+    struct zlru_slab *s = zlru_dir();
+    uint32_t i;
+    if (!s || !dst || cap == 0u) return 0u;
+    for (i = 0u; i < MEM_ZLRU_MAX_SLOTS; i++) {
+        struct zlru_ent *e = &s->ent[i];
+        uint32_t got = 0u;
+        if (e->tier == MEM_ZLRU_TIER_NONE || e->client_id != client_id || e->key != key) continue;
+        if (cap < e->payload_len) return 0u;
+        if (e->tier == MEM_ZLRU_TIER_XCR) {
+            got = g_mm_api->disk_fetch((uint32_t)client_id, key, dst, cap);
+            if (got == e->payload_len && zlru_crc32((const uint8_t *)dst, got) == e->crc32) {
+                zlru_lru_unlink(s, (uint16_t)i);
+                zlru_lru_push_head(s, (uint16_t)i);
+                s->xcr_hits++;
+                return got;
+            }
+            if (got > 0u) s->crc_fails++;
+            zlru_slot_free(s, (uint16_t)i);
+            return 0u;
+        }
+        if (e->tier == MEM_ZLRU_TIER_DISK) {
+            if (cap >= MEM_ZLRU_SLOT_BYTES && e->payload_len == MEM_ZLRU_SLOT_BYTES) {
+                if (zlru_io_read_4k(i, dst) == 0) got = e->payload_len;
+            } else if (zlru_io_read_4k(i, s->stage4k) == 0) {
+                got = e->payload_len;
+                memcpy(dst, s->stage4k, got);
+            }
+            if (got == e->payload_len && zlru_crc32((const uint8_t *)dst, got) == e->crc32) {
+                zlru_lru_unlink(s, (uint16_t)i);
+                zlru_lru_push_head(s, (uint16_t)i);
+                s->disk_hits++;
+                return got;
+            }
+            s->crc_fails++;
+            zlru_slot_free(s, (uint16_t)i);
+            return 0u;
+        }
+    }
+    return 0u;
+}
+
+void mem_zlru_stats(mem_zlru_stats_t *out)
+{
+    struct zlru_slab *s = zlru_dir();
+    if (!out) return;
+    memset(out, 0, sizeof *out);
+    out->max_slots = MEM_ZLRU_MAX_SLOTS;
+    if (!s) {
+        out->free_slots = (uint16_t)MEM_ZLRU_MAX_SLOTS;
+        return;
+    }
+    out->used_slots  = s->used_slots;
+    out->free_slots  = (uint16_t)(MEM_ZLRU_MAX_SLOTS - s->used_slots);
+    out->disk_slots  = s->disk_slots;
+    out->disk_bytes  = s->disk_slots << 12;
+    out->xcr_spills  = s->xcr_spills;
+    out->disk_spills = s->disk_spills;
+    out->xcr_hits    = s->xcr_hits;
+    out->disk_hits   = s->disk_hits;
+    out->crc_fails   = s->crc_fails;
+    out->evict_drops = s->evict_drops;
+}
 
 /* ---- #1293 Slice 1: stock 22 MiB tag-cache unused per-map gap reclamation ----
  * Halo CE packs tag_data bottom-up from tag_base (0x803A6000) and every structure_bsp

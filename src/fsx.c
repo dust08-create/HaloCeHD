@@ -526,6 +526,68 @@ static __attribute__((unused)) u32 fz_wend(void *h, const char *leaf, u32 ok, u3
     return ok;
 }
 
+/* #1379: Standardized Z:\h720_lru.dat 4 KiB-sector-aligned fixed-slot disk LRU slab I/O.
+ * Reuses fsx.c guards (fz_loading precache interlock, fx_corrupt, fz_init Halo 5-slot protection, FZ_FLOOR). */
+static const char fz_lru_path[] = "\\??\\Z:\\h720_lru.dat";
+static void *fz_lru_h;
+static u32   fz_lru_bytes;
+
+static u32 fz_lru_ensure(u32 need_end)
+{
+    void *hr;
+    unsigned long long av;
+    if (fz_loading() || fx_corrupt || (fz_state & (FZ_OFF | FZ_FULL))) return 0u;
+    if (!fz_init() || (fz_state & (FZ_OFF | FZ_FULL))) return 0u;
+    if (need_end > fz_lru_bytes) {
+        u32 grow = need_end - fz_lru_bytes;
+        if (fx_open(fz_root, fx_len(fz_root), &hr, 0x00100001u, 1u, 0x21u, 0x10u) < 0) {
+            fz_state |= FZ_OFF;
+            return 0u;
+        }
+        if (!fx_avail(hr, &av) || av < (unsigned long long)grow + FZ_FLOOR) {
+            fx_close(hr);
+            fz_state |= FZ_FULL;
+            return 0u;
+        }
+        fx_close(hr);
+    }
+    if (!fz_lru_h) {
+        if (fx_open(fz_lru_path, sizeof(fz_lru_path) - 1u, &fz_lru_h,
+                    0xC0100000u, 3u /* FILE_OPEN_IF */, 0x60u, 0x80u) < 0) {
+            if (fx_last == ST_DISKFULL) fz_state |= FZ_FULL;
+            if (fx_corrupt) fz_state |= FZ_OFF;
+            fz_lru_h = 0;
+            return 0u;
+        }
+    }
+    return 1u;
+}
+
+static int fz_lru_write_4k(u32 slot_idx, const void *buf4k)
+{
+    u32 at[2];
+    u32 end_b = (slot_idx + 1u) << 12;
+    if (!buf4k || !fz_lru_ensure(end_b)) return -1;
+    at[0] = slot_idx << 12;
+    at[1] = 0u;
+    if (!fx_io(fz_lru_h, 1u, (void *)buf4k, 4096u, at)) {
+        if (fx_last == ST_DISKFULL) fz_state |= FZ_FULL;
+        if (fx_corrupt) fz_state |= FZ_OFF;
+        return -1;
+    }
+    if (end_b > fz_lru_bytes) fz_lru_bytes = end_b;
+    return 0;
+}
+
+static int fz_lru_read_4k(u32 slot_idx, void *buf4k)
+{
+    u32 at[2];
+    if (!buf4k || !fz_lru_h || fz_loading() || fx_corrupt || (fz_state & FZ_OFF)) return -1;
+    at[0] = slot_idx << 12;
+    at[1] = 0u;
+    return fx_io(fz_lru_h, 0u, buf4k, 4096u, at) ? 0 : -1;
+}
+
 /* ====== the ini =========================================================================================================== */
 static const char fx_ini_path[] = "\\??\\D:\\halo_hd.ini";
 /* D-arch-77 (#288): V-sync OFF (uncapped) is gone, so the VSYNC rows count ON 0 / SOFT 1 / ADAPTIVE 2 (the list position) under the keys
