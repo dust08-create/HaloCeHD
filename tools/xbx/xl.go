@@ -2,15 +2,19 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"math/rand"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,38 +23,59 @@ import (
 	"time"
 )
 
+const (
+	xms  = time.Millisecond
+	xsec = time.Second
+	xmin = time.Minute
+)
+
 // Token-trim aliases for the tools/code meter, shared across the xbx package files.
 var (
-	xef    = fmt.Errorf
-	xsp    = fmt.Sprintf
-	xfp    = fmt.Fprintf
-	xsplit = strings.Split
-	xcut   = strings.Cut
-	xtrim  = strings.TrimSpace
-	xlow   = strings.ToLower
-	xjoin  = strings.Join
-	xpre   = strings.HasPrefix
-	xsuf   = strings.HasSuffix
-	xtpre  = strings.TrimPrefix
-	xtsuf  = strings.TrimSuffix
-	xnow   = time.Now
-	xslp   = time.Sleep
-	xms    = time.Millisecond
-	xsec   = time.Second
-	xsince = time.Since
-	xis    = errors.Is
-	xrm    = os.Remove
-	xrn    = os.Rename
-	xmk    = os.MkdirAll
-	xfj    = filepath.Join
-	xfb    = filepath.Base
-	xrall  = strings.ReplaceAll
-	xpu    = strconv.ParseUint
-	xtrr   = strings.TrimRight
-	xcon   = strings.Contains
-	xas    = errors.As
-	xatoi  = strconv.Atoi
+	xef     = fmt.Errorf
+	xsp     = fmt.Sprintf
+	xfp     = fmt.Fprintf
+	xsplit  = strings.Split
+	xcut    = strings.Cut
+	xtrim   = strings.TrimSpace
+	xlow    = strings.ToLower
+	xjoin   = strings.Join
+	xpre    = strings.HasPrefix
+	xsuf    = strings.HasSuffix
+	xtpre   = strings.TrimPrefix
+	xtsuf   = strings.TrimSuffix
+	xeq     = strings.EqualFold
+	xfields = strings.Fields
+	xany    = strings.ContainsAny
+	xnow    = time.Now
+	xslp    = time.Sleep
+	xsince  = time.Since
+	xuntil  = time.Until
+	xunix   = time.Unix
+	xis     = errors.Is
+	xrm     = os.Remove
+	xrn     = os.Rename
+	xmk     = os.MkdirAll
+	xrd     = os.ReadDir
+	xopen   = os.Open
+	xfj     = filepath.Join
+	xfb     = filepath.Base
+	xts     = filepath.ToSlash
+	xcln    = filepath.Clean
+	xrall   = strings.ReplaceAll
+	xpu     = strconv.ParseUint
+	xpi     = strconv.ParseInt
+	xtrr    = strings.TrimRight
+	xcon    = strings.Contains
+	xas     = errors.As
+	xatoi   = strconv.Atoi
+	xre     = regexp.MustCompile
+	xju     = json.Unmarshal
+	xjm     = json.Marshal
+	xex     = exec.Command
+	xbeq    = bytes.Equal
 )
+
+func xor[T comparable](v ...T) T { return cmp.Or(v...) }
 
 type (
 	xbs  = []byte
@@ -99,7 +124,7 @@ type rtoCfg struct {
 }
 
 func loadRTOCfg(t Timings) (cfg rtoCfg, err error) {
-	v, err := t.Ints(strings.Fields("xl_rto_init_ms xl_rto_min_ms xl_rto_max_ms xl_rto_var_k xl_max_piece xl_rehello_max")...)
+	v, err := t.Ints("xl_rto_init_ms xl_rto_min_ms xl_rto_max_ms xl_rto_var_k xl_max_piece xl_rehello_max")
 	if err != nil {
 		return
 	}
@@ -194,7 +219,7 @@ func (x *XL) op(name string) (byte, error) {
 	if n, ok := (*m)[name]; ok {
 		return n, nil
 	}
-	return 0, xef("this console build (%q) has no %q op (it has: %s): deploy a newer dev image", x.Info.Tag, name, strings.Join(slices.Sorted(maps.Keys(*m)), ", "))
+	return 0, xef("this console build (%q) has no %q op (it has: %s): deploy a newer dev image", x.Info.Tag, name, xjoin(slices.Sorted(maps.Keys(*m)), ", "))
 }
 
 func (x *XL) callCheck(name string, payload xbs, deadline xtm) (res xlResult, p xbs, err error) {
@@ -304,7 +329,7 @@ func (x *XL) Do(op byte, payload xbs, deadline xtm, bcast bool) (xlResult, error
 	rto := x.est.RTO()
 	for attempt := 0; ; attempt++ {
 		x.send(pkt, attempt, bcast)
-		wait := min(rto, time.Until(deadline))
+		wait := min(rto, xuntil(deadline))
 		if wait <= 0 {
 			return xlResult{Resends: attempt}, errTimeout
 		}
@@ -313,7 +338,7 @@ func (x *XL) Do(op byte, payload xbs, deadline xtm, bcast bool) (xlResult, error
 		case r := <-w.ch:
 			t.Stop()
 			rtt := r.at.Sub(first)
-			if attempt == 0 { // a reply after a resend is ambiguous (Karn): no sample
+			if attempt == 0 {
 				x.est.sample(rtt)
 			}
 			return xlResult{r.payload, rtt, attempt, op}, nil
@@ -323,7 +348,7 @@ func (x *XL) Do(op byte, payload xbs, deadline xtm, bcast bool) (xlResult, error
 			return xlResult{Resends: attempt}, net.ErrClosed
 		}
 		rto = min(rto*2, x.est.cfg.Max)
-		x.est.backoff(rto) // Karn: the next command starts from this timer until a clean exchange samples again
+		x.est.backoff(rto)
 		if !xnow().Before(deadline) {
 			return xlResult{Resends: attempt + 1}, errTimeout
 		}
@@ -614,20 +639,21 @@ func encodePeek(ps []piece) xbs {
 	return b
 }
 
-func decodePeek(p xbs, want int) (xps, error) {
+func decodePeek(p xbs, want int) (_r0 xps, err error) {
+	defer catch(&err)
 	lp := len(p)
 	if lp < 8 || int(le16(p, 4)) != want {
-		return nil, xef("peek reply has the wrong shape (%d bytes, want %d entries)", lp, want)
+		bail("peek reply has the wrong shape (%d bytes, want %d entries)", lp, want)
 	}
 	var out xps
 	o := 8
 	for i := range want {
 		if o+4 > lp {
-			return nil, xef("peek reply is cut off at entry %d", i)
+			bail("peek reply is cut off at entry %d", i)
 		}
 		st, n := le16(p, o), int(le16(p, o+2))
 		if o+4+n > lp {
-			return nil, xef("peek reply is cut off in entry %d", i)
+			bail("peek reply is cut off in entry %d", i)
 		}
 		out = append(out, PeekRes{0, st, slices.Clone(p[o+4 : o+4+n])})
 		o += 4 + n
@@ -753,19 +779,17 @@ func cpokeStatusText(st uint32) string {
 }
 
 // Cpoke writes up to 64 code bytes; returns the console status and read-back.
-func (x *XL) Cpoke(addr uint32, data xbs, deadline xtm) (uint32, xbs, error) {
+func (x *XL) Cpoke(addr uint32, data xbs, deadline xtm) (_r0 uint32, _r1 xbs, err error) {
+	defer catch(&err)
 	b := appendU32(nil, addr, uint32(len(data)))
-	res, err := x.callNamed("cpoke", append(b, data...), deadline)
-	if err != nil {
-		return 0, nil, err
-	}
+	res := try(x.callNamed("cpoke", append(b, data...), deadline))
 	p := res.Payload
 	lp := len(p)
 	if lp < 8 {
 		if _, err := check(res.Op, res); err != nil {
 			return 0, nil, err
 		}
-		return 0, nil, xef("cpoke reply of %d bytes is too short", lp)
+		bail("cpoke reply of %d bytes is too short", lp)
 	}
 	st, n := le32(p, 0), int(le16(p, 4))
 	if 8+n > lp {

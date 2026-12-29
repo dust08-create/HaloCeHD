@@ -16,27 +16,24 @@ import (
 // bundle, see bundle.go) in blocks of the hello's block size; block b is stream bytes
 // [b*bs, +bs). The console sizes files with FileNetworkOpenInformation (class 34), not class 5.
 
-// The console's job commands (enum in xw.c).
 const (
-	jobLs     = 1
-	jobRm     = 2
-	jobDf     = 3
-	jobHash   = 4
-	jobCopy   = 5
-	jobRename = 6
-	jobPut    = 7
-	jobGet    = 8
+	jobLs = iota + 1
+	jobRm
+	jobDf
+	jobHash
+	jobCopy
+	jobRename
+	jobPut
+	jobGet
 )
 
-// Job states.
 const (
-	jobQueued  = 1
-	jobRunning = 2
-	jobDone    = 3
-	jobFailed  = 4
+	jobQueued = iota + 1
+	jobRunning
+	jobDone
+	jobFailed
 )
 
-// Console statuses of the bulk path (DPC replies 0x30-0x33, job results 0x40-0x4B).
 const (
 	stBusy     = 0x30
 	stNoJob    = 0x31
@@ -113,22 +110,15 @@ type bulkCfg struct {
 	MaxReqName int  // longest job request (names) the console takes
 }
 
-func loadBulkCfg(t Timings) (bulkCfg, error) {
-	v, err := t.Ints(
-		"job_poll_ms", "job_busy_ms", "bulk_inflight", "bulk_refill", "bulk_req_blocks",
-		"bulk_win_init", "bulk_win_step", "bulk_win_min", "bulk_win_max", "bulk_shrink_pct",
-		"bulk_round_ms", "bulk_quiet_ms", "bulk_notready_ms", "bulk_sync_ms", "bulk_idle_ms",
-		"bulk_stall_s", "ram_piece", "ram_inflight", "job_req_max",
-	)
+func loadBulkCfg(t Timings) (c bulkCfg, err error) {
+	v, err := t.Ints("job_poll_ms job_busy_ms bulk_inflight bulk_refill bulk_req_blocks bulk_win_init bulk_win_step bulk_win_min bulk_win_max bulk_shrink_pct bulk_round_ms bulk_quiet_ms bulk_notready_ms bulk_sync_ms bulk_idle_ms bulk_stall_s ram_piece ram_inflight job_req_max")
 	if err != nil {
-		return bulkCfg{}, err
+		return
 	}
-	ms := func(n int) xdur { return xdur(n) * xms }
+	ms := func(i int) xdur { return xdur(v[i]) * xms }
 	return bulkCfg{
-		PollEvery: ms(v[0]), BusyEvery: ms(v[1]), Inflight: v[2], Refill: v[3], ReqBlocks: v[4],
-		WinInit: v[5], WinStep: v[6], WinMin: v[7], WinMax: v[8], ShrinkPct: v[9],
-		Round: ms(v[10]), Quiet: ms(v[11]), NotReady: ms(v[12]), SyncWait: ms(v[13]), IdleSleep: ms(v[14]),
-		Stall: xdur(v[15]) * xsec, RamPiece: v[16], RamInfl: v[17], MaxReqName: v[18],
+		ms(0), ms(1), v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9],
+		ms(10), ms(11), ms(12), ms(13), ms(14), xdur(v[15]) * xsec, v[16], v[17], v[18],
 	}, nil
 }
 
@@ -205,13 +195,11 @@ func (x *XL) Submit(id uint32, cmd uint16, a0, a1 uint32, names xss, cfg bulkCfg
 }
 
 // Poll reads the state of job id.
-func (x *XL) Poll(id uint32, deadline xtm) (*JobRes, error) {
-	_, p, err := x.callCheck("poll", appendU32(nil, id), deadline)
-	if err != nil {
-		return nil, err
-	}
+func (x *XL) Poll(id uint32, deadline xtm) (_r0 *JobRes, err error) {
+	defer catch(&err)
+	_, p := try2(x.callCheck("poll", appendU32(nil, id), deadline))
 	if len(p) < 48 {
-		return nil, xef("poll reply of %d bytes is too short", len(p))
+		bail("poll reply of %d bytes is too short", len(p))
 	}
 	r := &JobRes{ID: id, State: le32(p, 8), St: le32(p, 12), Rdy: le32(p, 16), V0: le32(p, 20), V1: le32(p, 24),
 		Rxc: le32(p, 32), Comm: le32(p, 36), Ack: le32(p, 40), Prod: le32(p, 44)}
@@ -269,24 +257,16 @@ type xferStats struct {
 }
 
 func (s *xferStats) rtt(d xdur) {
-	if s.RTTN == 0 || d < s.RTTMin {
+	if s.RTTN == 0 {
 		s.RTTMin = d
+	} else {
+		s.RTTMin = min(s.RTTMin, d)
 	}
-	if d > s.RTTMax {
-		s.RTTMax = d
-	}
-	s.RTTSum += d
-	s.RTTN++
+	s.RTTMax, s.RTTSum, s.RTTN = max(s.RTTMax, d), s.RTTSum+d, s.RTTN+1
 }
 
 func (s *xferStats) win(w int) {
-	if s.WMin == 0 || w < s.WMin {
-		s.WMin = w
-	}
-	if w > s.WMax {
-		s.WMax = w
-	}
-	s.WEnd = w
+	s.WMin, s.WMax, s.WEnd = min(xor(s.WMin, w), w), max(s.WMax, w), w
 }
 
 func (s *xferStats) MBps() float64 {
@@ -296,17 +276,13 @@ func (s *xferStats) MBps() float64 {
 	return float64(s.Bytes) / s.Dur.Seconds() / 1e6
 }
 
-func (s *xferStats) ResentPct() float64 {
-	return 100 * float64(s.Resent) / float64(max(s.Sent, 1))
-}
-
-func (s *xferStats) rttAvg() xdur {
-	return s.RTTSum / xdur(max(s.RTTN, 1))
-}
+func (s *xferStats) ResentPct() float64 { return 100 * float64(s.Resent) / float64(max(s.Sent, 1)) }
+func (s *xferStats) rttAvg() xdur       { return s.RTTSum / xdur(max(s.RTTN, 1)) }
 
 func (s *xferStats) String() string {
+	rd := func(d xdur) xdur { return d.Round(time.Microsecond) }
 	return xsp("%d B in %.2f s = %.2f MB/s; %.1f%% of blocks re-sent; rtt min/avg/max %v/%v/%v; window %d..%d; rounds %d (lossy %d, console tx short %d, not ready %d)",
-		s.Bytes, s.Dur.Seconds(), s.MBps(), s.ResentPct(), s.RTTMin.Round(time.Microsecond), s.rttAvg().Round(time.Microsecond), s.RTTMax.Round(time.Microsecond),
+		s.Bytes, s.Dur.Seconds(), s.MBps(), s.ResentPct(), rd(s.RTTMin), rd(s.rttAvg()), rd(s.RTTMax),
 		s.WMin, s.WMax, s.Rounds, s.Lossy, s.Short, s.NotReady)
 }
 
@@ -337,25 +313,28 @@ func (x *XL) sendRaw(op byte, payload xbs) {
 // missing, grow the window by WinStep after a clean round, shrink it after a lossy one (Wi-Fi loss
 // is not congestion) and not at all after a console transmit shortfall. consume gets the stream
 // bytes strictly in order.
-func (x *XL) openSink(dataName, reqName string, buf int) (*bulkSink, func(), error) {
-	dataOp, err := x.op(dataName)
-	if err != nil {
-		return nil, nil, err
+func bulkStall(what string, at, nblk int, lastProg, deadline xtm, stall xdur) error {
+	if xsince(lastProg) > stall {
+		return xef("%s stalled at block %d of %d: no progress for %v: %w", what, at, nblk, stall, errTimeout)
 	}
-	reqOp, err := x.op(reqName)
-	if err != nil {
-		return nil, nil, err
+	if !deadline.IsZero() && xnow().After(deadline) {
+		return errTimeout
 	}
-	sink := &bulkSink{dataOp: dataOp, reqOp: reqOp, ch: make(chan bulkPkt, buf)}
+	return nil
+}
+
+func (x *XL) openSink(dataName, reqName string, buf int) (sink *bulkSink, closeFn func(), err error) {
+	defer catch(&err)
+	dataOp := try(x.op(dataName))
+	reqOp := try(x.op(reqName))
+	sink = &bulkSink{dataOp, reqOp, make(chan bulkPkt, buf)}
 	x.sink.Store(sink)
 	return sink, func() { x.sink.Store(nil) }, nil
 }
 
-func (x *XL) getStream(id uint32, total, bs int, cfg bulkCfg, consume func(xbs) error, st *xferStats, deadline xtm) error {
-	sink, closeSink, err := x.openSink("getdata", "getreq", 8192)
-	if err != nil {
-		return err
-	}
+func (x *XL) getStream(id uint32, total, bs int, cfg bulkCfg, consume func(xbs) error, st *xferStats, deadline xtm) (err error) {
+	defer catch(&err)
+	sink, closeSink := try2(x.openSink("getdata", "getreq", 8192))
 	defer closeSink()
 	dataOp, reqOp := sink.dataOp, sink.reqOp
 	nblk := (total + bs - 1) / bs
@@ -384,12 +363,7 @@ func (x *XL) getStream(id uint32, total, bs int, cfg bulkCfg, consume func(xbs) 
 			if len(miss) == 0 {
 				break
 			}
-			if xsince(lastProg) > cfg.Stall {
-				return xef("get stalled at block %d of %d: no progress for %v: %w", ack, nblk, cfg.Stall, errTimeout)
-			}
-			if !deadline.IsZero() && xnow().After(deadline) {
-				return errTimeout
-			}
+			tryOK(bulkStall("get", ack, nblk, lastProg, deadline, cfg.Stall))
 			tReq, txdBefore := xnow(), txd
 			next, inflight := 0, 0
 			sendMore := func() {
@@ -418,7 +392,7 @@ func (x *XL) getStream(id uint32, total, bs int, cfg bulkCfg, consume func(xbs) 
 				select {
 				case p = <-sink.ch:
 				default:
-					rem := time.Until(dl)
+					rem := xuntil(dl)
 					if rem <= 0 {
 						break recv
 					}
@@ -494,9 +468,7 @@ func (x *XL) getStream(id uint32, total, bs int, cfg bulkCfg, consume func(xbs) 
 			}
 		}
 		for _, b := range blocks[:end-ack] {
-			if err := consume(b); err != nil {
-				return err
-			}
+			tryOK(consume(b))
 		}
 		ack = end
 		if short {
@@ -523,11 +495,9 @@ func (x *XL) getStream(id uint32, total, bs int, cfg bulkCfg, consume func(xbs) 
 // contiguous prefix, comm, what the worker consumed, and a 256-block gap bitmap from rxc). A lost
 // block is therefore resent by the next round and a duplicate is ignored by the console. ring is
 // the console's ring size in blocks. A resumed job starts from the console's own cursors.
-func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulkCfg, st *xferStats, deadline xtm) error {
-	dataOp, err := x.op("putdata")
-	if err != nil {
-		return err
-	}
+func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulkCfg, st *xferStats, deadline xtm) (err error) {
+	defer catch(&err)
+	dataOp := try(x.op("putdata"))
 	nblk := (total + bs - 1) / bs
 	have := make([]bool, nblk)
 	rxc, comm, W := 0, 0, cfg.WinInit
@@ -567,17 +537,9 @@ func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulk
 		return nil
 	}
 	if p, err := sync(); err == nil { // a resumed job: where the console is
-		if err := absorb(p); err != nil {
-			return err
-		}
+		tryOK(absorb(p))
 	} else if !xis(err, errTimeout) {
 		return err
-	}
-	stalled := func() error {
-		if xsince(lastProg) > cfg.Stall {
-			return xef("put stalled at block %d of %d: no progress for %v: %w", rxc, nblk, cfg.Stall, errTimeout)
-		}
-		return nil
 	}
 	for rxc < nblk {
 		limit := min(nblk, rxc+W, comm+ring)
@@ -610,18 +572,11 @@ func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulk
 			}
 			st.Lossy++
 			W = cfg.nextWin(W, true)
-			if err := stalled(); err != nil {
-				return err
-			}
-			if !deadline.IsZero() && xnow().After(deadline) {
-				return errTimeout
-			}
+			tryOK(bulkStall("put", rxc, nblk, lastProg, deadline, cfg.Stall))
 			continue
 		}
 		st.rtt(xsince(t0))
-		if err := absorb(p); err != nil {
-			return err
-		}
+		tryOK(absorb(p))
 		miss := 0
 		for _, b := range toSend {
 			if !have[b] {
@@ -629,16 +584,13 @@ func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulk
 			}
 		}
 		if len(toSend) == 0 {
-			xslp(cfg.IdleSleep) // the ring is full: the worker is writing
+			xslp(cfg.IdleSleep)
 		}
 		if miss > 0 {
-			st.Lossy++
-			st.Resent += miss
+			st.Lossy, st.Resent = st.Lossy+1, st.Resent+miss
 		}
 		W = cfg.nextWin(W, miss > 0)
-		if err := stalled(); err != nil {
-			return err
-		}
+		tryOK(bulkStall("put", rxc, nblk, lastProg, xtm{}, cfg.Stall))
 	}
 	return nil
 }

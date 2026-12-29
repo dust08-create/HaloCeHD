@@ -72,6 +72,28 @@ type hwProofReceipt struct {
 	// Distinct benchmark scene names (#1354: union across HW-Receipt trailers must be >= 3).
 	Scene  string            `json:"scene,omitempty"`
 	Scenes []json.RawMessage `json:"scenes,omitempty"`
+	// Per-scene deltas, visual oracle & gown_chk=2 violations (#1383).
+	Mode           string              `json:"mode,omitempty"`
+	SceneDeltas    []hwProofSceneDelta `json:"scene_deltas,omitempty"`
+	VisualDiffs    []hwVisualDiff      `json:"visual_diffs,omitempty"`
+	GownViolations *uint32             `json:"gown_violations,omitempty"`
+}
+
+type hwProofSceneDelta struct {
+	Scene         string  `json:"scene"`
+	DeltaMedianMS float64 `json:"delta_median_ms"`
+	DeltaCPUMS    float64 `json:"delta_cpu_ms,omitempty"`
+	DeltaGPUMS    float64 `json:"delta_gpu_ms,omitempty"`
+	NoiseMS       float64 `json:"noise_ms"`
+	CPUNoiseMS    float64 `json:"cpu_noise_ms,omitempty"`
+	GPUNoiseMS    float64 `json:"gpu_noise_ms,omitempty"`
+	Regressed     bool    `json:"regressed,omitempty"`
+}
+
+type hwVisualDiff struct {
+	Scene  string `json:"scene"`
+	OK     bool   `json:"ok"`
+	Reason string `json:"reason,omitempty"`
 }
 
 func (r hwProofReceipt) headString() string {
@@ -138,7 +160,7 @@ func isRuntimePath(p string) bool { return hwPathMatch(p, nil, sxStrs{"src/", "o
 
 func isVisualPath(p string) bool {
 	return hwPathMatch(p,
-		sxStrs{"src/pf_ov.c", "src/asm/61_stats.asm", "src/res_modes.c", "src/res_switch.c", "src/gpu_res.c", "src/gpu_hybrid.c", "src/gpu_resolve.c", "src/dyn_res.c", "src/present_pacing.c", "src/asm/20_menu.asm"},
+		sxStrs{"src/pf_ov.c", "src/asm/61_stats.asm", "src/res_modes.c", "src/res_switch.c", "src/gpu_res.c", "src/gpu_hybrid.c", "src/gpu_resolve.c", "src/dyn_res.c", "src/present_pacing.c", "src/asm/20_menu.asm", "src/late_sky.c", "src/geaa.c", "src/gov.c", "src/gpu_own.c", "src/gpu_ctx.c", "src/gpu_rs.c", "src/gpu_preempt.c"},
 		sxStrs{"src/occ", "src/shd", "src/refl", "src/asm/30_", "src/asm/31_", "src/asm/32_", "src/asm/33_", "src/asm/34_", "src/asm/35_", "src/asm/36_", "src/asm/50_", "src/asm/51_", "src/ui_", "oxos/kernel/src/hardware/video/"})
 }
 
@@ -337,6 +359,79 @@ func judgeMinScenes(receipts []*hwProofReceipt) sxFindings {
 		"run xbx bench across at least 3 distinct scenes (e.g. a10_owner1,b30_warthog,dropship_shadow) and attach HW-Receipt: trailers")}
 }
 
+func judgeScenePerfAndOracle(receipts []*hwProofReceipt, hasVisual bool) sxFindings {
+	var out sxFindings
+	hasVisualDiffs := false
+	hasGownChk := false
+	hasAB := false
+	for _, r := range receipts {
+		if r.Mode == "ab" || len(r.SceneDeltas) > 0 {
+			hasAB = true
+		}
+		if r.GownViolations != nil {
+			hasGownChk = true
+			if *r.GownViolations > 0 {
+				out = append(out, *hwFail("", "hw-proof/gown-chk",
+					xsp("HW-Receipt reports %d gown_chk=2 GOK_* violation(s)", *r.GownViolations),
+					"fix the GPU ownership/shadow violation until gown_chk=2 reports 0 violations"))
+			}
+		}
+		for _, vd := range r.VisualDiffs {
+			hasVisualDiffs = true
+			if !vd.OK {
+				out = append(out, *hwFail("", "hw-proof/visual-oracle",
+					xsp("visual oracle failed on %s: %s", vd.Scene, vd.Reason),
+					"inspect base-vs-head PNG diff / flicker burst and fix the rendering regression"))
+			}
+		}
+		if len(r.SceneDeltas) == 0 {
+			continue
+		}
+		sysGPU, sysCPU := 0, 0
+		for _, d := range r.SceneDeltas {
+			gth := max(d.GPUNoiseMS, 0.20)
+			cth := max(d.CPUNoiseMS, 0.20)
+			if d.Regressed || d.DeltaGPUMS > gth {
+				out = append(out, *hwFail("", "hw-proof/per-scene-perf",
+					xsp("scene %s regressed (gpu %+.3fms, band %.3fms)", d.Scene, d.DeltaGPUMS, gth),
+					"fix the per-scene regression; noisy combat scenes cannot mask quiet scenes"))
+			}
+			if d.DeltaCPUMS > cth {
+				out = append(out, *hwFail("", "hw-proof/per-scene-perf",
+					xsp("scene %s regressed (cpu %+.3fms, band %.3fms)", d.Scene, d.DeltaCPUMS, cth),
+					"fix the per-scene CPU regression; noisy scenes cannot mask quiet scenes"))
+			}
+			if d.DeltaGPUMS > 0.15 {
+				sysGPU++
+			}
+			if d.DeltaCPUMS > 0.15 {
+				sysCPU++
+			}
+		}
+		if len(r.SceneDeltas) >= 2 && sysGPU > len(r.SceneDeltas)/2 {
+			out = append(out, *hwFail("", "hw-proof/per-scene-perf",
+				xsp("systematic GPU regression on %d/%d scenes (>0.15ms)", sysGPU, len(r.SceneDeltas)),
+				"eliminate systematic GPU overhead across scenes before merge"))
+		}
+		if len(r.SceneDeltas) >= 2 && sysCPU > len(r.SceneDeltas)/2 {
+			out = append(out, *hwFail("", "hw-proof/per-scene-perf",
+				xsp("systematic CPU regression on %d/%d scenes (>0.15ms)", sysCPU, len(r.SceneDeltas)),
+				"eliminate systematic CPU overhead across scenes before merge"))
+		}
+	}
+	if hasAB && !hasGownChk {
+		out = append(out, *hwFail("", "hw-proof/gown-chk",
+			"A/B HW-Receipt omits gown_violations (must run xbx bench --gown-chk=true)",
+			"re-run xbx bench with --gown-chk=true (default) and attach the receipt"))
+	}
+	if hasAB && hasVisual && !hasVisualDiffs {
+		out = append(out, *hwFail("", "hw-proof/visual-oracle",
+			"visual PR A/B HW-Receipt omits visual_diffs (must run xbx bench --visual-oracle=true)",
+			"re-run xbx bench --base ... --head ... --visual-oracle=true and attach the receipt"))
+	}
+	return out
+}
+
 func judgeHWProof(in hwProofInput) sxFindings {
 	var hasRuntime, hasVisual, hasCrash bool
 	var visualPath string
@@ -380,6 +475,7 @@ func judgeHWProof(in hwProofInput) sxFindings {
 		out = append(out, judgeBranchCoverage(receipts, branchWaivesFrom(in.OwnerApprovals))...)
 		out = append(out, judgeMotionProof(receipts, motionWaivedFrom(in.OwnerApprovals))...)
 		out = append(out, judgeMinScenes(receipts)...)
+		out = append(out, judgeScenePerfAndOracle(receipts, hasVisual)...)
 	}
 	if hasVisual {
 		var shots sxStrs

@@ -2,86 +2,59 @@ package main
 
 import (
 	"bytes"
-	"cmp"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"time"
 )
 
 func init() {
-	register(&Cmd{
-		Name:  "gc",
-		Short: "clean xbx's own outputs now (screenshots, pulls, builds, log)",
-		Usage: "xbx gc [--dry-run] [--kind KIND]",
-		Help: `
+	regS("gc", "clean xbx's own outputs now (screenshots, pulls, builds, log)", "xbx gc [--dry-run] [--kind KIND]", `
 Enforces tools/xbx/data/gc.tsv caps on PC outputs (shots, telem, crash, ram, log, builds, syms) and sweeps D:\h720dev when the seat is held.
-
-Arguments:
-  --dry-run       list changes only
-  --kind K        PC kind only
-  --console       sweep console disk (requires seat)
-  --no-console    PC outputs only
-  --wipe-scratch  empty h720dev/xbx on console sweep
-
 Example:
   xbx gc --dry-run
 
-Exit codes: 0 ok; 1 failed or root stray; 2 refused; 3 console down.`,
-		Setup: func(fs xfs) xrun {
-			dry := fs.Bool("dry-run", false, "list, delete nothing")
-			kind := fs.String("kind", "", "only this kind")
-			con := fs.Bool("console", false, "also sweep the console's disk (needs the seat); the default does it when this ticket holds the seat")
-			noCon := fs.Bool("no-console", false, "PC outputs only")
-			wipe := fs.Bool("wipe-scratch", false, "with the console sweep: empty h720dev/xbx too (seat release does)")
-			return func(c *Ctx, _ xss) int {
-				code := c.gcPC(*dry, *kind)
-				if *noCon || (*kind != "" && !*con) {
+Exit codes: 0 ok; 1 failed or root stray; 2 refused; 3 console down.`, func(fs xfs) xrun {
+		dry := fs.Bool("dry-run", false, "list, delete nothing")
+		kind := fs.String("kind", "", "only this kind")
+		con := fs.Bool("console", false, "also sweep the console's disk (needs the seat); the default does it when this ticket holds the seat")
+		noCon := fs.Bool("no-console", false, "PC outputs only")
+		wipe := fs.Bool("wipe-scratch", false, "with the console sweep: empty h720dev/xbx too (seat release does)")
+		return func(c *Ctx, _ xss) int {
+			code := c.gcPC(*dry, *kind)
+			if *noCon || (*kind != "" && !*con) {
+				return code
+			}
+			if !*con {
+				if _, ok := c.seatHeld(); !ok { // no seat: the PC part alone, said so
+					c.Errorf("xbx: console sweep skipped (this ticket does not hold the seat); xbx --ticket N seat take, then xbx gc --console\n")
 					return code
 				}
-				if !*con {
-					if _, ok := c.seatHeld(); !ok { // no seat: the PC part alone, said so
-						c.Errorf("xbx: console sweep skipped (this ticket does not hold the seat); xbx --ticket N seat take, then xbx gc --console\n")
-						return code
-					}
-				}
-				s, rc := c.Open()
-				if s == nil {
-					return cmp.Or(code, rc)
-				}
-				defer s.Close()
-				return cmp.Or(code, c.consoleSweep(s, SweepOpts{Dry: *dry, Wipe: *wipe}))
 			}
-		},
+			s, rc := c.Open()
+			if s == nil {
+				return xor(code, rc)
+			}
+			defer s.Close()
+			return xor(code, c.consoleSweep(s, SweepOpts{Dry: *dry, Wipe: *wipe}))
+		}
 	})
-	register(&Cmd{
-		Name:  "keep",
-		Short: "pin a file or folder as evidence: gc never touches it",
-		Usage: `xbx keep PATH --note "why"`,
-		Help: `
+	regS("keep", "pin a file or folder as evidence: gc never touches it", `xbx keep PATH --note "why"`, `
 Moves an evidence file/folder out of cleaned outputs into agent/keep/ and logs it in keep.tsv.
-
-Arguments:
-  PATH      file or folder inside screenshots, telem, crash, ram, or builds
-  --note T  reason kept (required)
-
 Example:
   xbx keep HaloCeHD/screenshots/shot.png --note "evidence"
 
-Exit codes: 0 kept; 1 failed; 2 refused.`,
-		Setup: func(fs xfs) xrun {
-			note := fs.String("note", "", "why it is kept")
-			return func(c *Ctx, pos xss) int {
-				if len(pos) != 1 {
-					return c.use("want PATH (see: xbx keep --help)")
-				}
-				if xtrim(*note) == "" {
-					return c.Refuse("no-note", `a kept file needs a reason: --note "why"`)
-				}
-				return c.keepPath(pos[0], *note)
+Exit codes: 0 kept; 1 failed; 2 refused.`, func(fs xfs) xrun {
+		note := fs.String("note", "", "why it is kept")
+		return func(c *Ctx, pos xss) int {
+			if len(pos) != 1 {
+				return c.use("want PATH (see: xbx keep --help)")
 			}
-		},
+			if xtrim(*note) == "" {
+				return c.Refuse("no-note", `a kept file needs a reason: --note "why"`)
+			}
+			return c.keepPath(pos[0], *note)
+		}
 	})
 }
 
@@ -98,18 +71,16 @@ func (c *Ctx) gcPC(dry bool, kind string) int {
 		}
 	}
 	now := xnow()
-	rs := gcAll(rules, kind, dry, now)
-	verb := "freed"
-	if dry {
-		verb = "would free"
-	}
+	rs, verb := gcAll(rules, kind, dry, now), map[bool]string{true: "would free", false: "freed"}[dry]
 	var b xsb
 	var kinds xss
 	var failed int
 	var before, freed int64
 	for _, r := range rs {
 		kinds = append(kinds, r.Kind)
-		failed, before, freed = failed+r.Failed, before+r.BytesBefore, freed+r.BytesFreed
+		failed += r.Failed
+		before += r.BytesBefore
+		freed += r.BytesFreed
 		xfp(&b, "%-7s before %9s (%d items)   %s %9s (%d items)   after %9s   %s\n", r.Kind, humanSize(r.BytesBefore), r.UnitsBefore, verb, humanSize(r.BytesFreed), r.UnitsFreed, humanSize(r.BytesAfter), r.Dir)
 		for _, n := range r.Notes {
 			xfp(&b, "        %s\n", n)
@@ -147,25 +118,19 @@ func (c *Ctx) gcPC(dry bool, kind string) int {
 // failed write moves the file back.
 func (c *Ctx) keepPath(arg, note string) int {
 	src, err := filepath.Abs(arg)
-	if err != nil {
-		return c.RefuseErr("bad-path", err)
-	}
+	mustROK("bad-path", err)
 	fi, err := os.Lstat(src)
 	if err != nil {
 		return c.Refuse("no-such-path", src+" does not exist")
 	}
-	a := must(agentDir())
-	kd := pjoin(a, "keep")
+	kd := pjoin(must(agentDir()), "keep")
 	if isUnder(kd, src) {
 		return c.Refuse("already-kept", src+" is already under agent/keep")
 	}
-	rules := must(loadGCRules())
-	roots := gcRoots()
-	// only the evidence folders: never the log's agent/ folder, a rotate rule, or syms
-	allowed := slices.ContainsFunc(rules, func(r gcRule) bool {
+	rules, roots := must(loadGCRules()), gcRoots()
+	if !slices.ContainsFunc(rules, func(r gcRule) bool {
 		return keepKinds[r.Kind] && r.Mode != "rotate" && isUnder(r.Dir, src) && gcSafe(roots, r.Dir, src)
-	})
-	if !allowed {
+	}) {
 		return c.Refuse("not-an-output", "PATH must be a file or folder inside one of the cleaned output folders (see xbx gc --dry-run for the list); sources, roots, .git and anything else are never moved")
 	}
 	if tracked, err := gitTracked(src, fi.IsDir()); err != nil {
@@ -182,7 +147,7 @@ func (c *Ctx) keepPath(arg, note string) int {
 	now := xnow()
 	stem := now.Format("20060102_150405.000") + "_" + xfb(src)
 	dst := pjoin(kd, stem)
-	for i := 2; exists(dst); i++ { // never overwrite a kept file
+	for i := 2; exists(dst); i++ {
 		dst = pjoin(kd, xsp("%s_%d", stem, i))
 	}
 	if err := xrn(src, dst); err != nil {
@@ -196,8 +161,7 @@ func (c *Ctx) keepPath(arg, note string) int {
 		return c.Fail("keep.tsv cannot be written, the file was moved back: " + err.Error())
 	}
 	c.Detail = "kept " + xfb(src)
-	c.Emit(M{"ok": true, "from": src, "kept": dst, "note": note}, xsp("kept: %s\n(gc never deletes under agent/keep/)\n", dst))
-	return ExitOK
+	return c.ok(M{"from": src, "kept": dst, "note": note}, xsp("kept: %s\n(gc never deletes under agent/keep/)\n", dst))
 }
 
 // gitTracked says whether git tracks path (or, for a folder, anything in it). No git, or not in a
@@ -210,7 +174,7 @@ func gitTracked(path string, isDir bool) (bool, error) {
 		dir = filepath.Dir(path)
 	}
 	var errb bytes.Buffer
-	cmd := exec.Command("git", "-C", dir, "rev-parse", "--is-inside-work-tree")
+	cmd := xex("git", "-C", dir, "rev-parse", "--is-inside-work-tree")
 	cmd.Stderr = &errb
 	if err := cmd.Run(); err != nil {
 		if xcon(errb.String(), "not a git repository") {
@@ -218,8 +182,8 @@ func gitTracked(path string, isDir bool) (bool, error) {
 		}
 		return false, xef("git: %v %s", err, xtrim(errb.String()))
 	}
-	out, err := exec.Command("git", "-C", dir, "ls-files", "--", path).Output()
+	out, err := xex("git", "-C", dir, "ls-files", "--", path).Output()
 	return len(xtrim(string(out))) > 0, err
 }
 
-var keepKinds = setOf("shots", "telem", "crash", "ram", "builds")
+var keepKinds = setOf("shots telem crash ram builds")

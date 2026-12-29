@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"path"
 )
 
@@ -22,11 +21,9 @@ func stepDeadline(end xtm) xtm {
 // waitBoot polls the hello until a boot id other than old answers (up to deploy_boot_s). stuck, when
 // given, runs about every 2 s while the old boot is still answering after the request: a non-nil error ends the
 // wait (the console refused the request and will not go down).
-func (s *Session) waitBoot(old uint32, wantTag string, t0 xtm, stuck func() error) (*BootResult, error) {
-	in, err := s.Timings.Ints("deploy_boot_s", "deploy_hello_ms")
-	if err != nil {
-		return nil, err
-	}
+func (s *Session) waitBoot(old uint32, wantTag string, t0 xtm, stuck func() error) (_r0 *BootResult, err error) {
+	defer catch(&err)
+	in := try(s.Timings.Ints("deploy_boot_s deploy_hello_ms"))
 	limit, pause := xdur(in[0])*xsec, xdur(in[1])*xms
 	end := xnow().Add(limit)
 	nextCheck := t0.Add(stuckEvery)
@@ -34,7 +31,7 @@ func (s *Session) waitBoot(old uint32, wantTag string, t0 xtm, stuck func() erro
 		h, _, err := s.X.Hello(stepDeadline(end))
 		if err == nil && h.Boot != old {
 			if wantTag != "" && h.Tag != wantTag {
-				return nil, xef("the console came back (boot id %08x) as build %q, not %q: it did not boot the image that was asked for", h.Boot, h.Tag, wantTag)
+				bail("the console came back (boot id %08x) as build %q, not %q: it did not boot the image that was asked for", h.Boot, h.Tag, wantTag)
 			}
 			s.Hello = h
 			writeBootLast(h.Boot)
@@ -59,48 +56,39 @@ func (s *Session) waitBoot(old uint32, wantTag string, t0 xtm, stuck func() erro
 // xbe "" relaunches the console's own image. The console builds the LaunchDataPage and calls the
 // stock HalReturnToFirmware(2) from its game thread, so it needs a build that has rl.c (dev) and a
 // game thread that reaches a Present. mask / drill must be 0: the LaunchData carry does not reach the next boot yet (#764, #763 P7).
-func (s *Session) Relaunch(xbe, wantTag string, mask, drill uint32) (*BootResult, error) {
+func (s *Session) Relaunch(xbe, wantTag string, mask, drill uint32) (_r0 *BootResult, err error) {
+	defer catch(&err)
 	xbe = xrall(xbe, "/", "\\") // the console's folders use backslashes
 	if len(xbe) >= relaunchNameMax {
-		return nil, xef("xbe name %q is %d bytes: the console's rl_name holds %d", xbe, len(xbe), relaunchNameMax-1)
+		bail("xbe name %q is %d bytes: the console's rl_name holds %d", xbe, len(xbe), relaunchNameMax-1)
 	}
-	if err := s.requireSlotFree(); err != nil {
-		return nil, err
-	}
-	if err := s.checkRelaunchTarget(xbe); err != nil {
-		return nil, err
-	}
-	t, err := s.Symbols()
-	if err != nil {
-		return nil, err
-	}
-	sym, rlSyms := tableLookup(t), xss{"rl_name", "rl_mask", "rl_drill", "rl_req", "rl_st"}
+	tryOK(s.requireSlotFree())
+	tryOK(s.checkRelaunchTarget(xbe))
+	t := try(s.Symbols())
+	sym, rlSyms := tableLookup(t), xfields("rl_name rl_mask rl_drill rl_req rl_st")
 	var addr [5]uint32
 	for i, n := range rlSyms {
 		if addr[i], err = sym(n); err != nil {
-			return nil, xef("%w (relaunch needs the dev build with src/dev/rl.c)", err)
+			bail("%w (relaunch needs the dev build with src/dev/rl.c)", err)
 		}
 	}
 	name := make(xbs, relaunchNameMax)
 	copy(name, xbe)
 	old, t0 := s.Hello.Boot, xnow()
-	sts, err := s.X.Poke(xpw{
+	sts := try(s.X.Poke(xpw{
 		{Addr: addr[0], Data: name}, {Addr: addr[1], Data: appendU32(nil, mask)},
 		{Addr: addr[2], Data: appendU32(nil, drill)}, {Addr: addr[3], Data: appendU32(nil, 1)},
-	}, s.Soon())
-	if err != nil {
-		return nil, err
-	}
+	}, s.Soon()))
 	for i, st := range sts {
 		if st != 0 {
-			return nil, xef("the console refused the poke of %s: %s", rlSyms[i], pokeStatusText(st))
+			bail("the console refused the poke of %s: %s", rlSyms[i], pokeStatusText(st))
 		}
 	}
 	stuck := func() error {
 		res, err := s.X.Peek(xpr{{Addr: addr[4], Len: 4}, {Addr: addr[4] + 4, Len: 4}}, s.Soon())
 		if err == nil && len(res) == 2 && len(res[0].Data) >= 4 && len(res[1].Data) >= 4 && le32(res[0].Data, 0) == 2 {
 			e := le32(res[1].Data, 0)
-			return xef("the console refused the relaunch (rl_st=2, rl_err=%d: %s)", e, cmp.Or(relaunchErrs[e], "unknown"))
+			return xef("the console refused the relaunch (rl_st=2, rl_err=%d: %s)", e, xor(relaunchErrs[e], "unknown"))
 		}
 		return nil
 	}

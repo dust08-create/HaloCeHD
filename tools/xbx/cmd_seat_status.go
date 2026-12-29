@@ -3,66 +3,58 @@ package main
 import (
 	"maps"
 	"slices"
-	"time"
 )
 
 func init() {
-	register(&Cmd{
-		Name:  "seat status",
-		Short: "show who holds the seat and time used per ticket",
-		Usage: "xbx seat status [--all]",
-		Help: `
+	regS("seat status", "show who holds the seat and time used per ticket", "xbx seat status [--all]", `
 Shows console seat state (free/held/stale) and logged console time (--all for all tickets).
 Example: xbx seat status --all
-Exit codes: 0 ok; 1 failed.`,
-		Setup: func(fs xfs) xrun {
-			all := fs.Bool("all", false, "every ticket")
-			return func(c *Ctx, _ xss) int {
-				env := must(realSeatEnv())
-				entries := must(readLog())
-				cur := must(env.Read())
-				used := consoleSeconds(entries)
-				state := "free"
-				var b xsb
-				res := M{"ok": true}
-				if cur != nil {
-					why := env.StaleReason(cur)
-					state = "held"
-					if why != "" {
-						state = "stale"
-						res["stale_reason"] = why
-					}
-					res["holder"], res["ticket"], res["pid"], res["expires"] = cur.Holder, cur.Ticket, cur.PID, cur.Expires
-					xfp(&b, "seat: %s by %q for ticket %s (pid %d), expires in %s", state, cur.Holder, cur.Ticket, cur.PID, time.Until(time.Unix(cur.Expires, 0)).Round(xsec))
-					if why != "" {
-						xfp(&b, " [%s: the next take replaces it]", why)
-					}
-					b.WriteString("\n")
-					if state == "held" {
-						used[cur.Ticket] += env.HeldSeconds(cur) // running, not logged yet
-					}
-				} else {
-					b.WriteString("seat: free\n")
+Exit codes: 0 ok; 1 failed.`, func(fs xfs) xrun {
+		all := fs.Bool("all", false, "every ticket")
+		return func(c *Ctx, _ xss) int {
+			env := must(realSeatEnv())
+			entries := must(readLog())
+			cur := must(env.Read())
+			used := consoleSeconds(entries)
+			state := "free"
+			var b xsb
+			res := M{"ok": true}
+			if cur != nil {
+				why := env.StaleReason(cur)
+				state = "held"
+				if why != "" {
+					state = "stale"
+					res["stale_reason"] = why
 				}
-				res["state"] = state
-				var tickets xss
-				if *all {
-					tickets = slices.Sorted(maps.Keys(used))
-				} else if c.Ticket != "" {
-					tickets = xss{c.Ticket}
-				} else if cur != nil {
-					tickets = xss{cur.Ticket}
+				res["holder"], res["ticket"], res["pid"], res["expires"] = cur.Holder, cur.Ticket, cur.PID, cur.Expires
+				xfp(&b, "seat: %s by %q for ticket %s (pid %d), expires in %s", state, cur.Holder, cur.Ticket, cur.PID, xuntil(xunix(cur.Expires, 0)).Round(xsec))
+				if why != "" {
+					xfp(&b, " [%s: the next take replaces it]", why)
 				}
-				per := []M{}
-				for _, tk := range tickets {
-					u := used[tk]
-					per = append(per, M{"ticket": tk, "used_s": u})
-					xfp(&b, "ticket %s: console time %d min %d s\n", tk, u/60, u%60)
+				b.WriteString("\n")
+				if state == "held" {
+					used[cur.Ticket] += env.HeldSeconds(cur) // running, not logged yet
 				}
-				res["tickets"] = per
-				c.Emit(res, b.String())
-				return ExitOK
+			} else {
+				b.WriteString("seat: free\n")
 			}
-		},
+			res["state"] = state
+			var tickets xss
+			if *all {
+				tickets = slices.Sorted(maps.Keys(used))
+			} else if c.Ticket != "" {
+				tickets = xss{c.Ticket}
+			} else if cur != nil {
+				tickets = xss{cur.Ticket}
+			}
+			per := []M{}
+			for _, tk := range tickets {
+				u := used[tk]
+				per = append(per, M{"ticket": tk, "used_s": u})
+				xfp(&b, "ticket %s: console time %d min %d s\n", tk, u/60, u%60)
+			}
+			res["tickets"] = per
+			return c.okE(res, b.String())
+		}
 	})
 }

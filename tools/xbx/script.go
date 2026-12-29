@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
 
 	"path/filepath"
 	"strings"
@@ -65,7 +64,7 @@ func parseScript(src string) ([]ScriptLine, error) {
 		if t := xtrim(ln); t == "" || xpre(t, "#") {
 			continue
 		}
-		if j := strings.Index(ln, " #"); j >= 0 && !strings.ContainsAny(ln[:j], `"'`) {
+		if j := strings.Index(ln, " #"); j >= 0 && !xany(ln[:j], `"'`) {
 			ln = ln[:j]
 		}
 		w, err := tokenize(ln)
@@ -152,19 +151,13 @@ func (c *Ctx) sub(args xss) (code int, res M, errText string) {
 		pre = append(pre, "--timeout", c.Timeout.String())
 	}
 	var o, e bytes.Buffer
-	code = realMain(append(pre, args...), &o, &e)
-	res = M{}
+	code, res = realMain(append(pre, args...), &o, &e), M{}
 	if o.Len() > 0 {
-		json.Unmarshal(o.Bytes(), &res)
+		xju(o.Bytes(), &res)
 	}
-	et := xtrim(e.String())
-	if m, ok := res["error"].(string); ok && et == "" {
-		et = m
-	}
-	if m, ok := res["message"].(string); ok && et == "" {
-		et = m
-	}
-	return code, res, et
+	s1, _ := res["error"].(string)
+	s2, _ := res["message"].(string)
+	return code, res, xor(xtrim(e.String()), s1, s2)
 }
 
 // shotField is result.shot[k] of a sub-command's JSON, or nil.
@@ -245,7 +238,7 @@ func (c *Ctx) runScript(path string, lines []ScriptLine, o runOpts) RunSummary {
 			}
 		case "sleep":
 			d, err := time.ParseDuration(xjoin(a[1:], ""))
-			if len(a) != 2 || err != nil || d < 0 || d > time.Minute {
+			if len(a) != 2 || err != nil || d < 0 || d > xmin {
 				sl.Code, sl.Detail = ExitRefused, "sleep DURATION: for example 500ms or 2s (at most 1m)"
 				break
 			}
@@ -295,23 +288,16 @@ func (c *Ctx) expect(a xss) (int, string) {
 	if len(a) != 2 || (a[0] != "map" && a[0] != "screen") {
 		return ExitRefused, "expect map LEVEL  or  expect screen ID"
 	}
-	args := xss{"status"}
+	args, top, fld := xss{"status"}, "status", "map"
 	if a[0] == "screen" {
-		args = append(args, "--screen")
+		args, top, fld = append(args, "--screen"), "screen", "id"
 	}
 	code, res, et := c.sub(args)
 	if code != 0 {
 		return code, et
 	}
-	got := ""
-	if a[0] == "map" {
-		if st, ok := res["status"].(M); ok {
-			got, _ = st["map"].(string)
-		}
-	} else if sc, ok := res["screen"].(M); ok {
-		got, _ = sc["id"].(string)
-	}
-	if got != a[1] {
+	sub, _ := res[top].(M)
+	if got, _ := sub[fld].(string); got != a[1] {
 		return ExitFailed, xsp("expected %s %q, the console shows %q", a[0], a[1], got)
 	}
 	return 0, ""

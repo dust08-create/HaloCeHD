@@ -2,11 +2,8 @@ package main
 
 import (
 	"crypto/sha256"
-	"encoding/json"
 	"hash/crc32"
-	"os"
 	"path/filepath"
-	"strings"
 )
 
 // xbx install (#793, D-proc-241; #809, D-proc-245): put a build in as the console's default.xbe, or restore stock.
@@ -69,24 +66,25 @@ func instBuildDirs() xss {
 	}
 	if r, err := projectRoot(); err == nil {
 		d := pjoin(r, "HaloCeHD", "builds")
-		if len(out) == 0 || filepath.Clean(out[0]) != filepath.Clean(d) {
+		if len(out) == 0 || xcln(out[0]) != xcln(d) {
 			out = append(out, d)
 		}
 	}
 	return out
 }
 
-// resolveInstall finds the image: TAG in the build folders, or a path to an .xbe (its .json beside it).
-func resolveInstall(arg string, allowDirty, release bool) (*instImage, error) {
+func resolveInstall(arg string, allowDirty, release bool) (_ *instImage, err error) {
+	defer catch(&err)
+	ref := func(code, f string, a ...any) { panic(tryErr{refuseInst(code, f, a...)}) }
 	var xbe string
-	if strings.ContainsAny(arg, `/\`) || xsuf(xlow(arg), ".xbe") {
+	if xany(arg, `/\`) || xsuf(xlow(arg), ".xbe") {
 		xbe = arg
-		if _, err := xst(xbe); err != nil {
-			return nil, refuseInst("bad-image", "no file %s", arg)
+		if _, e := xst(xbe); e != nil {
+			ref("bad-image", "no file %s", arg)
 		}
 	} else {
 		if !validTag.MatchString(arg) {
-			return nil, refuseInst("bad-image", "tag %q: letters, digits, ., - and _ only", arg)
+			ref("bad-image", "tag %q: letters, digits, ., - and _ only", arg)
 		}
 		dirs := instBuildDirs()
 		for _, d := range dirs {
@@ -96,51 +94,48 @@ func resolveInstall(arg string, allowDirty, release bool) (*instImage, error) {
 			}
 		}
 		if xbe == "" {
-			return nil, refuseInst("bad-image", "no builds/%s.xbe (looked in: %s); build it first, or give the path of the .xbe", arg, xjoin(dirs, ", "))
+			ref("bad-image", "no builds/%s.xbe (looked in: %s); build it first, or give the path of the .xbe", arg, xjoin(dirs, ", "))
 		}
 	}
 	jp := xtsuf(xbe, filepath.Ext(xbe)) + ".json"
-	b, err := xrf(jp)
-	if err != nil {
-		return nil, refuseInst("no-record", "no %s beside the image: only a build of the build tool is installed", xfb(jp))
+	b, e := xrf(jp)
+	if e != nil {
+		ref("no-record", "no %s beside the image: only a build of the build tool is installed", xfb(jp))
 	}
 	var meta struct {
-		Tag    string `json:"tag"`
-		Dirty  bool   `json:"dirty"`
+		Tag    string
+		Dirty  bool
 		SHA256 string `json:"xbe_sha256"`
 		Flags  struct {
-			Dev     bool   `json:"dev"`
-			Flavour string `json:"flavour"`
-		} `json:"flags"`
+			Dev     bool
+			Flavour string
+		}
 	}
-	if err := json.Unmarshal(b, &meta); err != nil {
-		return nil, refuseInst("no-record", "%s: %v", xfb(jp), err)
+	if e = xju(b, &meta); e != nil {
+		ref("no-record", "%s: %v", xfb(jp), e)
 	}
-	img := &instImage{Tag: meta.Tag, Path: xbe, Flavour: meta.Flags.Flavour, Dev: meta.Flags.Dev || meta.Flags.Flavour == "dev"}
-	if img.Tag == "" {
-		img.Tag = xtsuf(xfb(xbe), filepath.Ext(xbe))
-	}
+	img := &instImage{Tag: xor(meta.Tag, xtsuf(xfb(xbe), filepath.Ext(xbe))), Path: xbe, Flavour: meta.Flags.Flavour, Dev: meta.Flags.Dev || meta.Flags.Flavour == "dev"}
 	switch meta.Flags.Flavour {
 	case "dev", "playtest":
 	case "release":
 		if !release {
-			return nil, refuseInst("release", "%s is a release build: after it xbx cannot reach the console any more (no xl link) and the way back is FTP. --release installs it anyway", img.Tag)
+			ref("release", "%s is a release build: after it xbx cannot reach the console any more (no xl link) and the way back is FTP. --release installs it anyway", img.Tag)
 		}
 	default:
-		return nil, refuseInst("bad-flavour", "%s.json says flavour %q: only dev, playtest (and release with --release) builds are installed", img.Tag, meta.Flags.Flavour)
+		ref("bad-flavour", "%s.json says flavour %q: only dev, playtest (and release with --release) builds are installed", img.Tag, meta.Flags.Flavour)
 	}
 	if meta.Dirty && !allowDirty {
-		return nil, refuseInst("dirty", "%s.json says the tree was dirty: a scratch build is not installed (--allow-dirty overrides)", img.Tag)
+		ref("dirty", "%s.json says the tree was dirty: a scratch build is not installed (--allow-dirty overrides)", img.Tag)
 	}
-	raw, err := xrf(xbe)
-	if err != nil {
-		return nil, refuseInst("bad-image", "%v", err)
+	raw, e := xrf(xbe)
+	if e != nil {
+		ref("bad-image", "%v", e)
 	}
 	if len(raw) < 1<<20 || string(raw[:4]) != "XBEH" {
-		return nil, refuseInst("bad-image", "%s is not an xbe image (%d bytes)", xbe, len(raw))
+		ref("bad-image", "%s is not an xbe image (%d bytes)", xbe, len(raw))
 	}
-	if meta.SHA256 != "" && !strings.EqualFold(xsp("%x", sha256.Sum256(raw)), meta.SHA256) {
-		return nil, refuseInst("record-mismatch", "%s does not match its record %s (sha256 differs): the file changed after the build", xfb(xbe), xfb(jp))
+	if meta.SHA256 != "" && !xeq(xsp("%x", sha256.Sum256(raw)), meta.SHA256) {
+		ref("record-mismatch", "%s does not match its record %s (sha256 differs): the file changed after the build", xfb(xbe), xfb(jp))
 	}
 	img.Size, img.CRC = int64(len(raw)), crc32.ChecksumIEEE(raw)
 	return img, nil
@@ -363,7 +358,7 @@ func (s *Session) knownBuilds(fi fileInfo) string {
 	}
 	var tags xss
 	for _, d := range instBuildDirs() {
-		es, _ := os.ReadDir(d)
+		es, _ := xrd(d)
 		for _, e := range es {
 			n := e.Name()
 			if !xsuf(n, ".xbe") {
@@ -393,16 +388,16 @@ func (s *Session) knownBuilds(fi fileInfo) string {
 // the tag names one build) AND the Present counter advances over 0.3 s (it draws frames, not a hung boot). It does NOT compare the
 // image bytes: the hello carries no image crc. The two commands that fix a refusal are in the message.
 func (s *Session) provenRunning(img *instImage) *instError {
-	fix := xsp("start it first: xbx put %s h720dev/xbx/%s.xbe, then xbx relaunch h720dev/xbx/%s.xbe --tag %s, then run xbx install %s again (--unproven overrides: a build that never started can leave the console unbootable)", filepath.ToSlash(img.Path), img.Tag, img.Tag, img.Tag, img.Tag)
+	fix := xsp("start it first: xbx put %s h720dev/xbx/%s.xbe, then xbx relaunch h720dev/xbx/%s.xbe --tag %s, then run xbx install %s again (--unproven overrides: a build that never started can leave the console unbootable)", xts(img.Path), img.Tag, img.Tag, img.Tag, img.Tag)
 	if s.Hello.Tag != img.Tag {
 		return refuseInst("not-running", "the console runs build %q, not %q: install only puts in the build that is running now; %s", s.Hello.Tag, img.Tag, fix)
 	}
-	a, _, err := s.X.Status(s.Soon())
+	a, _, err := s.status()
 	if err != nil {
 		return instMapErr(err, "the status read")
 	}
 	xslp(installProofGap) // var: tests shorten it
-	b, _, err := s.X.Status(s.Soon())
+	b, _, err := s.status()
 	if err != nil {
 		return instMapErr(err, "the status read")
 	}

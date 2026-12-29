@@ -7,7 +7,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -31,7 +30,7 @@ var gcRename = xrn
 func hasKeepDir(p string) bool {
 	found := false
 	filepath.WalkDir(p, func(q string, d os.DirEntry, err error) error {
-		if err == nil && d.IsDir() && q != p && strings.EqualFold(d.Name(), "keep") {
+		if err == nil && d.IsDir() && q != p && xeq(d.Name(), "keep") {
 			found = true
 			return filepath.SkipAll
 		}
@@ -107,23 +106,18 @@ type GCResult struct {
 	Notes       xss    `json:"notes,omitempty"`
 }
 
-const gcThrottle = time.Minute
+const gcThrottle = xmin
 
 func gcEnabled() bool { return xenv("XBX_GC") != "off" }
 
 // loadGCRules reads data/gc.tsv and resolves each folder. A folder that cannot be resolved or
 // does not exist yet is left out (nothing to clean).
-func loadGCRules() ([]gcRule, error) {
-	rows, err := loadDataTSV("gc.tsv")
-	if err != nil {
-		return nil, err
-	}
+func loadGCRules() (_r0 []gcRule, err error) {
+	defer catch(&err)
+	rows := try(loadDataTSV("gc.tsv"))
 	var out []gcRule
 	for _, r := range rows {
-		rule, err := parseGCRow(r)
-		if err != nil {
-			return nil, err
-		}
+		rule := try(parseGCRow(r))
 		dir, err := gcResolve(rule.Folder)
 		if err != nil {
 			continue
@@ -139,7 +133,7 @@ func parseGCRow(r xmss) (gcRule, error) {
 	var nums [3]int64
 	for i, col := range [3]string{"max_mb", "max_age_days", "keep_newest"} {
 		if v := xtrim(r[col]); v != "" && v != "-" {
-			n, err := strconv.ParseInt(v, 10, 64)
+			n, err := xpi(v, 10, 64)
 			if err != nil || n < 0 {
 				return g, xef("data/gc.tsv %s: %s %q: want a whole number", g.Kind, col, v)
 			}
@@ -152,7 +146,7 @@ func parseGCRow(r xmss) (gcRule, error) {
 			g.After = append(g.After, a)
 		}
 	}
-	if !xhas(xss{"files", "dirs", "rotate", "tags", "tagdirs"}, g.Mode) {
+	if !xhas(xfields("files dirs rotate tags tagdirs"), g.Mode) {
 		return g, xef("data/gc.tsv %s: mode %q: want files, dirs, rotate, tags or tagdirs", g.Kind, g.Mode)
 	}
 	if g.Kind == "" || g.Folder == "" || g.Pattern == "" {
@@ -162,21 +156,16 @@ func parseGCRow(r xmss) (gcRule, error) {
 }
 
 // gcResolve turns shots: | builds: | agent:SUB into a folder.
-func gcResolve(folder string) (string, error) {
+func gcResolve(folder string) (_r0 string, err error) {
+	defer catch(&err)
 	// shots: and builds: are always the project's own gitignored folders. XBX_SHOTS / XBX_BUILDS
 	// are not followed: a folder someone pointed them at (maybe inside git) is never cleaned.
 	switch {
 	case folder == "shots:", folder == "builds:":
-		r, err := projectRoot()
-		if err != nil {
-			return "", err
-		}
+		r := try(projectRoot())
 		return pjoin(r, "HaloCeHD", xtsuf(xrall(folder, "shots:", "screenshots"), ":")), nil
 	case xpre(folder, "agent:"):
-		a, err := agentDir()
-		if err != nil {
-			return "", err
-		}
+		a := try(agentDir())
 		return pjoin(a, filepath.FromSlash(xtpre(folder, "agent:"))), nil
 	}
 	return "", xef("data/gc.tsv: folder %q: want shots:, builds: or agent:SUB", folder)
@@ -195,7 +184,7 @@ func gcRoots() xss {
 }
 
 func isUnder(root, p string) bool {
-	rel, err := filepath.Rel(filepath.Clean(root), filepath.Clean(p))
+	rel, err := filepath.Rel(xcln(root), xcln(p))
 	return err == nil && rel != "." && rel != ".." && !xpre(rel, ".."+string(filepath.Separator))
 }
 
@@ -203,7 +192,7 @@ func gcSafe(roots xss, dir, path string) bool {
 	if !isUnder(dir, path) || !slices.ContainsFunc(roots, func(r string) bool { return isUnder(r, path) }) {
 		return false
 	}
-	for _, part := range xsplit(filepath.ToSlash(filepath.Clean(path)), "/") {
+	for _, part := range xsplit(xts(xcln(path)), "/") {
 		switch xlow(part) {
 		case "keep", ".git", ".claude":
 			return false
@@ -240,7 +229,7 @@ func dirSize(p string) (size int64, newest xtm) {
 }
 
 func gcList(rule gcRule) ([]gcUnit, error) {
-	ents, err := os.ReadDir(rule.Dir)
+	ents, err := xrd(rule.Dir)
 	if err != nil {
 		return nil, err
 	}
@@ -293,11 +282,11 @@ func gcList(rule gcRule) ([]gcUnit, error) {
 	case "rotate":
 		return nil, nil
 	}
-	slices.SortFunc(us, func(a, b gcUnit) int { return cmp.Or(b.Mod.Compare(a.Mod), strings.Compare(b.Name, a.Name)) })
+	slices.SortFunc(us, func(a, b gcUnit) int { return xor(b.Mod.Compare(a.Mod), strings.Compare(b.Name, a.Name)) })
 	return us, nil
 }
 
-var flavHead = regexp.MustCompile(`^[a-z]+[0-9]+`)
+var flavHead = xre(`^[a-z]+[0-9]+`)
 
 // flavour groups build tags: t630xpta3 -> xpta, m1971pta -> pta (the letters after the ticket
 // number, without the trailing counter). A tag with another shape is its own group "other".
@@ -520,7 +509,7 @@ func gcAll(rules []gcRule, only string, dry bool, now xtm) (out []GCResult) {
 }
 
 func staleSyms(buildsDir, symsRoot string) (stale xss) {
-	ents, err := os.ReadDir(symsRoot)
+	ents, err := xrd(symsRoot)
 	if err != nil {
 		return nil
 	}
@@ -557,7 +546,7 @@ func readGCState() (string, map[string]int64) {
 
 func gcDueAt(m map[string]int64, kind string, now xtm) bool {
 	t, ok := m[kind]
-	return !(ok && now.Sub(time.Unix(t, 0)) < gcThrottle && now.After(time.Unix(t, 0)))
+	return !(ok && now.Sub(xunix(t, 0)) < gcThrottle && now.After(xunix(t, 0)))
 }
 
 func gcMark(kinds xss, now xtm) {
@@ -606,13 +595,13 @@ func gcAuto(w io.Writer, pick func(gcRule) bool) {
 }
 
 func humanSize(n int64) string {
-	switch {
-	case n >= 1<<30:
-		return xsp("%.2f GB", float64(n)/(1<<30))
-	case n >= 1<<20:
-		return xsp("%.1f MB", float64(n)/(1<<20))
-	case n >= 1<<10:
-		return xsp("%.1f KB", float64(n)/(1<<10))
+	for _, u := range []struct {
+		v int64
+		f string
+	}{{1 << 30, "%.2f GB"}, {1 << 20, "%.1f MB"}, {1 << 10, "%.1f KB"}} {
+		if n >= u.v {
+			return xsp(u.f, float64(n)/float64(u.v))
+		}
 	}
 	return xsp("%d B", n)
 }

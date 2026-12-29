@@ -19,17 +19,18 @@ type padDef struct {
 // PadMap is the loaded names.
 type PadMap map[string]padDef
 
-func parsePads(rows []xmss) (PadMap, error) {
+func parsePads(rows []xmss) (_r0 PadMap, err error) {
+	defer catch(&err)
 	m := PadMap{}
 	alias := xmss{}
 	for i, r := range rows {
 		n := strings.ToUpper(r["name"])
 		where := xsp("data/pads.tsv row %d (%q)", i+1, n)
 		if n == "" {
-			return nil, xef("%s: no name", where)
+			bail("%s: no name", where)
 		}
 		if _, dup := m[n]; dup || alias[n] != "" {
-			return nil, xef("%s: duplicate name", where)
+			bail("%s: duplicate name", where)
 		}
 		switch r["kind"] {
 		case "alias":
@@ -37,17 +38,17 @@ func parsePads(rows []xmss) (PadMap, error) {
 		case "dig", "ana":
 			v, err := xpu(r["value"], 0, 16)
 			if err != nil || (r["kind"] == "ana" && v > 7) {
-				return nil, xef("%s: value %q", where, r["value"])
+				bail("%s: value %q", where, r["value"])
 			}
 			m[n] = padDef{r["kind"], uint32(v)}
 		default:
-			return nil, xef("%s: kind %q: want dig, ana or alias", where, r["kind"])
+			bail("%s: kind %q: want dig, ana or alias", where, r["kind"])
 		}
 	}
 	for n, t := range alias {
 		d, ok := m[t]
 		if !ok {
-			return nil, xef("data/pads.tsv: alias %s points at %q, which is not a button", n, t)
+			bail("data/pads.tsv: alias %s points at %q, which is not a button", n, t)
 		}
 		m[n] = d
 	}

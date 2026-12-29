@@ -2,8 +2,6 @@ package main
 
 import (
 	"bufio"
-	"encoding/json"
-	"os"
 )
 
 // Data loaders. Tunables live in tools/xbx/data, never in Go code.
@@ -11,7 +9,7 @@ import (
 // readTSV reads a tab-separated file: first non-comment line is the header; lines
 // starting with # and blank lines are skipped. Rows come back keyed by header.
 func readTSVFile(path string) ([]xmss, error) {
-	f, err := os.Open(path)
+	f, err := xopen(path)
 	if err != nil {
 		return nil, err
 	}
@@ -86,14 +84,12 @@ func (t Timings) raw(key string) (string, error) {
 	return xtrim(v), nil
 }
 
-func (t Timings) Int(key string) (int, error) {
-	v, err := t.raw(key)
-	if err != nil {
-		return 0, err
-	}
+func (t Timings) Int(key string) (_r0 int, err error) {
+	defer catch(&err)
+	v := try(t.raw(key))
 	n, err := xatoi(v)
 	if err != nil {
-		return 0, xef("data/timings.tsv key %q: %v", key, err)
+		bail("data/timings.tsv key %q: %v", key, err)
 	}
 	return n, nil
 }
@@ -108,17 +104,18 @@ func (t Timings) Seconds(key string) (xdur, error) {
 	return xdur(n) * xsec, err
 }
 
-// mustInts reads several int keys, returning the first error.
-func (t Timings) Ints(keys ...string) ([]int, error) {
-	out := make([]int, len(keys))
-	for i, k := range keys {
-		n, err := t.Int(k)
-		if err != nil {
-			return nil, err
+// Ints reads several int keys (each arg may hold space-separated keys).
+func (t Timings) Ints(keys ...string) (out []int, err error) {
+	for _, k := range keys {
+		for _, f := range xfields(k) {
+			n, e := t.Int(f)
+			if e != nil {
+				return nil, e
+			}
+			out = append(out, n)
 		}
-		out[i] = n
 	}
-	return out, nil
+	return
 }
 
 // DefaultTimeout is the --timeout default.
@@ -150,7 +147,7 @@ func loadConfig() (Config, error) {
 	if err != nil {
 		return c, err
 	}
-	if err := json.Unmarshal(b, &c); err != nil {
+	if err := xju(b, &c); err != nil {
 		return c, xef("agent/config.json: %v", err)
 	}
 	if c.ConsoleIP == "" {

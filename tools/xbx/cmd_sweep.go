@@ -1,7 +1,5 @@
 package main
 
-import "strings"
-
 // The console sweep as a command step (#700): `xbx gc` and `xbx seat release` run it, sweep.go does it.
 
 // seatHeld says, without a word of output, whether this ticket holds a live seat.
@@ -58,7 +56,7 @@ func (c *Ctx) makeRoomFor(s *Session, files []PutFile, removed *xss) int {
 	}
 	by := map[string]*need{}
 	for _, f := range files {
-		p := strings.Split(strings.ToLower(normRemote(f.Remote)), "/")
+		p := xsplit(xlow(normRemote(f.Remote)), "/")
 		if len(p) < 3 || p[0] != devRoot {
 			continue
 		}

@@ -53,7 +53,7 @@ func (s *Session) crashOr(err error, during string) error {
 	if err == nil {
 		return nil
 	}
-	if st, _, serr := s.X.Status(s.Soon()); serr == nil {
+	if st, _, serr := s.status(); serr == nil {
 		if cerr := s.checkBoot(st.Boot, during); cerr != nil {
 			return cerr
 		}

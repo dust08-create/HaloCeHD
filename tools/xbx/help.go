@@ -46,14 +46,9 @@ func printSurface(w io.Writer) {
 
 // playCard reads the card from docs/modules/tooling.md (one copy: the repo's).
 func playCard() (card string, err error) {
-	p, err := repoFile("docs/modules/tooling.md")
-	if err != nil {
-		return
-	}
-	b, err := xrf(p)
-	if err != nil {
-		return
-	}
+	defer catch(&err)
+	p := try(repoFile("docs/modules/tooling.md"))
+	b := try(xrf(p))
 	return extractPlayCard(string(b))
 }
 

@@ -38,7 +38,7 @@ func parseLogLine(line string) (logEntry, bool) {
 		return logEntry{}, false
 	}
 	exit, e1 := xatoi(f[3])
-	wall, e2 := strconv.ParseInt(f[4], 10, 64)
+	wall, e2 := xpi(f[4], 10, 64)
 	if e1 != nil || e2 != nil {
 		return logEntry{}, false
 	}
@@ -72,21 +72,13 @@ func appendOnce(path, line string, timeout xdur) error {
 }
 
 // appendLog writes one entry, retrying per data/timings.tsv.
-func appendLog(e logEntry) error {
-	path, err := agentPath(logName)
-	if err != nil {
-		return err
-	}
-	t, err := loadTimings()
-	if err != nil {
-		return err
-	}
-	in, err := t.Ints("log_retries", "log_retry_ms", "log_write_timeout_ms")
-	if err != nil {
-		return err
-	}
+func appendLog(e logEntry) (err error) {
+	defer catch(&err)
+	path := try(agentPath(logName))
+	t := try(loadTimings())
+	in := try(t.Ints("log_retries log_retry_ms log_write_timeout_ms"))
 	n, gap, to := in[0], xdur(in[1])*xms, xdur(in[2])*xms
-	for i := 0; i < n; i++ {
+	for range n {
 		if err = appendOnce(path, e.line(), to); err == nil {
 			gcAfterWrite("log")
 			return nil

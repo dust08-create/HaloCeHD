@@ -3,7 +3,6 @@ package main
 import (
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 )
 
@@ -50,26 +49,18 @@ func loadLocalScenes() ([]SceneRow, error) {
 }
 
 // loadScenes is the library: the tracked data/scenes.tsv merged with agent/scenes.local.tsv.
-func loadScenes() ([]SceneRow, error) {
-	rows, err := loadDataTSV("scenes.tsv")
-	if err != nil {
-		return nil, err
-	}
-	out, err := sceneRows(rows, "data/scenes.tsv")
-	if err != nil {
-		return nil, err
-	}
-	local, err := loadLocalScenes()
-	if err != nil {
-		return nil, err
-	}
+func loadScenes() (_r0 []SceneRow, err error) {
+	defer catch(&err)
+	rows := try(loadDataTSV("scenes.tsv"))
+	out := try(sceneRows(rows, "data/scenes.tsv"))
+	local := try(loadLocalScenes())
 	for _, r := range local {
 		out = upsertScene(out, r)
 	}
 	return out, nil
 }
 
-var tabNL = regexp.MustCompile(`[\t\r\n]+`)
+var tabNL = xre(`[\t\r\n]+`)
 
 func sortScenes(rows []SceneRow) {
 	sort.SliceStable(rows, func(i, j int) bool {
@@ -81,14 +72,10 @@ func sortScenes(rows []SceneRow) {
 }
 
 // saveLocalScenes rewrites agent/scenes.local.tsv (sorted by level, then name), LF endings.
-func saveLocalScenes(rows []SceneRow) error {
-	p, err := localScenesPath()
-	if err != nil {
-		return err
-	}
-	if err := xmk(filepath.Dir(p), 0o755); err != nil {
-		return err
-	}
+func saveLocalScenes(rows []SceneRow) (err error) {
+	defer catch(&err)
+	p := try(localScenesPath())
+	tryOK(xmk(filepath.Dir(p), 0o755))
 	sortScenes(rows)
 	var b xsb
 	b.WriteString("name\tlevel\tmap\tdiff\tnote\n")
@@ -97,9 +84,7 @@ func saveLocalScenes(rows []SceneRow) error {
 		xfp(&b, "%s\t%s\t%s\t%s\t%s\n", r.Name, r.Level, r.Map, r.Diff, tabNL.ReplaceAllString(r.Note, " "))
 	}
 	tmp := p + ".tmp"
-	if err := xwf(tmp, xbs(b.String()), 0o644); err != nil {
-		return err
-	}
+	tryOK(xwf(tmp, xbs(b.String()), 0o644))
 	return xrn(tmp, p)
 }
 

@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"context"
-	"errors"
 	"os"
 	"slices"
 
@@ -12,63 +11,51 @@ import (
 )
 
 func init() {
-	register(&Cmd{
-		Name:  "ram",
-		Short: "capture console memory to a file",
-		Usage: "xbx --ticket N ram [--out FILE] ADDR LEN",
-		Help: `
+	regS("ram", "capture console memory to a file", "xbx --ticket N ram [--out FILE] ADDR LEN", `
 Captures LEN bytes of console memory from ADDR to a file via pipelined peeks.
-
-Arguments:
-  --out FILE   output file path
-
 Example:
   xbx --ticket 630 ram --out dump.bin 0x10000 0x10000
 
-Exit codes: 0 captured; 1 holes/failed; 2 refused; 3 console down.`,
-		Setup: func(fs xfs) xrun {
-			out := fs.String("out", "", "output file")
-			return func(c *Ctx, pos xss) int {
-				if len(pos) != 2 {
-					return c.use("want ADDR LEN (see: xbx ram --help)")
-				}
-				addr, err := xpu(pos[0], 0, 32)
-				if err != nil {
-					return c.Refuse("bad-addr", xsp("ADDR %q: want a 32-bit number", pos[0]))
-				}
-				n, err := parseSize(pos[1])
-				if err != nil || n == 0 || addr+n > 1<<32 {
-					return c.Refuse("bad-len", xsp("LEN %q: want 1 byte up to the end of the 32-bit address space (K and M suffixes allowed)", pos[1]))
-				}
-				file := *out
-				if file == "" {
-					file = ramDefaultFile(xsp("ram_%08x_%x.bin", addr, n))
-				}
-				return c.withSession(func(s *Session) int {
-					f, err := os.Create(file)
-					if err != nil {
-						return c.RefuseErr("bad-file", err)
-					}
-					defer f.Close()
-					rep := mustS(s.X.capture(uint32(addr), int(n), s.Bulk, f, s.Timeout))
-					code := ExitOK
-					if len(rep.Holes) > 0 {
-						code = ExitFailed
-					}
-					sec := rep.Dur.Seconds()
-					mbps := float64(n) / sec / 1e6
-					text := xsp("captured %d bytes from %#x to %s in %.2f s = %.2f MB/s (%d datagrams re-sent)\n", n, addr, file, sec, mbps, rep.Resent)
-					var hs []M
-					for _, h := range rep.Holes {
-						text += xsp("hole: %#x..%#x is not readable on the console (zero bytes in the file)\n", h.Lo, h.Hi)
-						hs = append(hs, M{"lo": h.Lo, "hi": h.Hi})
-					}
-					c.Detail = xsp("%d bytes %.2fMB/s holes=%d", n, mbps, len(rep.Holes))
-					c.Emit(M{"ok": code == ExitOK, "file": file, "bytes": n, "seconds": sec, "mb_per_s": mbps, "resent": rep.Resent, "holes": hs}, text)
-					return code
-				})
+Exit codes: 0 captured; 1 holes/failed; 2 refused; 3 console down.`, func(fs xfs) xrun {
+		out := fs.String("out", "", "output file")
+		return func(c *Ctx, pos xss) int {
+			if len(pos) != 2 {
+				return c.use("want ADDR LEN (see: xbx ram --help)")
 			}
-		},
+			addr, err := xpu(pos[0], 0, 32)
+			if err != nil {
+				return c.Refuse("bad-addr", xsp("ADDR %q: want a 32-bit number", pos[0]))
+			}
+			n, err := parseSize(pos[1])
+			if err != nil || n == 0 || addr+n > 1<<32 {
+				return c.Refuse("bad-len", xsp("LEN %q: want 1 byte up to the end of the 32-bit address space (K and M suffixes allowed)", pos[1]))
+			}
+			file := *out
+			if file == "" {
+				file = ramDefaultFile(xsp("ram_%08x_%x.bin", addr, n))
+			}
+			return c.withSession(func(s *Session) int {
+				f, err := os.Create(file)
+				mustROK("bad-file", err)
+				defer f.Close()
+				rep := mustS(s.X.capture(uint32(addr), int(n), s.Bulk, f, s.Timeout))
+				code := ExitOK
+				if len(rep.Holes) > 0 {
+					code = ExitFailed
+				}
+				sec := rep.Dur.Seconds()
+				mbps := float64(n) / sec / 1e6
+				text := xsp("captured %d bytes from %#x to %s in %.2f s = %.2f MB/s (%d datagrams re-sent)\n", n, addr, file, sec, mbps, rep.Resent)
+				var hs []M
+				for _, h := range rep.Holes {
+					text += xsp("hole: %#x..%#x is not readable on the console (zero bytes in the file)\n", h.Lo, h.Hi)
+					hs = append(hs, M{"lo": h.Lo, "hi": h.Hi})
+				}
+				c.Detail = xsp("%d bytes %.2fMB/s holes=%d", n, mbps, len(rep.Holes))
+				c.Emit(M{"ok": code == ExitOK, "file": file, "bytes": n, "seconds": sec, "mb_per_s": mbps, "resent": rep.Resent, "holes": hs}, text)
+				return code
+			})
+		}
 	})
 }
 
@@ -108,27 +95,22 @@ func (x *XL) capture(addr uint32, n int, cfg bulkCfg, w *os.File, per xdur) (*Ca
 	var wg sync.WaitGroup
 	fail := func(err error) {
 		mu.Lock()
-		if firstErr == nil {
-			firstErr = err
-		}
+		firstErr = xor(firstErr, err)
 		mu.Unlock()
 		cancel()
 	}
-	readWrite := func(a uint32, off, l int) (ok, stop bool) {
+	readWrite := func(a uint32, off, l int) (bool, bool) {
 		d, ok, err := x.peek1(a, l, xnow().Add(per))
+		if err == nil && ok {
+			_, err = w.WriteAt(d, int64(off))
+		}
 		if err != nil {
 			fail(err)
 			return false, true
 		}
-		if ok {
-			if _, err := w.WriteAt(d, int64(off)); err != nil {
-				fail(err)
-				return false, true
-			}
-		}
 		return ok, false
 	}
-	for i := 0; i < cfg.RamInfl; i++ {
+	for range cfg.RamInfl {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -162,13 +144,13 @@ func (x *XL) capture(addr uint32, n int, cfg bulkCfg, w *os.File, per xdur) (*Ca
 	if firstErr != nil {
 		return nil, firstErr
 	}
-	if err := ctx.Err(); err != nil && !errors.Is(err, context.Canceled) {
+	if err := ctx.Err(); err != nil && !xis(err, context.Canceled) {
 		return nil, err
 	}
-	if err := w.Truncate(int64(n)); err != nil { // a hole at the end leaves no bytes written: the file is still LEN long
+	if err := w.Truncate(int64(n)); err != nil {
 		return nil, err
 	}
-	return &CaptureReport{Dur: xsince(t0), Resent: x.Resent.Load() - resent0, Holes: mergeHoles(holes)}, nil
+	return &CaptureReport{xsince(t0), x.Resent.Load() - resent0, mergeHoles(holes)}, nil
 }
 
 // mergeHoles sorts the holes and joins touching ones.

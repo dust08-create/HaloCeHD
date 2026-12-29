@@ -1,91 +1,74 @@
 package main
 
 import (
-	"path/filepath"
 	"sort"
 	"sync"
-	"time"
 )
 
 func init() {
-	register(&Cmd{
-		Name:  "status",
-		Short: "console status: build, boot id, map, counters",
-		Usage: "xbx --ticket N status [--screen] [--temp] [--soak D] [--hz N] [--slow D]",
-		Help: `
+	regS("status", "console status: build, boot id, map, counters", "xbx --ticket N status [--screen] [--temp] [--soak D] [--hz N] [--slow D]", `
 Reads console status (presents, ticks, frame, netup, boot_id, map, link counters), or runs a poll soak with --soak.
-
-Arguments:
-  --screen     also read current UI screen id
-  --temp       also read OXOS thermal/fan block (rl_thermal_ptr)
-  --soak D     poll continuously for duration D
-  --hz N       polls/sec in soak
-  --slow D     slow-poll threshold
-
 Example:
   xbx --ticket 628 status --json
 
-Exit codes: 0 ok; 1 soak loss/failed; 2 refused; 3 console down.`,
-		Setup: func(fs xfs) xrun {
-			soak := fs.Duration("soak", 0, "poll for this long")
-			hz := fs.Int("hz", 0, "polls per second")
-			slow := fs.Duration("slow", 0, "slow poll threshold")
-			withScreen := fs.Bool("screen", false, "also read the screen id (the top UI widget: which menu page is up)")
-			withTemp := fs.Bool("temp", false, "also read OXOS H720Thermal telemetry (rl_thermal_ptr)")
-			return func(c *Ctx, _ xss) int {
-				return c.withSession(func(s *Session) int {
-					if *soak <= 0 {
-						st, res := mustS2(s.X.Status(s.Deadline))
-						rememberLevel(st.Map)
-						c.Detail = xsp("frame=%d map=%s rtt=%.1fms", st.Frame, st.Map, ms(res.RTT))
-						txt := statusText(s.Hello.Tag, st, res.RTT)
-						out := M{"ok": true, "build_tag": s.Hello.Tag, "status": st, "rtt_ms": ms(res.RTT), "resends": res.Resends}
-						if d := findCodemapDir(s.Hello.Tag); d != "" { // #753: where the map of the running build is
-							cm := filepath.ToSlash(pjoin(d, "index.md"))
-							out["codemap"] = cm
-							txt += "code map: " + cm + " (" + mapNote(d) + ")\n"
-						} else if s.Hello.Tag != "" {
-							txt += "code map: none yet (xbx codemap makes it)\n"
-						}
-						if *withScreen {
-							sc := mustS(s.Screen())
-							out["screen"] = sc
-							txt += "screen: " + sc.String() + "\n"
-						}
-						if *withTemp {
-							th := readThermal(s)
-							out["thermal"] = th
-							txt += thermalText(th) + "\n"
-						}
-						c.Emit(out, txt)
-						return ExitOK
+Exit codes: 0 ok; 1 soak loss/failed; 2 refused; 3 console down.`, func(fs xfs) xrun {
+		soak := fs.Duration("soak", 0, "poll for this long")
+		hz := fs.Int("hz", 0, "polls per second")
+		slow := fs.Duration("slow", 0, "slow poll threshold")
+		withScreen := fs.Bool("screen", false, "also read the screen id (the top UI widget: which menu page is up)")
+		withTemp := fs.Bool("temp", false, "also read OXOS H720Thermal telemetry (rl_thermal_ptr)")
+		return func(c *Ctx, _ xss) int {
+			return c.withSession(func(s *Session) int {
+				if *soak <= 0 {
+					st, res := mustS2(s.X.Status(s.Deadline))
+					rememberLevel(st.Map)
+					c.Detail = xsp("frame=%d map=%s rtt=%.1fms", st.Frame, st.Map, ms(res.RTT))
+					txt := statusText(s.Hello.Tag, st, res.RTT)
+					out := M{"ok": true, "build_tag": s.Hello.Tag, "status": st, "rtt_ms": ms(res.RTT), "resends": res.Resends}
+					if d := findCodemapDir(s.Hello.Tag); d != "" { // #753: where the map of the running build is
+						cm := xts(pjoin(d, "index.md"))
+						out["codemap"] = cm
+						txt += "code map: " + cm + " (" + mapNote(d) + ")\n"
+					} else if s.Hello.Tag != "" {
+						txt += "code map: none yet (xbx codemap makes it)\n"
 					}
-					if *hz <= 0 || *slow <= 0 {
-						in := must(s.Timings.Ints("soak_hz", "soak_slow_ms"))
-						if *hz <= 0 {
-							*hz = in[0]
-						}
-						if *slow <= 0 {
-							*slow = xdur(in[1]) * xms
-						}
+					if *withScreen {
+						sc := mustS(s.Screen())
+						out["screen"] = sc
+						txt += "screen: " + sc.String() + "\n"
 					}
-					var progress func(string)
-					if !c.JSON {
-						progress = func(m string) { c.Errorf("%s\n", m) }
+					if *withTemp {
+						th := readThermal(s)
+						out["thermal"] = th
+						txt += thermalText(th) + "\n"
 					}
-					rep := runSoak(s.X, *hz, *soak, s.Timeout, *slow, progress)
-					c.Detail = xsp("soak sent=%d lost=%d p99=%.1fms", rep.Sent, rep.Lost, rep.P99)
-					c.Emit(M{"ok": rep.Lost == 0, "report": rep, "build_tag": s.Hello.Tag}, rep.text())
-					if rep.Answered == 0 {
-						return ExitDown
+					return c.okE(out, txt)
+				}
+				if *hz <= 0 || *slow <= 0 {
+					in := must(s.Timings.Ints("soak_hz soak_slow_ms"))
+					if *hz <= 0 {
+						*hz = in[0]
 					}
-					if rep.Lost > 0 {
-						return ExitFailed
+					if *slow <= 0 {
+						*slow = xdur(in[1]) * xms
 					}
-					return ExitOK
-				})
-			}
-		},
+				}
+				var progress func(string)
+				if !c.JSON {
+					progress = func(m string) { c.Errorf("%s\n", m) }
+				}
+				rep := runSoak(s.X, *hz, *soak, s.Timeout, *slow, progress)
+				c.Detail = xsp("soak sent=%d lost=%d p99=%.1fms", rep.Sent, rep.Lost, rep.P99)
+				c.Emit(M{"ok": rep.Lost == 0, "report": rep, "build_tag": s.Hello.Tag}, rep.text())
+				if rep.Answered == 0 {
+					return ExitDown
+				}
+				if rep.Lost > 0 {
+					return ExitFailed
+				}
+				return ExitOK
+			})
+		}
 	})
 }
 
@@ -99,7 +82,7 @@ const thermalMagic, thermalSize = 0x31543748, 0x30
 
 var (
 	thModes  = xss{"auto", "curve", "failsafe"}
-	thSmarts = xss{"pending", "ok", "unsupported", "disabled_err", "busy_skip"}
+	thSmarts = xfields("pending ok unsupported disabled_err busy_skip")
 )
 
 func thName(t xss, i byte) string {
@@ -117,17 +100,16 @@ func parseThermalBlock(b xbs) (M, bool) {
 	if f&8 != 0 {
 		m["source"] = "adm1032"
 	}
-	for _, k := range []struct {
-		n    string
-		o, s int
-	}{
-		{"cpu_c", 8, 1}, {"board_c", 9, 1}, {"hdd_c", 10, 1}, {"fan_pct", 11, 2}, {"fan_cmd_pct", 12, 2},
-		{"target_cpu_c", 13, 1}, {"target_board_c", 14, 1}, {"target_hdd_c", 15, 1}, {"floor_pct", 16, 2},
-		{"peak_cpu_c", 20, 1}, {"peak_board_c", 21, 1}, {"peak_hdd_c", 22, 1}, {"peak_fan_pct", 23, 2},
-	} {
-		m[k.n] = int(b[k.o]) * k.s
+	for i, k := range xfields("cpu_c board_c hdd_c fan_pct fan_cmd_pct target_cpu_c target_board_c target_hdd_c floor_pct _ _ _ peak_cpu_c peak_board_c peak_hdd_c peak_fan_pct") {
+		if k != "_" {
+			v := int(b[8+i])
+			if xsuf(k, "_pct") {
+				v *= 2
+			}
+			m[k] = v
+		}
 	}
-	for i, k := range (xss{"samples", "smart_samples", "smart_fails", "smb_errors", "busy_skips"}) {
+	for i, k := range xfields("samples smart_samples smart_fails smb_errors busy_skips") {
 		m[k] = le32(b, 24+i*4)
 	}
 	return m, true
@@ -145,8 +127,8 @@ func thermalText(m M) string {
 func readThermal(s *Session) M {
 	if t, err := s.Symbols(); err == nil {
 		if a, err := tableLookup(t)("rl_thermal_ptr"); err == nil {
-			if p, ok, err := s.X.peek1(a, 4, s.Soon()); err == nil && ok && le32(p, 0) != 0 {
-				if b, ok, err := s.X.peek1(le32(p, 0), 0x30, s.Soon()); err == nil && ok {
+			if p, ok, err := s.peek1(a, 4); err == nil && ok && le32(p, 0) != 0 {
+				if b, ok, err := s.peek1(le32(p, 0), 0x30); err == nil && ok {
 					m, _ := parseThermalBlock(b)
 					return m
 				}
@@ -188,22 +170,20 @@ func (r SoakReport) text() string {
 
 // runSoak polls status at hz for dur. Every poll runs in its own goroutine with its own deadline.
 func runSoak(x *XL, hz int, dur, cmdDeadline, slow xdur, progress func(string)) SoakReport {
-	rep := SoakReport{Hz: hz, SlowMS: ms(slow)}
-	period := xsec / xdur(hz)
+	rep, period := SoakReport{Hz: hz, SlowMS: ms(slow)}, xsec/xdur(hz)
 	var mu sync.Mutex
 	var lat, first xfl
 	var replies []xtm
 	var wg sync.WaitGroup
 	var lastSt *StatusInfo
-	t0 := xnow()
-	sent0 := x.Sent.Load()
+	t0, sent0 := xnow(), x.Sent.Load()
 	lastNote := t0
 	for i := 0; ; i++ {
 		at := t0.Add(xdur(i) * period)
 		if at.Sub(t0) >= dur {
 			break
 		}
-		if d := time.Until(at); d > 0 {
+		if d := xuntil(at); d > 0 {
 			xslp(d)
 		}
 		rep.Sent++
@@ -220,17 +200,15 @@ func runSoak(x *XL, hz int, dur, cmdDeadline, slow xdur, progress func(string)) 
 				return
 			}
 			rep.Answered++
-			lat = append(lat, ms(end.Sub(start)))
-			replies = append(replies, end)
+			lat, replies, lastSt = append(lat, ms(end.Sub(start))), append(replies, end), &st
 			if res.Resends > 0 {
 				rep.Resent++
 				rep.Resends += res.Resends
 			} else {
 				first = append(first, ms(res.RTT))
 			}
-			lastSt = &st
 		}()
-		if progress != nil && xsince(lastNote) >= time.Minute {
+		if progress != nil && xsince(lastNote) >= xmin {
 			lastNote = xnow()
 			mu.Lock()
 			progress(xsp("soak %s: %d polls, %d answered, %d lost", xsince(t0).Round(xsec), rep.Sent, rep.Answered, rep.Lost))
@@ -238,10 +216,7 @@ func runSoak(x *XL, hz int, dur, cmdDeadline, slow xdur, progress func(string)) 
 		}
 	}
 	wg.Wait()
-	rep.DurationS = xsince(t0).Seconds()
-	rep.Datagrams = x.Sent.Load() - sent0
-	rep.RTOms = ms(x.RTO())
-	rep.Last = lastSt
+	rep.DurationS, rep.Datagrams, rep.RTOms, rep.Last = xsince(t0).Seconds(), x.Sent.Load()-sent0, ms(x.RTO()), lastSt
 	for _, v := range lat {
 		if v > rep.SlowMS {
 			rep.Slow++
@@ -249,19 +224,16 @@ func runSoak(x *XL, hz int, dur, cmdDeadline, slow xdur, progress func(string)) 
 	}
 	rep.Min, rep.Avg, rep.P50, rep.P90, rep.P99, rep.Max = sampleStats(lat)
 	if len(first) > 0 {
-		sort.Float64s(first)
+		xsort(first)
 		rep.FirstP99 = pct(first, 99)
 	}
 	sort.Slice(replies, func(i, j int) bool { return replies[i].Before(replies[j]) })
 	prev := t0
 	for _, r := range replies {
-		if g := r.Sub(prev).Seconds(); g > rep.LongestGap {
-			rep.LongestGap = g
-		}
-		prev = r
+		rep.LongestGap, prev = max(rep.LongestGap, r.Sub(prev).Seconds()), r
 	}
-	if g := t0.Add(xdur(rep.DurationS * float64(xsec))).Sub(prev).Seconds(); g > rep.LongestGap && len(replies) > 0 {
-		rep.LongestGap = g
+	if len(replies) > 0 {
+		rep.LongestGap = max(rep.LongestGap, t0.Add(xdur(rep.DurationS*float64(xsec))).Sub(prev).Seconds())
 	}
 	return rep
 }

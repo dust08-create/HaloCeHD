@@ -8,9 +8,7 @@ func runCmd(c *Ctx, pos xss, lookEvery int, keep bool, size string, replay bool,
 		return runXbe(c, pos[0], tag, noLink, resume, allowKSwap)
 	}
 	b, err := xrf(pos[0])
-	if err != nil {
-		return c.RefuseErr("no-script", err)
-	}
+	mustROK("no-script", err)
 	lines, err := parseScript(string(b))
 	if err != nil {
 		return c.Refuse("bad-script", pos[0]+": "+err.Error())
@@ -18,9 +16,8 @@ func runCmd(c *Ctx, pos xss, lookEvery int, keep bool, size string, replay bool,
 	if len(lines) == 0 {
 		return c.Refuse("bad-script", pos[0]+" has no commands")
 	}
-	if _, err := sizeCode(size); err != nil {
-		return c.RefuseErr("bad-size", err)
-	}
+	_, err = sizeCode(size)
+	mustROK("bad-size", err)
 	if replay && lookEvery == 0 {
 		lookEvery = 1
 	}
@@ -40,9 +37,8 @@ func runCmd(c *Ctx, pos xss, lookEvery int, keep bool, size string, replay bool,
 	if sum.OK {
 		return ExitOK
 	}
-	last := sum.Steps[len(sum.Steps)-1]
-	if last.Code == ExitDown || last.Code == ExitCrashed {
-		return last.Code
+	if last := sum.Steps[len(sum.Steps)-1].Code; last == ExitDown || last == ExitCrashed {
+		return last
 	}
 	return ExitFailed
 }
@@ -62,7 +58,7 @@ func runTarget(local string) (string, error) {
 
 func localKernelIDW(local string) (uint32, bool) {
 	dir := xpdir(local)
-	for i := 0; i < 4; i++ {
+	for range 4 {
 		if b, err := xrf(pjoin(dir, "src", "recipe", "kernel.tsv")); err == nil {
 			var relH, devH string
 			for _, ln := range xsplit(string(b), "\n") {
@@ -72,38 +68,26 @@ func localKernelIDW(local string) (uint32, bool) {
 					relH = xtrim(xtpre(ln, "sha256\t"))
 				}
 			}
-			h := devH
-			if h == "" {
-				h = relH
-			}
-			if len(h) >= 8 {
-				if v, err := xpu(h[:8], 16, 32); err == nil {
-					return uint32(v), true
-				}
-				return 0, false
+			if h := xor(devH, relH); len(h) >= 8 {
+				v, err := xpu(h[:8], 16, 32)
+				return uint32(v), err == nil
 			}
 		}
-		parent := xpdir(dir)
-		if parent == dir {
+		if parent := xpdir(dir); parent == dir {
 			break
+		} else {
+			dir = parent
 		}
-		dir = parent
 	}
 	return 0, false
 }
 
 func runXbe(c *Ctx, local, tag string, noLink, resume, allowKSwap bool) int {
 	remote, err := runTarget(local)
-	if err != nil {
-		return c.RefuseErr("bad-target", err)
-	}
-	if err := checkRemoteName(remote); err != nil {
-		return c.RefuseErr("bad-name", err)
-	}
+	mustROK("bad-target", err)
+	mustROK("bad-name", checkRemoteName(remote))
 	files, err := localFiles(local, remote, false)
-	if err != nil {
-		return c.RefuseErr("bad-file", err)
-	}
+	mustROK("bad-file", err)
 	ftag := xbeTag(remote)
 	stag, rc := c.checkTargetLink(ftag, tag, xpdir(local), "runs", noLink)
 	if rc != ExitOK {
@@ -117,10 +101,8 @@ func runXbe(c *Ctx, local, tag string, noLink, resume, allowKSwap bool) int {
 			if wantIDW, ok := localKernelIDW(local); ok {
 				if t, err := s.Symbols(); err == nil {
 					if va, err := tableLookup(t)("ks_idw"); err == nil {
-						if res, err := s.X.Peek(xpr{{Addr: va, Len: 4}}, s.Soon()); err == nil && len(res) == 1 && res[0].Status == 0 && len(res[0].Data) == 4 {
-							if liveIDW := le32(res[0].Data, 0); liveIDW != 0 && liveIDW != wantIDW {
-								return c.Refuse("kernel-mismatch", xsp("refusing to run %s: local kernel.tsv pin 0x%08x != running console ks_idw 0x%08x (rebase onto main or pass --allow-kernel-swap)", xfb(local), wantIDW, liveIDW))
-							}
+						if liveIDW, ok, err := s.peekU32(va); err == nil && ok && liveIDW != 0 && liveIDW != wantIDW {
+							return c.Refuse("kernel-mismatch", xsp("refusing to run %s: local kernel.tsv pin 0x%08x != running console ks_idw 0x%08x (rebase onto main or pass --allow-kernel-swap)", xfb(local), wantIDW, liveIDW))
 						}
 					}
 				}
@@ -175,24 +157,12 @@ func runSetup(replay bool) func(xfs) xrun {
 }
 
 func init() {
-	register(&Cmd{
-		Name:  "run",
-		Short: "run an xbx script or stage+relaunch a local .xbe",
-		Usage: "xbx --ticket N run SCRIPT|LOCAL.xbe [--tag TAG] [--no-link] [--resume] [--look-every N] [--size S] [--keep-going]",
-		Help: `
-Stages+relaunches a local .xbe under h720dev/xbx/, or runs an xbx script.` + scriptHelp + `
+	regS("run", "run an xbx script or stage+relaunch a local .xbe", "xbx --ticket N run SCRIPT|LOCAL.xbe [--tag TAG] [--no-link] [--resume] [--look-every N] [--size S] [--keep-going]", `
+Stages+relaunches a local .xbe under h720dev/xbx/, or runs an xbx script.`+scriptHelp+`
 Example: xbx --ticket 764 run builds/tdev.xbe
-Exit codes: 0 ok; 1 failed; 2 refused; 3 console down; 4 CRASHED.`,
-		Setup: runSetup(false),
-	})
-	register(&Cmd{
-		Name:  "replay",
-		Short: "run a script and look after every step",
-		Usage: "xbx --ticket N replay SCRIPT [--look-every N] [--size S] [--keep-going]",
-		Help: `
-Runs an xbx script with --look-every 1 by default.` + scriptHelp + `
+Exit codes: 0 ok; 1 failed; 2 refused; 3 console down; 4 CRASHED.`, runSetup(false))
+	regS("replay", "run a script and look after every step", "xbx --ticket N replay SCRIPT [--look-every N] [--size S] [--keep-going]", `
+Runs an xbx script with --look-every 1 by default.`+scriptHelp+`
 Example: xbx --ticket 632 replay tools/xbx/scripts/camo.xbx
-Exit codes: as run.`,
-		Setup: runSetup(true),
-	})
+Exit codes: as run.`, runSetup(true))
 }

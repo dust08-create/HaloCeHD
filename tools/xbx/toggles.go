@@ -1,7 +1,5 @@
 package main
 
-import "cmp"
-
 // A toggle is a named switch on the console, defined in data/toggles.tsv (no symbol or value
 // lives in Go code). Columns:
 //   name        what the command takes
@@ -23,31 +21,32 @@ type Toggle struct {
 	On, Off                                                xbs
 }
 
-func parseToggles(rows []xmss) ([]Toggle, error) {
+func parseToggles(rows []xmss) (_r0 []Toggle, err error) {
+	defer catch(&err)
 	var out []Toggle
 	seen := xmb{}
 	for i, r := range rows {
-		t := Toggle{r["name"], r["symbol"], r["type"], cmp.Or(r["state"], r["symbol"]), cmp.Or(r["state_type"], r["type"]), r["mode"], cmp.Or(r["boot"], "off"), r["note"], nil, nil}
+		t := Toggle{r["name"], r["symbol"], r["type"], xor(r["state"], r["symbol"]), xor(r["state_type"], r["type"]), r["mode"], xor(r["boot"], "off"), r["note"], nil, nil}
 		where := xsp("data/toggles.tsv row %d (%q)", i+1, t.Name)
 		if t.Name == "" || t.Symbol == "" {
-			return nil, xef("%s: name and symbol are required", where)
+			bail("%s: name and symbol are required", where)
 		}
 		if seen[t.Name] {
-			return nil, xef("%s: duplicate name", where)
+			bail("%s: duplicate name", where)
 		}
 		seen[t.Name] = true
 		var err error
 		if t.On, err = parseValue(t.Type + ":" + r["on"]); err != nil {
-			return nil, xef("%s: on: %v", where, err)
+			bail("%s: on: %v", where, err)
 		}
 		if t.Off, err = parseValue(t.Type + ":" + r["off"]); err != nil {
-			return nil, xef("%s: off: %v", where, err)
+			bail("%s: off: %v", where, err)
 		}
-		if !setOf("u8", "u16", "u32")[t.StateType] {
-			return nil, xef("%s: state_type %q: want u8, u16 or u32", where, t.StateType)
+		if !setOf("u8 u16 u32")[t.StateType] {
+			bail("%s: state_type %q: want u8, u16 or u32", where, t.StateType)
 		}
-		if !setOf("level", "edge", "pulse")[t.Mode] {
-			return nil, xef("%s: mode %q: want level, edge or pulse", where, t.Mode)
+		if !setOf("level edge pulse")[t.Mode] {
+			bail("%s: mode %q: want level, edge or pulse", where, t.Mode)
 		}
 		out = append(out, t)
 	}
@@ -108,25 +107,14 @@ func padTo(b xbs, n int) xbs {
 // address) and returns the poke's error. Bench calls it after every scene load, because
 // Halo may reset the cheat bytes on a map load, and a failed write must fail the scene
 // rather than sample a combat scene that can die and revert to a checkpoint mid-sample.
-func (s *Session) godOn() error {
-	ts, err := loadToggles()
-	if err != nil {
-		return err
-	}
-	t, err := findToggle(ts, "god")
-	if err != nil {
-		return err
-	}
+func (s *Session) godOn() (err error) {
+	defer catch(&err)
+	ts := try(loadToggles())
+	t := try(findToggle(ts, "god"))
 	if t.Mode != "level" {
 		return xef("toggle god: mode %q in data/toggles.tsv, want level", t.Mode)
 	}
-	sym, err := s.symsFor(t.Symbol)
-	if err != nil {
-		return err
-	}
-	set, err := parseAddr(t.Symbol, sym)
-	if err != nil {
-		return err
-	}
-	return s.X.poke1(set, t.On, "toggle god on", s.Soon())
+	sym := try(s.symsFor(t.Symbol))
+	set := try(parseAddr(t.Symbol, sym))
+	return s.poke1(set, t.On, "toggle god on")
 }

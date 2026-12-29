@@ -6,71 +6,63 @@ import (
 )
 
 func init() {
-	register(&Cmd{
-		Name:  "log",
-		Short: "show wall time per command and per ticket",
-		Usage: "xbx [--ticket N] log [--tail N] [--sum]",
-		Help: `
+	regS("log", "show wall time per command and per ticket", "xbx [--ticket N] log [--tail N] [--sum]", `
 Shows recent lines or per-ticket totals (--sum) from agent/xbx.log.tsv.
 Example: xbx log --sum
-Exit codes: 0 ok; 1 failed.`,
-		Setup: func(fs xfs) xrun {
-			tail := fs.Int("tail", 20, "last N lines (0 = all)")
-			sum := fs.Bool("sum", false, "per-ticket totals")
-			return func(c *Ctx, _ xss) int {
-				entries := must(readLog())
-				if c.Ticket != "" {
-					entries = slices.DeleteFunc(entries, func(e logEntry) bool { return e.Ticket != c.Ticket })
+Exit codes: 0 ok; 1 failed.`, func(fs xfs) xrun {
+		tail := fs.Int("tail", 20, "last N lines (0 = all)")
+		sum := fs.Bool("sum", false, "per-ticket totals")
+		return func(c *Ctx, _ xss) int {
+			entries := must(readLog())
+			if c.Ticket != "" {
+				entries = slices.DeleteFunc(entries, func(e logEntry) bool { return e.Ticket != c.Ticket })
+			}
+			if *sum {
+				type tot struct {
+					Ticket   string `json:"ticket"`
+					Commands int    `json:"commands"`
+					WallS    int64  `json:"wall_s"`
+					ConsoleS int64  `json:"console_s"`
 				}
-				if *sum {
-					type tot struct {
-						Ticket   string `json:"ticket"`
-						Commands int    `json:"commands"`
-						WallS    int64  `json:"wall_s"`
-						ConsoleS int64  `json:"console_s"`
+				m := map[string]*tot{}
+				for _, e := range entries {
+					t := m[e.Ticket]
+					if t == nil {
+						t = &tot{Ticket: e.Ticket}
+						m[e.Ticket] = t
 					}
-					m := map[string]*tot{}
-					for _, e := range entries {
-						t := m[e.Ticket]
-						if t == nil {
-							t = &tot{Ticket: e.Ticket}
-							m[e.Ticket] = t
-						}
-						if e.Cmd != seatTimeCmd {
-							t.Commands++
-							t.WallS += e.WallMS / 1000
-						}
+					if e.Cmd != seatTimeCmd {
+						t.Commands++
+						t.WallS += e.WallMS / 1000
 					}
-					for k, v := range consoleSeconds(entries) {
-						if m[k] != nil {
-							m[k].ConsoleS = v
-						}
-					}
-					var list []*tot
-					for _, k := range slices.Sorted(maps.Keys(m)) {
-						list = append(list, m[k])
-					}
-					var b xsb
-					xfp(&b, "%-8s %9s %9s %12s\n", "ticket", "commands", "wall_s", "console_min")
-					for _, t := range list {
-						xfp(&b, "%-8s %9d %9d %12.1f\n", t.Ticket, t.Commands, t.WallS, float64(t.ConsoleS)/60)
-					}
-					c.Emit(M{"ok": true, "tickets": list}, b.String())
-					return ExitOK
 				}
-				if *tail > 0 && len(entries) > *tail {
-					entries = entries[len(entries)-*tail:]
+				for k, v := range consoleSeconds(entries) {
+					if m[k] != nil {
+						m[k].ConsoleS = v
+					}
+				}
+				var list []*tot
+				for _, k := range slices.Sorted(maps.Keys(m)) {
+					list = append(list, m[k])
 				}
 				var b xsb
-				for _, e := range entries {
-					b.WriteString(e.line())
+				xfp(&b, "%-8s %9s %9s %12s\n", "ticket", "commands", "wall_s", "console_min")
+				for _, t := range list {
+					xfp(&b, "%-8s %9d %9d %12.1f\n", t.Ticket, t.Commands, t.WallS, float64(t.ConsoleS)/60)
 				}
-				if len(entries) == 0 {
-					b.WriteString("(log is empty)\n")
-				}
-				c.Emit(M{"ok": true, "entries": entries}, b.String())
-				return ExitOK
+				return c.ok(M{"tickets": list}, b.String())
 			}
-		},
+			if *tail > 0 && len(entries) > *tail {
+				entries = entries[len(entries)-*tail:]
+			}
+			var b xsb
+			for _, e := range entries {
+				b.WriteString(e.line())
+			}
+			if len(entries) == 0 {
+				b.WriteString("(log is empty)\n")
+			}
+			return c.ok(M{"entries": entries}, b.String())
+		}
 	})
 }

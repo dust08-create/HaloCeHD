@@ -20,18 +20,18 @@ import (
 // number of the telem ring; maxb batches are read), 3 counters (a snapshot of u32 values).
 
 const (
-	xtU8  = 1
-	xtU16 = 2
-	xtU32 = 3
-	xtS32 = 4
-	xtF32 = 5
-	xtStr = 6
-
-	xkSnap = 1
-	xkRing = 2
-	xkCtr  = 3
-
-	xsEIdx = 0x90 // no such stream
+	xtU8 = iota + 1
+	xtU16
+	xtU32
+	xtS32
+	xtF32
+	xtStr
+)
+const (
+	xkSnap = iota + 1
+	xkRing
+	xkCtr
+	xsEIdx = 0x90
 )
 
 // StreamField is one field of a stream's record.
@@ -193,61 +193,47 @@ const (
 	spullHead = 32
 )
 
-// StreamInfoAt fetches stream idx with its whole schema (long schemas come in pieces) and the
-// number of streams the console has. An index past the end is (zero, n, nil).
-func (x *XL) StreamInfoAt(idx int, deadline xtm) (StreamInfo, int, error) {
-	var si StreamInfo
-	nstreams := 0
-	first, nf := 0, 1
-	for first < nf {
-		res, err := x.callNamed("sinfo", le.AppendUint16(le.AppendUint16(nil, uint16(idx)), uint16(first)), deadline)
-		if err != nil {
-			return si, 0, err
-		}
+func (x *XL) StreamInfoAt(idx int, deadline xtm) (si StreamInfo, nstreams int, err error) {
+	defer catch(&err)
+	for first, nf := 0, 1; first < nf; {
+		res := try(x.callNamed("sinfo", le.AppendUint16(le.AppendUint16(nil, uint16(idx)), uint16(first)), deadline))
 		if len(res.Payload) >= 8 && le32(res.Payload, 0) == xsEIdx {
 			return StreamInfo{}, int(le32(res.Payload, 4)), nil
 		}
-		p, err := check(res.Op, res)
-		if err != nil {
-			return si, 0, err
-		}
+		p := try(check(res.Op, res))
 		if len(p) < sinfoHead {
-			return si, 0, xef("sinfo reply of %d bytes is too short", len(p))
+			bail("sinfo reply of %d bytes is too short", len(p))
 		}
-		nstreams = int(le16(p, 6))
+		nstreams, nf = int(le16(p, 6)), int(le16(p, 28))
 		si.Idx, si.RecSize, si.Kind, si.Filt, si.Name = int(le16(p, 4)), int(le16(p, 8)), int(p[10]), int(p[11]), cstr(p[12:28])
-		nf = int(le16(p, 28))
 		if int(le16(p, 30)) != first {
-			return si, 0, xef("sinfo answered field %d, asked for %d", le16(p, 30), first)
+			bail("sinfo answered field %d, asked for %d", le16(p, 30), first)
 		}
 		cnt := int(le16(p, 32))
 		if cnt == 0 && first < nf {
-			return si, 0, xef("sinfo of stream %q sent no fields from %d of %d", si.Name, first, nf)
+			bail("sinfo of stream %q sent no fields from %d of %d", si.Name, first, nf)
 		}
-		o := sinfoHead
-		for i := range cnt {
+		for i, o := 0, sinfoHead; i < cnt; i++ {
 			if o+5 > len(p) || o+5+int(p[o+4]) > len(p) {
-				return si, 0, xef("sinfo of stream %q is cut off in field %d", si.Name, first+i)
+				bail("sinfo of stream %q is cut off in field %d", si.Name, first+i)
 			}
-			si.Fields = append(si.Fields, StreamField{Off: int(le16(p, o)), Type: int(p[o+2]), Size: int(p[o+3]), Name: string(p[o+5 : o+5+int(p[o+4])])})
+			si.Fields = append(si.Fields, StreamField{string(p[o+5 : o+5+int(p[o+4])]), int(le16(p, o)), int(p[o+2]), int(p[o+3])})
 			o += 5 + int(p[o+4])
 		}
 		first += cnt
 	}
-	return si, nstreams, nil
+	return
 }
 
 // Streams fetches every stream with its schema.
-func (x *XL) Streams(deadline xtm) ([]StreamInfo, error) {
+func (x *XL) Streams(deadline xtm) (_r0 []StreamInfo, err error) {
+	defer catch(&err)
 	var out []StreamInfo
 	for i, n := 0, 1; i < n; i++ {
-		si, cnt, err := x.StreamInfoAt(i, deadline)
-		if err != nil {
-			return nil, err
-		}
+		si, cnt := try2(x.StreamInfoAt(i, deadline))
 		n = cnt
 		if si.Name == "" {
-			return nil, xef("the console listed %d streams but sent none for index %d", n, i)
+			bail("the console listed %d streams but sent none for index %d", n, i)
 		}
 		out = append(out, si)
 	}
@@ -267,32 +253,25 @@ type PullRes struct {
 	Recs     xbs
 }
 
-// Pull reads up to maxb batches of stream si from cursor (a snapshot ignores both).
-func (x *XL) Pull(si StreamInfo, maxb int, cursor uint32, deadline xtm) (PullRes, error) {
-	var r PullRes
-	res, err := x.callNamed("spull", le.AppendUint32(le.AppendUint16(le.AppendUint16(nil, uint16(si.Idx)), uint16(maxb)), cursor), deadline)
-	if err != nil {
-		return r, err
-	}
+func (x *XL) Pull(si StreamInfo, maxb int, cursor uint32, deadline xtm) (r PullRes, err error) {
+	defer catch(&err)
+	res := try(x.callNamed("spull", le.AppendUint32(le.AppendUint16(le.AppendUint16(nil, uint16(si.Idx)), uint16(maxb)), cursor), deadline))
 	if len(res.Payload) >= 8 && le32(res.Payload, 0) == xsEIdx {
-		return r, xef("the console has no stream %d (it has %d)", si.Idx, le32(res.Payload, 4))
+		bail("the console has no stream %d (it has %d)", si.Idx, le32(res.Payload, 4))
 	}
-	p, err := check(res.Op, res)
-	if err != nil {
-		return r, err
-	}
+	p := try(check(res.Op, res))
 	if len(p) < spullHead {
-		return r, xef("spull reply of %d bytes is too short", len(p))
+		bail("spull reply of %d bytes is too short", len(p))
 	}
-	r = PullRes{Count: int(le16(p, 6)), First: le32(p, 8), Next: le32(p, 12), Head: le32(p, 16), Lost: le32(p, 20), RecSize: int(le16(p, 24)), Kind: int(p[26]), Presents: le32(p, 28)}
+	r = PullRes{int(le16(p, 6)), le32(p, 8), le32(p, 12), le32(p, 16), le32(p, 20), int(le16(p, 24)), int(p[26]), le32(p, 28), nil}
 	if r.RecSize != si.RecSize {
-		return r, xef("stream %q: the console now sends %d-byte records, the schema said %d (a new build? ask again)", si.Name, r.RecSize, si.RecSize)
+		bail("stream %q: the console now sends %d-byte records, the schema said %d (a new build? ask again)", si.Name, r.RecSize, si.RecSize)
 	}
 	if r.Count*r.RecSize != len(p)-spullHead {
-		return r, xef("spull reply: %d records of %d bytes do not fill %d bytes", r.Count, r.RecSize, len(p)-spullHead)
+		bail("spull reply: %d records of %d bytes do not fill %d bytes", r.Count, r.RecSize, len(p)-spullHead)
 	}
 	r.Recs = slices.Clone(p[spullHead:])
-	return r, nil
+	return
 }
 
 // RingPull is what PullRing collected.

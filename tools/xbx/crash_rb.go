@@ -132,18 +132,19 @@ type CrashDump struct {
 var regNames = xsplit("eax|ebx|ecx|edx|esi|edi|ebp|esp|eip|eflags", "|")
 
 func decodeCrashDump(b xbs) (d CrashDump, err error) {
+	defer catch(&err)
 	if len(b) < crashSize {
-		return d, xef("crash dump: %d bytes, want at least %d", len(b), crashSize)
+		bail("crash dump: %d bytes, want at least %d", len(b), crashSize)
 	}
 	b = b[:crashSize]
 	if m := le32(b, 0); m != crashMagic {
-		return d, xef("crash dump: bad magic 0x%08x, want H7CR (0x%08x)", m, crashMagic)
+		bail("crash dump: bad magic 0x%08x, want H7CR (0x%08x)", m, crashMagic)
 	}
 	if v, sz := le16(b, 4), le16(b, 6); v != crashVersion || sz != crashSize {
-		return d, xef("crash dump: version %d size %d, want version %d size %d", v, sz, crashVersion, crashSize)
+		bail("crash dump: version %d size %d, want version %d size %d", v, sz, crashVersion, crashSize)
 	}
 	if got, want := crc32.ChecksumIEEE(b[0x10:]), le32(b, 8); got != want {
-		return d, xef("crash dump: crc32 0x%08x, record says 0x%08x (torn or corrupt record)", got, want)
+		bail("crash dump: crc32 0x%08x, record says 0x%08x (torn or corrupt record)", got, want)
 	}
 	d.Flags, d.Trigger, d.Vector, d.ErrCode, d.BootID, d.UptimeMS = le32(b, 0xC), le32(b, 0x10), le32(b, 0x14), le32(b, 0x18), le32(b, 0x1C), le32(b, 0x20)
 	d.BuildTag = xtrr(string(b[0x24:0x34]), "\x00")

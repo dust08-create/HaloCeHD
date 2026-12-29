@@ -28,11 +28,11 @@ func carouselPresses(levels xss, from, to string) (xss, error) {
 	d := (b - a + n) % n
 	var out xss
 	if d <= n/2 {
-		for i := 0; i < d; i++ {
+		for range d {
 			out = append(out, "RIGHT")
 		}
 	} else {
-		for i := 0; i < n-d; i++ {
+		for range n - d {
 			out = append(out, "LEFT")
 		}
 	}

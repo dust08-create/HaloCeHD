@@ -466,3 +466,46 @@ func TestJudgeHWProof_MinScenes(t *testing.T) {
 		t.Fatalf("3 distinct scenes across receipt union must pass, got %+v", fs)
 	}
 }
+
+func TestJudgeHWProof_ScenePerfVisualAndGownOracle(t *testing.T) {
+	paths := []string{"src/late_sky.c"}
+	const msg = "Closes #1383\nCaller: src/late_sky.c:late_sky_draw\nHW-Receipt: receipts/a.json\nVisual-Shot: https://example.invalid/s.png\n"
+	const okHead = `"verdict":"PASS","commit":"662084aa","hit_blocks":["src/late_sky.c:10"],"missed_blocks":[],"motion_profile":"walk_strafe_pan_v1","motion_phases":["fwd","back","strafe_l","strafe_r","pan_slow","pan_fast"],"scenes":["a30","b30","dropship","c40_battle"]`
+
+	// 1. Clean receipt with 0 gown violations, OK visual diffs, and clean per-scene GPU deltas passes.
+	clean := `{` + okHead + `,"gown_violations":0,"visual_diffs":[{"scene":"a30","ok":true}],"scene_deltas":[{"scene":"a30","delta_gpu_ms":-0.10,"gpu_noise_ms":0.08},{"scene":"b30","delta_gpu_ms":0.05,"gpu_noise_ms":0.10},{"scene":"dropship","delta_gpu_ms":-0.02,"gpu_noise_ms":0.12}]}`
+	if fs := judgeHWProof(branchCovInput(msg, paths, nil, map[string]string{"receipts/a.json": clean})); len(fs) != 0 {
+		t.Fatalf("clean oracle receipt must pass, got %+v", fs)
+	}
+
+	// 2. Non-zero gown_chk=2 violations fail closed.
+	gownBad := `{` + okHead + `,"gown_violations":2}`
+	if fs := judgeHWProof(branchCovInput(msg, paths, nil, map[string]string{"receipts/a.json": gownBad})); !hasRule(fs, "hw-proof/gown-chk") {
+		t.Fatalf("gown_violations=2 must fail hw-proof/gown-chk, got %+v", fs)
+	}
+
+	// 3. Visual diff failure (missing groundbox / flicker burst) fails closed.
+	visBad := `{` + okHead + `,"visual_diffs":[{"scene":"a30","ok":false,"reason":"contiguous changed block 880px >= 80px"}]}`
+	if fs := judgeHWProof(branchCovInput(msg, paths, nil, map[string]string{"receipts/a.json": visBad})); !hasRule(fs, "hw-proof/visual-oracle") {
+		t.Fatalf("visual_diffs failure must fail hw-proof/visual-oracle, got %+v", fs)
+	}
+
+	// 4. PR #1363 exact 4-scene GPU regressions (masked by c40_battle 17.45ms noise) fail closed.
+	pr1363 := `{` + okHead + `,"mode":"ab","gown_violations":0,"visual_diffs":[{"scene":"a30","ok":true}],"scene_deltas":[{"scene":"a30","delta_gpu_ms":0.243,"gpu_noise_ms":0.08},{"scene":"b30","delta_gpu_ms":0.465,"gpu_noise_ms":0.10},{"scene":"dropship","delta_gpu_ms":0.799,"gpu_noise_ms":0.12},{"scene":"c40_battle","delta_gpu_ms":1.354,"gpu_noise_ms":17.45}]}`
+	if fs := judgeHWProof(branchCovInput(msg, paths, nil, map[string]string{"receipts/a.json": pr1363})); !hasRule(fs, "hw-proof/per-scene-perf") {
+		t.Fatalf("PR #1363 exact GPU regressions must fail hw-proof/per-scene-perf, got %+v", fs)
+	}
+
+	// 5. Missing gown_violations or missing visual_diffs on visual A/B receipt fail closed (#1383).
+	missingOracle := `{` + okHead + `,"mode":"ab","scene_deltas":[{"scene":"a30","delta_gpu_ms":0.0,"gpu_noise_ms":0.08}]}`
+	fsMiss := judgeHWProof(branchCovInput(msg, paths, nil, map[string]string{"receipts/a.json": missingOracle}))
+	if !hasRule(fsMiss, "hw-proof/gown-chk") || !hasRule(fsMiss, "hw-proof/visual-oracle") {
+		t.Fatalf("omitted gown_violations/visual_diffs on visual A/B must fail closed, got %+v", fsMiss)
+	}
+
+	// 6. Per-scene CPU regression (even with regressed=false) fails closed (#1383).
+	cpuReg := `{` + okHead + `,"mode":"ab","gown_violations":0,"visual_diffs":[{"scene":"a30","ok":true}],"scene_deltas":[{"scene":"a30","delta_cpu_ms":0.45,"cpu_noise_ms":0.10,"delta_gpu_ms":0.0,"gpu_noise_ms":0.08}]}`
+	if fs := judgeHWProof(branchCovInput(msg, paths, nil, map[string]string{"receipts/a.json": cpuReg})); !hasRule(fs, "hw-proof/per-scene-perf") {
+		t.Fatalf("per-scene CPU regression must fail hw-proof/per-scene-perf, got %+v", fs)
+	}
+}

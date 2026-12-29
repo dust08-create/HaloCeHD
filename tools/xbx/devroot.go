@@ -2,10 +2,7 @@ package main
 
 import (
 	"cmp"
-	"os"
-	"regexp"
 	"slices"
-	"strings"
 )
 
 // The console's game root and the dev root (#700, D-proc-216 / D-proc-218).
@@ -54,13 +51,13 @@ func devFolder(name string) (DevFolder, bool) {
 // What the game root may hold (lower case). Anything else is a stray.
 var (
 	// the boot chain and its settings: fixed names the modchip, the boot guard and the ini loader open
-	rootBootNames = xss{"dev.xbe", "good.xbe", "test.xbe", "rescue.xbe", "halo_hd.ini"}
+	rootBootNames = xfields("dev.xbe good.xbe test.xbe rescue.xbe halo_hd.ini")
 	// fixed names a build opens by itself before or without any folder logic, each bounded (why: see docs/modules/filesystem.md)
 	rootFixedNames = xss{"h720ini.bad", "replay.dwb"}
 	// the owner kept these two old mod images (D-proc-218)
 	rootOwnerKept = xss{"defaultv1.xbe", "defaultnewcavev2.xbe"}
 	// the stock install when the mirror (Halo 720p/) cannot be read
-	rootStock = xss{"default.xbe", "default.xbe_orig", "default_hdd_patched.xbe", "default.tbn", "fanart.jpg", "icon.png", "maps", "bink", "xdemos", "_resources"}
+	rootStock = xfields("default.xbe default.xbe_orig default_hdd_patched.xbe default.tbn fanart.jpg icon.png maps bink xdemos _resources")
 	// folders owned by other modules, each with its own cap (shotfs.c, dw_boot.c, core save)
 	rootOwned = xss{devRoot, "screenshots", "bugs", "crashes", "core", savesRoot}
 )
@@ -73,7 +70,7 @@ const savesRoot = "saves"
 // isSavesPath says whether the remote path n is, or is inside, a folder named saves anywhere under the game root (any part, any case): saves/UDATA, h720dev/xbx/saves/a,
 // and h720dev/../saves (the parts are looked at before any dot-dot is resolved, so it cannot hide).
 func isSavesPath(n string) bool {
-	return slices.ContainsFunc(xsplit(normRemote(n), "/"), func(p string) bool { return strings.EqualFold(p, savesRoot) })
+	return slices.ContainsFunc(xsplit(normRemote(n), "/"), func(p string) bool { return xeq(p, savesRoot) })
 }
 
 // errSavesProtected is the refusal of a delete in the saves folder.
@@ -85,7 +82,7 @@ func errSavesProtected(n string) error {
 func mirrorNames() xmb {
 	m := setOf(rootStock...)
 	if r, err := projectRoot(); err == nil {
-		if es, err := os.ReadDir(pjoin(r, "Halo 720p")); err == nil {
+		if es, err := xrd(pjoin(r, "Halo 720p")); err == nil {
 			for _, e := range es {
 				m[xlow(e.Name())] = true
 			}
@@ -95,9 +92,9 @@ func mirrorNames() xmb {
 }
 
 var (
-	reLegacyScene = regexp.MustCompile(`^scene_([A-Za-z0-9_-]{1,32})\.bin$`)
-	reLegacyTelem = regexp.MustCompile(`^telem[0-9]{4}\.bin$`)
-	reLegacyRec   = regexp.MustCompile(`^rec[0-9]{4}\.inp$`)
+	reLegacyScene = xre(`^scene_([A-Za-z0-9_-]{1,32})\.bin$`)
+	reLegacyTelem = xre(`^telem[0-9]{4}\.bin$`)
+	reLegacyRec   = xre(`^rec[0-9]{4}\.inp$`)
 )
 
 // Root classes.
@@ -136,25 +133,25 @@ func classifyRoot(name string, dir bool, mirror xmb) (class, moveTo string) {
 // checkPutName is the write guard of `xbx put`: a file goes to the game root only under a boot-chain
 // name (and replay.dwb, which dw_input.c opens by that name), everything else under
 // h720dev/<folder>/ where the folder takes puts.
-func checkPutName(remote string) error {
+func checkPutName(remote string) (err error) {
+	defer catch(&err)
 	n := normRemote(remote)
 	l := xlow(n)
 	if !xcon(l, "/") {
 		if xhas(rootBootNames, l) || l == "replay.dwb" {
 			return nil
 		}
-		return xef("%q would be a new file in the game root. The root keeps the stock install and the boot chain (%s); put your file under %s/xbx/ (agent scratch, wiped at seat release) or another owning folder", n, xjoin(rootBootNames, ", "), devRoot)
+		bail("%q would be a new file in the game root. The root keeps the stock install and the boot chain (%s); put your file under %s/xbx/ (agent scratch, wiped at seat release) or another owning folder", n, xjoin(rootBootNames, ", "), devRoot)
 	}
 	parts := xsplit(l, "/")
 	if parts[0] != devRoot {
-		return xef("%q is outside %s/: xbx writes only under %s/<folder>/ (%s)", n, devRoot, devRoot, putFolders())
+		bail("%q is outside %s/: xbx writes only under %s/<folder>/ (%s)", n, devRoot, devRoot, putFolders())
 	}
 	if len(parts) < 3 {
-		return xef("%q: name a file inside one of %s/<folder>/ (%s)", n, devRoot, putFolders())
+		bail("%q: name a file inside one of %s/<folder>/ (%s)", n, devRoot, putFolders())
 	}
-	f, ok := devFolder(parts[1])
-	if !ok || !f.PutOK {
-		return xef("%q: %s/%s takes no puts (%s)", n, devRoot, parts[1], putFolders())
+	if f, ok := devFolder(parts[1]); !ok || !f.PutOK {
+		bail("%q: %s/%s takes no puts (%s)", n, devRoot, parts[1], putFolders())
 	}
 	return nil
 }
@@ -173,7 +170,7 @@ func putFolders() string {
 // numbered names sort in the order they were written).
 func byAge(es []LsEntry) {
 	slices.SortStableFunc(es, func(a, b LsEntry) int {
-		return cmp.Or(cmp.Compare(a.MTime, b.MTime), cmp.Compare(a.Path, b.Path))
+		return xor(cmp.Compare(a.MTime, b.MTime), cmp.Compare(a.Path, b.Path))
 	})
 }
 

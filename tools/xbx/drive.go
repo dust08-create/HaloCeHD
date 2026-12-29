@@ -2,11 +2,8 @@ package main
 
 import (
 	"bytes"
-	"cmp"
 	"image"
 	"image/png"
-
-	"regexp"
 
 	"sync/atomic"
 )
@@ -26,8 +23,7 @@ type driveCfg struct {
 }
 
 func loadDriveCfg(t Timings) (driveCfg, error) {
-	in, err := t.Ints("press_hold_frames", "step_wait_frames", "result_poll_ms", "hold_slack_ms", "present_hz",
-		"grab_inflight", "grab_resend_ms", "grab_total_s", "grab_run_blocks")
+	in, err := t.Ints("press_hold_frames step_wait_frames result_poll_ms hold_slack_ms present_hz grab_inflight grab_resend_ms grab_total_s grab_run_blocks")
 	if err != nil {
 		return driveCfg{}, err
 	}
@@ -37,40 +33,32 @@ func loadDriveCfg(t Timings) (driveCfg, error) {
 }
 
 // shotsDir is where the PNGs go: XBX_SHOTS, else <project>/HaloCeHD/screenshots (local only).
-func shotsDir() (string, error) {
+func shotsDir() (_r0 string, err error) {
+	defer catch(&err)
 	d := xenv("XBX_SHOTS")
 	if d == "" {
-		r, err := projectRoot()
-		if err != nil {
-			return "", err
-		}
+		r := try(projectRoot())
 		d = pjoin(r, "HaloCeHD", "screenshots")
 	}
-	if err := xmk(d, 0o755); err != nil {
-		return "", err
-	}
+	tryOK(xmk(d, 0o755))
 	return d, nil
 }
 
 var shotSeq atomic.Uint32
-var nameBad = regexp.MustCompile(`[^A-Za-z0-9_.-]+`)
+var nameBad = xre(`[^A-Za-z0-9_.-]+`)
 
 // shotPath is a fresh file name: xbx_<ticket>_<date>_<time>_<ms>_<n>[_<label>].png, the label
 // alone (with .png) when name is given, or out verbatim (creating parent directories as needed).
-func shotPath(ticket, label, name, out string) (string, error) {
+func shotPath(ticket, label, name, out string) (_r0 string, err error) {
+	defer catch(&err)
 	if out != "" {
 		if fi, err := xst(out); err == nil && fi.IsDir() {
-			return "", xef("%s is a directory: want a file path", out)
+			bail("%s is a directory: want a file path", out)
 		}
-		if err := xmk(xpdir(out), 0o755); err != nil {
-			return "", err
-		}
+		tryOK(xmk(xpdir(out), 0o755))
 		return out, nil
 	}
-	d, err := shotsDir()
-	if err != nil {
-		return "", err
-	}
+	d := try(shotsDir())
 	if name != "" {
 		name = nameBad.ReplaceAllString(name, "_")
 		if !xsuf(xlow(name), ".png") {
@@ -79,7 +67,7 @@ func shotPath(ticket, label, name, out string) (string, error) {
 		return pjoin(d, name), nil
 	}
 	now := xnow()
-	ticket = cmp.Or(ticket, "0")
+	ticket = xor(ticket, "0")
 	n := xsp("xbx_%s_%s_%03d_%02d", ticket, now.Format("20060102_150405"), now.Nanosecond()/1e6, shotSeq.Add(1)%100)
 	if label != "" {
 		n += "_" + nameBad.ReplaceAllString(label, "_")
@@ -149,40 +137,32 @@ type StepRes struct {
 func (s *Session) driveCfg() (driveCfg, error) { return loadDriveCfg(s.Timings) }
 
 // Step runs one round: the pad entry at +1, the shot at +1+Hold+Wait, in one datagram.
-func (s *Session) Step(pm PadMap, ticket string, o StepOpts) (*StepRes, error) {
-	cfg, err := s.driveCfg()
-	if err != nil {
-		return nil, err
-	}
+func (s *Session) Step(pm PadMap, ticket string, o StepOpts) (_r0 *StepRes, err error) {
+	defer catch(&err)
+	cfg := try(s.driveCfg())
 	t0 := xnow()
 	var es []qEntry
 	var padID, shotID uint32
 	if o.Pad != nil {
 		if o.Port < 0 || o.Port > 3 {
-			return nil, xef("port %d: want 0 to 3", o.Port)
+			bail("port %d: want 0 to 3", o.Port)
 		}
 		if o.Hold < 1 || o.Hold > 0xFFFF {
-			return nil, xef("hold %d Presents: want 1 to 65535", o.Hold)
+			bail("hold %d Presents: want 1 to 65535", o.Hold)
 		}
-		d, err := pm.encode(*o.Pad)
-		if err != nil {
-			return nil, err
-		}
+		d := try(pm.encode(*o.Pad))
 		padID = nextQID()
 		es = append(es, qEntry{Frame: 1, ID: padID, Kind: qkPad, Fl: qfRel | qfMask, A: uint16(o.Port), B: uint32(o.Hold), D: d})
 	} else {
 		o.Hold = 0
 	}
 	if o.Size != "" {
-		code, err := sizeCode(o.Size)
-		if err != nil {
-			return nil, err
-		}
+		code := try(sizeCode(o.Size))
 		shotID = nextQID()
 		es = append(es, qEntry{Frame: uint32(1 + o.Hold + o.Wait), ID: shotID, Kind: qkShot, Fl: qfRel, A: code, B: shotID})
 	}
 	if len(es) == 0 {
-		return nil, xef("nothing to do: no input and no shot")
+		bail("nothing to do: no input and no shot")
 	}
 	dl := s.Soon()
 	if _, err := s.X.Queue(es, dl); err != nil {
@@ -206,17 +186,14 @@ func (s *Session) Step(pm PadMap, ticket string, o StepOpts) (*StepRes, error) {
 		if padID != 0 && x.ID == padID {
 			padFrame = x.Frame
 			if x.St != 0 {
-				return nil, xef("the console refused the pad: %s", qResultText(qkPad, x.St))
+				bail("the console refused the pad: %s", qResultText(qkPad, x.St))
 			}
 		}
 	}
 	if r.St != 0 {
-		return nil, xef("the console's %s failed: %s", map[bool]string{true: "picture", false: "pad"}[shotID != 0], qResultText(qkShot, r.St))
+		bail("the console's %s failed: %s", map[bool]string{true: "picture", false: "pad"}[shotID != 0], qResultText(qkShot, r.St))
 	}
-	shot, presents, err := s.finishDrive(cfg, q, r, shotID != 0, padFrame+uint32(o.Hold), o.Done && padFrame != 0, o.Size, o.Label, o.Name, o.Out, ticket, t0, dl)
-	if err != nil {
-		return nil, err
-	}
+	shot, presents := try2(s.finishDrive(cfg, q, r, shotID != 0, padFrame+uint32(o.Hold), o.Done && padFrame != 0, o.Size, o.Label, o.Name, o.Out, ticket, t0, dl))
 	return &StepRes{padFrame, presents, shot, ms(xsince(t0))}, nil
 }
 
@@ -239,7 +216,7 @@ func (s *Session) finishDrive(cfg driveCfg, q *QInfo, r QRes, hasShot bool, targ
 		if err := writePNG(path, int(q.GW), int(q.GH), buf); err != nil {
 			return nil, q.Presents, err
 		}
-		size = cmp.Or(size, "tiny")
+		size = xor(size, "tiny")
 		return &Shot{path, int(q.GW), int(q.GH), size, r.Frame, q.GpuUS, q.CpuUS, ms(xsince(t0)), ms(fetch)}, q.Presents, nil
 	}
 	if waitRelease {

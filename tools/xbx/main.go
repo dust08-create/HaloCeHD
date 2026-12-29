@@ -3,7 +3,6 @@
 package main
 
 import (
-	"errors"
 	"flag"
 	"io"
 	"os"
@@ -14,7 +13,7 @@ import (
 func main() { os.Exit(realMain(os.Args[1:], os.Stdout, os.Stderr)) }
 
 func realMain(args xss, out, errw io.Writer) int {
-	c := &Ctx{Out: out, Err: errw, Ticket: os.Getenv("XBX_TICKET")}
+	c := &Ctx{Out: out, Err: errw, Ticket: xenv("XBX_TICKET")}
 	rest, err := stripGlobals(c, args)
 	if err != nil {
 		xfp(errw, "xbx: %v\n(see: xbx --help)\n", err)
@@ -45,7 +44,7 @@ func realMain(args xss, out, errw io.Writer) int {
 		run = cmd.Setup(fs)
 	}
 	pos, err := parseIntermixed(fs, args2)
-	if errors.Is(err, flag.ErrHelp) {
+	if xis(err, flag.ErrHelp) {
 		printCmdHelp(out, cmd, fs)
 		return ExitOK
 	}
