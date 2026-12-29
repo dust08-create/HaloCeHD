@@ -25,6 +25,8 @@
 #endif
 #endif
 
+u32 g_gt_frames;                          /* presents in the stats period (was 49_gpu_markers.asm) */
+
 /* 64-bit unsigned multiply then divide by u32, matching ASM `mul ecx; cmp edx, d; jae`.
  * Returns 0 on overflow if ok != 0 (and sets *ok = 0), or ~0u if ok == 0. */
 static inline u32 gm_muldiv_u32(u32 a, u32 b, u32 d, u32 *ok)

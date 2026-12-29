@@ -563,15 +563,15 @@ PF_CO static void pf_window(void)
     pf_clear();
 }
 
-/* wide text helpers of the stats text (src/pf_ov.c: the whole overlay formatter, #349): EDI-style, the caller keeps the end pointer */
-static u16 *pf_put(u16 *d, const char *s) { while (*s) *d++ = (u16)(u8)*s++; return d; }
-static u16 *pf_ms(u16 *d, u32 us)
+/* ASCII text helpers of the stats text (src/pf_ov.c: the whole overlay formatter, #349): EDI-style, the caller keeps the end pointer */
+static char *pf_put(char *d, const char *s) { while (*s) *d++ = *s++; return d; }
+static char *pf_ms(char *d, u32 us)
 {
     u32 t = (us + 50u) / 100u, q = t / 10u;
     char b[12]; int n = 0;
     do { b[n++] = (char)('0' + q % 10u); q /= 10u; } while (q && n < 10);
-    while (n) *d++ = (u16)b[--n];
-    *d++ = '.'; *d++ = (u16)('0' + t % 10u);
+    while (n) *d++ = b[--n];
+    *d++ = '.'; *d++ = (char)('0' + t % 10u);
     return d;
 }
 

@@ -66,6 +66,9 @@ extern u32 g_resolve_push;                /* gpu_resolve.c */
 extern u32 g_resolve_frame_n, g_resolve_last_n;
 extern u8  set_vsync, set_fps, set_pstats;/* ui_opts.c (effective values) */
 extern u8  pf_ov_lv;                      /* pf_ov.c: the live stats level (asm st_lv) */
+extern u32 g_cap_state;                   /* shot_cap.c: key capture / error prompt state */
+extern u32 g_st_x1;                       /* pf_ov.c: overlay right edge */
+extern void dbg_draw_overlay_c(void (*pt_draw_fn)(void));
 
 /* CreateDevice hook: capture Halo's present parameters (16 dwords) before the stock call. */
 void pp_createdevice_c(const u32 *pp, u32 *boot_pp)
@@ -93,17 +96,15 @@ void pp_ovl_end_c(const u32 *wait_run, u32 *ovl_fr)
 }
 
 /* The debug overlay at Present, after cinematic letterbox 0x5D340. 4:3 modes: 640x480 UI bounds; HD modes:
- * 854x480 layout on the full 16:9 viewport. draw is 61_stats.asm's dbg_draw_overlay, pt_flags the playtest
- * notice/tag test (0 in other flavours), st_x1 / viewport_full / cap_state / hd the asm cells of 61 / 30 / 60 / 30. */
-void pp_dbg_overlay_late_c(void (*draw)(void), u32 (*pt_flags)(void), u32 hd, u32 cap_state, u32 *st_x1,
-                           const u32 *viewport_full)
+ * 1280x720 native HD UI canvas on the full 16:9 viewport. pt_draw_fn / pt_flags are playtest callbacks (0 in release). */
+void pp_dbg_overlay_late_c(void (*pt_draw_fn)(void), u32 (*pt_flags)(void), u32 hd, const u32 *viewport_full)
 {
-    if (!cap_state) {                     /* no capture prompt: only the playtest notice or the stats overlay draws */
+    if (!g_cap_state) {                   /* no capture prompt: only the playtest notice or the stats overlay draws */
         if (!(pt_flags && pt_flags()) && !(pf_ov_lv | set_pstats)) return;
     }
     if (!hd) {
-        *st_x1 = 632;
-        draw();
+        g_st_x1 = 632u;
+        dbg_draw_overlay_c(pt_draw_fn);
         return;
     }
     {
@@ -111,9 +112,9 @@ void pp_dbg_overlay_late_c(void (*draw)(void), u32 (*pt_flags)(void), u32 hd, u3
         u32 b0 = bounds[0], b1 = bounds[1];
         bounds[0] = 0;
         bounds[1] = 0x050002D0u;           /* #1411: 1280x720 native HD UI canvas (~12.5% smaller, sharper font across 720p/1080i/1080i field) */
-        *st_x1 = 1272u;                    /* full right edge (8 UI px left/right margin; proportional ov_wrap prevents clipping) */
+        g_st_x1 = 1272u;                   /* full right edge (8 UI px left/right margin; proportional ov_wrap prevents clipping) */
         ((void (PP_STD *)(const u32 *))0x1817F0)(viewport_full);   /* D3D_SetViewport, stdcall */
-        draw();
+        dbg_draw_overlay_c(pt_draw_fn);
         bounds[1] = b1;
         bounds[0] = b0;
         ((void (PP_STD *)(const u32 *))0x1817F0)(viewport_full);

@@ -115,8 +115,8 @@ g_res_H         equ OCC_g_res_H
 g_res_physW     equ OCC_g_res_physW
 g_res_physH     equ OCC_g_res_physH
 g_res_flags:    dd 0x51
-g_cur_physW:    dd 1280               ; currently allocated frame buffers
-g_cur_physH:    dd 720
+g_cur_physW     equ OCC_g_cur_physW   ; currently allocated frame buffers (src/gpu_res.c)
+g_cur_physH     equ OCC_g_cur_physH
 g_cur_flags:    dd 0x51
 g_ir:           dd 0                  ; internal-resolution (backbuffer scale) active
 g_res_ms:       dd 0                  ; pp MultiSampleType for current request

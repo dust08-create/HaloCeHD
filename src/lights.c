@@ -59,6 +59,8 @@ u32 lsc_t0;
 u8  lsc_box;                             /* sphere_scissor mode: 0 sphere, 1 AABB, 4 light triangle clip */
 float lsc_cu[3], lsc_cv[3];              /* cone basis (sphere_scissor writes) */
 u32 g_lsc_cone;                          /* spot lights cone-bounded this frame (sphere_scissor increments) */
+u32 g_lsc_last_n, g_lsc_last_c, g_lsc_last_k; /* per-frame latched light-scissor stats (was 45_occ_glue.asm) */
+u32 g_lgt_last_t = 0xFFFFFFFFu, g_lgt_last_m, g_lgt_last_n; /* per-frame latched light-clip stats (was 45_occ_glue.asm) */
 s32 lsc_rect[4];                         /* current scissor rect (sphere_scissor writes) */
 u8  g_lsc_active;
 static s32 lsc_sbuf[32];                 /* 8 hardware windows (was asm_bss lsc_sbuf) */

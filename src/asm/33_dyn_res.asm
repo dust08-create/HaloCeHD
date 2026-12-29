@@ -32,7 +32,7 @@ g_tsc_per_us   equ OCC_gov_tsc_us         ; one variable: the C time base pf_tsc
 ALIGN 4
 dyn_bridge_tab:                           ; struct dyn_bridge (src/dyn_res.c)
     dd res_mode_dyn, g_halo_noq, g_cur_dynH, g_res_W, g_res_H, g_res_tmp
-    dd dyn_res_compute_tramp, res_halo_apply, take_screenshot
+    dd dyn_res_compute_tramp, res_halo_apply, OCC_take_screenshot_c
 dyn_res_compute_tramp:                    ; res_compute's contract is EAX = mode, not cdecl
     mov     eax, [esp + 4]
     jmp     res_compute                   ; pushad there; its ret lands in the C caller

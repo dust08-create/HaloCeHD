@@ -11,10 +11,9 @@ ALIGN 4
 
 ; Kernel pointers (resolved at runtime)
 ptr_HalWriteSMBusValue:     dd 0
-ptr_MmAllocateContiguous:   dd 0
 ptr_HalReturnToFirmware:    dd 0
-ptr_MmQueryStatistics:      dd 0
 static_patch_mismatches:    dd 0
+s_st_bld:                   db '  ', BUILD_TAG, 0
 
 ; Widget saved state
 saved_bounds_0:             dd 0
@@ -249,3 +248,27 @@ DEV_SLOT DEV_SITES
 asm_end:                                ; h7 build reports OCC_OFF - (asm_end - cave) as the asm room
     times OCC_OFF - ($ - $$) db 0       ; (negative = the asm part grew past OCC_OFF)
     incbin "gen/occ.bin"
+
+; #843 S2 + #889 + #55 Wave 4: shrunk virtual-only BSS at the top of .cave (st_frames..st_lbounds,
+; g_ini_buf, st_wbuf, st_text, and lsc_sbuf retired into pure C). Zero emitted bytes; XBE entry
+; zero-fills [asm_bss_start, asm_bss_end) at boot. 16-byte aligned for vc_s_buf and occ_xmm.
+ASM_BSS_SIZE  equ 16384 + 8192 + (32 + 24 + 68 + (LSC_MK+1)*4 + 32 + 36 + 36)*4 + 9*GM_N*4 + 8
+asm_bss_start equ $$ + CAVE_SIZE - ASM_BSS_SIZE
+asm_bss_end   equ $$ + CAVE_SIZE
+vc_s_buf      equ asm_bss_start                 ; occ_draw.c: 512*8 floats (16384 B, 16-byte aligned)
+htab_buf      equ vc_s_buf + 16384              ; occ_level.c: 4096 u16 (8192 B)
+occ_xmm       equ htab_buf + 8192               ; 45_occ_glue: 32 dwords (16-byte aligned)
+lsc_xmm       equ occ_xmm + 32*4                ; 45_occ_glue: 24 dwords
+lsc_cvt       equ lsc_xmm + 24*4                ; 45_occ_glue: 17*4 dwords
+lsc_mb        equ lsc_cvt + 17*4*4              ; 45_occ_glue: (LSC_MK+1)*4 dwords
+lsc_mrect     equ lsc_mb + (LSC_MK+1)*4*4       ; 45_occ_glue: 8*4 dwords
+lsc_pa        equ lsc_mrect + 8*4*4             ; 45_occ_glue: 12*3 dwords
+lsc_pb        equ lsc_pa + 12*3*4               ; 45_occ_glue: 12*3 dwords
+g_gm_tsc      equ lsc_pb + 12*3*4               ; 49_gpu_markers: 3*GM_N dwords
+gt_tsa        equ g_gm_tsc + 3*GM_N*4           ; 49_gpu_markers: GM_N dwords
+gt_tsc        equ gt_tsa + GM_N*4               ; 49_gpu_markers: GM_N dwords
+gt_wts        equ gt_tsc + GM_N*4               ; 49_gpu_markers: GM_N dwords
+g_gm_wts      equ gt_wts + GM_N*4               ; 49_gpu_markers: 3*GM_N dwords
+; Compile-time assert g_gm_wts + 3*GM_N*4 + 8 == $$ + CAVE_SIZE (zero bytes emitted)
+times (g_gm_wts + 3*GM_N*4 + 8) - ($$ + CAVE_SIZE) db 0
+times ($$ + CAVE_SIZE) - (g_gm_wts + 3*GM_N*4 + 8) db 0

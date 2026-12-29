@@ -28,11 +28,10 @@ kernel_init:
     ; scratch memory for runtime UI tag injection (mod options menu)
     call    mod_menu_boot_init
 
-    ; settings from D:\halo_hd.ini (if present)
-%ifdef DEVFLAV
-    call    dev_boot
-%endif
-    call    ini_load
+    ; settings from D:\halo_hd.ini (if present) + overlay build tag pointer
+    mov     dword [OCC_pf_ov_bld], s_st_bld
+    cld
+    call    OCC_ini_load_c
 %ifdef TELEM
     call    telem_boot                    ; telemetry: asm variable addresses for src/dev/telem.c
 %endif
@@ -128,20 +127,8 @@ resolve_kernel_exports:
 .tbl:
     db ORDINAL_HalWriteSMBusValue
     dd ptr_HalWriteSMBusValue
-    db ORDINAL_MmAllocateContiguous
-    dd ptr_MmAllocateContiguous
     db ORDINAL_HalReturnToFirmware
     dd ptr_HalReturnToFirmware
-    db ORDINAL_MmQueryStatistics
-    dd ptr_MmQueryStatistics
-    db 187                                    ; NtClose
-    dd ptr_NtClose
-    db 190                                    ; NtCreateFile
-    dd ptr_NtCreateFile
-    db 219                                    ; NtReadFile
-    dd ptr_NtReadFile
-    db 236                                    ; NtWriteFile
-    dd ptr_NtWriteFile
     db 0
 
 ; ============================================================================
