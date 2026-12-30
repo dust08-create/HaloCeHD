@@ -1150,7 +1150,7 @@ uint32_t mem_arena_free_min_bytes(void)
 }
 #endif
 
-static void mem_record_oom(u32 need_b, u32 max_b, u16 cid, u16 fl)
+static void mem_record_oom(u32 need_b, u32 max_b, u16 cid, u16 fl, u32 fatal)
 {
     mem_oom_last.need_bytes = need_b;
     mem_oom_last.max_bytes  = max_b;
@@ -1158,11 +1158,22 @@ static void mem_record_oom(u32 need_b, u32 max_b, u16 cid, u16 fl)
     mem_oom_last.client_id  = cid;
     mem_oom_last.flags      = fl;
 #if (defined(TELEM) || defined(PLAYTEST)) && !defined(H7_MEMORY_HOSTTEST)
+    if (fatal) {
+        u32 free_kb = mem_arena_free_bytes() >> 10;
+        extern void (*ptr_MmQueryStatistics)(void *);
+        if (ptr_MmQueryStatistics) {
+            u32 ms[9] = { 36u };
+            ptr_MmQueryStatistics(ms);
+            if ((ms[3] << 2) > free_kb) free_kb = ms[3] << 2; /* AvailablePages * 4 KiB */
+        }
 #ifdef TELEM
-    h7_wd_oom_recover_gated(mem_in_drill, 4u, cid, need_b, mem_arena_free_bytes() >> 10);
+        h7_wd_oom_recover_gated(mem_in_drill, 4u, cid, need_b, free_kb);
 #else
-    h7_wd_oom_recover_gated(0u, 4u, cid, need_b, mem_arena_free_bytes() >> 10);
+        h7_wd_oom_recover_gated(0u, 4u, cid, need_b, free_kb);
 #endif
+    }
+#else
+    (void)fatal;
 #endif
 }
 
@@ -1303,10 +1314,10 @@ uint32_t mem_ensure(mem_handle_t *h, uint32_t need_bytes)
     if (need_bytes > el->peak_b) el->peak_b = need_bytes;
     if (need_bytes <= sl->size) return (uint32_t)MEM_ST_GRANTED;
     if (need_bytes > sl->max_b) {
+        /* Per-slot ceiling cap is NOT system RAM pressure and NOT a fatal OOM (#1479). */
         if (el->ooms < 0xFFFFu) el->ooms++;
-        mem_record_oom(need_bytes, sl->max_b, el->client_id, 1u);
+        mem_record_oom(need_bytes, sl->max_b, el->client_id, 1u, 0u);
         mem_st_own.refused_count++;
-        mem_press_latch = MEM_PRESS_FRAMES;
         return (uint32_t)MEM_ST_REFUSED;
     }
     tgt = need_bytes < sl->min_b ? sl->min_b : need_bytes;
@@ -1321,6 +1332,12 @@ uint32_t mem_ensure(mem_handle_t *h, uint32_t need_bytes)
     }
     if (tgt > sl->max_b) tgt = sl->max_b;
     st = mem_resize(h, tgt);
+    if (st == (uint32_t)MEM_ST_REFUSED && tgt > need_bytes) {
+        /* Drop speculative pad/step overshoot and retry exact aligned need (#1479). */
+        u32 exact = mem_up(need_bytes, MEM_DEF_ALIGN);
+        if (exact < sl->min_b) exact = sl->min_b;
+        if (exact < tgt) st = mem_resize(h, exact);
+    }
     if (st == (uint32_t)MEM_ST_GRANTED) {
         if (el->grows < 0xFFFFu) el->grows++;
         el->hwm_low = 0u;
@@ -1331,7 +1348,8 @@ uint32_t mem_ensure(mem_handle_t *h, uint32_t need_bytes)
         return st;
     }
     if (el->ooms < 0xFFFFu) el->ooms++;
-    mem_record_oom(need_bytes, sl->max_b, el->client_id, 2u);
+    /* Fatal OOM only if the slot cannot hold its hard floor (sl->size < sl->min_b). */
+    mem_record_oom(need_bytes, sl->max_b, el->client_id, 2u, (sl->size < sl->min_b) ? 1u : 0u);
     return st;
 }
 
