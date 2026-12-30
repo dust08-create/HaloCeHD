@@ -416,8 +416,9 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 						fn()
 					}
 				}
-				captureStill := func(tag string, tg benchTarget, burst int) xss {
+				captureStill := func(tag string, tg benchTarget, burst int, checkGown bool) xss {
 					mustSOK(s.loadBenchScene(pm, c.Ticket, tg, true))
+					mustSOK(s.waitPresentSettle(sym(), 8*xsec))
 					for _, nm := range [...]string{"set_stats", "set_pstats"} {
 						if pa, err := lookupOCC(sym(), nm); err == nil {
 							if b, ok, _ := s.peek1(pa, 1); ok && len(b) == 1 && b[0] != 0 {
@@ -429,13 +430,15 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 					}
 					xslp(400 * xms)
 					dir, paths := mustS(os.MkdirTemp("", "xbx-vis-*")), make(xss, burst)
-					for bi := range burst {
-						if bi > 0 {
-							xslp(150 * xms)
+					withGown(checkGown, func() {
+						for bi := range burst {
+							if bi > 0 {
+								xslp(150 * xms)
+							}
+							paths[bi] = xsp("%s/%s_%s_%d.png", dir, tag, tg.name, bi)
+							mustS(s.Step(pm, c.Ticket, StepOpts{Size: "half", Out: paths[bi]}))
 						}
-						paths[bi] = xsp("%s/%s_%s_%d.png", dir, tag, tg.name, bi)
-						mustS(s.Step(pm, c.Ticket, StepOpts{Size: "half", Out: paths[bi]}))
-					}
+					})
 					return paths
 				}
 				emit := func(detail string, base *BenchBuild, head BenchBuild, extra M, cmpBase *BenchBuild, baseErr error) int {
@@ -550,11 +553,9 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 						}
 						tags[k] = r.Hello.Tag
 						if *visualOracle && i == 0 {
-							withGown(k == 1, func() {
-								for ti, tg := range targets {
-									shots[k][ti] = captureStill(tags[k], tg, 1+2*k)
-								}
-							})
+							for ti, tg := range targets {
+								shots[k][ti] = captureStill(tags[k], tg, 1+2*k, k == 1)
+							}
 						}
 						runPass(accs[k], &envs[k])
 						if k == 1 {
