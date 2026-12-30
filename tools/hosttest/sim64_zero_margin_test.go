@@ -66,7 +66,7 @@ typedef uint8_t  u8;
 /* ---- Simulated Xbox physical RAM (128 MiB or 64 MiB) + mock kernel contiguous allocator ---- */
 static u32 sim_tot_pg = 32768u;   /* 128 MiB = 32768 * 4 KiB */
 static u32 sim_avail_pg = 32768u;
-static u32 sim_kalloc_fail_cnt;
+static u32 sim_kalloc_fail_cnt, sim_krnl_queries;
 static u32 sim_sound_last_pg = 0xFFFFFFFFu, sim_tex_last_pg = 0xFFFFFFFFu;
 u8 set_sim64 = 0u;
 
@@ -136,6 +136,7 @@ static void dv_host_kfree(u32 pool, u32 va) { (void)pool; (void)va; }
 
 static u32 mem_krnl_query(u32 *tot_pg, u32 *avail_pg)
 {
+    sim_krnl_queries++;
     *tot_pg = sim_tot_pg;
     *avail_pg = sim_avail_pg;
     return 1u;
@@ -187,7 +188,8 @@ static void sim_reset_all(u32 ram_mb, u32 stock_used_mb)
     g_sim64_rel_used_b = 0u; g_sim64_spill_b = 0u; g_sim64_spill_peak_b = 0u;
     g_sim64_last_oom_cid = 0u; g_sim64_oom_hit = 0u; g_sim64_at_cap = 0u;
     g_sim64_raw_kb = 0u; g_sim64_dv_kb = 0u; g_sim64_est_rel_kb = 0u; g_sim64_peak_kb = 0u;
-    g_sim64_fb_spill_b = 0u;
+    g_sim64_fb_spill_b = 0u; g_sim64_reclaim_calls = 0u; mem_sim64_reclaim_cool = 0u;
+    sim_krnl_queries = 0u;
     dv_mem = 0u; dv_img = 0u; dv_refused = 0u;
     g_dv_arena_base = 0u; g_dv_arena_cap_b = 0u; g_dv_arena_used_b = 0u; g_dv_arena_peak_b = 0u; g_dv_ext_used_b = 0u;
     g_dv_arena_tried = 1u; /* host initializes 64-bit-safe arena pointer below */
@@ -439,6 +441,74 @@ int main(void)
         chk("t5_480w_includes_hybrid_temp", sz_480w == (sz_720 + 0x258000u));
         chk("t5_1080i_exact_42p5mb", sz_1080 == 0x2A80000u);
         chk("t5_1080f_exact_21p25mb", sz_1080f == 0x1540000u);
+    }
+
+    /* =====================================================================
+     * TEST 6: No 60Hz Reclaim Thrash Under Steady Over-Cap 64MB SIM + Immediate Reset On New Alloc/Grow
+     * ===================================================================== */
+    sim_reset_all(128u, 66u); /* 66 MiB > 64 MiB retail cap (like 720p b30), all elastic clients at floor */
+    sim_init_dev_arena_64();
+    mem_arena_sweep();
+    {
+        mem_handle_t h_floor = {0}, h_grow = {0}, h_new = {0};
+        mem_client_desc_t d_fl = make_ioc_desc(0xC301u, 64u << 10, 64u << 10, 128u << 10, 80u, MEM_ZONE_GENERAL, 0);
+        mem_client_desc_t d_gr = make_ioc_desc(0xC302u, 64u << 10, 64u << 10, 256u << 10, 90u, MEM_ZONE_GENERAL, 0);
+        mem_contract_t c_fr, c_map;
+        u32 f, press_hits = 0u, rc0, kq0;
+        chk("t6_bind_floor", mem_bind_client(&h_floor, &d_fl) == MEM_ST_GRANTED);
+        chk("t6_bind_grow",  mem_bind_client(&h_grow,  &d_gr) == MEM_ST_GRANTED);
+        /* Toggle 64MB SIM ON live (BACK+UP): runs initial reclaim once, backs off since all clients at floor */
+        set_sim64 = 1u;
+        mem_sim64_toggle_live();
+        chk("t6_at_cap_on_toggle", g_sim64_at_cap == 1u && mem_pressure_active() == 1u);
+        rc0 = g_sim64_reclaim_calls;
+        kq0 = sim_krnl_queries;
+        /* Run 60 consecutive frames WITH per-frame MEM_LIFE_FRAME transient alloc+release (like occ_zb/occ_log):
+         * MUST invoke mem_direct_reclaim() at most ONCE (actually 0 while backed off, <= 1 if unbacked),
+         * MUST do <= 2 kernel queries across 60 frames (1 per 32-frame cadence), and MUST hold pressure 60/60! */
+        memset(&c_fr, 0, sizeof c_fr);
+        c_fr.req.owner_id = 0xC100u; c_fr.req.align = 64u;
+        c_fr.req.min_bytes = 64u << 10; c_fr.req.target_bytes = 64u << 10; c_fr.req.max_bytes = 64u << 10;
+        c_fr.req.lifetime = (u8)MEM_LIFE_FRAME; c_fr.req.mem_class = (u8)MEM_CLASS_CPU;
+        c_fr.req.oom_policy = (u8)MEM_OOM_REFUSE;
+        c_fr.profile = (u8)MEM_PROFILE_FIXED; c_fr.zone = (u8)MEM_ZONE_GENERAL;
+        for (f = 0u; f < 60u; f++) {
+            mem_handle_t h_fr = {0};
+            chk("t6_frame_acq", mem_acquire(&c_fr, &h_fr) == MEM_ST_GRANTED);
+            mem_release(&h_fr);
+            mem_frame_tick();
+            if (g_sim64_at_cap == 1u && mem_pressure_active() == 1u) press_hits++;
+        }
+        chk("t6_60_of_60_pressure_held", press_hits == 60u);
+        chk("t6_no_60hz_reclaim_thrash", (g_sim64_reclaim_calls - rc0) <= 1u);
+        chk("t6_low_krnl_queries_60fr",  (sim_krnl_queries - kq0) <= 2u);
+        /* Also test starting with backoff=0 over 60 consecutive frames: fires at most ONCE at frame 32! */
+        mem_sim64_reclaim_cool = 0u;
+        rc0 = g_sim64_reclaim_calls;
+        kq0 = sim_krnl_queries;
+        for (f = 0u; f < 60u; f++) {
+            mem_frame_tick();
+            chk("t6b_pressure_on", g_sim64_at_cap == 1u && mem_pressure_active() == 1u);
+        }
+        chk("t6b_at_most_one_reclaim_in_60fr", (g_sim64_reclaim_calls - rc0) == 1u);
+        chk("t6b_at_most_two_queries_in_60fr", (sim_krnl_queries - kq0) <= 2u);
+        chk("t6b_backoff_armed", mem_sim64_reclaim_cool > 0u);
+        /* Now a new MEM_LIFE_MAP allocation arrives while backed off -> MUST reset backoff & reclaim immediately! */
+        rc0 = g_sim64_reclaim_calls;
+        memset(&c_map, 0, sizeof c_map);
+        c_map.req.owner_id = 0xC399u; c_map.req.align = 64u;
+        c_map.req.min_bytes = 64u << 10; c_map.req.target_bytes = 64u << 10; c_map.req.max_bytes = 64u << 10;
+        c_map.req.lifetime = (u8)MEM_LIFE_MAP; c_map.req.mem_class = (u8)MEM_CLASS_CPU;
+        c_map.req.oom_policy = (u8)MEM_OOM_REFUSE;
+        c_map.profile = (u8)MEM_PROFILE_FIXED; c_map.zone = (u8)MEM_ZONE_GENERAL;
+        chk("t6_new_map_alloc_ok", mem_acquire(&c_map, &h_new) == MEM_ST_GRANTED);
+        chk("t6_new_alloc_triggers_reclaim_now", g_sim64_reclaim_calls == rc0 + 1u);
+        /* And an elastic grow (mem_ensure) while backed off -> MUST also reset backoff & reclaim immediately! */
+        mem_sim64_reclaim_cool = MEM_SIM64_BACKOFF_FR;
+        rc0 = g_sim64_reclaim_calls;
+        chk("t6_elastic_grow_ok", mem_ensure(&h_grow, 128u << 10) == MEM_ST_GRANTED);
+        chk("t6_grow_triggers_reclaim_now", g_sim64_reclaim_calls == rc0 + 1u);
+        mem_release(&h_new); mem_release(&h_grow); mem_release(&h_floor);
     }
 
     if (fails) {

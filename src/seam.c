@@ -648,12 +648,12 @@ SE_NI void se_scratch_release(void)
     if (se_mm_scr_h.id) mem_release(&se_mm_scr_h);
 }
 
-/* R4 shrink poll: ack tail-free pending shrinks and return 1 if any active extent is pressured. */
+/* R4 shrink poll: ack tail-free pending shrinks and settle pinned extents so MEM_FL_SHRINK never spins 60x/sec. */
 SE_NI u32 se_mm_poll_extents(void)
 {
     u32 ei, j, press = 0u;
     for (ei = 0u; ei < SE_MM_MAX_EXT; ei++) {
-        u32 want, end, old_gb;
+        u32 want, end, old_gb, acked = 0u;
         if (!se_mm_exts[ei].used || !se_mm_exts[ei].h.id) continue;
         want = mem_pending_shrink(&se_mm_exts[ei].h);
         if (!want) continue;
@@ -669,10 +669,12 @@ SE_NI u32 se_mm_poll_extents(void)
                     u8 wc = se_mm_exts[ei].wc;
                     se_mm_blks[j].size = se_mm_blks[j].size > drop ? se_mm_blks[j].size - drop : 0u;
                     seam_mm_bytes[wc] = seam_mm_bytes[wc] > drop ? seam_mm_bytes[wc] - drop : 0u;
+                    acked = 1u;
                 }
                 break;
             }
         }
+        if (!acked) mem_settle_shrink(&se_mm_exts[ei].h);
     }
     return press;
 }
@@ -2338,7 +2340,7 @@ __attribute__((target("no-sse,no-mmx"), noinline, optimize("Os"))) void seam_mm_
 void seam_frame_begin(void)
 {
     if (!g_seam_on) return;
-    if (se_mm_poll_extents() && sem_tblk) sem_trim();
+    if (se_mm_poll_extents() && sem_tblk > sem_pcap()) sem_trim();
     CV_SCOPE(CV_OUT); /* GEAA's window snapshot is not culler CPU */
     if (TF_WINP[0] != 0 || TF_WINP[1] != 0 || *(volatile const u8 *)0x2FC6ECu) return;   /* (0x2FC6EC = CAM_MIRROR) */
     se_srcmask = 15u;

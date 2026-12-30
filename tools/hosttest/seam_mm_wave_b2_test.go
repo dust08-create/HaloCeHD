@@ -141,6 +141,15 @@ int main(void)
     eq("cpu_shrunk_to_128k", seam_mm_bytes[0], 128u << 10);
     eq("cpu_handle_shrunk", se_mm_exts[0].h.granted_bytes, 128u << 10);
 
+    /* 4b. #1472: Pending shrink on pinned extent (tail block in use) settles cleanly so next frame does not spin */
+    if (sl) {
+        sl->flags |= MEM_FL_SHRINK;
+        sl->want_size = 0u;
+    }
+    eq("poll_pinned_once", se_mm_poll_extents(), 1u);
+    eq("poll_pinned_settled", mem_pending_shrink(&se_mm_exts[0].h), 0u);
+    eq("poll_pinned_no_spin", se_mm_poll_extents(), 0u);
+
     /* 5. Transient bake scratch grows continuously (4KB-page elastic) via mem_ensure() and returns to 0 B on release */
     u0 = mem_stat_current()->used_bytes;
     eq("scr_continuous", k_seam_scr_c.profile, (u32)MEM_PROFILE_CONTINUOUS);

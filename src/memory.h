@@ -64,6 +64,7 @@ uint32_t           mem_temp_bump(mem_handle_t *h, uint32_t owner_id, uint8_t boo
 uint32_t           mem_is_disk_backed(const mem_handle_t *h);
 uint32_t           mem_pending_shrink(const mem_handle_t *h);
 uint32_t           mem_ack_shrink(mem_handle_t *h, uint16_t retire_slot);
+void               mem_settle_shrink(const mem_handle_t *h);
 uint32_t           mem_safe_tick(void);
 void               mem_arena_sweep(void);
 void               mem_frame_tick(void);

@@ -132,6 +132,7 @@ void seam_mm_idle_tick(void);
 #define MEM_SIM64_CAP_B      (64u << 20)
 #define MEM_SIM64_CAP_KB     65536u
 #define MEM_SIM64_HYST_KB    65024u  /* 512 KiB hysteresis to clear g_sim64_at_cap */
+#define MEM_SIM64_BACKOFF_FR 120u    /* #1472: back off periodic reclaim when all elastic slots are already at floor */
 #define MEM_CH_FL_SPILL      1u      /* dev-only emergency spill chunk tag */
 extern u8  set_sim64;
 extern u32 dv_mem, dv_img, g_dv_arena_cap_b, g_dv_arena_used_b, g_dv_ext_used_b;
@@ -139,7 +140,9 @@ void dv_arena_init(void);
 u32 g_sim64_cap_b = MEM_SIM64_CAP_B;
 u32 g_sim64_rel_used_b, g_sim64_spill_b, g_sim64_spill_peak_b, g_sim64_last_oom_cid;
 u32 g_sim64_oom_hit, g_sim64_raw_kb, g_sim64_dv_kb, g_sim64_est_rel_kb, g_sim64_peak_kb;
+u32 g_sim64_reclaim_calls;
 u8  g_sim64_at_cap;
+static u32 mem_sim64_reclaim_cool;
 static u32 mem_sl_spill[MEM_MAX_SLOTS] __attribute__((aligned(4)));
 static u8  mem_ch_flags[MEM_CH_SLOTS]  __attribute__((aligned(4)));
 static u32 g_sim64_fb_spill_b;
@@ -632,13 +635,13 @@ static int mem_contract_ok(const mem_contract_t *c)
     return 1;
 }
 
-static u32 mem_direct_reclaim(u8 zone_mask, u32 need_bytes, u8 max_prio, u32 caller_id, u32 *out_async);
+static u32 mem_direct_reclaim(u8 zone_mask, u32 need_bytes, u8 max_prio, u32 caller_id, u32 ignore_dwell, u32 *out_async);
 #ifdef MEM_SIM64_EN
 static u32  mem_sim64_cur_rel_kb(void);
 static void mem_sim64_update_at_cap(u32 rel_kb, u32 pending_kb);
-static u32  mem_sim64_prepare_alloc(u32 req_bytes, u8 caller_prio, u32 caller_id);
-static void mem_sim64_record_slot_spill(u32 slot_idx, u8 chunk, u32 rel_kb_before, u32 got_bytes, u32 cid);
-static void mem_sim64_release_slot_spill(u32 slot_idx, u32 freed_bytes);
+static u32  mem_sim64_prepare_alloc(u32 req_bytes, u8 caller_prio, u32 caller_id, u8 lifetime);
+static void mem_sim64_record_slot_spill(u32 slot_idx, u8 chunk, u32 rel_kb_before, u32 got_bytes, u32 cid, u8 lifetime);
+static void mem_sim64_release_slot_spill(u32 slot_idx, u32 freed_bytes, u8 lifetime);
 #endif
 
 uint32_t mem_acquire(const mem_contract_t *c, mem_handle_t *out)
@@ -669,7 +672,7 @@ uint32_t mem_acquire(const mem_contract_t *c, mem_handle_t *out)
     }
 #ifdef MEM_SIM64_EN
     if (set_sim64 && !g_ram64)
-        sim64_rel_before = mem_sim64_prepare_alloc(want, MEM_PRIO_ELASTIC_MAX, 0u);
+        sim64_rel_before = mem_sim64_prepare_alloc(want, MEM_PRIO_ELASTIC_MAX, 0u, c->req.lifetime);
 #endif
     if (c->profile == (u8)MEM_PROFILE_ARENA) {
         va = mem_frame_bump(want, al, &chunk);
@@ -677,7 +680,7 @@ uint32_t mem_acquire(const mem_contract_t *c, mem_handle_t *out)
             va = mem_frame_bump(want, al, &chunk);
         if (!va) {
             u32 async_n = 0u;
-            if (mem_direct_reclaim((u8)(1u << MEM_ZONE_GENERAL), want + al, caller_prio, 0u, &async_n)) {
+            if (mem_direct_reclaim((u8)(1u << MEM_ZONE_GENERAL), want + al, caller_prio, 0u, 1u, &async_n)) {
                 va = mem_frame_bump(want, al, &chunk);
                 if (!va && mem_chunk_refill((u8)MEM_ZONE_GENERAL, want + al, 0u))
                     va = mem_frame_bump(want, al, &chunk);
@@ -696,7 +699,7 @@ uint32_t mem_acquire(const mem_contract_t *c, mem_handle_t *out)
             if (!did_reclaim) {
                 u32 async_n = 0u;
                 did_reclaim = 1u;
-                if (mem_direct_reclaim(MEM_ZONE_MASK_ALL, try_b + al, caller_prio, 0u, &async_n)) {
+                if (mem_direct_reclaim(MEM_ZONE_MASK_ALL, try_b + al, caller_prio, 0u, 1u, &async_n)) {
                     allow_refill = 1u;
                     va = mem_span_alloc_or_refill(c->zone, try_b, al, low64, frame_ok, &allow_refill, &chunk);
                     if (va) { got = try_b; break; }
@@ -740,7 +743,7 @@ uint32_t mem_acquire(const mem_contract_t *c, mem_handle_t *out)
 #ifdef MEM_SIM64_EN
     mem_sl_spill[i] = 0u;
     if (set_sim64 && !g_ram64)
-        mem_sim64_record_slot_spill(i, chunk, sim64_rel_before, got, c->req.owner_id);
+        mem_sim64_record_slot_spill(i, chunk, sim64_rel_before, got, c->req.owner_id, c->req.lifetime);
 #endif
     out->id = mem_sl[i].id; out->base_addr = va; out->granted_bytes = got;
     out->peak_bytes = got; out->status = st; out->lifetime = c->req.lifetime;
@@ -784,7 +787,7 @@ static u32 mem_shrink_tail_now(struct mem_slot *sl, struct mem_span *sp, u32 wan
         sl->base = 0; sl->size = 0;
         mem_charge(cut, 0u);
 #ifdef MEM_SIM64_EN
-        mem_sim64_release_slot_spill((u32)(sl - mem_sl), cut);
+        mem_sim64_release_slot_spill((u32)(sl - mem_sl), cut, sl->rsv0);
 #endif
         return 1u;
     }
@@ -796,9 +799,20 @@ static u32 mem_shrink_tail_now(struct mem_slot *sl, struct mem_span *sp, u32 wan
     sl->size = want;
     mem_charge(cut, 0u);
 #ifdef MEM_SIM64_EN
-    mem_sim64_release_slot_spill((u32)(sl - mem_sl), cut);
+    mem_sim64_release_slot_spill((u32)(sl - mem_sl), cut, sl->rsv0);
 #endif
     return 1u;
+}
+
+/* Clear an unfulfillable pending shrink on a slot whose live allocations pin its tail,
+ * extending dwell so periodic reclaim does not endlessly re-arm a pinned extent (#1472). */
+void mem_settle_shrink(const mem_handle_t *h)
+{
+    struct mem_slot *sl = h ? mem_slot_find(h->id) : 0;
+    if (!sl || !(sl->flags & MEM_FL_SHRINK)) return;
+    sl->flags &= (u8)~MEM_FL_SHRINK;
+    sl->want_size = 0u;
+    sl->dwell_until = mem_frame_seq + MEM_STEAL_DWELL_FRAMES;
 }
 
 /* Unified real mem_sl[] reclaimer (#1472):
@@ -891,14 +905,17 @@ static u32 mem_steal(u8 zone_mask, u32 need_bytes, u8 max_prio, u32 caller_id, u
  *   3. mem_steal() — shrink real mem_sl[] elastic clients (Z_LRU first, sync IoC + async fence-defer)
  *   4. mem_chunk_trim_idle(need_pg) — return any chunks emptied by step 3
  *   5. mem_shrink_sync_v2() — notify Ring-0 OXOS MM v2 (ordinal 453) if attached */
-static u32 mem_direct_reclaim(u8 zone_mask, u32 need_bytes, u8 max_prio, u32 caller_id, u32 *out_async)
+static u32 mem_direct_reclaim(u8 zone_mask, u32 need_bytes, u8 max_prio, u32 caller_id, u32 ignore_dwell, u32 *out_async)
 {
     u32 need_pg = (need_bytes + 0xFFFu) >> 12;
     u32 cap0 = mem_st_own.capacity_bytes;
     u32 reclaimed, trimmed_b;
+#ifdef MEM_SIM64_EN
+    g_sim64_reclaim_calls++;
+#endif
     (void)mem_safe_tick();
     mem_chunk_trim_idle(need_pg);
-    reclaimed = mem_steal(zone_mask, need_bytes, max_prio, caller_id, 1u, 1u, out_async);
+    reclaimed = mem_steal(zone_mask, need_bytes, max_prio, caller_id, 1u, ignore_dwell, out_async);
     mem_chunk_trim_idle(need_pg);
     trimmed_b = cap0 > mem_st_own.capacity_bytes ? cap0 - mem_st_own.capacity_bytes : 0u;
     if (trimmed_b > reclaimed) reclaimed = trimmed_b;
@@ -1006,7 +1023,7 @@ static uint32_t mem_resize(mem_handle_t *h, uint32_t new_target_bytes)
         u32 nva;
 #ifdef MEM_SIM64_EN
         if (set_sim64 && !g_ram64)
-            sim64_rel_before = mem_sim64_prepare_alloc(want, sl->eff_prio, sl->id);
+            sim64_rel_before = mem_sim64_prepare_alloc(want, sl->eff_prio, sl->id, sl->rsv0);
 #endif
         nva = mem_span_alloc_or_refill(zone, want, MEM_DEF_ALIGN, 0u, 0u, &allow_refill, &nc);
         if (!nva) {
@@ -1025,7 +1042,7 @@ static uint32_t mem_resize(mem_handle_t *h, uint32_t new_target_bytes)
         mem_charge(want, 1u);
 #ifdef MEM_SIM64_EN
         if (set_sim64 && !g_ram64)
-            mem_sim64_record_slot_spill((u32)(sl - mem_sl), nc, sim64_rel_before, want, mem_el[sl - mem_sl].client_id);
+            mem_sim64_record_slot_spill((u32)(sl - mem_sl), nc, sim64_rel_before, want, mem_el[sl - mem_sl].client_id, sl->rsv0);
 #endif
         if (want > h->peak_bytes) h->peak_bytes = want;
         h->granted_bytes = want; h->status = (u8)MEM_ST_GRANTED;
@@ -1041,7 +1058,7 @@ static uint32_t mem_resize(mem_handle_t *h, uint32_t new_target_bytes)
         u32 add = want - sl->size, end = sl->base + sl->size;
 #ifdef MEM_SIM64_EN
         if (set_sim64 && !g_ram64)
-            sim64_rel_before = mem_sim64_prepare_alloc(add, sl->eff_prio, sl->id);
+            sim64_rel_before = mem_sim64_prepare_alloc(add, sl->eff_prio, sl->id, (u8)MEM_LIFE_MAP);
 #endif
         nb = mem_span_find(sl->chunk, end, 0u);
         if (nb && nb->size >= add && end + add <= mem_chunk_limit(sl->chunk)) {
@@ -1112,7 +1129,7 @@ static uint32_t mem_resize(mem_handle_t *h, uint32_t new_target_bytes)
     grow_ok:
 #ifdef MEM_SIM64_EN
         if (set_sim64 && !g_ram64)
-            mem_sim64_record_slot_spill((u32)(sl - mem_sl), sl->chunk, sim64_rel_before, add, mem_el[sl - mem_sl].client_id);
+            mem_sim64_record_slot_spill((u32)(sl - mem_sl), sl->chunk, sim64_rel_before, add, mem_el[sl - mem_sl].client_id, sl->rsv0);
 #endif
         if (want > h->peak_bytes) h->peak_bytes = want;
     }
@@ -1142,7 +1159,7 @@ void mem_release(mem_handle_t *h)
         cb = mem_el[i].on_rebind; c = mem_el[i].ctx;
         mem_charge(freed_b, 0u);
 #ifdef MEM_SIM64_EN
-        mem_sim64_release_slot_spill(i, freed_b);
+        mem_sim64_release_slot_spill(i, freed_b, mem_sl[i].rsv0);
 #endif
         mem_sync_free();
         memset(&mem_sl[i], 0, sizeof mem_sl[i]);
@@ -1288,36 +1305,77 @@ static u32 mem_sim64_sample(u32 tot_pg, u32 avail_pg)
     return est_kb;
 }
 
-/* Enforce 64 MiB retail cap BEFORE granting req_bytes: run full synchronous direct reclaim on mem_sl[].
- * Returns post-reclaim retail-equivalent KiB before the new allocation is charged. */
-static u32 mem_sim64_prepare_alloc(u32 req_bytes, u8 caller_prio, u32 caller_id)
+/* Trim only idle spill chunks back to the kernel (never churn normal frame chunks on per-frame releases). */
+static void mem_chunk_trim_spill_idle(void)
 {
-    u32 rel_kb = mem_sim64_cur_rel_kb();
+    u32 c, s, freed_pg = 0u;
+    for (c = MEM_MAX_CHUNKS; c--; ) {
+        u32 busy = 0u;
+        if (!mem_ch[c].in_use || !(mem_ch_flags[c] & MEM_CH_FL_SPILL)) continue;
+        if (c == mem_low_wb_chunk || (c == mem_frame_chunk && mem_frame_live)) continue;
+        for (s = 0u; s < MEM_MAX_SPANS; s++)
+            if (mem_sp[s].size && mem_sp[s].chunk == (u8)c && mem_sp[s].used) { busy = 1u; break; }
+        if (busy) continue;
+        for (s = 0u; s < MEM_MAX_SPANS; s++)
+            if (mem_sp[s].size && mem_sp[s].chunk == (u8)c) mem_sp[s].size = 0u;
+        MEM_KFREE(mem_ch[c].base);
+        mem_st_own.capacity_bytes = mem_st_own.capacity_bytes > mem_ch[c].size
+                                  ? mem_st_own.capacity_bytes - mem_ch[c].size : 0u;
+        if (c == mem_frame_chunk) mem_frame_chunk = 0xFFu;
+        freed_pg += mem_ch[c].size >> 12;
+        mem_ch[c].in_use = 0u; mem_ch[c].base = 0u; mem_ch[c].size = 0u;
+        mem_ch_flags[c] = 0u;
+    }
+    if (freed_pg) mem_sync_free();
+}
+
+/* Enforce 64 MiB retail cap BEFORE granting req_bytes:
+ *   - Non-frame allocations & elastic grows immediately clear backoff and invoke direct reclaim.
+ *   - Per-frame MEM_LIFE_FRAME transient allocs (occ_zb/occ_log/occ_cbuf) respect backoff so
+ *     steady-state over-cap gameplay never thrashes mem_direct_reclaim() 180x/sec.
+ * Returns post-reclaim retail-equivalent KiB before the new allocation is charged. */
+static u32 mem_sim64_prepare_alloc(u32 req_bytes, u8 caller_prio, u32 caller_id, u8 lifetime)
+{
+    u32 rel_kb;
     u32 req_kb = (req_bytes + 1023u) >> 10;
+    if (lifetime != (u8)MEM_LIFE_FRAME) {
+        mem_sim64_reclaim_cool = 0u;
+        rel_kb = mem_sim64_cur_rel_kb();
+    } else if (mem_sim64_reclaim_cool > 0u) {
+        rel_kb = g_sim64_est_rel_kb;
+        mem_sim64_update_at_cap(rel_kb, req_kb);
+        return rel_kb;
+    } else {
+        rel_kb = mem_sim64_cur_rel_kb();
+    }
     if (rel_kb + req_kb > MEM_SIM64_CAP_KB) {
         u32 overflow_b = (rel_kb + req_kb - MEM_SIM64_CAP_KB) << 10;
-        u32 async_n = 0u;
+        u32 async_n = 0u, rel_after;
         g_sim64_at_cap = 1u;
-        (void)mem_direct_reclaim(MEM_ZONE_MASK_ALL, overflow_b, caller_prio, caller_id, &async_n);
-        rel_kb = mem_sim64_cur_rel_kb();
+        (void)mem_direct_reclaim(MEM_ZONE_MASK_ALL, overflow_b, caller_prio, caller_id, 1u, &async_n);
+        rel_after = mem_sim64_cur_rel_kb();
+        if (rel_after >= rel_kb && !async_n) mem_sim64_reclaim_cool = MEM_SIM64_BACKOFF_FR;
+        rel_kb = rel_after;
     }
     mem_sim64_update_at_cap(rel_kb, req_kb);
     return rel_kb;
 }
 
 /* Record dev-only emergency spill when an allocation still exceeds 64 MiB after full direct reclaim. */
-static void mem_sim64_record_slot_spill(u32 slot_idx, u8 chunk, u32 rel_kb_before, u32 got_bytes, u32 cid)
+static void mem_sim64_record_slot_spill(u32 slot_idx, u8 chunk, u32 rel_kb_before, u32 got_bytes, u32 cid, u8 lifetime)
 {
     u32 head_b = (rel_kb_before < MEM_SIM64_CAP_KB) ? ((MEM_SIM64_CAP_KB - rel_kb_before) << 10) : 0u;
     u32 sp_b = (got_bytes > head_b) ? (got_bytes - head_b) : 0u;
-    u32 rel_after = mem_sim64_cur_rel_kb();
+    u32 rel_after = (lifetime == (u8)MEM_LIFE_FRAME && mem_sim64_reclaim_cool > 0u)
+                  ? (rel_kb_before + ((got_bytes + 1023u) >> 10))
+                  : mem_sim64_cur_rel_kb();
     if (sp_b) {
         mem_sl_spill[slot_idx] += sp_b;
         g_sim64_spill_b += sp_b;
         if (g_sim64_spill_b > g_sim64_spill_peak_b) g_sim64_spill_peak_b = g_sim64_spill_b;
         g_sim64_last_oom_cid = cid;
         g_sim64_oom_hit = 5u;
-        if (chunk < MEM_MAX_CHUNKS) mem_ch_flags[chunk] |= MEM_CH_FL_SPILL;
+        if (chunk < MEM_MAX_CHUNKS && lifetime != (u8)MEM_LIFE_FRAME) mem_ch_flags[chunk] |= MEM_CH_FL_SPILL;
     }
     g_sim64_est_rel_kb = rel_after;
     g_sim64_rel_used_b = rel_after << 10;
@@ -1325,7 +1383,7 @@ static void mem_sim64_record_slot_spill(u32 slot_idx, u8 chunk, u32 rel_kb_befor
     mem_sim64_update_at_cap(rel_after, 0u);
 }
 
-static void mem_sim64_release_slot_spill(u32 slot_idx, u32 freed_bytes)
+static void mem_sim64_release_slot_spill(u32 slot_idx, u32 freed_bytes, u8 lifetime)
 {
     u32 sp = mem_sl_spill[slot_idx];
     if (sp) {
@@ -1334,19 +1392,27 @@ static void mem_sim64_release_slot_spill(u32 slot_idx, u32 freed_bytes)
         g_sim64_spill_b = g_sim64_spill_b > dec ? g_sim64_spill_b - dec : 0u;
     }
     if (set_sim64 && !g_ram64) {
-        u32 rel_kb;
-        /* Trim idle spill chunks promptly so kernel avail_pg reflects recovered spill RAM immediately. */
-        mem_chunk_trim_idle(0xFFFFFFFFu);
-        rel_kb = mem_sim64_cur_rel_kb();
-        g_sim64_est_rel_kb = rel_kb;
-        g_sim64_rel_used_b = rel_kb << 10;
-        mem_sim64_update_at_cap(rel_kb, 0u);
+        if (lifetime == (u8)MEM_LIFE_FRAME) {
+            u32 fkb = (freed_bytes + 1023u) >> 10;
+            g_sim64_est_rel_kb = g_sim64_est_rel_kb > fkb ? (g_sim64_est_rel_kb - fkb) : 0u;
+            g_sim64_rel_used_b = g_sim64_est_rel_kb << 10;
+            mem_sim64_update_at_cap(g_sim64_est_rel_kb, 0u);
+            return;
+        }
+        if (sp) mem_chunk_trim_spill_idle();
+        {
+            u32 rel_kb = mem_sim64_cur_rel_kb();
+            g_sim64_est_rel_kb = rel_kb;
+            g_sim64_rel_used_b = rel_kb << 10;
+            mem_sim64_update_at_cap(rel_kb, 0u);
+        }
     }
 }
 
 void mem_sim64_fb_before_resize(u32 old_bytes)
 {
     (void)old_bytes;
+    mem_sim64_reclaim_cool = 0u;
     if (g_sim64_fb_spill_b) {
         g_sim64_spill_b = g_sim64_spill_b > g_sim64_fb_spill_b ? g_sim64_spill_b - g_sim64_fb_spill_b : 0u;
         g_sim64_fb_spill_b = 0u;
@@ -1356,7 +1422,7 @@ void mem_sim64_fb_before_resize(u32 old_bytes)
 void mem_sim64_fb_before_alloc(u32 req_bytes)
 {
     if (!set_sim64 || g_ram64) return;
-    (void)mem_sim64_prepare_alloc(req_bytes, MEM_PRIO_ELASTIC_MAX, 0u);
+    (void)mem_sim64_prepare_alloc(req_bytes, MEM_PRIO_ELASTIC_MAX, 0u, (u8)MEM_LIFE_PERM);
 }
 
 void mem_sim64_fb_after_alloc(u32 got_bytes, u16 cid)
@@ -1378,10 +1444,11 @@ void mem_sim64_fb_after_alloc(u32 got_bytes, u16 cid)
     mem_sim64_update_at_cap(rel_kb, 0u);
 }
 
-/* Live BACK+UP toggle hook (#1472): immediate clean reset on OFF, immediate pressure/reclaim on ON. */
+/* Live BACK+UP toggle hook (#1472): immediate clean reset on OFF, immediate single-shot reclaim on ON. */
 void mem_sim64_toggle_live(void)
 {
     u32 i;
+    mem_sim64_reclaim_cool = 0u;
     if (!set_sim64 || g_ram64) {
         g_sim64_at_cap = 0u;
         g_sim64_oom_hit = 0u;
@@ -1396,10 +1463,12 @@ void mem_sim64_toggle_live(void)
         if (mem_krnl_query(&tot_pg, &avail_pg)) {
             u32 rel_kb = mem_sim64_sample(tot_pg, avail_pg);
             if (rel_kb >= MEM_SIM64_CAP_KB) {
-                u32 async_n = 0u;
+                u32 async_n = 0u, cap0 = mem_st_own.capacity_bytes, trim_pg, rel_after;
                 u32 deficit_b = rel_kb > MEM_SIM64_CAP_KB ? ((rel_kb - MEM_SIM64_CAP_KB) << 10) : (256u << 10);
-                (void)mem_direct_reclaim(MEM_ZONE_MASK_ALL, deficit_b, MEM_PRIO_ELASTIC_MAX, 0u, &async_n);
-                if (mem_krnl_query(&tot_pg, &avail_pg)) (void)mem_sim64_sample(tot_pg, avail_pg);
+                (void)mem_direct_reclaim(MEM_ZONE_MASK_ALL, deficit_b, MEM_PRIO_ELASTIC_MAX, 0u, 1u, &async_n);
+                trim_pg = cap0 > mem_st_own.capacity_bytes ? ((cap0 - mem_st_own.capacity_bytes) >> 12) : 0u;
+                rel_after = mem_sim64_sample(tot_pg, avail_pg + trim_pg);
+                if (rel_after >= rel_kb && !async_n) mem_sim64_reclaim_cool = MEM_SIM64_BACKOFF_FR;
             }
         }
     }
@@ -1429,7 +1498,7 @@ void mem_frame_tick(void)
                 mem_frame_leaks++;
                 mem_charge(mem_sl[i].size, 0u);
 #ifdef MEM_SIM64_EN
-                mem_sim64_release_slot_spill(i, mem_sl[i].size);
+                mem_sim64_release_slot_spill(i, mem_sl[i].size, (u8)MEM_LIFE_FRAME);
 #endif
                 memset(&mem_sl[i], 0, sizeof mem_sl[i]);
                 memset(&mem_el[i], 0, sizeof mem_el[i]);
@@ -1452,30 +1521,35 @@ void mem_frame_tick(void)
     if (mem_press_force) mem_press_latch = 4u;
 #endif
     if (mem_press_latch) mem_press_latch--;
+#ifdef MEM_SIM64_EN
+    if (mem_sim64_reclaim_cool) mem_sim64_reclaim_cool--;
+#endif
 #if !defined(H7_MEMORY_HOSTTEST) || defined(H7_MEMORY_HOSTTEST_SIM64)
     {
-        u32 tot_pg = 0u, avail_pg = 0u, queried = 0u;
-#ifdef MEM_SIM64_EN
-        /* #1472: Level-triggered 64MB SIM runs EVERY frame (kills the 4-of-32-frame blind spot)
-         * and genuinely shrinks src/memory.c's real mem_sl[] clients via mem_direct_reclaim(). */
-        if (set_sim64 && !g_ram64 && mem_krnl_query(&tot_pg, &avail_pg)) {
-            u32 rel_kb = mem_sim64_sample(tot_pg, avail_pg);
-            queried = 1u;
-            if (g_sim64_at_cap || rel_kb >= MEM_SIM64_CAP_KB) {
-                u32 async_n = 0u;
-                u32 deficit_b = (rel_kb > MEM_SIM64_CAP_KB) ? ((rel_kb - MEM_SIM64_CAP_KB) << 10) : (256u << 10);
-                (void)mem_direct_reclaim(MEM_ZONE_MASK_ALL, deficit_b, MEM_PRIO_ELASTIC_MAX, 0u, &async_n);
-                if (mem_krnl_query(&tot_pg, &avail_pg)) (void)mem_sim64_sample(tot_pg, avail_pg);
-            }
-        }
-#endif
-        if ((mem_frame_seq & 31u) == 0u && (queried || mem_krnl_query(&tot_pg, &avail_pg))) {
+        u32 tot_pg = 0u, avail_pg = 0u;
+        /* #1472: At most ONE mem_krnl_query() every 32 frames; g_sim64_at_cap stays level-triggered
+         * in O(1) across every frame, and periodic reclaim backs off for MEM_SIM64_BACKOFF_FR frames
+         * once all elastic slots are at floor / pending (reset immediately on any new alloc/grow/toggle). */
+        if ((mem_frame_seq & 31u) == 0u && mem_krnl_query(&tot_pg, &avail_pg)) {
             u32 cache_pg = avail_pg + (mem_arena_free_bytes() >> 12);
 #ifdef MEM_SIM64_EN
-            if (!queried) (void)mem_sim64_sample(tot_pg, avail_pg);
+            u32 rel_kb = mem_sim64_sample(tot_pg, avail_pg);
             if (set_sim64 && !g_ram64) {
-                u32 sim_pg = mem_sim64_pressure_pg(g_sim64_est_rel_kb);
-                if (sim_pg < cache_pg) cache_pg = sim_pg;
+                if ((g_sim64_at_cap || rel_kb >= MEM_SIM64_CAP_KB) && mem_sim64_reclaim_cool == 0u) {
+                    u32 async_n = 0u, cap0 = mem_st_own.capacity_bytes, trim_pg, rel_after;
+                    u32 deficit_b = (rel_kb > MEM_SIM64_CAP_KB) ? ((rel_kb - MEM_SIM64_CAP_KB) << 10) : (256u << 10);
+                    (void)mem_direct_reclaim(MEM_ZONE_MASK_ALL, deficit_b, MEM_PRIO_ELASTIC_MAX, 0u, 0u, &async_n);
+                    trim_pg = cap0 > mem_st_own.capacity_bytes ? ((cap0 - mem_st_own.capacity_bytes) >> 12) : 0u;
+                    avail_pg += trim_pg;
+                    rel_after = mem_sim64_sample(tot_pg, avail_pg);
+                    if (rel_after >= rel_kb && !async_n) mem_sim64_reclaim_cool = MEM_SIM64_BACKOFF_FR;
+                    rel_kb = rel_after;
+                    cache_pg = avail_pg + (mem_arena_free_bytes() >> 12);
+                }
+                {
+                    u32 sim_pg = mem_sim64_pressure_pg(rel_kb);
+                    if (sim_pg < cache_pg) cache_pg = sim_pg;
+                }
             }
 #endif
 #ifdef TELEM
