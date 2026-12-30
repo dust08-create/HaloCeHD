@@ -570,6 +570,8 @@ void late_sky_early_pass(void)
  * GM_LSKY_SLOT0 via lsky_gmark_now() so [lsky_ts..GM_FLR] books cleanly into GM_SKY (PRE). */
 void late_sky_draw(void)
 {
+    if (!g_late_sky_drawn && !gown_clr_farz_pend) return;
+    late_sky_farz_clr();
     if (!g_late_sky_drawn || !g_late_sky_pend) return;
     LSKY_MARK_LATE();
     if (!late_sky_begin_late()) return;
