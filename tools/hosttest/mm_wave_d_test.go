@@ -53,6 +53,7 @@ typedef int32_t  s32;
 #define OCC_HYB 1
 #define FX_N 384
 
+enum { MEM_DOM_CPU_CACHE = 0, MEM_DOM_GPU_RT = 1, MEM_DOM_DMA_STREAM = 2, MEM_DOM_IO_LRU = 3 };
 static u32 pf_us[64];
 static u32 rt_tsc(void) { return 1000u; }
 

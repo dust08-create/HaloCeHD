@@ -715,13 +715,22 @@ uint32_t mem_is_disk_backed(const mem_handle_t *h)
 uint32_t mem_pending_shrink(const mem_handle_t *h)
 {
     struct mem_slot *sl = h ? mem_slot_find(h->id) : 0;
-    return (sl && (sl->flags & MEM_FL_SHRINK)) ? sl->want_size : 0u;
+    if (!sl || !(sl->flags & MEM_FL_SHRINK)) return 0u;
+    return sl->want_size ? sl->want_size : 1u;
 }
 
 static u32 mem_shrink_tail_now(struct mem_slot *sl, struct mem_span *sp, u32 want)
 {
     u32 cut = sl->size - want;
-    struct mem_span *nb = mem_span_free_slot();
+    struct mem_span *nb;
+    if (!want) {
+        sp->used = 0;
+        mem_span_coalesce(sl->chunk);
+        sl->base = 0; sl->size = 0;
+        mem_charge(cut, 0u);
+        return 1u;
+    }
+    nb = mem_span_free_slot();
     if (!nb) return 0u;
     nb->base = sl->base + want; nb->size = cut; nb->chunk = sl->chunk; nb->used = 0;
     sp->size = want;
@@ -806,20 +815,27 @@ uint32_t mem_ack_shrink(mem_handle_t *h, uint16_t retire_slot)
         if ((mem_rep_bm[w] & mask) == 0u) return (uint32_t)MEM_ST_REFUSED;
         for (i = 0; i < MEM_MAX_RETIRE && mem_ret[i].used; i++) {}
         if (i >= MEM_MAX_RETIRE) return (uint32_t)MEM_ST_BLOCKED;
-        tail = mem_span_free_slot();
-        if (!tail) return (uint32_t)MEM_ST_BLOCKED;
-        /* Hold tail span as used=1 until NV2A report slot completes in mem_safe_tick(). */
-        tail->base = sl->base + want; tail->size = cut; tail->chunk = sl->chunk; tail->used = 1u;
-        sp->size = want;
-        sl->size = want;
-        mem_ret[i].base = tail->base; mem_ret[i].size = cut;
-        mem_ret[i].slot = retire_slot; mem_ret[i].chunk = sl->chunk; mem_ret[i].used = 1u;
+        if (!want) {
+            mem_ret[i].base = sl->base; mem_ret[i].size = cut;
+            mem_ret[i].slot = retire_slot; mem_ret[i].chunk = sl->chunk; mem_ret[i].used = 1u;
+            sl->base = 0; sl->size = 0;
+        } else {
+            tail = mem_span_free_slot();
+            if (!tail) return (uint32_t)MEM_ST_BLOCKED;
+            /* Hold tail span as used=1 until NV2A report slot completes in mem_safe_tick(). */
+            tail->base = sl->base + want; tail->size = cut; tail->chunk = sl->chunk; tail->used = 1u;
+            sp->size = want;
+            sl->size = want;
+            mem_ret[i].base = tail->base; mem_ret[i].size = cut;
+            mem_ret[i].slot = retire_slot; mem_ret[i].chunk = sl->chunk; mem_ret[i].used = 1u;
+        }
     } else {
         if (!mem_shrink_tail_now(sl, sp, want)) return (uint32_t)MEM_ST_BLOCKED;
     }
     sl->flags &= (u8)~MEM_FL_SHRINK;
     sl->want_size = 0;
     mem_st_own.degraded_count++;
+    if (!want) h->base_addr = 0u;
     h->granted_bytes = want;
     h->status = (u8)MEM_ST_DEGRADED;
     return (uint32_t)MEM_ST_DEGRADED;
@@ -859,6 +875,21 @@ static uint32_t mem_resize(mem_handle_t *h, uint32_t new_target_bytes)
 #endif
     want = mem_clamp_step(new_target_bytes, sl->min_b, sl->max_b, sl->step_b, sl->profile, MEM_DEF_ALIGN);
     if (want == sl->size) return (uint32_t)MEM_ST_GRANTED;
+    if (!sl->size) {
+        u8 nc = 0xFFu, allow_refill = 1u;
+        u8 zone = mem_ch[sl->chunk].zone;
+        u32 nva = mem_span_alloc_or_refill(zone, want, MEM_DEF_ALIGN, 0u, 0u, &allow_refill, &nc);
+        if (!nva) {
+            if (mem_reclaim_for(zone, want, sl->eff_prio, sl->id)) return (uint32_t)MEM_ST_BLOCKED;
+            return mem_fail(0, (u8)MEM_ST_REFUSED);
+        }
+        sl->base = nva; sl->chunk = nc; sl->size = want;
+        h->base_addr = nva;
+        mem_charge(want, 1u);
+        if (want > h->peak_bytes) h->peak_bytes = want;
+        h->granted_bytes = want; h->status = (u8)MEM_ST_GRANTED;
+        return (uint32_t)MEM_ST_GRANTED;
+    }
     sp = mem_span_find(sl->chunk, sl->base, 1u);
     if (!sp) return (uint32_t)MEM_ST_REFUSED;
     if (want < sl->size) {
@@ -1047,7 +1078,7 @@ static u32 mem_sim64_apply_pressure(u32 cache_pg, u32 est_rel_kb)
         u32 deficit = MEM_TRIM_FLOOR_PG - sim_pg;
         mem_chunk_trim_idle(deficit);
         mem_press_latch = MEM_PRESS_FRAMES;
-        (void)mem_shrink_sync_v2(deficit << 12, OXOS_MM_PRIO_DYNRES);
+        (void)mem_shrink_sync_v2(deficit << 12, MEM_PRIO_ELASTIC_MAX);
     }
     return cache_pg;
 }
@@ -1723,7 +1754,7 @@ static void mem_drill_run(void)
             (void)mem_need_v2(0u, 0u);
             (void)g_mm_api->tlsf_alloc(0u);
             g_mm_api->tlsf_free(0);
-            (void)mem_shrink_sync_v2(0u, OXOS_MM_PRIO_DYNRES);
+            (void)mem_shrink_sync_v2(0u, MEM_PRIO_ELASTIC_MAX);
             (void)g_mm_api->inflate_free_pages();
             (void)g_mm_api->register_backend(0);
             (void)mem_disk_store_v2(0u, 0u, &vc, 4u);

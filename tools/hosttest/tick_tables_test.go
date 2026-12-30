@@ -55,6 +55,7 @@ static u16 host_map_type = 2u;
 #define STK_MAP_TYPE ((uintptr_t)&host_map_type)
 #define PQ_TICK 4u
 
+enum { MEM_DOM_CPU_CACHE = 0, MEM_DOM_GPU_RT = 1, MEM_DOM_DMA_STREAM = 2, MEM_DOM_IO_LRU = 3 };
 static u32 pf_us[64];
 static u32 rt_tsc(void) { return 1000u; }
 

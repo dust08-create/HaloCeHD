@@ -69,7 +69,7 @@ void mem_arena_sweep(void)
 }
 
 #define UI_TAGS            983u
-#define K_TOTAL            219u
+#define K_TOTAL            195u
 #define UI_SCRATCH         0x40000u
 #define MEM_OWN_UI_SCRATCH 0x4101u
 
@@ -96,8 +96,8 @@ static const struct tmpl_chk mod_tmpl_check[] = {
 
 static u32 sim_build_ok = 1u;
 static u32 sim_build_calls = 0u;
-static u32 ui_wp_off(void) { return 0u; }
-static void ui_wp_on(u32 c) { (void)c; }
+static u32 ui_wp_off(u32 *fl) { *fl = 0u; return 0u; }
+static void ui_wp_on(u32 c, u32 fl) { (void)c; (void)fl; }
 static void ui_build(u32 orig)
 {
     (void)orig;
