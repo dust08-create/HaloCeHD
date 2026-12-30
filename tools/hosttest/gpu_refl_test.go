@@ -132,24 +132,24 @@ func TestReflParityLockAndMidFrameShrink(t *testing.T) {
 int main(void) {
     struct refl_rt_layout lay;
 
-    /* 720p parity A/B mode at 6 Bpp (LIN_R5G6B5 + LIN_D24S8): exact stock 320x240 quarter (0x07FD0E). */
-    if (!refl_calc_rt_size(1024u << 10, 1280u, 720u, 3u, REFL_ZFMT_D24S8, 1u, &lay)) return 1;
-    if (lay.w != 320u || lay.h != 240u || lay.pitch_w != 352u || lay.h_pad != 244u) {
+    /* 720p parity A/B mode at 6 Bpp (LIN_R5G6B5 + LIN_D24S8): exact Halo720 quarter 640x360 (res_switch.c:659). */
+    if (!refl_calc_rt_size(2048u << 10, 1280u, 720u, 3u, REFL_ZFMT_D24S8, 1u, &lay)) return 1;
+    if (lay.w != 640u || lay.h != 360u || lay.pitch_w != 672u || lay.h_pad != 364u) {
         printf("FAIL 720p parity got %ux%u pitch=%u\n", lay.w, lay.h, lay.pitch_w);
         return 2;
     }
-    if (lay.total_bytes > (520u << 10)) return 3;
+    if (lay.total_bytes > (1536u << 10)) return 3;
 
-    /* 720p parity A/B mode at 4 Bpp (LIN_R5G6B5 + LIN_D16): exact stock 320x240 (<= 344 KiB). */
-    if (!refl_calc_rt_size(512u << 10, 1280u, 720u, 3u, REFL_ZFMT_D16, 1u, &lay)) return 4;
-    if (lay.w != 320u || lay.h != 240u || lay.pitch_w != 352u || lay.total_bytes > (348u << 10)) return 5;
+    /* 720p parity A/B mode at 4 Bpp (LIN_R5G6B5 + LIN_D16): exact 640x360 (<= 964 KiB). */
+    if (!refl_calc_rt_size(1024u << 10, 1280u, 720u, 3u, REFL_ZFMT_D16, 1u, &lay)) return 4;
+    if (lay.w != 640u || lay.h != 360u || lay.pitch_w != 672u || lay.total_bytes > (964u << 10)) return 5;
 
     /* 480p parity A/B mode: exact stock 320x240 quarter. */
     if (!refl_calc_rt_size(1024u << 10, 640u, 480u, 0u, REFL_ZFMT_D24S8, 1u, &lay)) return 6;
     if (lay.w != 320u || lay.h != 240u || lay.pitch_w != 352u) return 7;
 
     /* Mid-frame shrink ladder down to floor and below floor: zero overrun, graceful degrade. */
-    const u32 shrinks[6] = { 600u << 10, 400u << 10, 256u << 10, 160u << 10, 120u << 10, 64u << 10 };
+    const u32 shrinks[6] = { 1500u << 10, 512u << 10, 256u << 10, 160u << 10, 120u << 10, 64u << 10 };
     u32 prev_area = 0xFFFFFFFFu;
     for (u32 i = 0u; i < 6u; i++) {
         u32 ok = refl_calc_rt_size(shrinks[i], 1280u, 720u, 3u, REFL_ZFMT_D24S8, 1u, &lay);
@@ -275,8 +275,9 @@ int main(void) {
     if (sm.state != REFL_ST_PORTAL_PUSH) return 7;
     if ((cmd.clear_mask & 2u) != 0u || cmd.clear_mask != 0xF1u) return 8;      /* zero stencil clear */
     if (cmd.clear_z_bits != 0x00000000u) return 9;                              /* Z_refl cleared to 0.0 NEAR */
+    if (cmd.portal_z_bits != 0x3F800000u) return 24;                            /* XYZRHW v.z=1.0f -> ZScale FAR */
     if (cmd.vp[0] != 3u || cmd.vp[1] != 2u || cmd.vp[2] != lay.w || cmd.vp[3] != lay.h) return 10;
-    if (cmd.vp[4] != 0x3F800000u || cmd.vp[5] != 0x3F800000u) return 11;       /* MinZ=MaxZ=1.0f */
+    if (cmd.vp[4] != 0x00000000u || cmd.vp[5] != 0x3F800000u) return 11;       /* MinZ=0.0f, MaxZ=1.0f (no XYZRHW clip!) */
     if (cmd.rs_cwrite != 0u || cmd.rs_zen != 1u || cmd.rs_zfunc != REFL_CMP_ALWAYS ||
         cmd.rs_zwrite != 1u || cmd.rs_sen != 0u) return 12;
 
@@ -433,6 +434,52 @@ int main(void) {
     if (refl_portal_clip_project(q_behind, 4u, vsm, 0u, 0u, 640u, 360u, out_xy, 20u, &x0, &y0, &x1, &y1) != 0u) return 5;
 
     printf("PASS TestReflPortalClipProject\n");
+    return 0;
+}
+`)
+}
+
+func TestReflLiveToggleDrainSafety(t *testing.T) {
+	runGPUReflDriver(t, "refl_toggle_drain", `
+int main(void) {
+    struct refl_life lf;
+    memset(&lf, 0, sizeof lf);
+
+    /* 1. Initial start with no grant adopts zfmt=0 immediately. */
+    if (!refl_life_can_run(&lf, 1u, REFL_ZFMT_D24S8, 0u, 1u)) return 1;
+    if (lf.active_zfmt != REFL_ZFMT_D24S8) return 2;
+
+    /* Frame N used the grant -> retire_left armed to REFL_RETIRE_FRAMES (3). */
+    if (refl_life_post_present(&lf, 1u, 0u, 1u, 0u) != 0u) return 3;
+    if (lf.retire_left != REFL_RETIRE_FRAMES) return 4;
+
+    /* 2. Live zfmt toggle 0 -> 1 while grant is live: MUST drain 3 frames + fence before running with D16! */
+    for (u32 f = 0u; f < REFL_RETIRE_FRAMES; f++) {
+        if (refl_life_can_run(&lf, 1u, REFL_ZFMT_D16, 1u, 1u) != 0u) {
+            printf("FAIL zfmt switched early at f=%u\n", f);
+            return 5;
+        }
+        if (lf.active_zfmt != REFL_ZFMT_D24S8) return 6;
+        if (refl_life_post_present(&lf, 0u, 0u, 1u, 1u) != 0u) return 7;
+    }
+    /* Fence still busy -> still blocked. */
+    if (refl_life_can_run(&lf, 1u, REFL_ZFMT_D16, 1u, 0u) != 0u) return 8;
+    /* Retire == 0 AND fence landed -> atomically adopts D16! */
+    if (refl_life_can_run(&lf, 1u, REFL_ZFMT_D16, 1u, 1u) != 1u) return 9;
+    if (lf.active_zfmt != REFL_ZFMT_D16 || lf.reconfig_pending != 0u) return 10;
+
+    /* 3. Live refl_own toggle 1 -> 0: MUST NOT release until 3-frame GPU drain + fence retire! */
+    if (refl_life_post_present(&lf, 1u, 0u, 1u, 0u) != 0u) return 11;
+    if (refl_life_can_run(&lf, 0u, REFL_ZFMT_D16, 1u, 1u) != 0u) return 12;
+    /* Frames 1 and 2 of drain -> still must NOT release. */
+    if (refl_life_post_present(&lf, 0u, 1u, 1u, 1u) != 0u) return 13;
+    if (refl_life_post_present(&lf, 0u, 1u, 1u, 1u) != 0u) return 14;
+    /* Frame 3: fence still busy -> still must NOT release. */
+    if (refl_life_post_present(&lf, 0u, 1u, 1u, 0u) != 0u) return 15;
+    /* Fence lands -> NOW safe to release to 0 B! */
+    if (refl_life_post_present(&lf, 0u, 1u, 1u, 1u) != 1u) return 16;
+
+    printf("PASS TestReflLiveToggleDrainSafety\n");
     return 0;
 }
 `)

@@ -257,6 +257,7 @@ stock_near:
 #ifdef TELEM
 u32 mirror_oblique_cnt;
 #endif
+s32 g_mir_real_cluster = -1;
 MIRROR_NOSSE void mirror_oblique_build(u8 *frustum_esi, const u8 *cam_edi, const float *esp_frame)
 {
     float f1   = esp_frame[0x10 / 4];
@@ -266,6 +267,8 @@ MIRROR_NOSSE void mirror_oblique_build(u8 *frustum_esi, const u8 *cam_edi, const
     float vp_w = esp_frame[0x28 / 4];
     float vp_h = esp_frame[0x2C / 4];
     float zf   = *(const float *)(cam_edi + 0x40);
+    /* Snapshot real camera cluster before 0x05DB5F overwrites 0x002FEDC4 with reflected cluster. */
+    g_mir_real_cluster = *(volatile const s32 *)0x002FEDC4u;
     (void)mirror_oblique_fill((float *)(frustum_esi + 0x144), esp_frame + (0x50 / 4), p00, p11, f1, f2, zf);
     frustum_esi[0x140] = 1u;
     *(float *)(frustum_esi + 0x184) = p00 * vp_w * 0.5f;
