@@ -420,7 +420,7 @@ GO_GR void gown_res_end(u32 did_reset)
     if (did_reset) m |= 1u << GOG_SURF;
 #ifdef TELEM
     if (gown_chk) { u32 k; for (k = 0; k < 4u; k++) if (GC_D(0xBA0 + 4u * k)) gown_ckf(GOK_TEX, GOR_RES, k, GC_D(0xBA0 + 4u * k), 0, GC_D(0)); }
-    gown_fput = GC_D(0); /* res_switch resets/wraps pushbuffer: resync frame scan start (#1481) */
+    { extern u32 gown_fput; gown_fput = GC_D(0); } /* res_switch resets/wraps pushbuffer: resync frame scan start (#1481) */
 #endif
     if (*(volatile u32 *)0x18F598u != gown_res_ms) m |= 1u << GOG_AA;
     gown_bump(m);
