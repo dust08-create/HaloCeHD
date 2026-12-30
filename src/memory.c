@@ -1160,11 +1160,11 @@ static void mem_record_oom(u32 need_b, u32 max_b, u16 cid, u16 fl, u32 fatal)
 #if (defined(TELEM) || defined(PLAYTEST)) && !defined(H7_MEMORY_HOSTTEST)
     if (fatal) {
         u32 free_kb = mem_arena_free_bytes() >> 10;
-        extern void (*ptr_MmQueryStatistics)(void *);
-        if (ptr_MmQueryStatistics) {
+        u32 fn = h7_kthunk[29u]; /* MmQueryStatistics (181) */
+        if (fn) {
             u32 ms[9] = { 36u };
-            ptr_MmQueryStatistics(ms);
-            if ((ms[3] << 2) > free_kb) free_kb = ms[3] << 2; /* AvailablePages * 4 KiB */
+            if (((s32 (__attribute__((stdcall)) *)(u32 *))fn)(ms) >= 0 && (ms[2] << 2) > free_kb)
+                free_kb = ms[2] << 2; /* AvailablePages * 4 KiB */
         }
 #ifdef TELEM
         h7_wd_oom_recover_gated(mem_in_drill, 4u, cid, need_b, free_kb);
