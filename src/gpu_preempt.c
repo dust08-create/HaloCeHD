@@ -454,7 +454,8 @@ __attribute__((optimize("O2"))) u32 *gp_emit_epilogue(u32 *p, u32 sid)
     *p++ = 0x00040358u; *p++ = r.rs_cwrite;
     *p++ = 0x0004030Cu; *p++ = r.rs_zen;
     *p++ = 0x0004035Cu; *p++ = r.rs_zwrite;
-    *p++ = 0x00040354u; *p++ = r.rs_zfunc;
+    /* #1484: NV097_SET_DEPTH_FUNC (0x0354) valid range is 0x0200..0x0207; emitting 0 raises PGRAPH ERROR int3 @ 0x0018a760. */
+    *p++ = 0x00040354u; *p++ = ((r.rs_zfunc - 0x0200u) <= 7u) ? r.rs_zfunc : 0x0203u;
     *p++ = 0x00040304u; *p++ = r.rs_ablend;
     *p++ = 0x0004033Cu; *p++ = r.rs_atest;
     *p++ = 0x000402A8u; *p++ = r.rs_fog;
