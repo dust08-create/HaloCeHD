@@ -17,8 +17,9 @@ namespace xk::core {
 constexpr ULONG SWI_APC = 1u << APC_LEVEL, SWI_DISPATCH = 1u << DISPATCH_LEVEL;
 
 #if H720_WATCHDOG
-void WatchdogTick(ULONG Eip);    // #763 slice 2 (core/clock.cpp)
-void WatchdogServicePending();   // #763 slice 2: deferred DPC queue / ISR fallback after SendEoi + IRQL restore
+bool WatchdogTick(ULONG Eip, bool DeferredClock); // #763 / #1476 (core/clock.cpp)
+void WatchdogServicePending();                    // #763 slice 2: deferred DPC queue / ISR fallback after SendEoi + IRQL restore
+static volatile bool InClockIsr;                  // #1476 Hole B: prevents ClockInterrupt re-entry when IRQ0 stays unmasked at CLOCK_LEVEL
 #endif
 
 static volatile ULONG PendingSoftwareInterrupts;
@@ -228,17 +229,30 @@ static uint32_t s_irq_prof_depth;
 extern "C" void KiDispatchHardwareInterrupt(ULONG irq) {
     if (hardware::chipset::IsSpuriousIrq(irq)) return;
     uint32_t kp_t0 = (s_irq_prof_depth++ == 0u) ? oxos_mm_rdtsc32() : 0u;
+    KIRQL old = KiPcr.Irql;
     // The start-up watchdog (diagnostics/boot_marks.cpp) gets the interrupted eip: in the IRQ stub's frame, past this function's frame and the registers the stub saved.
+    ULONG interruptedEip = (irq == 0) ? ((PULONG)__builtin_frame_address(0) + 3)[9] : 0u;
     if (irq == 0)
-        diagnostics::BootMarkWatchdog(((PULONG)__builtin_frame_address(0) + 3)[9], KiPcr.Irql, KiPcr.PrcbData.CurrentThread == &IdleThreadObject);
+        diagnostics::BootMarkWatchdog(interruptedEip, old, KiPcr.PrcbData.CurrentThread == &IdleThreadObject);
 #if H720_WATCHDOG
-    if (irq == 0)
-        WatchdogTick(((PULONG)__builtin_frame_address(0) + 3)[9]); // #763 slice 2 (core/clock.cpp): the 8-EIP ring and the heartbeat's staleness
+    if (irq == 0) {
+        bool deferredClock = (old >= CLOCK_LEVEL) || InClockIsr;
+        bool needRecover = WatchdogTick(interruptedEip, deferredClock); // #763 / #1476: 8-EIP ring and heartbeat staleness even at IRQL >= CLOCK_LEVEL
+        if (deferredClock) {
+            hardware::chipset::SendEoi(0);
+            if (needRecover)
+                WatchdogServicePending();
+            if (--s_irq_prof_depth == 0u)
+                g_oxos_kern_prof.irq_tsc += oxos_mm_rdtsc32() - kp_t0;
+            g_oxos_kern_prof.irq_cnt++;
+            return;
+        }
+    }
 #endif
 #if XK_DEBUG_SERIAL
     // Sampler (serial builds): every 5 s, where the processor was interrupted, so a hang names its code.
     if (irq == 0 && KeTickCount % 5000 == 0) {
-        XK_SERIAL("sample: eip %08lx irql %u thread %p\n", ((PULONG)__builtin_frame_address(0) + 3)[9], (unsigned)KiPcr.Irql, KiPcr.PrcbData.CurrentThread);
+        XK_SERIAL("sample: eip %08lx irql %u thread %p\n", interruptedEip, (unsigned)KiPcr.Irql, KiPcr.PrcbData.CurrentThread);
         bool idle = KiPcr.PrcbData.CurrentThread == &IdleThreadObject;
         if (HangDumpThreadReady) {
             KeInsertQueueDpc(&HangCheckDpc, (PVOID)(ULONG)idle, nullptr);
@@ -252,7 +266,6 @@ extern "C" void KiDispatchHardwareInterrupt(ULONG irq) {
 #endif
     if (irq == 0)
         debugger::PollBreakIn((PULONG)__builtin_frame_address(0) + 3 + 9); // the interrupted eip, cs, eflags
-    KIRQL old = KiPcr.Irql;
     KIRQL level = hardware::chipset::GetIrqLevel(irq);
     KiPcr.Irql = level;
     hardware::chipset::SetIrqlMask(level);
@@ -260,9 +273,8 @@ extern "C" void KiDispatchHardwareInterrupt(ULONG irq) {
     KiPcr.PrcbData.InterruptCount++;
     if (irq < 16)
         IrqCounts[irq] = IrqCounts[irq] + 1;
-#if XK_DEBUG_SERIAL
-    // Interrupt-storm detector (serial builds): more than 5000 interrupts of one line within one clock tick (1 ms) freezes the console; log it once and mask
-    // the line, so the system and its log keep running.
+#if XK_DEBUG_SERIAL || H720_WATCHDOG
+    // Interrupt-storm detector: more than 5000 interrupts of one line within one clock tick (1 ms) freezes the console; mask the line so the watchdog keeps running (#1476 Hole E).
     if (irq) {
         static ULONG stormTick[16], stormCount[16];
         if (stormTick[irq] != KeTickCount) {
@@ -280,6 +292,10 @@ extern "C" void KiDispatchHardwareInterrupt(ULONG irq) {
     }
 #endif
 
+#if H720_WATCHDOG
+    if (irq == 0)
+        InClockIsr = true;
+#endif
     sti();
     if (irq == 0) {
         ClockInterrupt(old);
@@ -296,6 +312,10 @@ extern "C" void KiDispatchHardwareInterrupt(ULONG irq) {
         CallTitleRoutine((PVOID)obj->ServiceRoutine, obj, obj->ServiceContext);
     }
     cli();
+#if H720_WATCHDOG
+    if (irq == 0)
+        InClockIsr = false;
+#endif
 
     KiPcr.Irql = old;
     hardware::chipset::SetIrqlMask(old);
@@ -333,7 +353,14 @@ XBAPI BOOLEAN NTAPI KeConnectInterrupt(PKINTERRUPT Interrupt) {
     if (!Interrupt->Connected && level > 0 && level < 16 && !InterruptObjects[level]) {
         InterruptObjects[level] = Interrupt;
         Interrupt->Connected = TRUE;
+#if H720_WATCHDOG
+        KIRQL irqIrql = (KIRQL)Interrupt->Irql;
+        if (irqIrql >= CLOCK_LEVEL)
+            irqIrql = CLOCK_LEVEL - 1; // #1476 Hole B: never raise a device IRQ above PIT watchdog level
+        hardware::chipset::SetIrqLevel(level, irqIrql);
+#else
         hardware::chipset::SetIrqLevel(level, (KIRQL)Interrupt->Irql);
+#endif
         HalEnableSystemInterrupt(level, (KINTERRUPT_MODE)Interrupt->Mode);
         connected = TRUE;
     }

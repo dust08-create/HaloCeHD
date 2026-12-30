@@ -529,6 +529,9 @@ XBAPI LARGE_INTEGER NTAPI KeQueryPerformanceCounter();
 XBAPI LARGE_INTEGER NTAPI KeQueryPerformanceFrequency();
 namespace xk::core {
 void InitializeSystemTime();
+#if H720_WATCHDOG
+ULONG WatchdogNowTicks(); // #1476: strictly monotonic 1 kHz IRQ0 counter (never goes backwards when ClockInterrupt is deferred)
+#endif
 extern LONGLONG HandedSystemTime; // the host kernel's system time from a version 4 hand-over record (titles/kernel_from_disk.cpp); 0 = none
 void PerfCounterOverflow();
 void CalibrateStall(); // H720 probe 1b: measure the stall loop against the PM timer (clock.cpp)

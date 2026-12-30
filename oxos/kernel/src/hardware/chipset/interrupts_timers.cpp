@@ -13,7 +13,7 @@ constexpr UCHAR PIC1_VECTOR_BASE = 0x30, PIC2_VECTOR_BASE = 0x38;
 constexpr ULONG CASCADE_IRQ = 2;
 
 static USHORT DisabledMask = 0xFFFF; // IRQs not enabled through HalEnableSystemInterrupt
-static USHORT PicMask = 0xFFFF;      // value currently programmed into both PICs
+[[maybe_unused]] static USHORT PicMask = 0xFFFF;      // value currently programmed into both PICs
 static USHORT Elcr;                  // bit set = level-sensitive
 
 // Dispatch IRQL per IRQ. Defaults reproduce the reference per-IRQL PIC mask table (spec/stock/07): IRQ0 (clock) 28, IRQ8 26, IRQ12 27, the cascade never, every
@@ -24,8 +24,10 @@ static constexpr KIRQL DefaultIrqLevel[16] = {28, 25, 0xFF, 23, 22, 21, 20, 19,
 static KIRQL IrqLevel[16] = {28, 25, 0xFF, 23, 22, 21, 20, 19, 26, 17, 16, 15, 27, 13, 12, 11};
 
 static void WritePicMask(USHORT mask) {
+#if !H720_WATCHDOG
     if (mask == PicMask)
         return;
+#endif
     PicMask = mask;
     outb(PIC1_DATA, (UCHAR)mask);
     outb(PIC2_DATA, (UCHAR)(mask >> 8));
@@ -55,6 +57,10 @@ static USHORT LevelMask(KIRQL irql) {
 
 void SetIrqlMask(KIRQL irql) {
     USHORT mask = DisabledMask | LevelMask(irql);
+#if H720_WATCHDOG
+    if (!(DisabledMask & 1u))
+        mask &= ~1u; // #1476 Hole B: keep PIT IRQ0 unmasked at IRQL >= CLOCK_LEVEL; KiDispatchHardwareInterrupt defers ClockInterrupt
+#endif
     if ((mask & 0xFF00) != 0xFF00)
         mask &= ~(1u << CASCADE_IRQ); // keep the cascade open while any slave IRQ is live
     WritePicMask(mask);
@@ -123,6 +129,10 @@ XBAPI void NTAPI HalEnableSystemInterrupt(ULONG BusInterruptLevel, KINTERRUPT_MO
 }
 
 XBAPI void NTAPI HalDisableSystemInterrupt(ULONG BusInterruptLevel) {
+#if H720_WATCHDOG
+    if (BusInterruptLevel == 0)
+        return; // #1476 Hole B: never allow masking the PIT watchdog tick
+#endif
     ULONG flags = save_flags_cli();
     DisabledMask |= 1u << BusInterruptLevel;
     SetIrqlMask(KiPcr.Irql);

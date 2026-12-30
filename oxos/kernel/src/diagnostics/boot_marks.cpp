@@ -102,14 +102,15 @@ void BootMarkWatchdog(ULONG Eip, UCHAR Irql, [[maybe_unused]] bool Idle) {
             }
         }
 #if H720_PROBE1 && H720_WATCHDOG
-        else if (TitleRunning && now < 4096u && !(now & 0xFFu)) {
-            // #1476 Hole #3b: sub-4 s early-boot EIP trace every 256 ms in Cerbios-safe CMOS 0x68..0x6C.
+        else if (TitleRunning && now >= 64u && now < 4096u && !(now & 0x3Fu)) {
+            // #1476: sub-4 s early-boot EIP + IRQL|Idle trace in Cerbios-safe CMOS 0x68..0x6D (64 ms cadence).
             if (hardware::chipset::ReadCmos(0x70) != 'T')
                 TitleRunning = FALSE;
             else {
                 for (int i = 0; i < 4; i++)
                     hardware::chipset::WriteCmos((UCHAR)(0x68 + i), (UCHAR)(Eip >> (8 * i)));
-                hardware::chipset::WriteCmos(0x6C, (UCHAR)((now >> 8) & 0xFFu));
+                hardware::chipset::WriteCmos(0x6C, (UCHAR)(now >> 6));
+                hardware::chipset::WriteCmos(0x6D, (UCHAR)((Irql & 0x7Fu) | (Idle ? 0x80u : 0u)));
             }
         }
 #endif
@@ -181,6 +182,7 @@ void BootMarksDone() {
 #if H720_PROBE1 && H720_WATCHDOG
     hardware::chipset::WriteCmos(0x60, 0);
     hardware::chipset::WriteCmos(0x6C, 0);
+    hardware::chipset::WriteCmos(0x6D, 0);
 #endif
     hardware::chipset::WriteCmos(0x70, 'T');
     TitleRunning = TRUE;
@@ -196,6 +198,7 @@ XK_PERSIST H720_HANG_BLOCK H720Hang; // kept across quick reboots (in the persis
 XK_PERSIST wd_hb_t H720WdHb; // #763 slice 2 (wd_rb.h): the heartbeat block beside H7RB, kept across quick reboots like H720Hang
 XK_PERSIST ULONG H720H7Rb[4]; // #763 / #987 dedicated 16 B H7RB carrier (export 450 oxos_h7rb; never aliases wd_rb_t 448)
 XK_PERSIST UCHAR H720H7Pk[2048]; // #763 / #987 dedicated 2048 B H7PK carrier (export 451 oxos_h7pk; survives warm reboot without LaunchDataPage)
+XK_PERSIST UCHAR H720Cmos60[16]; // #1476 raw Cerbios-safe CMOS 0x60..0x6F snapshot taken at STEP_ENTRY before any clear
 #endif
 
 void BootStep(ULONG Step) {
@@ -291,6 +294,8 @@ void TakePreviousBootMarks() {
     }
     b.BootSeq++;
 #if H720_WATCHDOG
+    for (int i = 0; i < 16; i++)
+        H720Cmos60[i] = hardware::chipset::ReadCmos((UCHAR)(0x60 + i));
     WdHbBootInit(&H720WdHb); // #763 slice 2: a cold start's block is made; a quick reboot keeps a latched record for the game to take
 #endif
     UCHAR last = hardware::chipset::ReadCmos(0x70);

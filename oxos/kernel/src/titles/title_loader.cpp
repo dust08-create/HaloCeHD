@@ -712,6 +712,33 @@ static bool LoadBootVideoPlayer(ULONG Place) {
     return true;
 }
 
+#if H720_PROBE1 && H720_WATCHDOG
+// Flush a sealed 1536 B H7PK packet directly to <game_folder>\h720dev\crash\CRASH.BIN right before
+// launching the fallback/relaunch title so the crash dump survives even if default.xbe swaps kernels
+// (wiping .persist) or is a release build without a dev crash flusher (#1476).
+static void WdFlushPendingCrashFile(const char *folderPath, ULONG folderLen) {
+    const ULONG *hdr = (const ULONG *)diagnostics::H720H7Pk;
+    if (hdr[0] != 0x4B503748u || hdr[2] != 1536u || !folderPath || !folderLen || folderLen + 32u >= 192u)
+        return;
+    CHAR p[192];
+    memcpy(p, folderPath, folderLen);
+    static const char suffix[] = "\\h720dev\\crash\\CRASH.BIN";
+    memcpy(p + folderLen, suffix, sizeof(suffix));
+    OBJECT_STRING s = {(USHORT)(folderLen + sizeof(suffix) - 1), (USHORT)(folderLen + sizeof(suffix)), p};
+    OBJECT_ATTRIBUTES oa = {nullptr, &s, OBJ_CASE_INSENSITIVE};
+    IO_STATUS_BLOCK iosb;
+    HANDLE h = nullptr;
+    NTSTATUS st = NtCreateFile(&h, GENERIC_WRITE | SYNCHRONIZE, &oa, &iosb, nullptr,
+                               FILE_ATTRIBUTE_NORMAL, 0, FILE_OVERWRITE_IF,
+                               FILE_SYNCHRONOUS_IO_NONALERT | FILE_NON_DIRECTORY_FILE);
+    if (NT_SUCCESS(st) && h) {
+        LARGE_INTEGER off = {};
+        NtWriteFile(h, nullptr, nullptr, nullptr, &iosb, diagnostics::H720H7Pk + 0x10, 1536u, &off);
+        NtClose(h);
+    }
+}
+#endif
+
 // §2. Returns with TitleLaunched set once an image is loaded (or does not return).
 static void LaunchTitle(ULONG Reason) {
     NTSTATUS status;
@@ -740,15 +767,19 @@ static void LaunchTitle(ULONG Reason) {
         ULONG lastStage = (diagnostics::H720H7Rb[0] == WD_RB_MAGIC)
             ? (diagnostics::H720H7Rb[2] >> 16) : diagnostics::H720WdRb.stage;
         if (wd_should_fallback_default(wdPath, &diagnostics::H720WdRb, lastStage)) {
-            // #1476 Hole #2: broken scratch XBE failed early or hit max fails -> fall back to default.xbe (keeps H7PK/CRASH.BIN).
+            // #1476 Hole #2: broken scratch XBE failed early or hit max fails -> fall back to default.xbe and flush CRASH.BIN
+            // AFTER LoadFromFolder() sets H720Game.GamePart (level-2 write guard).
             if (diagnostics::WdFallbackPath(wdPath, sizeof(wdPath), &folder) &&
                 NT_SUCCESS(LoadFromFolder(wdPath, folder, true))) {
+                WdFlushPendingCrashFile(wdPath, folder);
                 TitleLaunched = 3;
                 return;
             }
         }
         status = LoadFromFolder(wdPath, folder, true);
         if (NT_SUCCESS(status)) {
+            if (folder)
+                WdFlushPendingCrashFile(wdPath, folder);
             TitleLaunched = 3;
             return;
         }

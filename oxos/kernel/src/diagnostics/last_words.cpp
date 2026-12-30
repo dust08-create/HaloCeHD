@@ -125,7 +125,7 @@ void WdArmForTitle() {
     ULONG flags = save_flags_cli();
     // #1476 Hole #1: arm H7HB immediately with 12 s LOAD limit before CallTitleEntry()
     // and clear stale WD_HB_F_LATCHED (WdBuildFullPacket already saved prior hang in H7PK).
-    WdHbArmEarly(&H720WdHb, KeTickCount, (wd_u32)(ULONG)KeGetCurrentThread(), 1);
+    WdHbArmEarly(&H720WdHb, core::WatchdogNowTicks(), (wd_u32)(ULONG)KeGetCurrentThread(), 1);
     restore_flags(flags);
 }
 
