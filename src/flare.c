@@ -264,21 +264,26 @@ FLR_NOSSE void flr_batch_end(void)
 }
 
 #ifndef H7_FLARE_HOSTTEST
-/* #1459: C entry points migrated out of src/asm/40_gpu_timing.asm (flr_update_hook / flr_issue_wrap). */
+extern void osh_gmark_now(void); /* gpu_markers.c (#1455): splits 0x5B710 object shadows out of GM_FLR */
+/* #1455/#1459: C entry points migrated out of src/asm/40_gpu_timing.asm (flr_update_hook / flr_issue_wrap). */
 FLR_NOSSE void flr_update_entry(void)
 {
     uintptr_t fn = flr_async_on ? (uintptr_t)flr_update : 0x00060460u;
     ((void (*)(void))fn)();
 }
 
+/* Runs 0x060560 lens-flare queries inside GM_FLR, then stamps GM_OSH_SLOT0 right before
+ * render_window's conditional CALL 0x5B710 (@0x5D512, gated on [0x1F869C] != 0) so
+ * [GM_FLR..osh_ts] measures pure lens flares and [osh_ts..GM_LGT] measures pure object shadows. */
 FLR_NOSSE void flr_issue_entry(void)
 {
     u32 on = flr_async_on;
     if (on) flr_batch_begin();
     ((void (*)(void))0x00060560u)();
     if (on) flr_batch_end();
+    if (*(volatile const u8 *)0x001F869Cu != 0u)
+        osh_gmark_now();
 }
-
 /* Stock 0x637A0 (q_flare_project): EDX = pos, stdcall (float radius, float ctr[3], float half[2]), ret 12.
  * Uses an explicit args[] pointer so pushl operands are never %esp-relative under -fomit-frame-pointer. */
 static __attribute__((noinline)) u32 flr_project(const float *pos, float radius, float ctr[3], float half[2])

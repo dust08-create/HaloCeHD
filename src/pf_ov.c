@@ -41,8 +41,8 @@ u8 ov_rel;                                                /* dev --dbg-stats ima
 #else
 #define OV_TEXT_N 2048u                                   /* release (incl. --dbg-stats): <= 13 lines (~1,100 wchars), 2048 keeps ~2x headroom */
 #endif
-#define OV_PH 25u                                         /* 40_gpu_timing.asm GM_PH: fine GPU phases; the CPU / GPU sums have GM_PH + 3 slots (UPSC / IDLE / CULL: PF_GPH_N) */
-_Static_assert(OV_PH + 3u == PF_GPH_N && OV_PH + 0u == PF_GPH_UPSC && OV_PH + 1u == PF_GPH_IDLE && OV_PH + 2u == PF_GPH_CULL, "pf_ov.c: GPU_PHASE slots");
+#define OV_PH 25u                                         /* 40_gpu_timing.asm GM_PH: fine GPU phases; the CPU / GPU sums have GM_PH + 5 slots (UPSC / IDLE / CULL / OSH / GEAA: PF_GPH_N) */
+_Static_assert(OV_PH + 5u == PF_GPH_N && OV_PH + 0u == PF_GPH_UPSC && OV_PH + 1u == PF_GPH_IDLE && OV_PH + 2u == PF_GPH_CULL && OV_PH + 3u == PF_GPH_OSH && OV_PH + 4u == PF_GPH_GEAA, "pf_ov.c: GPU_PHASE slots");
 
 /* the asm-owned variables, in the order of stats_build's table (61_stats.asm stats_build.src) */
 enum {
@@ -96,9 +96,9 @@ static u32 ov_avg(u32 sum, u32 k, u32 n) { return k ? sum / k / n : 0u; }   /* .
 static u32 ov_gg_us = 0xFFFFFFFFu;                       /* the GEAA GPU span of the last second, us (line 2 of the old page; a dev detail of the new one): set by ov_line2 before it clears the sums, none = 0xFFFFFFFF */
 /* GCC pads every array of 32 B or more to 32 B on x86 unless an alignment is stated (as ui_opts.c): the arrays below ask for
  * their element alignment only; none of them is touched by an aligned SSE load or store. */
-static const char *const ov_fine[] __attribute__((aligned(4))) = {                    /* names of the fine phases 5..21 (LIT / BSPN / FX detail lines) */
-    "FLARE ", "  LIGHTS ", "  DEC1 ", "  ENVSHD ", "  DEC2 ", "  SPEC ", "SPLM ", "  RMASK ", "  MIRR ", "  REFL ", "  TRS ", "  FOG ",
-    "PRE ", "  TR1 ", "  WATER ", "  TR2 ", "  PFOG " };
+static const char *const ov_fine[] __attribute__((aligned(4))) = {                    /* names of the fine phases 5..21 (FLR / LIT / WLDN / FX detail lines) */
+    "FLR ", "  LGT ", "  DEC1 ", "  DIFF ", "  DEC2 ", "  SPEC ", "SPLM ", "  RMASK ", "  BMIRR ", "  REFL ", "  TRS ", "  FOG ",
+    "FXP ", "  TR1 ", "  DETOBJ ", "  TR2 ", "  PFOG " };
 /* ---- the GEAA counters line (was stats_seam_line; FULL, GEAA on) ------------------------------------------------------------------------- */
 static u16 *ov_seam_line(u16 *d)
 {
@@ -273,10 +273,12 @@ static u16 *ov_xcrswap_fmt(u16 *d, const oxos_kern_prof_t *kp)
 }
 #endif
 #if defined(TELEM) || defined(DBG_STATS)
-static u16 *ov_ph_head(u16 *d, const u32 *a, const char *nm)   /* the GPU phase columns PRE .. GLOW (the release line 3 and the --dbg-stats phase lines) */
+static u16 *ov_ph_head(u16 *d, const u32 *a, const char *nm)   /* #1455: explicit 1:1 profiler phase columns CLR .. SCOPE (no PRE collapsing; GEAA split out of SUN) */
 {
     static const struct { const char *nm; u8 first, cnt; } col[] __attribute__((aligned(4))) = {
-        { 0, 0, 3 }, { " OBJ ", 3, 1 }, { " WLD1 ", 4, 1 }, { " LIT ", 5, 6 }, { " WLDN ", 11, 6 }, { " FX ", 17, 5 }, { " GLOW ", 22, 2 } };
+        { 0, 0, 1 }, { " SKY ", 1, 1 }, { " PREP ", 2, 1 }, { " OBJ ", 3, 1 }, { " BSP1 ", 4, 1 },
+        { " FLR ", 5, 1 }, { " SHD ", PF_GPH_OSH, 1 }, { " LIT ", 6, 5 }, { " WLDN ", 11, 6 }, { " FX ", 17, 5 },
+        { " SUN ", 22, 1 }, { " GEAA ", PF_GPH_GEAA, 1 }, { " SCOPE ", 23, 1 } };
     u32 i;
     for (i = 0; i < sizeof col / sizeof col[0]; i++) d = ov_ph(d, a, col[i].nm ? col[i].nm : nm, col[i].first, col[i].cnt);
     return d;
@@ -336,21 +338,22 @@ static u16 *ov_n_l2(u16 *d)                               /* CPU: total, work bu
     return d;
 }
 /* OV_STARVE_PH_BEGIN (tools/hosttest/res_1080i_field_test.go compiles this block directly) */
-static const char *ov_starve_ph(u32 wk)                     /* #1225/#1453: coarse phase bucket name of worst GPU starve gap (pf_gi_wk) */
+static const char *ov_starve_ph(u32 wk)                     /* #1225/#1453/#1455: exact profiler phase bucket name of worst GPU starve gap (pf_gi_wk) */
 {
-    if (wk == 0xFEu) return "IFRM";
-    if (wk == 0xFFu) return "LIM";
-    if (wk < 3u) return "PRE";
-    if (wk == 3u) return "OBJ";
-    if (wk == 4u) return "WLD1";
-    if (wk < 11u) return "LIT";
-    if (wk < 17u) return "WLDN";
-    if (wk < 22u) return "FX";
-    if (wk < 24u) return "GLOW";
-    if (wk == 24u) return "HUD";
-    return 0;
+    static const char *const k_starve_nm[30] __attribute__((aligned(4))) = {
+        "CLR", "SKY", "PREP", "OBJ", "BSP1", "FLR",
+        "LIT", "LIT", "LIT", "LIT", "LIT",
+        "WLDN", "WLDN", "WLDN", "WLDN", "WLDN", "WLDN",
+        "FX", "FX", "FX", "FX", "FX",
+        "SUN", "SCOPE", "HUD",
+        0, 0, 0,
+        "SHD", "GEAA"
+    };
+    if (wk < 30u) return k_starve_nm[wk];
+    return wk == 0xFEu ? "IFRM" : wk == 0xFFu ? "LIM" : 0;
 }
 /* OV_STARVE_PH_END */
+_Static_assert(PF_GPH_N == 30u, "pf_ov.c: ov_starve_ph table size");
 static u16 *ov_starve_tag(u16 *d)
 {
     const char *nm;
@@ -359,21 +362,41 @@ static u16 *ov_starve_tag(u16 *d)
     }
     return d;
 }
-/* #1349/#1286: inline subcategories under owning parent phases (wrapped by ov_wrap), label phase 5 FLR and phase 8 DIFF,
- * and never hide zero-value stats (always show LGT/FLR/DIFF/DEC, MIRR, CULL, TFILT). */
+/* #1349/#1286/#1455: display every profiler phase 1:1 with zero PRE collapsing and subsections in ()
+ * (wrapped cleanly by ov_wrap within st_x1): CLR, SKY, PREP, OBJ, BSP1, FLR (0x60560 only), SHD (0x5B710 only),
+ * LIT (LGT/DEC1/DIFF/DEC2/SPEC), WLDN (SPLM/RMASK/BMIRR/REFL/TRS/FOG), MIRR, FX (FXP/TR1/DETOBJ/TR2/PFOG),
+ * POST (SUN/GEAA/SCOPE), HUD, PRES, CULL, TFILT | STARVE/PACE/FLIP. */
 static u16 *ov_n_l3(u16 *d)
 {
     const u32 *a = pf_wph_us;
     d = pf_put(d, OV_EST ? "GPU EST " : "GPU "); d = ov_gms(d, OV_W(GPU_BUSY)); d = pf_put(d, " =");
-    d = ov_ph(d, a, " PRE ", 0, 3); d = ov_ph(d, a, " OBJ ", 3, 1); d = ov_ph(d, a, " WLD1 ", 4, 1);
-    d = ov_ph(d, a, " LIT ", 5, 6);
-    d = pf_put(d, " (LGT "); d = ov_gms(d, a[6] + a[10]);
-    d = pf_put(d, " FLR "); d = ov_gms(d, a[5]);
+    d = ov_ph(d, a, " CLR ", 0, 1); d = ov_ph(d, a, " SKY ", 1, 1); d = ov_ph(d, a, " PREP ", 2, 1);
+    d = ov_ph(d, a, " OBJ ", 3, 1); d = ov_ph(d, a, " BSP1 ", 4, 1);
+    d = ov_ph(d, a, " FLR ", 5, 1); d = ov_ph(d, a, " SHD ", PF_GPH_OSH, 1);
+    d = ov_ph(d, a, " LIT ", 6, 5);
+    d = pf_put(d, " (LGT "); d = ov_gms(d, a[6]);
+    d = pf_put(d, " DEC1 "); d = ov_gms(d, a[7]);
     d = pf_put(d, " DIFF "); d = ov_gms(d, a[8]);
-    d = pf_put(d, " DEC "); d = ov_gms(d, a[7] + a[9]); *d++ = ')';
+    d = pf_put(d, " DEC2 "); d = ov_gms(d, a[9]);
+    d = pf_put(d, " SPEC "); d = ov_gms(d, a[10]); *d++ = ')';
     d = ov_ph(d, a, " WLDN ", 11, 6);
-    d = pf_put(d, " (MIRR "); d = ov_gms(d, pf_mean[PQ_GPU_MIRR]); *d++ = ')';
-    d = ov_ph(d, a, " FX ", 17, 5); d = ov_ph(d, a, " GLOW ", 22, 2);
+    d = pf_put(d, " (SPLM "); d = ov_gms(d, a[11]);
+    d = pf_put(d, " RMASK "); d = ov_gms(d, a[12]);
+    d = pf_put(d, " BMIRR "); d = ov_gms(d, a[13]);
+    d = pf_put(d, " REFL "); d = ov_gms(d, a[14]);
+    d = pf_put(d, " TRS "); d = ov_gms(d, a[15]);
+    d = pf_put(d, " FOG "); d = ov_gms(d, a[16]); *d++ = ')';
+    d = pf_put(d, " MIRR "); d = ov_gms(d, pf_mean[PQ_GPU_MIRR]);
+    d = ov_ph(d, a, " FX ", 17, 5);
+    d = pf_put(d, " (FXP "); d = ov_gms(d, a[17]);
+    d = pf_put(d, " TR1 "); d = ov_gms(d, a[18]);
+    d = pf_put(d, " DETOBJ "); d = ov_gms(d, a[19]);
+    d = pf_put(d, " TR2 "); d = ov_gms(d, a[20]);
+    d = pf_put(d, " PFOG "); d = ov_gms(d, a[21]); *d++ = ')';
+    d = pf_put(d, " POST "); d = ov_gms(d, a[22] + a[PF_GPH_GEAA] + a[23]);
+    d = pf_put(d, " (SUN "); d = ov_gms(d, a[22]);
+    d = pf_put(d, " GEAA "); d = ov_gms(d, a[PF_GPH_GEAA]);
+    d = pf_put(d, " SCOPE "); d = ov_gms(d, a[23]); *d++ = ')';
     d = ov_ph(d, a, " HUD ", 24, 1);
     d = pf_put(d, " PRES "); d = ov_gms(d, a[OV_PH] + pf_gpp);
     d = pf_put(d, " CULL "); d = ov_gms(d, pf_mean[PQ_CULL_GPU]);
@@ -421,9 +444,9 @@ static u16 *ov_phs(u16 *d, const u32 *a, const char *nm)  /* the columns of the 
     d = ov_ph(d, a, " UPSC ", OV_PH, 1);
     return ov_ph(d, a, " HUD ", 24, 1);
 }
-static u16 *ov_d_gpu(u16 *d)                               /* the GPU phases (GM_* of 40_gpu_timing.asm: PRE = CLR SKY PREP, GLOW with SCOPE) */
+static u16 *ov_d_gpu(u16 *d)                               /* the GPU phases (GM_* of 40_gpu_timing.asm: explicit CLR SKY PREP .. GLOW) */
 {
-    d = ov_phs(d, pf_wph_us, "GPU PRE ");
+    d = ov_phs(d, pf_wph_us, "GPU CLR ");
     if (pf_mean[PQ_GPU_MIRR] >= 50u) { d = pf_put(d, " MIRR "); d = ov_gms(d, pf_mean[PQ_GPU_MIRR]); }
     if (pf_mean[PQ_CULL_GPU]) { d = pf_put(d, " CULL "); d = ov_gms(d, pf_mean[PQ_CULL_GPU]); }
     *d++ = 0;
@@ -472,12 +495,13 @@ static u16 *ov_n_detail(u16 *d)                           /* dev detail lines: t
     d = pf_put(d, "LIT "); { u32 i; for (i = 0; i < 6u; i++) d = ov_gms(pf_put(d, ov_fine[i]), pf_wph_us[5u + i]); } *d++ = 0;
     d = pf_put(d, "WLDN "); { u32 i; for (i = 0; i < 6u; i++) d = ov_gms(pf_put(d, ov_fine[6u + i]), pf_wph_us[11u + i]); } *d++ = 0;
     d = pf_put(d, "FX "); { u32 i; for (i = 0; i < 5u; i++) d = ov_gms(pf_put(d, ov_fine[12u + i]), pf_wph_us[17u + i]); } *d++ = 0;
-    /* #6/#1225/#1286 LIT pass visibility: phase 5 FLR (GM_FLR 0x60560 flare queries + render_object_shadows 0x5B710) vs phase 8 DIFF (GM_SHD 0x758E0 diffuse+detail pass) */
-    d = pf_put(d, "LIT FLR "); d = ov_gms(d, pf_wph_us[5u]);
+    /* #6/#1225/#1286/#1455 pass visibility: phase 5 pure FLR (0x60560) vs PF_GPH_OSH SHD (0x5B710) vs phase 8 DIFF (0x758E0) */
+    d = pf_put(d, "FLR "); d = ov_gms(d, pf_wph_us[5u]);
+    d = pf_put(d, "  SHD "); d = ov_gms(d, pf_wph_us[PF_GPH_OSH]);
     d = pf_put(d, "  DIFF "); d = ov_gms(d, pf_wph_us[8u]);
     d = ov_sl(d, "  CUL ", occ_last.shdocc);
     *d++ = 0;
-    d = ov_phs(d, pf_wph_cpu, "CPU PH PRE "); *d++ = 0;                /* (the CPU the render submission spent in each GPU phase: the old CPU line; its CULL column was the XS bracket, which read high: CULL is line 4) */
+    d = ov_phs(d, pf_wph_cpu, "CPU PH CLR "); *d++ = 0;                /* (the CPU the render submission spent in each GPU phase: explicit CLR SKY PREP .. HUD) */
     d = ov_seam_line(d);
     n = OV_U32(OVS_LSC_N);                                  /* light scissor / light triangle clip / cone counters */
     d = ov_sl(d, "OPTS LSC ", n); *d++ = ' '; d = ov_dec(d, n ? OV_U32(OVS_LSC_C) / n : 0u); *d++ = '%';

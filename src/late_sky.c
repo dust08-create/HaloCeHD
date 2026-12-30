@@ -45,6 +45,9 @@
 #define LSKY_FLAG_2E352A          (*(volatile u8 *)0x2E352Au)
 #define LSKY_VSM_DST              ((u32 *)&g_vsm[0][0])
 #define LSKY_SET_VSC(rows)        gpu_vsc_set(-96, (rows), 8u)
+#define LSKY_CALL_STOCK_SKY()     ((void (*)(void))0x0017FCC0u)()
+#define LSKY_CLRFIX()             do { if (gown_clr_pend) (void)gown_clrfix(); } while (0)
+#define LSKY_MARK_LATE()          lsky_gmark_now()
 #endif
 
 enum {
@@ -188,6 +191,35 @@ void late_sky_vp_pop(void)
     LSKY_SET_VSC(LSKY_VSM_DST);
 }
 
+/* #1455: Phase 1 entry (replaces 40_gpu_timing.asm gm_sky_wrap + 41_clear.asm clr_fix).
+ * Stock/fallback clears BEFORE early skybox; deferred late skybox runs 0x17FCC0 for anim/lights
+ * first, then clears only culler-open tiles via gown_clrfix(). */
+void late_sky_early_pass(void)
+{
+    late_sky_begin_early();
+    if (!g_late_sky_pend) {
+        LSKY_CLRFIX();
+        LSKY_CALL_STOCK_SKY();
+        late_sky_end_early();
+        return;
+    }
+    LSKY_CALL_STOCK_SKY();
+    late_sky_end_early();
+    LSKY_CLRFIX();
+}
+
+/* #1455: Phase 2 entry (replaces inline ASM late_sky_draw + 49_gpu_markers.asm lsky_gmark).
+ * Runs in gm_bsp1e after occ_cull and strictly before GM_FLR / flr_issue_entry: stamps
+ * GM_LSKY_SLOT0 via lsky_gmark_now() so [lsky_ts..GM_FLR] books cleanly into GM_SKY (PRE). */
+void late_sky_draw(void)
+{
+    if (!g_late_sky_drawn || !g_late_sky_pend) return;
+    LSKY_MARK_LATE();
+    if (!late_sky_begin_late()) return;
+    LSKY_CALL_STOCK_SKY();
+    late_sky_end_late();
+}
+
 #ifndef H7_LATE_SKY_HOSTTEST
 /* #55 Wave 2A: retired src/asm/46_sky.asm trampolines into owning late_sky.c. */
 __asm__(".text\n"
@@ -211,18 +243,6 @@ __asm__(".text\n"
         "2:  jmp  0x0A26B0\n"
         "3:  movb $1, g_late_sky_drawn\n"
         "    ret  $0x2C\n"
-        ".globl late_sky_draw\n"
-        "late_sky_draw:\n"
-        "    cmpb $0, g_late_sky_drawn\n"
-        "    je   5f\n"
-        "    pushal\n"
-        "    call late_sky_begin_late\n"
-        "    testl %eax, %eax\n"
-        "    jz   4f\n"
-        "    call 0x17FCC0\n"
-        "    call late_sky_end_late\n"
-        "4:  popal\n"
-        "5:  ret\n"
         ".globl sky_zenable_hook\n"
         "sky_zenable_hook:\n"
         "    cmpb $2, g_late_sky_mode\n"
