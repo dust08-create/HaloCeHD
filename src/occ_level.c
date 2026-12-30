@@ -114,6 +114,14 @@ static __attribute__((unused)) void occ_level_mem_release(void)
     occ_rbc = 0; occ_vt_tab = 0; occ_rbc_aux = 0; occ_ch_pool = 0; occ_tv_pool = 0;
     occ_rbc_aux_b = 0; occ_ch_cap = 0; occ_tv_cap = 0; ch_used = 0; tv_used = 0; rbc_ib = 0;
 }
+static u32 rbc_frame_seen;
+static u32 occ_rbc_live_need(u32 seen)
+{
+    u32 need;
+    if (!seen) return 0u;
+    need = seen * 2u * (u32)sizeof(struct rbox) + 4096u * 8u;
+    return need > (152u << 10) ? (152u << 10) : need;
+}
 static void occ_level_mem_init(void)
 {
     if (!occ_rbc) {
@@ -127,7 +135,10 @@ static void occ_level_mem_init(void)
             .pf_stage = PQ_CULL_RBC_MISS, .domain = MEM_DOM_CPU_CACHE, .base_prio = 140u, .reserved = { 0, 0, 0 }
         };
         (void)mem_bind_client(&occ_h_rbc, &d);
-    } else (void)mem_need(&occ_h_rbc, occ_h_rbc.granted_bytes);
+    } else {
+        (void)mem_need(&occ_h_rbc, occ_rbc_live_need(rbc_frame_seen));
+        rbc_frame_seen = 0u;
+    }
     if (!occ_rbc_aux) {
         static const mem_client_desc_t d = {
             .contract = {
@@ -293,6 +304,7 @@ static struct rbox *range_box(const struct range *g)
     const u16 *ix = g->idx;
     u32 i, nt = g->ntri > 20000 ? 20000 : g->ntri, hit, fp;
     struct rbox *e = range_slot(g, &hit, &fp), *ret = 0;
+    rbc_frame_seen++;
     if (!e) return 0;
     if (hit) return (e->ok & 1u) ? e : 0;
     u32 mt0 = PF_T0(CULL_RBC_MISS);

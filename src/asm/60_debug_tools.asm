@@ -225,15 +225,6 @@ dbg_present_tick:
     inc     ecx
     jmp     .pad
 .shot:
-    cmp     dword [g_dyn_test], 0         ; A/B pair across levels
-    je      .plain
-    cmp     dword [g_res_cur], 6          ; DYN_MODE
-    jne     .plain
-    cmp     dword [g_dyn_tcount], 0       ; previous pair still pending
-    jne     .nopad
-    call    dyn_test_shot
-    jmp     .nopad
-.plain:
 %ifdef PLAYTEST
     call    pt_snapshot                   ; the screenshot action is the bug snapshot
 %else
@@ -916,9 +907,6 @@ ini_save:
     movzx   eax, word [g_shot_custom]
     call    ini_kv
     ; cpu_slow is boot-only; drop even an explicit line on save.
-    mov     esi, k_dyn_test               ; ini-only dynamic-res A/B test
-    mov     eax, [g_dyn_test]
-    call    ini_kv
     mov     esi, k_shot_max               ; ini-only screenshot count limit (kept across saves)
     mov     eax, [OCC_ss_shot_max]
     call    ini_kv
@@ -1064,17 +1052,6 @@ ini_extra_load:
     mov     [g_slow_pm], eax
 .not:pop    esi
 %endif
-    ; dyn_test=<0/1> (ini only)
-    push    esi
-    mov     edi, k_dyn_test
-    call    ini_key
-    jnc     .no3
-    movzx   eax, byte [esi]
-    sub     eax, '0'
-    cmp     eax, 9
-    ja      .no3
-    mov     [g_dyn_test], eax
-.no3:pop    esi
     ; shot_max=<1..9999> (ini only, ): screenshots kept in D:\screenshots (default 250)
     mov     edi, k_shot_max
     call    ini_num_key
@@ -1164,7 +1141,6 @@ k_bug_max:     db 'bug_max', 0
 k_geaa_debug:  db 'geaa_debug', 0
 %endif
 k_shot_custom: db 'screenshot_custom', 0
-k_dyn_test:    db 'dyn_test', 0
 
 ; str_copy: ESI -> EDI (no terminator copied), EDI advanced
 str_copy:

@@ -401,7 +401,7 @@ telem_file_tick:
     popad
     TL_AT   0
 .ns:cmp     byte [OCC_telem_apply_req], 0     ; PC cmd 14: the PC poked set_* bytes -> apply them
-    je      .na                               ; like the menu's Accept (resolution / AA / dynres / fps ...)
+    je      .na                               ; like the menu's Accept (resolution / AA / fps ...)
     mov     byte [OCC_telem_apply_req], 0
     TL_AT   8
     pushad

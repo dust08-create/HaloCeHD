@@ -166,9 +166,9 @@ func TestIniKeyCaps(t *testing.T) {
 	// the value count of each key's list (release: no DEV stats level); the AA rows one more (ini 10 loads as GEAA); 0 = not a registry key
 	cases := map[string]string{
 		"rm3_menu": "4", "rm3_mp": "4", "msaa_menu": "11", "msaa_sp": "11", "debug_stats": "3", "screenshot_keys": "4",
-		"vsyn3_menu": "3", "fps_mp": "2", "dynres_sp": "2", "dynres_max": "5", "dynres_min": "9",
+		"vsyn3_menu": "3", "fps_mp": "2",
 		"aniso": "4", "tfilt": "3",
-		"dynres_menu": "2", "disk_speed": "7", "disk_try": "2",
+		"disk_speed": "7", "disk_try": "2",
 		"fan_floor": "9", "temp_cpu": "5", "temp_board": "5", "temp_hdd": "5",
 		"res_menu": "0", "wide_filter": "0", "texture_filter_sp": "0", "occlusion_culling": "0",
 		"vsync_menu": "0", "res_men": "0", "res_menu_": "0", "RES_MENU": "0", "disk_slow": "0", "sum": "0", "": "0",
@@ -207,8 +207,8 @@ func TestIniText(t *testing.T) {
 		{"cut in the middle of a value", []byte("rm3_menu=1\r\nfps_sp="), "2 19|rm3_menu=1"},
 		{"empty file", nil, "2 0"},
 		{"an older file without the trailer", []byte("res_menu=3\nfps_sp=1\n"), "2 20|rm3_menu=1|fps_sp=1"},
-		{"values past the list", []byte("res_menu=6\nres_sp=4\nmsaa_menu=10\nmsaa_mp=11\nvsyn3_sp=3\ndebug_stats=3\ndisk_speed=7\ndisk_try=2\ndynres_min=8\n"),
-			"2 106|rm3_sp=2|msaa_menu=10|dynres_min=8"},
+		{"values past the list", []byte("res_menu=6\nres_sp=4\nmsaa_menu=10\nmsaa_mp=11\nvsyn3_sp=3\ndebug_stats=3\ndisk_speed=7\ndisk_try=2\n"),
+			"2 93|rm3_sp=2|msaa_menu=10"},
 		{"numbers too long or wrapping", []byte("res_menu=9999999999\nres_sp=000000003\nres_mp=4294967299\n"), "2 55|rm3_sp=000000001"},
 		{"keys the registry does not know are left to their readers", []byte("disk_slow=2\nfoo=7\n"), "2 18|disk_slow=2|foo=7"},
 		{"a repeated key: the last line wins", []byte("res_menu=1\nfps_sp=1\nres_menu=4\n"), "2 31|fps_sp=1|rm3_menu=2"},

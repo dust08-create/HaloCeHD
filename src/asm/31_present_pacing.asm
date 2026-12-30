@@ -155,7 +155,6 @@ present_hook:
     js      .x
     call    res_switch
 .x: call    tsc_calibrate                 ; CPU clock measured from boot on
-    call    dyn_tick                      ; dynamic resolution controller
     call    sync_screen_alias
     call    loading_override_present
     call    dbg_present_tick              ; screenshot / ini save / stats (PART 4)
@@ -337,17 +336,18 @@ ip_render_wrap:
 ALIGN 4
 ip_ret:          dd 0
 
-; per-frame profiler tick (dbg_present_tick): brackets pf_frame_tick with occ_xsave /
-; occ_xrest and forwards any requested dynamic-resolution height to dyn_set_level.
+; per-frame profiler tick (dbg_present_tick): brackets pf_frame_tick with occ_xsave / occ_xrest
+g_tsc_per_us equ OCC_pf_tsc_us            ; single C time base pf_tsc_us (src/pf.c)
+tsc_calibrate:
+    pushad
+    call    OCC_pf_cal_tick
+    popad
+    ret
+
 pf_tick:
     pushad
     call    occ_xsave
     call    OCC_pf_frame_tick
-    push    eax
     call    occ_xrest
-    pop     eax
-    test    eax, eax
-    js      .x
-    call    dyn_set_level                 ; EAX = height (clamps; no D3D reset)
-.x: popad
+    popad
     ret

@@ -32,7 +32,7 @@ _Static_assert(sizeof(tfl_rung_t) == 4u, "tfl_rung_t must be 4 bytes");
 /* #1393: 5 resolution aspect/pixel-shape buckets (keyed on g_res_cur, never g_res_H == 540!) */
 #define TFL_RB_480P        0u /* mode 0: 640x480 4:3 */
 #define TFL_RB_480P_ANA    1u /* modes 1,5: 640x480 16:9 anamorphic */
-#define TFL_RB_720P_PROG   2u /* modes 2,3,6: 480P WIDE / 720P / DYN square-px */
+#define TFL_RB_720P_PROG   2u /* modes 2,3: 480P WIDE / 720P square-px */
 #define TFL_RB_1080I_FULL  3u /* mode 4: 1920x1080 interlaced */
 #define TFL_RB_1080I_FIELD 4u /* modes 7,8: 1920x540 @ 60Hz (2:1 non-square px) + 1080F UI */
 #define TFL_RB_COUNT       5u
@@ -42,7 +42,7 @@ _Static_assert(sizeof(tfl_rung_t) == 4u, "tfl_rung_t must be 4 bytes");
 #define TFL_CLS_ATEST      1u /* Alpha-tested grates / foliage (worst 30 Hz interline twitter) */
 #define TFL_CLS_S0_COUNT   2u
 
-/* Branchless 16-entry LUT covering g_res_cur & 15u (mode 7 & 8 = 1080I_FIELD, DynRes 6 = 720P_PROG; 0 dead branches) */
+/* Branchless 16-entry LUT covering g_res_cur & 15u (mode 7 & 8 = 1080I_FIELD; 0 dead branches) */
 static const tfl_u8 g_tfl_res_lut[16] = {
     TFL_RB_480P,        /* 0: 480P */
     TFL_RB_480P_ANA,    /* 1: 480P ANA */
@@ -50,7 +50,7 @@ static const tfl_u8 g_tfl_res_lut[16] = {
     TFL_RB_720P_PROG,   /* 3: 720P */
     TFL_RB_1080I_FULL,  /* 4: 1080I FULL */
     TFL_RB_480P_ANA,    /* 5: ANA UI */
-    TFL_RB_720P_PROG,   /* 6: DYN */
+    TFL_RB_720P_PROG,   /* 6: reserved (720P) */
     TFL_RB_1080I_FIELD, /* 7: 1080I FIELD */
     TFL_RB_1080I_FIELD, /* 8: 1080I FIELD UI */
     TFL_RB_720P_PROG, TFL_RB_720P_PROG, TFL_RB_720P_PROG,

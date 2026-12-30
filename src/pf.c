@@ -70,7 +70,6 @@ void seam_post(u32 W, u32 H, u32 gcal, u32 vis);
 void pt_frame(u32 frame_us, u32 cpu_us, u32 gpu_us); /* playtest.c */
 #endif
 #ifdef TELEM
-extern u32 g_dyn_H, g_dyn_force;                     /* dyn_res.c */
 static void telem_frame(u32, u32, u32, u32, u32, u32);
 static void telem_window(void);
 #endif
@@ -159,7 +158,7 @@ void pf_cal_boot(void)
     if (r) { pf_tsc_us = r; pf_cal_ok = 1; }
 }
 /* the fallback (was asm tsc_calibrate, same rules): cycles per us from the kernel tick (ms, the PIT clock interrupt: CPU-speed independent) over 1 to 2.5 s, accepted 300..4000;
- * a longer gap restarts it (the TSC low dword wraps in 3 s at 1.4 GHz). Called from the present hook and dyn_tick through the asm wrapper; it does nothing when the boot measurement worked. */
+ * a longer gap restarts it (the TSC low dword wraps in 3 s at 1.4 GHz). Called from the present hook through the asm wrapper; it does nothing when the boot measurement worked. */
 void pf_cal_tick(void)
 {
     static u32 t0, c0;
@@ -630,14 +629,14 @@ PF_CO static void pf_window(void)
 /* Per-frame profiler tick (called from dbg_present_tick via pf_tick trampoline).
  * Measures frame_us / cpu_us / gpu_us / gw_us, closes pf_frame() and every 500 ms pf_window(),
  * and syncs manual ANISO filtering (always full manual quality, no automatic quality shedding). */
-PF_CO s32 pf_frame_tick(void)
+PF_CO void pf_frame_tick(void)
 {
     u32 now = pf_now(), prev = pf_t, frame_tsc, frame_us, cap, waits, busy_tsc, cpu_us, gpu_us, gw_us, active;
 #if defined(TELEM) || defined(PLAYTEST)
     pf_dev_fr = dev_frame();
 #endif
     pf_t = now;
-    if (!prev || !pf_tsc_us) return -1;
+    if (!prev || !pf_tsc_us) return;
     frame_tsc = now - prev;
 #if defined(TELEM) || defined(PLAYTEST)
     frame_tsc = frame_tsc > pf_dev_fr ? frame_tsc - pf_dev_fr : 1u;
@@ -649,7 +648,7 @@ PF_CO s32 pf_frame_tick(void)
     }
 #endif
     frame_us = frame_tsc / pf_tsc_us;
-    if (frame_us > 250000u) return -1;
+    if (frame_us > 250000u) return;
     cap = set_fps ? 16667u : 33333u;
     pf_cap = cap;
     waits = g_wait_all - pf_wl;
@@ -698,11 +697,6 @@ PF_CO s32 pf_frame_tick(void)
 #endif
         }
     }
-#ifdef TELEM
-    if (g_dyn_force && g_res_cur == 6u && g_dyn_force != g_dyn_H)
-        return (s32)g_dyn_force;
-#endif
-    return -1;
 }
 
 /* Per-frame stats-overlay tier sync (called from 41_clear.asm ab_hotkey without XMM save). */

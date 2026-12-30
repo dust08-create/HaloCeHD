@@ -63,7 +63,7 @@ Acceptance combines hook decisions, stock memory writes, D3D state at phase boun
 
 Thresholds below are **pre-registered before the first S1 arm runs** (converged `disc-001` plan: `03_gemini.md` + `04_muse.md` §2–§3). Post-hoc adjustments do not count as passing gates.
 
-- **Tier scope:** Tier 1 only (`Crisp 30`, `dynres=off`; `Fluid 60`, `dynres=on`). Tier 2 (split-screen, MSAA, 1080i, purist) is out of scope. No APU/EP surface and no disk backing store (`E:`/`Z:`) in Phase 1; the atlas is an arena span (`MEM_CLASS_ARENA`).
+- **Tier scope:** Tier 1 only (`Crisp 30`, `Fluid 60`). Tier 2 (split-screen, MSAA, 1080i, purist) is out of scope. No APU/EP surface and no disk backing store (`E:`/`Z:`) in Phase 1; the atlas is an arena span (`MEM_CLASS_ARENA`).
 - **Benchmark scenes & arm structure:** `a10_owner1`, `b30_warthog`, `dropship_shadow`, `char_shadows`, `c40_battle`, `c40_reflect` (PM confirms saved scene names). Standard template:
   `xbx --ticket 6 bench --scenes b30_warthog,a10_owner1 --samples 3 --frames 60 --base BASE.xbe --head HEAD.xbe --json`
   4 stock / 4 batch arms per run, at least 3 `fa_frame_us` windows per arm, first pair warm-up; too few windows or an empty shadow footprint is its own failure rc.

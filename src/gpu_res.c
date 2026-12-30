@@ -131,10 +131,6 @@ void GC_FAST zoom_scale_c(float *rows)
     float kx = g_ana_ik, ky = 1.0f, xc, yc;
     volatile const s16 *b = (volatile const s16 *)0x2FC6F4;   /* y0, x0, y1, x1 */
     u32 s;
-    if (g_res_cur == 6u) {                                    /* DYN_MODE */
-        kx = g_ana_ik * ((float)g_res_physW / (float)g_res_W);
-        ky = (float)g_res_physH / (float)g_res_H;
-    }
     if (fbits_m(&kx) == 0x3F800000u && fbits_m(&ky) == 0x3F800000u) return;
     xc = (float)((s32)b[1] + (s32)b[3]) * 0.5f;
     yc = (float)((s32)b[0] + (s32)b[2]) * 0.5f;

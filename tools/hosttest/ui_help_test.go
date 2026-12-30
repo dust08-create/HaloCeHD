@@ -13,10 +13,10 @@ import (
 )
 
 // #55 pay-for: the MOD OPTIONS help text is one raw-DEFLATE blob in src/ui_opts.c (ui_help_z), inflated at menu inject by the
-// stock zlib. This list is the canonical text, in blob order (67 release strings plus H_ST3, the TELEM/PLAYTEST stats level,
+// stock zlib. This list is the canonical text, in blob order (63 release strings plus H_ST3, the TELEM/PLAYTEST stats level,
 // packed in every flavour). To change a string: edit it here, then regenerate ui_help_z and the H_* offsets in src/ui_opts.c
 // from this list (strings NUL-terminated, concatenated, raw DEFLATE level 9 with windowBits -12) and update UI_HELP_LEN.
-// This test inflates the shipped blob and asserts all 68 strings byte-for-byte at their shipped offsets.
+// This test inflates the shipped blob and asserts all 64 strings byte-for-byte at their shipped offsets.
 
 var uiHelpText = []struct{ name, text string }{
 	{"H_LK0", "Halo HD mod settings."},
@@ -24,13 +24,8 @@ var uiHelpText = []struct{ name, text string }{
 	{"H_LK2", "Anti-aliasing, anisotropic and mipmap filtering."},
 	{"H_LK3", "Target frame rate and v-sync for the main menu,\r\ncampaign and multiplayer."},
 	{"H_LK4", "Stats overlay, screenshot buttons, disk speed."},
-	{"H_LK5", "Dynamic resolution for the main menu, campaign and\r\nmultiplayer, and its highest and lowest resolution."},
 	{"H_LK6", "Copy stock Halo saves into this game folder."},
 	{"H_LK7", "OVERWRITES HALO CE HD SAVES.\r\nPress A to confirm and import from selected drive."},
-	{"H_DY0", "Fixed resolution (the RESOLUTION setting for\r\nthis mode)."},
-	{"H_DY1", "3D resolution drops toward DYN RES MIN to hold\r\nthe FRAME RATE. HUD stays sharp. Forces V-sync."},
-	{"H_DX0", "Highest 3D resolution (720p output; HUD/UI\r\nalways at 720p)."},
-	{"H_DN0", "Lowest 3D resolution it may drop to."},
 	{"H_FP0", "30 FPS target (original cap). Slow frames are\r\npaced evenly; objects drawn between game ticks."},
 	{"H_FP1", "60 FPS target: motion drawn between the 30 Hz\r\ngame ticks (no extra lag). Lower res helps."},
 	{"H_VS1", "V-sync on: frames flip on the TV refresh.\r\nNo tearing."},

@@ -526,7 +526,7 @@ fx_sub:
 
 
 ; dec_wrap : CALL DrawVertices 0x184230 @0x7C1BE (stdcall 3: type, first, count;
-; ESI = decal datum): hidden or stacked decals are not drawn. BACK+R3 mode >= 1 (occlusion on).
+; ESI = decal datum): frustum/occlusion-culled decals are not drawn (g_occ_on != 0).
 ; ptl_s0 : CALL 0x59550 (append one particle sprite to a batch; thiscall, AX/CX inputs,
 ; callee pops its args; arg1 = batch). site 0 (particles_render 0x5A35B): world sphere
 ; tested BEFORE the call; hidden -> not called at all (ret 36 = the 9 args it pops). Args at entry: +0xC world position ptr, +0x18 size;
@@ -554,20 +554,17 @@ ALIGN 4
 ptl_pre_r:   dd 0
 
 
-; flags 1 = occlusion test (g_occ_on), 2 = stacking limit (always on)
+; frustum + occlusion culling only (when g_occ_on == 0, jump straight to stock DrawVertices)
 dec_wrap:
-    pushad
-    mov     ebx, 2
     cmp     byte [g_occ_on], 0
-    je      .m2
-    or      bl, 1
-.m2:call    occ_xsave
-    push    ebx                               ; flags
-    push    dword [esp + 48]                  ; count
-    push    dword [esp + 48]                  ; first (esp moved by 8)
+    je 0x184230
+    pushad
+    call    occ_xsave
+    push    dword [esp + 44]                  ; count
+    push    dword [esp + 44]                  ; first (esp moved by 4)
     push    esi
     call    OCC_occ_decal
-    add     esp, 16
+    add     esp, 12
     call    occ_xrest
     mov     [dec_res], eax
     popad

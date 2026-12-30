@@ -41,14 +41,13 @@ u8 ov_rel;                                                /* dev --dbg-stats ima
 #else
 #define OV_TEXT_N 2048u                                   /* release (incl. --dbg-stats): <= 13 lines (~1,100 wchars), 2048 keeps ~2x headroom */
 #endif
-#define OV_DYN_MODE 6u                                    /* 00_header.asm DYN_MODE: the DYNAMIC RESOLUTION row of res_modes */
 #define OV_PH 25u                                         /* 40_gpu_timing.asm GM_PH: fine GPU phases; the CPU / GPU sums have GM_PH + 3 slots (UPSC / IDLE / CULL: PF_GPH_N) */
 _Static_assert(OV_PH + 3u == PF_GPH_N && OV_PH + 0u == PF_GPH_UPSC && OV_PH + 1u == PF_GPH_IDLE && OV_PH + 2u == PF_GPH_CULL, "pf_ov.c: GPU_PHASE slots");
 
 /* the asm-owned variables, in the order of stats_build's table (61_stats.asm stats_build.src) */
 enum {
     OVS_LV, OVS_SET_PSTATS, OVS_TEXT, OVS_FPS10, OVS_TEARS, OVS_IPK, OVS_MMSTATS, OVS_RES_W, OVS_RES_H, OVS_CUR_MS, OVS_RES_CUR,
-    OVS_DYN_H, OVS_DYN_MAXH, OVS_DYN_CHG, OVS_GT_FRAMES, OVS_TSC_US, OVS_VSYNC, OVS_PHYS,
+    OVS_GT_FRAMES, OVS_TSC_US, OVS_VSYNC, OVS_PHYS,
     OVS_LSC_N, OVS_LSC_C, OVS_LSC_K, OVS_LGT_T, OVS_LGT_US, OVS_LGT_M, OVS_LGT_N, OVS_OCC_ON,
     OVS_OC_N, OVS_OC_SUM, OVS_AB, OVS_IP_EN, OVS_LD_GPU, OVS_LD_VBL, OVS_LD_FRAME, OVS_LD_N, OVS_X1, OVS_BLD, OVS_WBUF,
 #if defined(TELEM) || defined(PLAYTEST)
@@ -210,10 +209,6 @@ static u16 *ov_line2(u16 *d)                            /* size, AA by name, dyn
         else if ((ms & 0x20FFu) == 0x2012u) d = pf_put(d, " V");
         if (ms & 0x100u) d = pf_put(d, " Q");
         if (ms & 0x200u) d = pf_put(d, " G");
-    }
-    if (OV_U32(OVS_RES_CUR) == OV_DYN_MODE && OV_U32(OVS_DYN_H)) {   /* DYN: the LIVE render height / its maximum and the level changes so far */
-        d = ov_sl(d, "  DYN ", OV_U32(OVS_DYN_H)); *d++ = '/'; d = ov_dec(d, OV_U32(OVS_DYN_MAXH));
-        d = ov_sl(d, " C ", OV_U32(OVS_DYN_CHG));
     }
     {   /* #1124/#1286/#1353: active diffuse-only Stage 0 texture filtering mode + mip bias readout */
         if (g_tfl_cur.s0 > 1u) {
@@ -462,7 +457,7 @@ static u16 *ov_d_occ(u16 *d)                               /* the culler: counts
         d = ov_sl(d, "  SHD ", occ_last.shdocc);                    /* whole object shadows culled before their caster */
         d = ov_pair(d, "  FXP ", occ_last.fxcull, occ_last.fxpart);  /* transparent model parts hidden / tested */
         d = ov_pair(d, "  PTL ", occ_last.ptlocc, occ_last.ptln);    /* particles hidden / tested */
-        d = ov_pair(d, "  DEC ", occ_last.decocc, occ_last.decstack); *d++ = '/'; d = ov_dec(d, occ_last.decn);   /* decals hidden / layer-limited / tested */
+        d = ov_pair(d, "  DEC ", occ_last.decocc, occ_last.decn);    /* decals hidden / tested */
         if (occ >= 2u) { d = ov_sl(d, "  SKY ", occ_last.sky_n); *d++ = ' '; d = ov_dec(d, occ_last.sky_keep / 10u); *d++ = '%'; }   /* sky rects (kept %) */
     }
     *d++ = 0;

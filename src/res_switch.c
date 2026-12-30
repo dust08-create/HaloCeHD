@@ -27,85 +27,98 @@
 #endif
 
 /* Bridge table populated statically in src/asm/32_res_switch.asm.
- * Field order is ABI-locked with res_sw_ctx in 32_res_switch.asm (67 x u32 = 268 B). */
+ * Field order is ABI-locked with res_sw_ctx in 32_res_switch.asm (60 x u32 = 240 B). */
 struct res_sw_ctx {
     u32 d3d_dev;                           /* 0x000: D3D_DEV base address */
-    u32 dyn_mode;                          /* 0x004: DYN_MODE equate */
-    u32 res_fallback_mode;                 /* 0x008: RES_FALLBACK_MODE equate */
+    u32 res_fallback_mode;                 /* 0x004: RES_FALLBACK_MODE equate */
 
-    u32 *g_res_switch_mode;                /* 0x00C */
-    u32 *g_cur_dynmax;                     /* 0x010 */
-    u32 *g_cur_dynH;                       /* 0x014 */
-    u32 *g_res_depth_desc;                 /* 0x018 */
-    u32 *g_res_did_reset;                  /* 0x01C */
-    u32 *g_force_reset;                    /* 0x020 */
-    u8  *g_halo_noq;                       /* 0x024 */
+    u32 *g_res_switch_mode;                /* 0x008 */
+    u32 *g_res_depth_desc;                 /* 0x00C */
+    u32 *g_res_did_reset;                  /* 0x010 */
+    u32 *g_force_reset;                    /* 0x014 */
 
-    u32 *g_res_cur;                        /* 0x028 */
-    u32 *g_res_ms;                         /* 0x02C */
-    u32 *g_cur_ms;                         /* 0x030 */
-    u32 *g_res_bbcount;                    /* 0x034 */
-    u32 *g_cur_bbcount;                    /* 0x038 */
-    u32 *g_dyn_maxH;                       /* 0x03C */
-    u32 *g_dyn_H;                          /* 0x040 */
-    u8  *arena_on;                         /* 0x044: OCC_arena_on */
-    u8  *arena_app;                        /* 0x048: OCC_arena_app */
+    u32 *g_res_cur;                        /* 0x018 */
+    u32 *g_res_ms;                         /* 0x01C */
+    u32 *g_cur_ms;                         /* 0x020 */
+    u32 *g_res_bbcount;                    /* 0x024 */
+    u32 *g_cur_bbcount;                    /* 0x028 */
+    u8  *arena_on;                         /* 0x02C: OCC_arena_on */
+    u8  *arena_app;                        /* 0x030: OCC_arena_app */
 
-    u32 *g_res_physW;                      /* 0x04C */
-    u32 *g_cur_physW;                      /* 0x050 */
-    u32 *g_res_physH;                      /* 0x054 */
-    u32 *g_cur_physH;                      /* 0x058 */
-    u32 *g_res_flags;                      /* 0x05C */
-    u32 *g_cur_flags;                      /* 0x060 */
-    u32 *g_boot_pp;                        /* 0x064: 16 dwords */
-    u32 *g_pp;                             /* 0x068: 16 dwords */
+    u32 *g_res_physW;                      /* 0x034 */
+    u32 *g_cur_physW;                      /* 0x038 */
+    u32 *g_res_physH;                      /* 0x03C */
+    u32 *g_cur_physH;                      /* 0x040 */
+    u32 *g_res_flags;                      /* 0x044 */
+    u32 *g_cur_flags;                      /* 0x048 */
+    u32 *g_boot_pp;                        /* 0x04C: 16 dwords */
+    u32 *g_pp;                             /* 0x050: 16 dwords */
 
-    u32 *g_res_tmp;                        /* 0x06C */
-    u32 *g_res_last_hr;                    /* 0x070 */
-    u32 *g_res_fallbacks;                  /* 0x074 */
-    u32 *g_req_msaa;                       /* 0x078 */
-    u32 *g_ir;                             /* 0x07C */
-    u32 *g_hy_va;                          /* 0x080 */
-    u32 *g_res_switches;                   /* 0x084 */
-    u32 *g_res_pending;                    /* 0x088 */
-    u32 *g_res_W;                          /* 0x08C */
-    u32 *g_res_H;                          /* 0x090 */
-    u32 *g_res_pitchW;                     /* 0x094 */
-    u32 *g_resolve_va;                     /* 0x098 */
-    u32  g_resolve_surf;                   /* 0x09C: address of g_resolve_surf */
+    u32 *g_res_tmp;                        /* 0x054 */
+    u32 *g_res_last_hr;                    /* 0x058 */
+    u32 *g_res_fallbacks;                  /* 0x05C */
+    u32 *g_req_msaa;                       /* 0x060 */
+    u32 *g_ir;                             /* 0x064 */
+    u32 *g_hy_va;                          /* 0x068 */
+    u32 *g_res_switches;                   /* 0x06C */
+    u32 *g_res_pending;                    /* 0x070 */
+    u32 *g_res_W;                          /* 0x074 */
+    u32 *g_res_H;                          /* 0x078 */
+    u32 *g_res_pitchW;                     /* 0x07C */
+    u32 *g_resolve_va;                     /* 0x080 */
+    u32  g_resolve_surf;                   /* 0x084: address of g_resolve_surf */
 
-    u32  (*res_compute)(u32 mode);         /* 0x0A0 */
-    void (*gown_res_begin)(void);          /* 0x0A4 */
-    void (*gown_res_end)(u32 did_reset);   /* 0x0A8 */
-    u32  (*is_flip_pending)(void);         /* 0x0AC */
-    void (*block_vblank)(void);            /* 0x0B0 */
-    void (*hybrid_free)(void);             /* 0x0B4 */
-    void (*resolve_free)(void);            /* 0x0B8 */
-    void (*gsurf_mode_switch_free)(void);  /* 0x0BC */
-    void (*tile1080_apply)(void);          /* 0x0C0 */
-    void (*free_fb)(void);                 /* 0x0C4 */
-    s32  (*init_fb)(u32 *pp);              /* 0x0C8 */
-    u32  (*surfhelp)(void);                /* 0x0CC */
-    void (*set_video_mode)(const u32 *pp, u32 surfhelp); /* 0x0D0 */
-    void (*set_rt)(u32 depth_surf);        /* 0x0D4 */
-    void (*clear_bb)(void);                /* 0x0D8 */
-    void (*clear_front_buffers)(void);     /* 0x0DC */
-    void (*resolve_alloc)(void);           /* 0x0E0 */
-    void (*hybrid_alloc)(void);            /* 0x0E4 */
-    void (*aa1x_alloc)(void);              /* 0x0E8 */
-    void (*kickoff)(void);                 /* 0x0EC */
-    void (*waitstep)(void);                /* 0x0F0 */
-    u32  (*res_site_desc)(void);           /* 0x0F4 */
-    u32  (*arena_switch)(u32 w, u32 h);    /* 0x0F8 */
-    void (*release)(u32 obj);              /* 0x0FC */
-    void (*create_tex)(u32 w, u32 h);      /* 0x100 */
-    void (*get_surf_level)(u32 tex);       /* 0x104 */
-    void (*apply_sites_wp)(void);          /* 0x108 */
+    u32  (*res_compute)(u32 mode);         /* 0x088 */
+    void (*gown_res_begin)(void);          /* 0x08C */
+    void (*gown_res_end)(u32 did_reset);   /* 0x090 */
+    u32  (*is_flip_pending)(void);         /* 0x094 */
+    void (*block_vblank)(void);            /* 0x098 */
+    void (*hybrid_free)(void);             /* 0x09C */
+    void (*resolve_free)(void);            /* 0x0A0 */
+    void (*gsurf_mode_switch_free)(void);  /* 0x0A4 */
+    void (*tile1080_apply)(void);          /* 0x0A8 */
+    void (*free_fb)(void);                 /* 0x0AC */
+    s32  (*init_fb)(u32 *pp);              /* 0x0B0 */
+    u32  (*surfhelp)(void);                /* 0x0B4 */
+    void (*set_video_mode)(const u32 *pp, u32 surfhelp); /* 0x0B8 */
+    void (*set_rt)(u32 depth_surf);        /* 0x0BC */
+    void (*clear_bb)(void);                /* 0x0C0 */
+    void (*resolve_alloc)(void);           /* 0x0C4 */
+    void (*hybrid_alloc)(void);            /* 0x0C8 */
+    void (*aa1x_alloc)(void);              /* 0x0CC */
+    void (*kickoff)(void);                 /* 0x0D0 */
+    void (*waitstep)(void);                /* 0x0D4 */
+    u32  (*res_site_desc)(void);           /* 0x0D8 */
+    u32  (*arena_switch)(u32 w, u32 h);    /* 0x0DC */
+    void (*release)(u32 obj);              /* 0x0E0 */
+    void (*create_tex)(u32 w, u32 h);      /* 0x0E4 */
+    void (*get_surf_level)(u32 tex);       /* 0x0E8 */
+    void (*apply_sites_wp)(void);          /* 0x0EC */
 };
 
 #if defined(__i386__)
-_Static_assert(sizeof(struct res_sw_ctx) == 0x10C, "res_sw_ctx ABI size mismatch");
+_Static_assert(sizeof(struct res_sw_ctx) == 0xF0, "res_sw_ctx ABI size mismatch");
 #endif
+
+/* Zero every 1x flip-chain surface after the back buffer by its real pitch*rows size
+ * so mode switches (esp. 1080I TB) never display stale pool memory. */
+static void RES_SW_ATTR res_clear_front_c(void)
+{
+    u32 s;
+    for (s = 0; s < 3u; s++) {
+        const volatile u32 *surf = (const volatile u32 *)(0x18F800u + 0x2150u + s * 0x18u);
+        u32 data = surf[1];
+        u32 size, count, i;
+        volatile u32 *p;
+        if (!data || data >= 0x07FE0000u) continue;
+        size = surf[4];
+        if (!size) continue;
+        count = ((((size >> 24) + 1u) << 4) * (((size >> 12) & 0xFFFu) + 1u));
+        if (count > 0x00400000u || (count << 2) > (0x07FE0000u - data)) continue;
+        p = (volatile u32 *)(data | 0x80000000u);
+        for (i = 0; i < count; i++) p[i] = 0;
+    }
+}
 
 static u32 RES_SW_ATTR res_sw_diff(u32 *const *p, u32 n)
 {
@@ -637,8 +650,8 @@ void RES_SW_ATTR res_halo_apply_c(const struct res_sw_ctx *c)
         RES_SW_U32P(a)[4] = dd;
     }
 
-    /* quarter-size effect texture: recreate at W/2 x H/2 (unless g_halo_noq) */
-    if (*c->g_halo_noq == 0 && c->arena_switch(w, h) == 0) {
+    /* quarter-size effect texture: recreate at W/2 x H/2 */
+    if (c->arena_switch(w, h) == 0) {
         if ((a = rh[6]) != 0) c->release(a);
         if ((a = rh[4]) != 0) c->release(a);
         rh[4] = 0;
@@ -666,11 +679,7 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
     } else if (eff != *c->g_res_cur) {
         /* .changed: same frame buffers? -> skip the D3D reset */
         do_reset = res_sw_diff(&c->g_res_physW, 3u);
-    } else if (eff == c->dyn_mode && *c->g_dyn_maxH != *c->g_cur_dynmax) {
-        /* Changing dynamic-resolution bounds requires a full reset. */
-        do_reset = 1;
-    } else if (!(eff == c->dyn_mode && *c->g_dyn_H != *c->g_cur_dynH) &&
-               *c->arena_on == *c->arena_app) {
+    } else if (*c->arena_on == *c->arena_app) {
         return;
     }
 
@@ -715,7 +724,7 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
 
         /* #1335: release quarter-size effect texture BEFORE fb_pool_resize so its D3D contiguous
          * surface never pins upper 64 MB during a 720P -> 1080I pool grow (recreated in res_halo_apply_c). */
-        if (*c->g_halo_noq == 0 && *c->arena_on == 0) {
+        if (*c->arena_on == 0) {
             volatile u32 *rh = RES_SW_U32P(0x2E359Cu);
             u32 qa;
             if ((qa = rh[6]) != 0) c->release(qa);
@@ -797,7 +806,7 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
                     : 0;
         c->set_rt(depth);
         c->clear_bb();
-        c->clear_front_buffers();
+        res_clear_front_c();
         c->resolve_alloc();
         c->hybrid_alloc();
 
@@ -806,7 +815,6 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
         *c->g_cur_flags = pp[0x28 / 4];
         *c->g_cur_bbcount = pp[0x0C / 4];
         *c->g_cur_ms = pp[0x10 / 4];
-        *c->g_cur_dynmax = *c->g_dyn_maxH;
     } else {
         /* .halo */
         if (*c->g_ir != 0) {
@@ -819,7 +827,6 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
 
     c->aa1x_alloc();
     res_halo_apply_c(c);
-    *c->g_cur_dynH = *c->g_dyn_H;
     sm = *c->g_res_switch_mode;
     *c->g_res_cur = sm;
     (*c->g_res_switches)++;

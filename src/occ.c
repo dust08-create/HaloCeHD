@@ -72,7 +72,7 @@ struct occ_stats {
     u32 wpos, wneg, bfs, tiny, front; /* windings, back faces / tiny skipped, front sign */
     u32 frust;                     /* tests answered 'outside the view frustum' */
     u32 fxsub, fxpart, fxcull;     /* transparent model parts: spheres stored / tested / culled */
-    u32 decn, decocc, decstack;    /* decals drawn-tested / hidden / skipped as stacked */
+    u32 decn, decocc;              /* decals drawn-tested / hidden */
     u32 fptris, fprecull;          /* first-person weapon occluder triangles, env tris culled by it */
     u32 decrej;                    /* decal draws not understood (drawn as is) */
     u32 ptln, ptlocc;              /* particles (quads) tested / removed as hidden */
@@ -123,7 +123,7 @@ void occ_ov_syms(void)
     OVSYM(windows); OVSYM(c_bsp); OVSYM(c_scn); OVSYM(c_env);
     OVSYM(otests); OVSYM(occl); OVSYM(ptest); OVSYM(pocc); OVSYM(ptris); OVSYM(ptocc);
     OVSYM(ltest); OVSYM(lhid); OVSYM(shdocc); OVSYM(fxpart); OVSYM(fxcull); OVSYM(ptln); OVSYM(ptlocc);
-    OVSYM(decn); OVSYM(decocc); OVSYM(decstack); OVSYM(sky_n); OVSYM(sky_keep); OVSYM(flrn); OVSYM(flrhid);
+    OVSYM(decn); OVSYM(decocc); OVSYM(sky_n); OVSYM(sky_keep); OVSYM(flrn); OVSYM(flrhid);
 }
 
 u16 *occ_zb;                       /* set by the asm side (ExAllocatePool, 72 KB) */
@@ -563,12 +563,11 @@ u32 cbsp_sse = 1;                         /* SSE node test in the collision BSP 
 #include "flare.c"                      /* #1213: zero-stall batched NV2A lens-flare visibility (module: fx) */
 #include "clear_hotkey.c"               /* clear hook & hotkey combo table (was 41_clear.asm, #55) */
 #include "gpu_resolve.c"                /* the MSAA resolve surface, per-frame resolve, 1x composite, 1080I tiling (was 34_msaa_resolve.asm, #403) */
-#include "gpu_hybrid.c"                 /* the hybrid UI state (480P WIDE / DYN HUD at 720p, the ANA viewport map; hy_at asm_tab; was 35_hybrid_480w.asm, #408) */
+#include "gpu_hybrid.c"                 /* the hybrid UI state (480P WIDE HUD at 720p, the ANA viewport map; hy_at asm_tab; was 35_hybrid_480w.asm, #408) */
 #include "shd_batch.c"                  /* arena S3 shadow batch (MEM v0 client in gpu_arena.c; knob shb_on, default 0) */
 #include "gpu_span.c"                   /* GPU span meter on registry report slots */
 #include "gpu_timing.c"                 /* GPU phase-marker logic (was 40_gpu_timing.asm; XS bracket, gm_wb, vsm/nup stamps, #55) */
 #include "gpu_markers.c"                /* GPU phase markers, frame readback, clock calibration (was 49_gpu_markers.asm, #55) */
-#include "dyn_res.c"                    /* dynamic resolution controller / level apply (was 33_dyn_res.asm, #55) */
 #include "res_switch.c"                 /* resolution / D3D mode switch and Halo fixups (was 32_res_switch.asm, #55) */
 #include "res_modes.c"                  /* resolution mode tables, site patching, res_compute / res_apply_sites / res_request_for_map (was 30_res_modes.asm, #55) */
 #include "gpu_quad.c"                   /* screen quad via Begin / SetVertexData / End (every flavour; used by burst.c in dev/telem) */
