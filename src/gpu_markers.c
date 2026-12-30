@@ -367,7 +367,10 @@ static void GM_ATTR __attribute__((noinline)) gm_stamp_aux(
     *iss = (u8)((*iss & clr_mask) | set_bit);
     *tsc = pf_now();
     *wts = *c->g_wait_run;
-    gm_emit_slot(c, slot);
+    if (*c->g_gm_cheap != 0u)
+        c->gown_stamp(slot, c->gor_mark); /* mid-frame aux stamp: match GM_WB0_SLOT0, no extra kickoff() */
+    else
+        c->end_begin_vis(slot);
 }
 
 static u32 GM_ATTR __attribute__((noinline)) gm_span_net_us(
