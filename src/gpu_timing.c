@@ -152,9 +152,45 @@ GT_GR u32 gm_seam_vis_c(void)
 extern u8 g_late_sky_mode;              /* late_sky.c (#1192): 2 = LSKY_DRAW (clamp Z_clip == W_clip) */
 struct vsm_blk { u32 w[32]; };          /* one block copy = the asm rep movsd (DF clear, as at the stock call) */
 
+/* FP_ZPART_BEGIN (tools/hosttest/fp_depth_partition_test.go compiles this block directly) */
+/* #36: Zero-stencil FP-weapon depth-range partitioning (exact IEEE-754 power-of-two 0.125f = 2^-3).
+ * Stock Halo draws the FP weapon with near=3/256 (0x1F8CA4) vs world near=1/16 (0x1F8C9C), so a
+ * rifle barrel at d=0.35 wu writes Z_fp=0.933..0.967 while any world flare within ~2.4 wu writes
+ * Z_world < Z_fp and bleeds through NV2A hardware Z-test. Scaling FP-weapon Row 2 (Z_clip) by 1/8
+ * in pure integer (exponent -3, 0 x87/SSE, 0 B heap) maps all FP depths [0,1] -> [0,0.125] (21 bits
+ * = 2,097,152 Z levels) while every world surface/flare at d > 0.0715 wu stays in (0.125, 1.0].
+ * Runs identically for all 4 FP callers of 0x7E2F0 (0x6F730 opaque, 0x5E270/0x66510 transparent,
+ * 0x7D490 camo) and mirrors into g_vsm so SEAM/GEAA (sem_fpframe) and gpu_ctx match bit-exact. */
+u8 g_fp_zpart_on = 1u;                  /* default ON (every flavour; poke OCC_g_fp_zpart_on=0 for A/B) */
+#if defined(TELEM) || defined(H7_FP_ZPART_HOSTTEST)
+u32 g_fp_zpart_cnt;                     /* count of partitioned FP-weapon 0x7E2F0 uploads */
+#endif
+
+static inline u32 fp_zpart_scale8_u32(u32 bits)
+{
+    u32 exp    = (bits >> 23u) & 0xFFu;
+    u32 norm_m = 0u - (u32)((exp > 3u) & (exp < 0xFFu));
+    u32 tiny_m = 0u - (u32)(exp <= 3u);
+    return (bits & (0x80000000u | ~tiny_m)) - (0x01800000u & norm_m);
+}
+
+static inline u32 fp_zpart_should_apply(u8 on, u32 win, u32 z0, u32 z1, u32 fp_z0, u32 fp_z1, u8 lsky_mode)
+{
+    return (u32)((on != 0u) & ((win & 0xFFFFu) == 0u) & (z0 == fp_z0) & (z1 == fp_z1) & (fp_z0 != 0u) & (lsky_mode != 2u));
+}
+
+static inline void fp_zpart_apply_row2(u32 *rows)
+{
+    rows[8]  = fp_zpart_scale8_u32(rows[8]);
+    rows[9]  = fp_zpart_scale8_u32(rows[9]);
+    rows[10] = fp_zpart_scale8_u32(rows[10]);
+    rows[11] = fp_zpart_scale8_u32(rows[11]);
+}
+/* FP_ZPART_END */
+
 GT_GR void vsm_hook_c(u32 *rows, u32 z0, u32 z1)
 {
-    u32 win;
+    u32 win, fp_z0, fp_z1;
     win = *(volatile const u32 *)0x2FC6C0;
     g_vsm_inf[0] = z0;
     g_vsm_inf[1] = z1;
@@ -165,6 +201,14 @@ GT_GR void vsm_hook_c(u32 *rows, u32 z0, u32 z1)
     }
     if (!win && z0 == 0xBF800000u && z1 == z0)   /* (-1.0f, -1.0f): window begin's upload (always unclamped) */
         *(struct vsm_blk *)&g_vsm_win[0][0] = *(const struct vsm_blk *)rows;
+    fp_z0 = *(volatile const u32 *)0x1F8CA4u;
+    fp_z1 = *(volatile const u32 *)0x1F8CA8u;
+    if (fp_zpart_should_apply(g_fp_zpart_on, win, z0, z1, fp_z0, fp_z1, g_late_sky_mode)) {
+        fp_zpart_apply_row2(rows);
+#ifdef TELEM
+        g_fp_zpart_cnt++;
+#endif
+    }
     if (g_late_sky_mode == 2u) {                 /* #1192/#1381: clamp Z_clip == W_clip BEFORE mirroring g_vsm */
         rows[8]  = rows[12];
         rows[9]  = rows[13];

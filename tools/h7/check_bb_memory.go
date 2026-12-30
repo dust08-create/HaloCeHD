@@ -812,12 +812,17 @@ func checkBBMemory(ctx xctx, e *Env) (sxFindings, error) {
 			bad = append(bad, *hwFail(rel, "bb-memory", "mem_elastic_bind() requires non-zero pf_stage (#1360 IoC)", "pass a non-zero PQ_* stage or migrate to mem_bind_client()"))
 		}
 	}
+	bad = append(bad, judgeBBMemFakeNeed(files)...)
 	for _, ch := range e.Changes {
 		if ch.Status == 'D' {
 			continue
 		}
 		if raw, ok := files[ch.Path]; ok {
-			bad = append(bad, judgeBBMemStrictC(ch.Path, raw, ctFiles[ch.Path])...)
+			for _, f := range judgeBBMemStrictC(ch.Path, raw, ctFiles[ch.Path]) {
+				if f.Rule != "bb-memory/fake-need" {
+					bad = append(bad, f)
+				}
+			}
 		}
 	}
 	bad = append(bad, judgeBBMemRules(files, headCt, approvals)...)
@@ -841,6 +846,20 @@ func validateOptimalityLadderRow(client, cls, just string, floorB, ceilB, diskMa
 		return "bb-memory/ladder-just: " + cls + " row " + client + " requires non-empty justification"
 	}
 	return ""
+}
+
+// judgeBBMemFakeNeed (#1378) bans mem_need() passing granted_bytes/cur_bytes/alloc_bytes
+// across all non-exempt C files repo-wide so idle-decay shrinking can never be defeated.
+func judgeBBMemFakeNeed(files sxStrMap) (out sxFindings) {
+	for _, rel := range slices.Sorted(maps.Keys(files)) {
+		if bbMemSkip(rel) || !strings.HasSuffix(rel, ".c") {
+			continue
+		}
+		if bbMemFakeNeedRe.MatchString(bbMemMaskC(files[rel])) {
+			out = append(out, *hwFail(rel, "bb-memory/fake-need", "mem_need() must pass live element demand, never granted/cur_bytes/alloc_bytes (#1378)", "compute actual live used/needed elements before calling mem_need()"))
+		}
+	}
+	return out
 }
 
 // judgeBBMemStrictC checks Step 0 rules on changed C source files outside src/memory.c & oxos_mm_v2:

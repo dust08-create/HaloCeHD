@@ -277,6 +277,66 @@ int main(void)
     late_sky_draw();
     eq("c_late_stk_noop", host_trace_n, 2u);
 
+    /* 9. #1406: single oversized far-Z triangle vertex geometry covers full rect for 720p & 1080i field */
+    {
+        float tv[6];
+        late_sky_farz_tri_verts(0, 0, 1280, 720, tv);
+        eq("tri720_x0", (u32)(s32)tv[0], 0u);
+        eq("tri720_y0", (u32)(s32)tv[1], 0u);
+        eq("tri720_x1", (u32)(s32)tv[2], 2560u);
+        eq("tri720_y2", (u32)(s32)tv[5], 1440u);
+        late_sky_farz_tri_verts(16, 8, 1920, 540, tv);
+        eq("tri1080f_x0", (u32)(s32)tv[0], 16u);
+        eq("tri1080f_y0", (u32)(s32)tv[1], 8u);
+        eq("tri1080f_x1", (u32)(s32)tv[2], 3824u);
+        eq("tri1080f_y2", (u32)(s32)tv[5], 1072u);
+    }
+
+    /* 10. #1406: analytical 6x16x16 cubemap solid-angle enclosure proves closed sky vs gap */
+    {
+        static const float octa_v[6][3] = {
+            { 1.0f, 0.0f, 0.0f }, { -1.0f, 0.0f, 0.0f },
+            { 0.0f, 1.0f, 0.0f }, {  0.0f,-1.0f, 0.0f },
+            { 0.0f, 0.0f, 1.0f }, {  0.0f, 0.0f,-1.0f }
+        };
+        static const u8 octa_t[8][3] = {
+            {0,2,4}, {2,1,4}, {1,3,4}, {3,0,4},
+            {2,0,5}, {1,2,5}, {3,1,5}, {0,3,5}
+        };
+        u32 cube[6][8], cov = 0u, ti;
+        memset(cube, 0, sizeof cube);
+        /* 7 of 8 faces -> open octant gap must NEVER be classified enclosed */
+        for (ti = 0u; ti < 7u; ti++) {
+            late_sky_cube_mark_tri(cube, &cov, octa_v[octa_t[ti][0]], octa_v[octa_t[ti][1]], octa_v[octa_t[ti][2]]);
+        }
+        eq("sky_gap_not_enclosed", cov < LSKY_CUBE_RAYS ? 1u : 0u, 1u);
+        /* Adding the 8th face closes the 4-pi sphere completely (1536/1536) */
+        late_sky_cube_mark_tri(cube, &cov, octa_v[octa_t[7][0]], octa_v[octa_t[7][1]], octa_v[octa_t[7][2]]);
+        eq("sky_closed_1536", cov, LSKY_CUBE_RAYS);
+        eq("sky_closed_cap_m2", late_sky_cube_gap_max_z(cube, cov) < -1.5f ? 1u : 0u, 1u);
+
+        /* 11. #1406: open-bottom upper-hemisphere dome (like Halo a30/b30/a50) prunes sky rects, keeps floor-hole rects */
+        memset(cube, 0, sizeof cube);
+        cov = 0u;
+        for (ti = 0u; ti < 4u; ti++) { /* upper 4 octants only (z >= 0) */
+            late_sky_cube_mark_tri(cube, &cov, octa_v[octa_t[ti][0]], octa_v[octa_t[ti][1]], octa_v[octa_t[ti][2]]);
+        }
+        {
+            float cap_z = late_sky_cube_gap_max_z(cube, cov);
+            static const float cf[3] = { 1.0f, 0.0f, 0.0f };
+            static const float cr[3] = { 0.0f,-1.0f, 0.0f };
+            static const float cu[3] = { 0.0f, 0.0f, 1.0f };
+            eq("hemi_not_4pi", cov < LSKY_CUBE_RAYS ? 1u : 0u, 1u);
+            eq("hemi_cap_near_horizon", (cap_z > -0.1f && cap_z < 0.25f) ? 1u : 0u, 1u);
+            /* Upper sky tile (y=0..200 of 720p) points strictly above cap_z -> pruned (1) */
+            eq("sky_tile_pruned", late_sky_rect_in_dome(0, 0, 1280, 200, 0.0f, 0.0f, 1.0f/1280.0f, 1.0f/720.0f,
+                                                        cf, cr, cu, -0.8f, 0.45f, 1.6f, 0.9f, cap_z), 1u);
+            /* Lower terrain-gap tile (y=400..720 of 720p) dips below horizon -> KEPT (0) */
+            eq("floor_tile_kept", late_sky_rect_in_dome(0, 400, 1280, 720, 0.0f, 0.0f, 1.0f/1280.0f, 1.0f/720.0f,
+                                                        cf, cr, cu, -0.8f, 0.45f, 1.6f, 0.9f, cap_z), 0u);
+        }
+    }
+
     if (fails) return 1;
     printf("OK late_sky_hosttest\n");
     return 0;
