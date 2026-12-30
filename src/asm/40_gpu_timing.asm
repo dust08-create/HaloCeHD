@@ -276,7 +276,7 @@ gm_wb:
     popad
     popfd
 %endif
-    call    hy_rtt_begin                      ; 3D into the hybrid temp (before window begin sets the target)
+    call    OCC_hy_rtt_begin                  ; 3D into the hybrid temp (before window begin sets the target)
     pushfd                                    ; C (src/gpu_timing.c gm_wb_c): g_wb_flag = 1, and while the arena is in
     cld                                       ; force re-arm the water ripple flag (RT 2..5 share RT 6's memory);
     push    eax                               ; every register and EFLAGS kept for the stock window begin

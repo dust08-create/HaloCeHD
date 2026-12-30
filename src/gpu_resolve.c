@@ -53,6 +53,7 @@ u8  g_aa1x_en = 1;                            /* PC-pokeable A/B: 0 stretches in
 u8  g_aa1x_on, g_aa1x_pres, g_aa1x_pass;      /* S is the target / Present copies S / this frame's HUD goes into S (35_hybrid_480w.asm) */
 #ifdef TELEM
 u8  g_aa1p;                                   /* one pass (PC poke): stretch straight from the AA back buffer, no resolve pass */
+void (*g_rt74_tex_cb)(void);                  /* #55 Wave 5: rt74_tex probe wired by telem_boot (0 B release/playtest) */
 #else
 #define g_aa1p 0u                             /* #1280 (#136 S2): baked compile-time constant in release/playtest */
 #endif
@@ -168,9 +169,10 @@ void aa1x_begin(void)
     g_aa1x_count++;
 }
 
-/* present_hook before D3D_PRESENT (the stub tests g_aa1x_on): targets back; Present copies from S (aa1x_setup_hook) */
+/* present_hook before D3D_PRESENT: targets back; Present copies from S (aa1x_setup_hook) */
 void aa1x_present(void)
 {
+    if (!g_aa1x_on) return;
     g_aa1x_on = 0;
     *(volatile u32 *)STK_SCREEN_BB = g_aa1x_halo_bb;
     gown_begin(GOR_HYRT);
@@ -197,5 +199,45 @@ void tile1080_apply(void)
                      "movl %%edx, %%cr0; popfl"
                      :: "i"(STK_INITFB_COLOR_TILE), "i"(STK_INITFB_DEPTH_TILE) : "ecx", "edx", "memory", "cc");
 }
+
+/* #55 Wave 5: retired src/asm/34_msaa_resolve.asm. Static XBE entry replacement for
+ * rasterizer_set_texture_target (0x7E790: CX = case, EAX = live -> EDI, [esp+4] = stage). */
+static __attribute__((used, noinline)) void msaa_resolve_cur(void)
+{
+    msaa_resolve(g_cur_ms, (u32)g_res_W, (u32)g_res_H);
+}
+
+__asm__(".text\n"
+        ".globl screen_tex_hook\n"
+        "screen_tex_hook:\n"
+#ifdef TELEM
+        "    cmpl $0, g_rt74_tex_cb\n"
+        "    je   0f\n"
+        "    call *g_rt74_tex_cb\n"
+        "0:\n"
+#endif
+        "    cmpl $3, 4(%esp)\n"
+        "    jae  1f\n"
+        "    pushl %eax\n"
+        "    movl 8(%esp), %eax\n"
+        "    movb $0, g_zoom_mask(%eax)\n"
+        "    popl %eax\n"
+        "1:  testw %cx, %cx\n"
+        "    jnz  2f\n"
+        "    cmpl $0, g_resolve_va\n"
+        "    je   2f\n"
+        "    pushl %eax\n"
+        "    movl 0x18F800, %eax\n"
+        "    cmpl g_resolve_push, %eax\n"
+        "    popl %eax\n"
+        "    je   2f\n"
+        "    cld\n"
+        "    pushal\n"
+        "    call msaa_resolve_cur\n"
+        "    popal\n"
+        "2:  pushl %ecx\n"
+        "    pushl %esi\n"
+        "    movswl %cx, %ecx\n"
+        "    jmp  0x07E795\n");
 
 #pragma GCC pop_options

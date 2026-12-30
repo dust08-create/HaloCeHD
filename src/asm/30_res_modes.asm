@@ -363,6 +363,7 @@ res_apply_sites:
 ; boot: called from kernel_init (WP handled here)
 res_boot_init:
     pushad
+    mov     dword [OCC_g_hy_gmark_fn], hy_gmark
     pushfd
     cli
     mov     eax, cr0
@@ -379,30 +380,7 @@ res_boot_init:
     popad
     ret
 
-; ---------------------------------------------------------------------------
-; res_request_for_map: pick MENU/SP/MP setting by current map type -> pending
-; ---------------------------------------------------------------------------
-res_request_for_map:
-    cmp     dword [g_loading_override], 0
-    je      .go
-    mov     dword [g_loading_req], 1      ; apply when the loading screen ends
-    ret
-.go:
-    pushad
-    call    OCC_ui_map_pick               ; src/ui_opts.c: res | msaa << 8
-    push    eax
-    push    rm_ctx
-    call    OCC_rm_pick_mode_c
-    add     esp, 8
-    mov     ebx, eax
-    call    D3D_GETDISPCAPS
-    push    eax
-    push    ebx
-    push    rm_ctx
-    call    OCC_rm_finish_req_c
-    add     esp, 12
-    popad
-    ret
+; res_request_for_map moved to src/res_modes.c (OCC_rm_request_for_map_c, #55 Wave 5).
 g_ir_flip:       db 1                     ; IR modes without MSAA present by flip (see res_compute)
 ALIGN 4
 g_res_caps:      dd 0
@@ -416,7 +394,7 @@ aa_copy_hook:
     pop     dword [aa_copy_ret]
     mov     eax, [esp]
     mov     [aa_copy_p1], eax
-    cmp     byte [g_aa1x_pres], 0
+    cmp     byte [OCC_g_aa1x_pres], 0
     je      .n1
     mov     dword [esp + 4], 1
     mov     dword [esp + 8], 1

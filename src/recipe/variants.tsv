@@ -8,4 +8,4 @@
 owner-test	--owner-test	OWNERTEST	OWNERTEST	o	playtest	-	-	-	-
 dbg-stats	--dbg-stats	PFDBG	-	d	-	dev	-	-	-
 det-ctr	--det-ctr	DETCTR	DETCTR	c	dev	-	-	-	-
-ip-default	-	-	IP_EN_SRC=g_ip_en	-	-	-	-	-	-
+ip-default	-	-	IP_EN_SRC=OCC_g_ip_en	-	-	-	-	-	-

@@ -47,11 +47,10 @@
     "src/gpu_surf.c",
     "src/occ_pbj.c",
     "src/asm/30_res_modes.asm",
+    "src/res_modes.h",
     "src/res_modes.c",
     "src/asm/32_res_switch.asm",
     "src/res_switch.c",
-    "src/asm/34_msaa_resolve.asm",
-    "src/asm/35_hybrid_480w.asm",
     "src/asm/36_tex_filter.asm",
     "src/asm/40_gpu_timing.asm",
     "src/gpu_timing.c",
@@ -130,9 +129,7 @@
   "fx": [
     "src/flare.c",
     "src/late_sky.c",
-    "src/lights.c",
-    "src/asm/43_lights.asm",
-    "src/asm/46_sky.asm"
+    "src/lights.c"
   ],
   "hal": [
     "src/hal/*"
@@ -144,7 +141,6 @@
     "src/halo720.asm",
     "src/asm/00_header.asm",
     "src/asm/10_core_hooks.asm",
-    "src/asm/20_menu.asm",
     "src/asm/80_data.asm",
     "src/helpers.h",
     "src/game_helpers.h"

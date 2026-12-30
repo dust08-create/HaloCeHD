@@ -1,9 +1,8 @@
 /* lights.c - dynamic-light scissor / cone / triangle-clip / sphere_scissor (fx module;
- * #included by occ.c after cbsp.c, was src/asm/43_lights.asm + sphere_scissor in
- * 45_occ_glue.asm, #55 / #1428). C owns all light scissor state, projection, cone
- * hulling, receiver triangle clipping, and NV2A multi-rect scissor emission;
- * src/asm/43_lights.asm keeps only thin ABI trampolines (occ_xsave/occ_xrest +
- * tail-call to stock 0x544D0 / 0x547A0 / o3_sub) and equ aliases for 45/49/61. */
+ * #included by occ.c after cbsp.c; src/asm/43_lights.asm fully retired in #55 Wave 5).
+ * C owns all light scissor state, projection, cone hulling, receiver triangle clipping,
+ * NV2A multi-rect scissor emission, and the static XBE replacements lsc_544d0 / lsc_547a0
+ * (0x93DA5 / 0x93EE3 -> 0x544D0 / 0x547A0). */
 #pragma GCC push_options
 #pragma GCC optimize("Os")
 
@@ -643,7 +642,7 @@ static u32 lgt_rdraw_post_c(void)
 #ifndef H7_LIGHTS_HOSTTEST
 #pragma GCC pop_options
 
-/* Single C entry point called by 43_lights.asm lgt_rdraw (#1428):
+/* Single C entry point called by rd_any in 45_occ_glue.asm (#1428/#55):
  * returns 0 = draw (o3_sub), 1 = skip. Called under occ_xsave/occ_xrest. */
 u32 lgt_rdraw_enter_c(u32 *fr)
 {
@@ -654,5 +653,47 @@ u32 lgt_rdraw_enter_c(u32 *fr)
     }
     return r;
 }
+
+/* #55 Wave 5: direct static XBE replacements for stock 0x544D0 (@0x93DA5 in 0x93C00)
+ * and 0x547A0 (@0x93EE3 in 0x93DD0), retiring src/asm/43_lights.asm completely.
+ * Stock callers pass stdcall(4 args) + EBX = sphere centre; callers are retail x87/int
+ * MSVC code (no live XMM) and reload EAX/ECX/EDX/EFLAGS immediately after the call. */
+static __attribute__((used, noinline)) void lsc_dispatch_c(u32 target, const float *centre, u32 *args)
+{
+    u32 r = lsc_enter_c(centre, args);
+    if (r == 1u) return;
+    {
+        u32 t = target, a = (u32)args, c = (u32)centre;
+        __asm__ volatile(
+            "pushl %%ebx\n\t"
+            "movl %2, %%ebx\n\t"
+            "pushl 12(%1)\n\t"
+            "pushl 8(%1)\n\t"
+            "pushl 4(%1)\n\t"
+            "pushl 0(%1)\n\t"
+            "call *%0\n\t"
+            "popl %%ebx"
+            : "+a"(t), "+d"(a), "+c"(c)
+            :
+            : "memory", "cc");
+    }
+    if (r >= 2u) lsc_done_c();
+}
+
+__asm__(".text\n"
+        ".globl lsc_544d0\n"
+        "lsc_544d0:\n"
+        "    movl $0x0544D0, %eax\n"
+        "    jmp  1f\n"
+        ".globl lsc_547a0\n"
+        "lsc_547a0:\n"
+        "    movl $0x0547A0, %eax\n"
+        "1:  lea  4(%esp), %edx\n"
+        "    pushl %edx\n"
+        "    pushl %ebx\n"
+        "    pushl %eax\n"
+        "    call lsc_dispatch_c\n"
+        "    addl $12, %esp\n"
+        "    ret  $16\n");
 #endif
 #pragma GCC pop_options

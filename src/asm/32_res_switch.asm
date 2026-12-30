@@ -167,40 +167,31 @@ res_sw_ctx:
     dd g_res_fallbacks                    ; 0x05C
     dd g_req_msaa                         ; 0x060
     dd g_ir                               ; 0x064
-    dd g_hy_va                            ; 0x068
-    dd g_res_switches                     ; 0x06C
-    dd g_res_pending                      ; 0x070
-    dd g_res_W                            ; 0x074
-    dd g_res_H                            ; 0x078
-    dd g_res_pitchW                       ; 0x07C
-    dd g_resolve_va                       ; 0x080
-    dd g_resolve_surf                     ; 0x084
-    dd res_sw_res_compute                 ; 0x088
-    dd OCC_gown_res_begin                 ; 0x08C
-    dd OCC_gown_res_end                   ; 0x090
-    dd res_sw_is_flip_pending             ; 0x094
-    dd D3D_BLOCKVBLANK                    ; 0x098
-    dd hybrid_free                        ; 0x09C
-    dd resolve_free                       ; 0x0A0
-    dd gsurf_mode_switch_free             ; 0x0A4
-    dd tile1080_apply                     ; 0x0A8
-    dd res_sw_free_fb                     ; 0x0AC
-    dd res_sw_init_fb                     ; 0x0B0
-    dd res_sw_surfhelp                    ; 0x0B4
-    dd res_sw_set_video_mode              ; 0x0B8
-    dd res_sw_set_rt                      ; 0x0BC
-    dd res_sw_clear_bb                    ; 0x0C0
-    dd resolve_alloc                      ; 0x0C4
-    dd hybrid_alloc                       ; 0x0C8
-    dd aa1x_alloc                         ; 0x0CC
-    dd res_sw_kickoff                     ; 0x0D0
-    dd D3D_WAITSTEP                       ; 0x0D4
-    dd res_sw_site_desc                   ; 0x0D8
-    dd OCC_arena_switch                   ; 0x0DC
-    dd res_sw_release                     ; 0x0E0
-    dd res_sw_create_tex                  ; 0x0E4
-    dd res_sw_get_surf_level              ; 0x0E8
-    dd res_sw_apply_sites_wp              ; 0x0EC
+    dd g_res_switches                     ; 0x068
+    dd g_res_pending                      ; 0x06C
+    dd g_res_W                            ; 0x070
+    dd g_res_H                            ; 0x074
+    dd g_res_pitchW                       ; 0x078
+    dd res_sw_res_compute                 ; 0x07C
+    dd OCC_gown_res_begin                 ; 0x080
+    dd OCC_gown_res_end                   ; 0x084
+    dd res_sw_is_flip_pending             ; 0x088
+    dd D3D_BLOCKVBLANK                    ; 0x08C
+    dd gsurf_mode_switch_free             ; 0x090
+    dd res_sw_free_fb                     ; 0x094
+    dd res_sw_init_fb                     ; 0x098
+    dd res_sw_surfhelp                    ; 0x09C
+    dd res_sw_set_video_mode              ; 0x0A0
+    dd res_sw_set_rt                      ; 0x0A4
+    dd res_sw_clear_bb                    ; 0x0A8
+    dd res_sw_kickoff                     ; 0x0AC
+    dd D3D_WAITSTEP                       ; 0x0B0
+    dd res_sw_site_desc                   ; 0x0B4
+    dd OCC_arena_switch                   ; 0x0B8
+    dd res_sw_release                     ; 0x0BC
+    dd res_sw_create_tex                  ; 0x0C0
+    dd res_sw_get_surf_level              ; 0x0C4
+    dd res_sw_apply_sites_wp              ; 0x0C8
 
 g_res_switch_mode: dd 0
 g_res_depth_desc:  dd 0
@@ -250,7 +241,8 @@ loading_override_present:
     call    OCC_loading_present
     test    eax, eax
     jz      .x
-    call    res_request_for_map
+    cld
+    call    OCC_rm_request_for_map_c
 .x: popad
     ret
 

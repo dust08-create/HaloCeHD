@@ -123,10 +123,10 @@ put_mod_state:
     call    put_kv
     call    crlf
     mov     esi, s_k_resolve
-    mov     eax, [g_resolve_va]
+    mov     eax, [OCC_g_resolve_va]
     call    put_kv
     mov     esi, s_k_resolves
-    mov     eax, [g_resolve_count]
+    mov     eax, [OCC_g_resolve_count]
     call    put_kv
     mov     esi, s_k_map
     movzx   eax, word [MAP_TYPE_ADDR]
@@ -314,11 +314,11 @@ pt_put_settings:                          ; mod menu settings, as the ini (key=l
 .o: cmp     ebx, MOD_OPT_COUNT
     jae     .e
     imul    edx, ebx, OPT_SZ
-    mov     esi, [mod_options + edx + 16]
+    mov     esi, [OCC_mod_options + edx + 16]
     call    str_copy
     mov     al, '='
     stosb
-    mov     eax, [mod_options + edx + 8]
+    mov     eax, [OCC_mod_options + edx + 8]
     movzx   eax, byte [eax]
     call    put_dec_a
     mov     al, ' '

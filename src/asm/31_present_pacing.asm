@@ -78,8 +78,20 @@ present_hook:
     call    ovl_gmark                         ; GPU time after the overlay
     call    late_upscale                  ; split screen 480W + MSAA
     call    vsync_apply                   ; VSYNC: right before the flip
-    call    hy_rtt_present                ; 3D still in the temp (no HUD hook this frame) -> stretch now
-    call    aa1x_present                  ; AA + dyn: targets back, Present copies the 1x composite
+    cmp     byte [OCC_g_rtt_on], 0        ; 3D still in the temp (no HUD hook this frame) -> stretch now
+    je      .nhr
+    pushad
+    cld
+    call    OCC_hy_rtt_present
+    popad
+.nhr:
+    cmp     byte [OCC_g_aa1x_on], 0       ; AA + dyn: targets back, Present copies the 1x composite
+    je      .na1
+    pushad
+    cld
+    call    OCC_aa1x_present
+    popad
+.na1:
 %ifdef TELEM
     call    cv0_p0                        ; culler v2 V0 fence right before the flip (40_gpu_timing.asm)
 %endif
@@ -100,7 +112,7 @@ present_hook:
 %endif
     call    fl0_gmark                     ; #1171: GPU timestamp right before D3D_PRESENT (real FLIP wait start)
     call    D3D_PRESENT                   ; stdcall, consumes caller's args
-    mov     byte [g_aa1x_pres], 0
+    mov     byte [OCC_g_aa1x_pres], 0
     call    pp_gmark                      ; GPU time of Present's copy / flip (+ our overlay)
 %ifdef TELEM
     call    t0d_pr                        ; end-of-frame fence probe (bit 32) right after Present (40_gpu_timing.asm)
@@ -146,7 +158,7 @@ present_hook:
 %endif
     cld                                   ; stats: resolves / hybrid this frame (present_pacing.c)
     call    OCC_pp_resolve_latch_c
-    call    hybrid_end                    ; back to the 854x480 state for the next frame
+    call    OCC_hybrid_end                ; back to the logical state for the next frame
     cld                                   ; a pending mode switch, taken once (present_pacing.c):
     push    dword [g_boot_pp]             ; never captured -> can't reset
     call    OCC_pp_res_take_c
@@ -184,7 +196,7 @@ dbg_overlay_late:
     movzx   eax, byte [g_hd]
     push    viewport_full
     push    g_st_x1
-    push    dword [g_cap_state]
+    push    dword [OCC_g_cap_state]
     push    eax
 %ifdef PLAYTEST
     push    pt_overlay_flags              ; snapshot notice / pause-menu build tag
@@ -201,16 +213,15 @@ dbg_overlay_late:
 ; Called from present_hook before Present. Split screen in 480P WIDE / DYN
 ; (hybrid path did not run because there are 2+ views): stretch the
 ; logical image to the full screen once, here, right before presenting.
-; The decision and state are C (pp_late_upscale_c); hy_upscale is passed in.
+; The decision and upscale call are C (pp_late_upscale_c -> hy_upscale_c).
 late_upscale:
     pushfd
     pushad
     cld
     push    dword [g_pp + 0x10]           ; MultiSampleType (multisample only)
     push    g_ir
-    push    hy_upscale
     call    OCC_pp_late_upscale_c
-    add     esp, 12
+    add     esp, 8
     popad
     popfd
     ret

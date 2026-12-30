@@ -126,16 +126,15 @@ void pp_dbg_overlay_late_c(void (*draw)(void), u32 (*pt_flags)(void), u32 hd, u3
 }
 
 /* Split screen in 480P WIDE (the hybrid path did not run because there are 2+ views): stretch the logical
- * image to the full screen once, right before presenting. hy_upscale is the 35_hybrid_480w.asm stub (EAX = 1
- * done / 0 no temp surface, every other register kept); ir is 30_res_modes.asm's g_ir, pp_ms g_pp's
- * MultiSampleType word. */
-void pp_late_upscale_c(u32 (*hy_upscale)(void), u32 *ir, u32 pp_ms)
+ * image to the full screen once, right before presenting. Calls hy_upscale_c() directly in C (#55 Wave 5). */
+u32 hy_upscale_c(void);
+void pp_late_upscale_c(u32 *ir, u32 pp_ms)
 {
     if (g_hy_active) return;              /* hybrid already upscaled (single window) */
     if (g_res_cur != 2u) return;          /* HY_MODE (480P WIDE) only */
     if (!*ir) return;
     if (!(pp_ms & 0x1000)) return;        /* multisample only (1x1 copy type is fine) */
-    if (!hy_upscale()) return;
+    if (!hy_upscale_c()) return;
     g_resolve_push = 0;
     *ir = 0;                              /* aa_copy_hook: no texcoord scaling this Present */
     g_late_up = 1;

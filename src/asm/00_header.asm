@@ -61,6 +61,10 @@
 ; ---------------------------------------------------------------------------
 ; mod options menu constants (see PART 2)
 %define G_TAG_ARRAY             0x39CE24
+%define MOD_OPT_COUNT           22       ; ui_opts.c UI_OPT_COUNT - 1 (ini-persisted rows; 60_debug_tools / 64_playtest)
+%define OPT_SZ                  20
+%define AA_LIST_ID              2        ; mod_lists index of list_msaa
+%define D3D_DEV_PTR             0x192390
 %define MAP_LOAD_FUNC           0x353B0
 %define MAP_LOAD_CALL           0x58DD4
 %define EVT_TABLE               0x209030
@@ -82,8 +86,7 @@
 %define g_screen_bounds_0       0x2FC6F4
 %define g_screen_bounds_1       0x2FC6F8
 
-; gpu_own.c regions from asm (values = src/gpu_own.c GOR_* / GO_*; the emu_gown.py check of each site's region id was deleted, D-proc-116).
-; GOWN_B region / GOWN_E region, classes: every register and EFLAGS kept (gown_ab / gown_ae, 34_msaa_resolve.asm).
+; gpu_own.c region/class constants for remaining asm sites (60_debug_tools / 49_gpu_markers).
 GOR_MARK    equ 5
 GOR_RESOLVE equ 16
 GOR_SHOT    equ 21
@@ -97,15 +100,6 @@ GO_VS       equ 0x40
 GO_TEX      equ 0x80
 GO_KEEPRT   equ 0x100
 GO_COPY     equ GO_DEFER | GO_RS | GO_PS | GO_VS | GO_TEX     ; D3D's AA-copy protocol (save 0x184E50 .. restore 0x184FE0)
-%macro GOWN_B 1
-    push    %1
-    call    gown_ab
-%endmacro
-%macro GOWN_E 2
-    push    %2
-    push    %1
-    call    gown_ae
-%endmacro
 
 ; D3D Functions
 %define D3D_SetViewport         0x1817F0

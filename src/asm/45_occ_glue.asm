@@ -13,7 +13,7 @@ occ_active:                                   ; -> ZF=0 when culling may run thi
     xor     eax, eax
     cmp     byte [g_occ_on], 0                ; OCCLUSION CULLING (always-on unless poked off)
     je      .x
-    cmp     byte [CAM_MIRROR], 0
+    cmp     byte [0x2FC6EC], 0                ; CAM_MIRROR
     jne     .x
     inc     eax
 .x: test    eax, eax
@@ -606,18 +606,21 @@ obj_wrap:
     ret     4                                 ; hidden: not drawn
 .pt:cmp     byte [g_occ_on], 2                ; BACK+R3 mode 1: whole-object culling only
     jb obj_draw
-    cmp     byte [g_lsc_active], 0            ; (never over another scissor)
+    cmp     byte [OCC_g_lsc_active], 0        ; (never over another scissor)
     jne obj_draw
     pushad
-    mov     eax, 1
-    mov     edx, obj_rc
-    call    scis_n
+    push    obj_rc
+    push    1
+    call    OCC_scis_n_c
+    add     esp, 8
     popad
     push    dword [esp + 4]                   ; the stock draw with per-part culling (obj_draw)
     call    obj_draw
     pushad
-    xor     eax, eax                          ; back to the viewport
-    call    scis_n
+    push    0
+    push    0                                 ; back to the viewport
+    call    OCC_scis_n_c
+    add     esp, 8
     popad
     ret     4
 ; ip_mark: seen[hash(datum)] = { datum, render frame } (interp.c snapshots only objects drawn in the last
@@ -746,9 +749,9 @@ part_wrap:
     cmp     byte [OCC_g_seam_on], 0
     je      .vis_done
     xor     eax, eax                         ; recording precedes gm_post: use this frame's overlay setting
-    cmp     byte [set_pstats], 0
+    cmp     byte [OCC_set_pstats], 0
     setne   al
-    cmp     byte [st_lv], 2
+    cmp     byte [OCC_pf_ov_lv], 2
     jb      .vis_set
     mov     al, 1
 .vis_set:
@@ -829,9 +832,19 @@ g_occ_on     equ OCC_g_occ_on                 ; 0 off, 1 cull, 2 cull + partial 
              align 4
 ; occ_xmm is virtual-only BSS in 61_stats.asm (asm_bss_start)
 rd_any:
-    cmp     byte [g_lgt_cur], 0
-    je o3_sub
-    jmp     lgt_rdraw                         ; light-only receiver clip (43_lights)
+    cmp     byte [OCC_g_lgt_cur], 0
+    je      o3_sub
+    pushad
+    call    occ_xsave
+    push    esp                               ; pushad frame (eax = triangles, args)
+    call    OCC_lgt_rdraw_enter_c             ; 0 draw (o3_sub), 1 skip
+    add     esp, 4
+    cmp     eax, 1
+    call    occ_xrest
+    popad
+    je      .sk
+    jmp     o3_sub
+.sk:ret     0xC                               ; nothing inside the volume: skip
 ; sphere_scissor: ESI = centre (3 floats), EAX = radius bits. Sets the D3D
 ALIGN 4
 

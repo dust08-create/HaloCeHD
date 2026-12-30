@@ -23,6 +23,7 @@
 #pragma GCC optimize("Os")
 
 #include "sv_ui.h"
+#include "res_modes.h"
 void sv_ui_snap(struct sv_ui_info *out);
 void sv_ui_scan_req(void);
 void sv_ui_import_req(u32 di);
@@ -141,24 +142,67 @@ u32 GC_FAST ui_opts_init(u32 w, u32 dummy_edx, u32 arg)
     return 1;
 }
 
-/* event fn 4 (A = accept + back): read this page's spinners back into the settings; 1 = the page was found (the stub then applies them) */
-u32 GC_FAST ui_opts_save(u32 w)
+/* #55 Wave 5: retired src/asm/20_menu.asm. ui_map_load_hook, ui_opts_save, and ui_gdi2
+ * are now direct static XBE replacements in src/recipe/image.tsv (zero ASM trampolines). */
+u32 g_st_font_map;                      /* cached tag-array pointer for 61_stats.asm font resolution; zeroed on map load */
+u32 g_shot_prev;                        /* previous set_shot value (CUSTOM capture trigger; 60_debug_tools.asm reads/writes) */
+u32 g_cap_state;                        /* 0 off, 1 wait release, 2 recording, 3 show result, 4 screenshot-failed line */
+u32 g_cap_mask;
+u32 g_cap_frames;
+u32 g_cap_timeout;
+
+static void shot_opt_saved_c(void)
+{
+    u32 v = set_shot;
+    if (v == g_shot_prev) return;
+    g_shot_prev = v;
+    if (v != 3u) return;
+    g_cap_state   = 1u;
+    g_cap_mask    = 0u;
+    g_cap_frames  = 0u;
+    g_cap_timeout = 600u;
+}
+
+/* Direct static XBE replacement for CALL map_load (0x353B0) @0x58DD4 (stdcall 1 arg -> EAX scenario tag id). */
+u32 GC_STD ui_map_load_hook(u32 name_ptr)
+{
+    u32 ret;
+    pbc_mapgen++;
+    if (*(volatile const u8 *)0x2DE9C0u) res_gpu_idle_direct();
+    pp_ip_map_teardown();
+    mem_map_end();
+    mem_tag_tail_evacuate();
+    ret = ((u32 (GC_STD *)(u32))0x000353B0u)(name_ptr);
+    pbc_mapgen++;
+    g_st_font_map = 0u;
+    if (*(volatile const u8 *)0x2DE9C0u) mem_tag_tail_register();
+    ui_inject();
+    rm_request_for_map_c();
+    return ret;
+}
+
+/* event fn 4 (A = accept + back; direct engine EVT table entry at 0x209040, ret 4, AL = 1):
+ * read this page's spinners back into the settings, apply resolution, mark ini dirty, and arm CUSTOM capture. */
+u32 GC_FAST ui_opts_save(u32 w, u32 dummy_edx, u32 arg)
 {
     s32 pg = ui_page_of(w);
+    (void)dummy_edx; (void)arg;
     if (pg == 6) {                                   /* CONFIRM IMPORT page: Row 0 = CONFIRM IMPORT, Row 1 = CANCEL */
         u32 foc = W32(w, 0x38);
         if (foc && foc == W32(w, 0x34) && g_sv_ui && g_sv_ui->drv < SVS_NPART) sv_ui_import_req(g_sv_ui->drv);
-        return 0;
+        return 1u;
     }
     if (pg >= 0) {
         u32 ok = ui_opts_walk(w, pg, 1);
         if (ok) {
             ui_clamp_res_deps();
             if (pg == 7) kern_thermal_apply();
+            rm_request_for_map_c();
+            g_ini_dirty = 1u;
+            shot_opt_saved_c();
         }
-        return ok;
     }
-    return 0;
+    return 1u;
 }
 
 /* does res_compute keep this AA type (an ini value) in the effective mode eff? 1080-class physical height has no D3D AA (SEAM is valid there);
@@ -294,11 +338,11 @@ static void ui_help(u32 w, const u32 *rm, const u8 *ss)
     if (d) W16(d, 0x40) = (u16)help;                /* string index */
 }
 
-/* the gdi fn 2 dispatcher (stub gdi2_dispatch in 20_menu.asm: push ms_ss, res_modes, ECX) */
-void GC_STD ui_gdi2(u32 w, const u32 *rm, const u8 *ss)
+/* direct engine GDI table entry at 0x208938 (slot 2): fn(ECX = widget), ret (#55 Wave 5) */
+void GC_FAST ui_gdi2(u32 w)
 {
     if (W32(w, 0) == g_edit_list_tag) ui_edit_list(w);
-    else ui_help(w, rm, ss);
+    else if (g_rm_ctx) ui_help(w, g_rm_ctx->res_modes, g_rm_ctx->ms_ss);
 }
 
 /* event fn 87 (#802, D-arch-284): YES in the EXIT GAME confirm (the engine's slot 87 was the demos launch flag; ui_inject points it here). Engine

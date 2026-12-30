@@ -52,7 +52,8 @@ telem_boot:                                   ; kernel_init: addresses the C sid
     mov     dword [edi + 0], g_vbl_tsc
     mov     dword [edi + 4], g_vbl_per
     mov     dword [edi + 8], g_tl_burn
-    mov     dword [edi + 12], set_fps
+    mov     dword [edi + 12], OCC_set_fps
+    mov     dword [OCC_g_rt74_tex_cb], rt74_tex
     call    OCC_rl_boot                       ; #477 B1b: recovery boot direct from telem_boot, before pf_pmc_boot / install_cold_boot_handler
     call    OCC_pf_pmc_boot
     popad
@@ -405,7 +406,8 @@ telem_file_tick:
     mov     byte [OCC_telem_apply_req], 0
     TL_AT   8
     pushad
-    call    res_request_for_map
+    cld
+    call    OCC_rm_request_for_map_c
     inc     dword [OCC_telem_applied]
     popad
     TL_AT   0
