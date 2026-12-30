@@ -26,7 +26,7 @@ type buildArgs struct {
 	flavour         string
 	// playtest/dev are the h720-build switches, accepted as aliases of --flavour
 	all, playtest, dev, ownerTest, dbgStats, detCtr, covBranch bool
-	rate, opt, dbg, covFiles                                   string
+	opt, dbg, covFiles                                         string
 	optSet                                                     bool
 	tag, out, src, caveSize                                    string
 	caveSet, dirty, force, noCache                             bool
@@ -110,23 +110,6 @@ func resolve(a *buildArgs, r *Recipe, root, flavour, tag string) (*spec, error) 
 	if err != nil {
 		return nil, err
 	}
-	if a.rate != "" {
-		i := slices.IndexFunc(r.Variants, func(v Variant) bool { return v.Env == "H720_RATE" })
-		if i < 0 {
-			return nil, ef("--rate: src/recipe/variants.tsv has no rating variant")
-		}
-		if rv := r.Variants[i]; !slices.Contains(rv.Values, a.rate) {
-			return nil, ef("--rate %s: not a lever (%s)", a.rate, strings.Join(rv.Values, ", "))
-		} else if !on["owner-test"] || !on["playtest"] {
-			return nil, ef("--rate is for owner-test playtest or dev builds: a rating build (#330)")
-		}
-	}
-	env := func(k string) string {
-		if k == "H720_RATE" {
-			return a.rate
-		}
-		return ""
-	}
 	if a.dbg != "" && fl.Name != "dev" {
 		return nil, ef("--dbg is a dev-flavour option (--dev)")
 	}
@@ -148,7 +131,7 @@ func resolve(a *buildArgs, r *Recipe, root, flavour, tag string) (*spec, error) 
 			return nil, ef("--cov-branch requires --cov-files a.c,b.c")
 		}
 	}
-	sp := &spec{r: r, tc: tc, root: root, fl: fl, on: on, tag: tag, opt: opt, ownerTest: a.ownerTest, dbgStats: a.dbgStats, detCtr: a.detCtr, dbg: dbg, covFiles: covFiles, defines: append(r.cDefines(fl, on, env), dbg...), asm: r.asmDefines(fl, on, env)}
+	sp := &spec{r: r, tc: tc, root: root, fl: fl, on: on, tag: tag, opt: opt, ownerTest: a.ownerTest, dbgStats: a.dbgStats, detCtr: a.detCtr, dbg: dbg, covFiles: covFiles, defines: append(r.cDefines(fl, on), dbg...), asm: r.asmDefines(fl, on)}
 	if len(covFiles) > 0 {
 		sp.defines = append(sp.defines, "DEV_COV_BRANCH")
 	}

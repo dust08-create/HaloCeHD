@@ -1,8 +1,8 @@
-/* occ_pbj.c - governor push-buffer index cache (JUMP replay).
+/* occ_pbj.c - push-buffer index cache (JUMP replay).
  * Part of the C module: #included by src/occ.c (one translation unit; the shared types, globals and
  * helpers are declared there and in the files included before this one). */
 #include "helpers.h"
-/* governor PUSH-BUFFER INDEX CACHE ("work on the draw call work"; HW b30: DrawIndexedVertices' copy of every
+/* PUSH-BUFFER INDEX CACHE ("work on the draw call work"; HW b30: DrawIndexedVertices' copy of every
  * index into the push buffer = 4.3% of all CPU work, 159K indices / 311 KB a frame, 3/4 of them object model parts
  * whose index data is static tag data). The first draw of a (pointer, count) in the tag data records its index stream
  * - the same NV2A packets D3D writes (ARRAY_ELEMENT16 0x1800 runs of <= 0x1FF dwords, an odd last index as
@@ -231,7 +231,7 @@ PBJ_GR static int pbj_init(void)
                 },
                 .fixed_hdr_bytes = 0u, .elem_bytes = 1u, .grow_quantum = 128u << 10, .disk_max_bytes = 0u,
                 .on_rebind = pbj_pool_rebind, .ctx = 0, .client_id = 0xC108u,
-                .pf_stage = PQ_CULL_PBJ_MISS, .domain = GOV_DOM_DMA_STREAM, .base_prio = 130u, .reserved = { 0, 0, 0 }
+                .pf_stage = PQ_CULL_PBJ_MISS, .domain = MEM_DOM_DMA_STREAM, .base_prio = 130u, .reserved = { 0, 0, 0 }
             };
             if (mem_bind_client(&pbj_h_pool, &d) > (u32)MEM_ST_DEGRADED || !pbc_pool) {
                 pbj_alloc_failed = 1u; return 0;

@@ -160,8 +160,8 @@ func isRuntimePath(p string) bool { return hwPathMatch(p, nil, sxStrs{"src/", "o
 
 func isVisualPath(p string) bool {
 	return hwPathMatch(p,
-		sxStrs{"src/pf_ov.c", "src/asm/61_stats.asm", "src/res_modes.c", "src/res_switch.c", "src/gpu_res.c", "src/gpu_hybrid.c", "src/gpu_resolve.c", "src/dyn_res.c", "src/present_pacing.c", "src/asm/20_menu.asm", "src/late_sky.c", "src/geaa.c", "src/gov.c", "src/gpu_own.c", "src/gpu_ctx.c", "src/gpu_rs.c", "src/gpu_preempt.c"},
-		sxStrs{"src/occ", "src/shd", "src/refl", "src/asm/30_", "src/asm/31_", "src/asm/32_", "src/asm/33_", "src/asm/34_", "src/asm/35_", "src/asm/36_", "src/asm/50_", "src/asm/51_", "src/ui_", "oxos/kernel/src/hardware/video/"})
+		sxStrs{"src/pf_ov.c", "src/asm/61_stats.asm", "src/res_modes.c", "src/res_switch.c", "src/gpu_res.c", "src/gpu_hybrid.c", "src/gpu_resolve.c", "src/present_pacing.c", "src/asm/20_menu.asm", "src/late_sky.c", "src/geaa.c", "src/gpu_own.c", "src/gpu_ctx.c", "src/gpu_rs.c", "src/gpu_preempt.c"},
+		sxStrs{"src/occ", "src/shd", "src/refl", "src/asm/30_", "src/asm/31_", "src/asm/32_", "src/asm/34_", "src/asm/35_", "src/asm/36_", "src/asm/50_", "src/asm/51_", "src/ui_", "oxos/kernel/src/hardware/video/"})
 }
 
 func isCrashPath(p string) bool {

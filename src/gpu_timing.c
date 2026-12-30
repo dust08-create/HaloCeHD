@@ -10,7 +10,7 @@
  * Every entry is integer-only (general-regs-only, Os, noinline): the stubs call them without
  * occ_xsave, so no SSE / MMX / x87 may appear. The TSC is read through pf_now() (src/pf.h, the
  * only C home of rdtsc); there is no raw rdtsc in this file. Asm-owned cells (g_wait_run in
- * 49_gpu_markers.asm, g_wb_flag in 42_gov_glue_ab.asm) are passed by pointer, as C cannot name
+ * 49_gpu_markers.asm, g_wb_flag in clear_hotkey.c) are passed by pointer, as C cannot name
  * an asm label; C-owned cells keep their asm names through equ aliases in 40_gpu_timing.asm
  * (g_xs_cull / g_xs_upsc below). */
 #define GT_GR __attribute__((target("general-regs-only"), noinline, optimize("Os")))

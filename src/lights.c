@@ -1,5 +1,5 @@
 /* lights.c - dynamic-light scissor / cone / triangle-clip / sphere_scissor (fx module;
- * #included by occ.c after gov.c, was src/asm/43_lights.asm + sphere_scissor in
+ * #included by occ.c after cbsp.c, was src/asm/43_lights.asm + sphere_scissor in
  * 45_occ_glue.asm, #55 / #1428). C owns all light scissor state, projection, cone
  * hulling, receiver triangle clipping, and NV2A multi-rect scissor emission;
  * src/asm/43_lights.asm keeps only thin ABI trampolines (occ_xsave/occ_xrest +
@@ -7,9 +7,6 @@
 #pragma GCC push_options
 #pragma GCC optimize("Os")
 
-#define POPT_LSC   0x02u
-#define POPT_CONE  0x10u
-#define POPT_LTRI  0x40u
 #define LSC_MK     8u
 #define LSC_RAD_PAD 1.0625f              /* #42: +6.25% conservative attenuation-tail / #95 interp pad (17/16 exact) */
 #define LSC_ZNEAR   0.0625f              /* #42: conservative near-plane guard for omni point lights */
@@ -30,19 +27,13 @@ extern u32 g_res_cur;
 #define LSC_IS_SPOT(lent)   ((lent) && *(const u32 *)(lent) && !(*(const float *)(*(const u32 *)(lent) + 0x14) > 1.59f))
 #endif
 
-u8  g_popts_eff;                         /* effective PERF OPTS (42 popts_update writes) */
-u32 g_gov_lv;                            /* governor level (42 writes) */
-float g_gov_rs = 1.0f;                   /* governor omni radius scale (42 writes) */
-u32 gov_clip_budget = 0x7FFFFFFFu;       /* per-frame triangle-clip TSC budget (42 writes) */
-u32 g_clip_frame;                        /* clip TSC used this frame */
-u8  g_cpu_bound;                         /* CPU-bound this frame: no per-draw clips (42 writes) */
-
+#ifndef H7_LIGHTS_HOSTTEST
+u8  g_lgt_mr = 1u;                       /* exact multi-rect light scissor (always on) */
+#endif
 lsc_addr_t lsc_cone_e;                   /* rendered-light entry for the cone bound (0 = sphere only) */
 lsc_addr_t lsc_tidx, lsc_tvb;            /* per-draw triangle clip inputs (mode 4) */
 s32 lsc_tn, lsc_tstr;
 u8  lsc_tskip, lsc_tcur, lsc_omni;
-lsc_addr_t lsc_rent;                     /* governor-scaled entry */
-u32 lsc_rsave;                           /* saved radius bits */
 u8  g_lgt_nst = 1, lsc_mused, g_lgt_cur, g_lgt_live = 1;
 u32 g_lgt_near;                          /* spot/omni light draws left stock (camera inside/near light) */
 u8  lsc_lst[0x44];                       /* light clip volume (shadow-struct layout; mode 4) */
@@ -53,7 +44,7 @@ struct lsc_plane lsc_ltab[6] = {         /* #1252: IEEE-754 float signs (-1.0f/+
 };
 _Static_assert(sizeof(lsc_ltab) == 72u, "lsc_ltab 6x12 layout");
 lsc_addr_t lsc_lc;                       /* light centre for the clip volume */
-float lsc_lr;                            /* light radius (after governor scaling + pad) */
+float lsc_lr;                            /* light radius (+ conservative pad) */
 u32 lsc_ck0;                             /* g_lsc_cone when the pass began */
 float lsc_csin;                          /* cone sin */
 u32 g_lgt_tn, g_lgt_skipd, g_lgt_tcyc;   /* receiver-clip counters (49 markers read) */
@@ -103,14 +94,6 @@ static inline u32 lsc_omni_bypass(float d2, float cz, float r)
     u32 inside = (u32)(d2 <= rp * rp);
     u32 near_hit = (u32)(cz - rp <= LSC_ZNEAR) & (u32)(cz + rp >= 0.0f);
     return bad_r | inside | near_hit;
-}
-
-static void lsc_restore_radius(void)
-{
-    if (lsc_rent) {
-        *(u32 *)(lsc_rent + 0x34) = lsc_rsave;
-        lsc_rent = 0;
-    }
 }
 
 /* clip volume for the receivers: cone-bounded spot -> box along its axis
@@ -373,7 +356,7 @@ static __attribute__((noinline)) void lsc_sphere_scissor_c(const void *ptr, floa
             un++;
             ux0 = minf(ux0, cbox[0]); ux1 = maxf(ux1, cbox[1]);
             uy0 = minf(uy0, cbox[2]); uy1 = maxf(uy1, cbox[3]);
-            if ((g_popts_eff & POPT_LTRI) && g_lgt_mr) {
+            if (g_lgt_mr) {
                 lsc_box_add(mb, &mn, cbox, LSC_MK);
             }
         }
@@ -434,43 +417,28 @@ static __attribute__((noinline)) void lsc_sphere_scissor_c(const void *ptr, floa
 
 /* light pass entry (0x544D0 / 0x547A0 stdcall args, ebx = sphere centre).
  * Returns 0 = call the target untouched, 1 = skip the pass, 2 = draw with
- * scissor/volume, 3 = full-viewport draw (near-bypass) preserving governor
- * radius shrink and calling lsc_done_c afterward to restore LIGHT_TAB[+0x34]. */
+ * scissor/volume, 3 = full-viewport draw (near-bypass). Always full stock radius (1.0x). */
 u32 lsc_pre_c(const float *centre, u32 *args)
 {
     lsc_addr_t lent = 0;
     u32 near_bypass;
     float *radius = (float *)&args[1];
     float dx, dy, dz, d2, cz, rp;
-    if (!(g_popts_eff & POPT_LSC))       /* culling without PERF OPTS: hidden light skipped, else stock */
-        return occ_valid && occ_light(centre, *radius) ? 1 : 0;
     if (args[0] < 0x80u && args[0] < LSC_LIGHT_TAB_N)
         lent = (lsc_addr_t)LIGHT_TAB + (lsc_addr_t)(args[0] * 0x38u);
-    lsc_cone_e = (g_popts_eff & POPT_CONE) ? lent : 0u;
+    lsc_cone_e = lent;
     dx = centre[0] - LSC_CAM_POS[0];
     dy = centre[1] - LSC_CAM_POS[1];
     dz = centre[2] - LSC_CAM_POS[2];
     d2 = dx * dx + dy * dy + dz * dz;
     cz = dx * LSC_CAM_FWD[0] + dy * LSC_CAM_FWD[1] + dz * LSC_CAM_FWD[2];
     lsc_omni = 1;
-    lsc_rent = 0;
     if (LSC_IS_SPOT(lent)) {             /* spot / hemi tag (NaN counts, as comiss/ja) */
         lsc_omni = 0;
     }
-    if (g_gov_lv && lsc_omni) {          /* #42: shrink omni radius BEFORE near-bypass so approaching a light never pops it back to 1.0x */
-        float rs = g_gov_rs;
-        if (rs < 0.5f) rs = 0.5f;        /* #1252: strict 50% radius floor */
-        else if (rs > 1.0f) rs = 1.0f;
-        *radius *= rs;
-        if (lent) {
-            lsc_rent = lent;
-            lsc_rsave = *(u32 *)(lent + 0x34);
-            *(float *)(lent + 0x34) *= rs;
-        }
-    }
     rp = *radius * LSC_RAD_PAD;
     /* #42: omni point light (Covenant plasma bolts, grenades, muzzle flashes):
-     * full-viewport bypass when camera is inside padded (governor-scaled) sphere, crosses near plane, or bad radius.
+     * full-viewport bypass when camera is inside padded sphere, crosses near plane, or bad radius.
      * Spot/hemi branch overrides near_bypass with the spot-origin check. */
     near_bypass = lsc_omni_bypass(d2, cz, *radius);
     if (!lsc_omni) {
@@ -484,27 +452,20 @@ u32 lsc_pre_c(const float *centre, u32 *args)
         return 3u;
     }
     *radius *= LSC_RAD_PAD;              /* #42: conservative +6.25% scissor/gather/cull radius (shader reads LIGHT_TAB+0x34) */
-    if (occ_valid && occ_light(centre, *radius)) { lsc_restore_radius(); return 1; }   /* hidden: skip */
+    if (occ_valid && occ_light(centre, *radius)) return 1;   /* hidden: skip */
     lsc_lc = (lsc_addr_t)centre;
     lsc_lr = *radius;
     lsc_ck0 = g_lsc_cone;
     return 2;
 }
 
-/* after sphere_scissor: omni/spot area accounting for the governor, save the
- * light rect, and arm the per-draw triangle clip volume. */
+/* after sphere_scissor: save the light rect, and arm the per-draw triangle clip volume. */
 void lsc_post_c(void)
 {
-    u32 area = 1024;                     /* pixels / 1024 (a 720p viewport = 900) */
-    if (g_lsc_active) {
-        area = (u32)(lsc_rect[2] - lsc_rect[0]) * (u32)(lsc_rect[3] - lsc_rect[1]) >> 10;
-        if (area > 1024) area = 1024;
-    }
-    if (lsc_omni) { gov_omni++; gov_oarea += area; } else gov_sarea += area;
     lsc_tcur = 0;
     lsc_vact = g_lsc_active;
     memcpy(lsc_vrect, lsc_rect, 16);
-    if ((g_popts_eff & POPT_LTRI) && g_lgt_live) lgt_volume_c();
+    if (g_lgt_live) lgt_volume_c();
 }
 
 /* Single C entry point called by 43_lights.asm lsc_common (#1428):
@@ -600,11 +561,10 @@ void scis_n_c(u32 count, const s32 *rects)
     LSC_SET_SCISSORS(sc_n, 0, lsc_sbuf);
 }
 
-/* after the target: receivers done, entry radius back, scissor to viewport. */
+/* after the target: receivers done, scissor to viewport. */
 void lsc_done_c(void)
 {
     g_lgt_cur = 0;
-    lsc_restore_radius();
     if (g_lsc_active | lsc_mused) { g_lsc_active = 0; scis_n_c(0, 0); }
 }
 
@@ -642,7 +602,6 @@ static u32 lgt_rdraw_c(u32 *fr)
 {
     s32 tn = (s32)fr[7], stride;
     u32 vb, dev;
-    if (g_cpu_bound || g_clip_frame >= gov_clip_budget) return lgt_volume_rect();
     lsc_tn = tn;
     if ((u32)tn > 1024u || tn <= 0) return lgt_volume_rect();   /* big / empty list: volume scissor */
     if (fr[9] == 0xFFFFFFFFu) return lgt_volume_rect();
@@ -669,7 +628,6 @@ static u32 lgt_rdraw_c(u32 *fr)
 static u32 lgt_rdraw_post_c(void)
 {
     u32 dt = lsc_rdtsc() - lsc_t0;
-    g_clip_frame += dt;
     g_lgt_tcyc += dt;
     if (lsc_tskip) {                     /* no triangle inside the volume: no pixel would change */
         g_lsc_active = lsc_oact;

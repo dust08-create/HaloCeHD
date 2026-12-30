@@ -148,7 +148,6 @@ static void     mm_noop_u32(uint32_t a) { (void)a; }
 static uint32_t mm_noop_need(uint32_t h, uint32_t b) { (void)h; (void)b; return 0u; }
 static void    *mm_noop_alloc(uint32_t b) { (void)b; return 0; }
 static void     mm_noop_free(void *p) { (void)p; }
-static void     mm_noop_gov(uint16_t c, uint16_t g, uint8_t p) { (void)c; (void)g; (void)p; }
 static uint32_t mm_noop_recl(uint32_t b, uint8_t p) { (void)b; (void)p; return 0u; }
 static uint32_t mm_noop_inf(void) { return 0u; }
 static uint32_t mm_noop_reg(const mm_page_backend_ops_t *o) { (void)o; return 0u; }
@@ -160,7 +159,7 @@ static void     mm_noop_zst(oxos_zram_stats_t *o) { memset(o, 0, sizeof(*o)); }
 static const oxos_mm_v2_api_t k_mm_noop_api = {
     OXOS_MM_V2_ABI_VER, (uint32_t)sizeof(oxos_mm_v2_api_t),
     mm_noop_bind, mm_noop_u32, mm_noop_need, mm_noop_alloc, mm_noop_free,
-    mm_noop_gov, mm_noop_u32, mm_noop_recl, mm_noop_inf, mm_noop_reg,
+    0, mm_noop_u32, mm_noop_recl, mm_noop_inf, mm_noop_reg,
     mm_noop_ds, mm_noop_df, mm_noop_led, mm_noop_zst,
     0
 };
@@ -201,7 +200,6 @@ uint32_t mem_need_v2(uint32_t h, uint32_t live_b) { return g_mm_api->need(h, liv
 uint32_t mem_shrink_sync_v2(uint32_t need_b, uint8_t max_prio) { return g_mm_api->reclaim_sync(need_b, max_prio); }
 int      mem_disk_store_v2(uint32_t h, uint32_t key, const void *buf, uint32_t len) { return g_mm_api->disk_store(h, key, buf, len); }
 uint32_t mem_disk_fetch_v2(uint32_t h, uint32_t key, void *dst, uint32_t cap) { return g_mm_api->disk_fetch(h, key, dst, cap); }
-void     mem_set_gov_weights_v2(uint16_t cpu_w, uint16_t gpu_w, uint8_t press) { g_mm_api->set_gov_weights(cpu_w, gpu_w, press); }
 uint32_t mem_unaccounted_v2(void) { oxos_mm_ledger_t l; g_mm_api->ledger(&l); return l.unaccounted_b; }
 void     mem_zram_stats_v2(oxos_zram_stats_t *out) { g_mm_api->zram_stats(out); }
 
@@ -1227,7 +1225,7 @@ uint32_t mem_elastic_snapshot(mem_elastic_stat_t *out, uint32_t cap)
     return n;
 }
 
-/* #1360 IoC client API: mem_bind_client / mem_need / mem_miss / mem_gov_step */
+/* #1360 IoC client API: mem_bind_client / mem_need / mem_miss / mem_step_grow */
 uint32_t mem_bind_client(mem_handle_t *h, const mem_client_desc_t *d)
 {
     struct mem_slot *sl;
@@ -1240,15 +1238,6 @@ uint32_t mem_bind_client(mem_handle_t *h, const mem_client_desc_t *d)
     if (sl) {
         if (sl->profile == (u8)MEM_PROFILE_STEPPED || sl->profile == (u8)MEM_PROFILE_CONTINUOUS) {
             (void)mem_elastic_bind(h, d->client_id, d->pf_stage, d->base_prio);
-#if !defined(H7_MEMORY_HOSTTEST) && !defined(H7_GOV_ARBITER_HOSTTEST)
-            if (
-#ifdef TELEM
-                !mem_in_drill &&
-#endif
-                d->grow_quantum && d->contract.req.max_bytes > d->contract.req.min_bytes)
-                gov_cache_bind_ioc(h, d->client_id, d->domain, d->base_prio,
-                                   d->contract.req.min_bytes, d->contract.req.max_bytes, d->grow_quantum, d->pf_stage);
-#endif
         }
         el = &mem_el[sl - mem_sl];
         el->hptr = h; el->on_rebind = d->on_rebind; el->ctx = d->ctx;
@@ -1285,7 +1274,7 @@ void mem_miss(mem_handle_t *h)
     if (sl && mem_el[sl - mem_sl].misses < 0xFFFFu) mem_el[sl - mem_sl].misses++;
 }
 
-uint32_t mem_gov_step(mem_handle_t *h, uint32_t delta_bytes, uint32_t owner_id, uint8_t bump_prio)
+uint32_t mem_step_grow(mem_handle_t *h, uint32_t delta_bytes, uint32_t owner_id, uint8_t bump_prio)
 {
     struct mem_slot *sl = (h && h->id) ? mem_slot_find(h->id) : 0;
     struct mem_elast_ent *el;
@@ -1621,8 +1610,6 @@ static void mem_drill_run(void)
                 (void)mem_hwm_tick(&hs, 16384u, 2u);
                 if (slz) slz->dwell_until = mem_frame_seq;
                 for (k = 0u; k < 4u; k++) (void)mem_hwm_tick(&hz, 4096u, 2u);
-                (void)gov_mem_arbiter_tick(1u, 0u);
-                (void)gov_mem_arbiter_tick(2u, 1u);
                 u_ok = mem_elastic_unbind(&hz) & mem_elastic_unbind(&hs) & mem_elastic_unbind(&hc);
                 p9 = (u32)((b_ok != 0u) & (sn >= 3u) &
                            (e1 == (u32)MEM_ST_GRANTED) & (e2 == (u32)MEM_ST_GRANTED) &
@@ -1684,9 +1671,9 @@ static void mem_drill_run(void)
         if (mem_bind_client(&h_im, &d_ioc) <= (u32)MEM_ST_DEGRADED) {
             (void)mem_need(&h_im, 200u);
             mem_miss(&h_im);
-            (void)mem_gov_step(&h_im, 4096u, 0xD5u, 0u);
+            (void)mem_step_grow(&h_im, 4096u, 0xD5u, 0u);
             mem_inj_mode = 5u;
-            (void)mem_gov_step(&h_im, 4096u, 0xD5u, 140u);
+            (void)mem_step_grow(&h_im, 4096u, 0xD5u, 140u);
             mem_inj_mode = 0u;
             slim = mem_slot_find(h_im.id);
             if (slim) { slim->dwell_until = mem_frame_seq; slim->flags |= MEM_FL_SHRINK; slim->want_size = 4096u; }
@@ -1720,7 +1707,6 @@ static void mem_drill_run(void)
             (void)g_mm_api->register_backend(0);
             (void)mem_disk_store_v2(0u, 0u, &vc, 4u);
             (void)mem_disk_fetch_v2(0u, 0u, &vc, 4u);
-            mem_set_gov_weights_v2(0u, 0u, 0u);
             (void)mem_unaccounted_v2();
             mem_zram_stats_v2(&zs);
             mm_bridge_attach(noop_get(0u));

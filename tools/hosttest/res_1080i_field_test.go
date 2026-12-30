@@ -63,7 +63,7 @@ int main(void) {
     if (fabsf(px_480a - target) > 1e-5f) return 11;
     if (fabsf(px_fld  - target) > 1e-5f) return 12;
 
-    /* 4. #1393: Production texfilter_modes.h surgical 1080I FIELD (mode 7 & 8) vs DynRes (mode 6) LUT */
+    /* 4. #1393: Production texfilter_modes.h surgical 1080I FIELD (mode 7 & 8) vs 720P_PROG LUT */
     if (tfl_res_bucket(6u) != TFL_RB_720P_PROG) return 13;
     if (tfl_res_bucket(7u) != TFL_RB_1080I_FIELD) return 14;
     if (tfl_res_bucket(8u) != TFL_RB_1080I_FIELD) return 15;
@@ -71,12 +71,12 @@ int main(void) {
     if (fabsf(u2f(g_tfl_bias[TFL_RB_1080I_FIELD][TFL_CLS_BASE][0]) + u2f(g_tfl_s1_delta[TFL_RB_1080I_FIELD][0]) - (-0.625f)) > 1e-6f) return 14;
     if (fabsf(u2f(g_tfl_bias[TFL_RB_1080I_FIELD][TFL_CLS_ATEST][0]) - ( 0.25f)) > 1e-6f) return 15;
 
-    /* 5. #1189 1080I FIELD (list_res == 3, dynres off) forces 60 FPS (1) and locks out 30 FPS (0) */
+    /* 5. #1189 1080I FIELD (list_res == 3) forces 60 FPS (1) and locks out 30 FPS (0) */
     {
         u8 res_list[4] = { 0u, 1u, 2u, 3u };
         for (u32 k = 0; k < 4u; k++) {
-            u8 fps_in = 0u, dyn = 0u;
-            u8 fps_out = (res_list[k] == 3u && !dyn) ? 1u : fps_in;
+            u8 fps_in = 0u;
+            u8 fps_out = (res_list[k] == 3u) ? 1u : fps_in;
             if (k < 3u && fps_out != 0u) return 16;
             if (k == 3u && fps_out != 1u) return 17;
         }

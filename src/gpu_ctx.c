@@ -1,5 +1,5 @@
 /* gpu_ctx.c - (1): save / restore of Halo's D3D state around a mod GPU pass (#included by occ.c, both
- * release and dev builds; in normal play called by seam.c ; governor passes will too).
+ * release and dev builds; in normal play called by seam.c and other mod GPU passes).
  *
  * Usage (cdecl, from C or asm):  static struct gpu_ctx c;  gpu_ctx_save(&c);  ... our pass ...  gpu_ctx_restore(&c);
  * Every save must be followed by exactly one restore (the save holds references on the bound resources).
@@ -87,7 +87,7 @@
 #define GC_NRS            0x90u
 #define GC_NSTREAM        16u
 #define GC_NVSC           4u                  /* VS constant rows saved: hw 0..3 (c-96..c-93; spec: 0/1 for the
-                                                 * passthrough, 0..3 for shader 0 = governor option 1, RE §2f) */
+                                                 * passthrough, 0..3 for shader 0 = option 1, RE §2f) */
 
 struct gpu_ctx {
     u32 rt, z;                                /* dev+0x40C / 0x410 (referenced) */

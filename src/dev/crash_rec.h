@@ -14,7 +14,7 @@
  *     h7_crash_set_stack if readable). seal zeroes pad0/reserved and writes
  *     crumbs, telem[CRUMB_HEAD], version, size, crc32, and magic last.
  *   - For H7PK (h7_crash_packet): caller zeroes or fills all caller-owned
- *     ext fields (map_name, cam_*, player_*, bsp_idx, scene_flags, gov_*,
+ *     ext fields (map_name, cam_*, player_*, bsp_idx, scene_flags,
  *     ft_last) before calling h7_crash_packet_seal(). seal mirrors
  *     rec.build_tag -> ext.build_tag, zeroes ext_reserved, computes
  *     ext_crc32 and report_id, and publishes ext_magic last.
@@ -135,8 +135,7 @@ struct h7_crash_ext {
     float player_pos[3], player_vel[3];  /* 0x058 player origin + velocity */
     float player_yaw_pitch[2];           /* 0x070 yaw, pitch */
     u32 bsp_idx, scene_flags;            /* 0x078 BSP/cluster, scene flags */
-    u32 gov_lv[6];                       /* 0x080 governor levers */
-    u32 gov_allow, gov_res_steps;        /* 0x098 governor allow + res steps */
+    u32 rsv_080[8];                      /* 0x080 reserved (zeroed; binary layout preserved) */
     u32 ft_last[16];                     /* 0x0A0 last 16 frame times */
     u32 ext_reserved[72];                /* 0x0E0 zeroed */
 };
@@ -151,7 +150,7 @@ _Static_assert(sizeof(struct h7_crash_packet) == 1536, "h7_crash_packet must be 
 _Static_assert(offsetof(struct h7_crash_ext, map_name) == 0x010, "ext crc range start");
 _Static_assert(offsetof(struct h7_crash_ext, cam_pos) == 0x040, "ext cam_pos offset");
 _Static_assert(offsetof(struct h7_crash_ext, player_pos) == 0x058, "ext player_pos offset");
-_Static_assert(offsetof(struct h7_crash_ext, gov_lv) == 0x080, "ext gov_lv offset");
+_Static_assert(offsetof(struct h7_crash_ext, rsv_080) == 0x080, "ext rsv_080 offset");
 _Static_assert(offsetof(struct h7_crash_ext, ft_last) == 0x0A0, "ext ft_last offset");
 _Static_assert(offsetof(struct h7_crash_ext, ext_reserved) == 0x0E0, "ext reserved offset");
 _Static_assert(offsetof(struct h7_crash_packet, ext) == 0x400, "packet ext offset");
@@ -255,9 +254,7 @@ void h7_crash_fill_live_telem(struct h7_crash_record *r, u32 uptime_ms,
                               const char *build_tag, u32 dv_mem_bytes,
                               u32 gpu_wait_cyc, u32 dv_refused_cnt);
 void h7_crash_fill_ext_repro(struct h7_crash_ext *e, const char *map_name,
-                             u32 bsp_idx, u32 scene_flags,
-                             const u32 gov_lv[6], u32 gov_allow,
-                             u32 gov_res_steps);
+                             u32 bsp_idx, u32 scene_flags);
 void h7_crash_pkt_persist_init(void *page);
 int  h7_crash_pkt_handoff_write(void *page, const struct h7_crash_packet *p);
 int  h7_crash_pkt_handoff_take(void *page, struct h7_crash_packet *out);

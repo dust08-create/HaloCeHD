@@ -16,7 +16,7 @@ import (
 //   2. Wholly behind-camera omni light is NOT bypassed (flows to occ_light culling).
 //   3. Zero / negative / NaN radius safely bypasses scissor without UB.
 //   4. +6.25% conservative radius pad (1.0625f) on args[1], lsc_lr, and lgt_volume_c,
-//      while preserving LIGHT_TAB+0x34 shader radius and restoring governor-shrunk entries.
+//      while preserving LIGHT_TAB+0x34 shader radius.
 //   5. scis_n_c / lsc_clamp_pad_rect: 1280x720 (g_res_cur=3, ey=0 -> pad_y=2) vs
 //      1920x540 1080I FIELD (g_res_cur=7, ey=2 -> pad_y=4), strict viewport clamp,
 //      and off-screen/out-of-bounds clamp safety.
@@ -56,7 +56,6 @@ static u32 occ_light(const float *c, float r)
     return occ_light_ret;
 }
 
-static u32 gov_omni, gov_oarea, gov_sarea;
 static u8  g_lgt_mr = 1u;
 
 static float host_cam_pos[3] = { 0.0f, 0.0f, 0.0f };
@@ -173,9 +172,6 @@ static void reset_state(void)
     host_d3d_dev[0xB08 / 4] = 1280;
     host_d3d_dev[0xB0C / 4] = 720;
     host_res_cur = 3u; /* 720p */
-    g_popts_eff = POPT_LSC | POPT_CONE | POPT_LTRI;
-    g_gov_lv = 0u;
-    g_gov_rs = 1.0f;
     g_lgt_nst = 1u;
     g_lgt_live = 1u;
     g_lgt_mr = 1u;
@@ -191,7 +187,6 @@ static void reset_state(void)
     g_lsc_cone = 0u;
     g_lsc_hemi = 0u;
     lsc_mused = 0u;
-    lsc_rent = 0u;
     lsc_cone_e = 0u;
     lsc_tskip = 0u;
     occ_valid = 1u;
@@ -217,26 +212,6 @@ int main(void)
         check("omni_inside_pre_ret3", lsc_pre_c(c, args) == 3u);
         check("omni_inside_near_cnt", g_lgt_near == 1u);
         check("omni_inside_radius_untouched", fabsf(u2f(args[1]) - 2.0f) < 1e-6f);
-    }
-
-    /* 1b. Owner playtest fix: walking close to a governor-shrunk omni light MUST keep g_gov_rs shrink (no pop-up!) */
-    reset_state();
-    {
-        float c[3] = { 0.2f, 0.1f, 0.4f };
-        u32 args[4] = { 0u, f2u(2.0f), 0u, 0u };
-        float r_entry = 2.0f;
-        memcpy(host_light_tab + 0x34, &r_entry, 4);
-        g_gov_lv = 2u;
-        g_gov_rs = 0.5f;
-        check("omni_near_gov_ret3", lsc_pre_c(c, args) == 3u);
-        check("omni_near_gov_arg_shrunk", fabsf(u2f(args[1]) - 1.0f) < 1e-6f);
-        float shrunk_entry = 0.0f;
-        memcpy(&shrunk_entry, host_light_tab + 0x34, 4);
-        check("omni_near_gov_entry_shrunk", fabsf(shrunk_entry - 1.0f) < 1e-6f);
-        lsc_done_c();
-        float restored_entry = 0.0f;
-        memcpy(&restored_entry, host_light_tab + 0x34, 4);
-        check("omni_near_gov_entry_restored", fabsf(restored_entry - 2.0f) < 1e-6f);
     }
 
     /* 2. Near-plane intersect for omni light (cz=1.2, r=1.2 -> rp=1.275, cz-rp=-0.075 <= 0.0625) */
@@ -281,8 +256,8 @@ int main(void)
         check("nan_r_bypass", lsc_pre_c(c, args_nan) == 3u);
     }
 
-    /* 6. Distant omni light with governor shrink: args[1] & lsc_lr get +6.25% pad,
-     *    LIGHT_TAB+0x34 gets only rs (restored on lsc_done_c), lgt_volume_c uses padded lsc_lr. */
+    /* 6. Distant omni light: args[1] & lsc_lr get +6.25% pad,
+     *    LIGHT_TAB+0x34 stays unpadded, lgt_volume_c uses padded lsc_lr. */
     reset_state();
     {
         float c[3] = { 0.0f, 0.0f, 10.0f };
@@ -290,21 +265,19 @@ int main(void)
         float r_after_entry;
         u32 args[4] = { 1u, f2u(r0), 0u, 0u };
         memcpy(host_light_tab + 1 * 0x38 + 0x34, &r0, 4);
-        g_gov_lv = 2u;
-        g_gov_rs = 0.75f;
         check("distant_omni_ret2", lsc_pre_c(c, args) == 2u);
-        check("distant_args_padded", fabsf(u2f(args[1]) - 1.59375f) < 1e-6f);
-        check("distant_lsc_lr_padded", fabsf(lsc_lr - 1.59375f) < 1e-6f);
-        check("distant_occ_r_padded", fabsf(occ_light_last_r - 1.59375f) < 1e-6f);
+        check("distant_args_padded", fabsf(u2f(args[1]) - 2.125f) < 1e-6f);
+        check("distant_lsc_lr_padded", fabsf(lsc_lr - 2.125f) < 1e-6f);
+        check("distant_occ_r_padded", fabsf(occ_light_last_r - 2.125f) < 1e-6f);
         memcpy(&r_after_entry, host_light_tab + 1 * 0x38 + 0x34, 4);
-        check("distant_entry_shader_unpadded", fabsf(r_after_entry - 1.5f) < 1e-6f);
+        check("distant_entry_shader_unpadded", fabsf(r_after_entry - 2.0f) < 1e-6f);
         lsc_post_c();
         check("volume_armed", g_lgt_cur == 1u);
-        check("volume_lat_padded", fabsf(lsc_ltab[0].off_scale - 1.59375f) < 1e-6f);
-        check("volume_far_padded", fabsf(lsc_ltab[5].off_scale - 1.59375f) < 1e-6f);
+        check("volume_lat_padded", fabsf(lsc_ltab[0].off_scale - 2.125f) < 1e-6f);
+        check("volume_far_padded", fabsf(lsc_ltab[5].off_scale - 2.125f) < 1e-6f);
         lsc_done_c();
         memcpy(&r_after_entry, host_light_tab + 1 * 0x38 + 0x34, 4);
-        check("done_restores_entry_radius", fabsf(r_after_entry - 2.0f) < 1e-6f);
+        check("done_preserves_entry_radius", fabsf(r_after_entry - 2.0f) < 1e-6f);
     }
 
     /* 7. 1280x720 (g_res_cur=3 -> ey=0) vs 1920x540 1080I FIELD (g_res_cur=7 -> ey=2, total pad_y=4) */

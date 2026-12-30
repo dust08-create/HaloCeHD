@@ -367,7 +367,7 @@ func (r *Recipe) checkFlavours() error {
 func (r *Recipe) checkVariants() error {
 	names := map[string]bool{"playtest": true, "dev": true}
 	for _, v := range r.Variants {
-		if names[v.Name] || !has(" - --owner-test --dbg-stats --det-ctr ", v.Switch) || v.Env != "-" && v.Env != "H720_RATE" {
+		if names[v.Name] || !has(" - --owner-test --dbg-stats --det-ctr ", v.Switch) || v.Env == "" {
 			return ef("variants.tsv: %s not valid (dup/switch/env)", v.Name)
 		}
 		names[v.Name] = true

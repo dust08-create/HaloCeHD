@@ -1,12 +1,12 @@
 /* gpu_surf.c - (2): own surfaces and surface / texture views for mod GPU passes (#included by occ.c after
- * gpu_ctx.c, release and dev builds; in normal play seam.c  builds a scene view; governor / AA1 T2 surfaces later).
+ * gpu_ctx.c, release and dev builds; in normal play seam.c builds a scene view).
  *
  * Memory:
- *  - gsurf_perm_alloc(bytes, protect): PERMANENT contiguous memory for governor targets / readback buffers, straight from
+ *  - gsurf_perm_alloc(bytes, protect): PERMANENT contiguous memory for mod targets / readback buffers, straight from
  *    MmAllocateContiguousMemoryEx (import 0x1D6728), highest 0x07FFAFFF (below 128 MB, the fb pool's / hybrid temp's
  *    limit), page aligned; never from fb_pool_alloc, so mode switches never touch it; never freed. Untiled and without
  *    Z compression by construction: nothing here assigns a tile region, and compression is a tile-region
- *    property. protect 0x404 (WC) for render targets, 4 (cached) for CPU readback (governor r1 §4.2). A result that is not
+ *    property. protect 0x404 (WC) for render targets, 4 (cached) for CPU readback (r1 §4.2). A result that is not
  *    wholly below 0x07FFB000 is freed again and 0 returned.
  *  - Per-mode (AA1) allocations are gone (#844): nothing allocates them, so gsurf_mode_free_all, which res_switch
  *    still calls through the gsurf_mode_switch_free stub (51_fb_pool.asm), is a no-op kept for that call.

@@ -179,15 +179,14 @@ int main(void)
     eq("elig_lin",  tfl_eligible((tfl_ptr_t)lin),  0u);
     eq("elig_null", tfl_eligible(0u),              0u);
 
-    /* 1b. All 6 rungs obey 1-based d[18] in 1..4, Stage 1 stock 1X, tri==1 (no global BIL seams), TFL_RUNG_STOCK==3, g_tfl_need_settex==0 for rungs 3..5 */
-    eq("rung_count", TFL_RUNG_COUNT, 6u);
+    /* 1b. All 4 rungs obey 1-based d[18] in 1..4, Stage 1 stock 1X, tri==1 (no global BIL seams), TFL_RUNG_STOCK==3, g_tfl_need_settex==0 for stock rung 3 */
+    eq("rung_count", TFL_RUNG_COUNT, 4u);
     eq("rung_stock", TFL_RUNG_STOCK, 3u);
     for (r = 0u; r < TFL_RUNG_COUNT; r++) {
         eq("rung_s0_lo", g_tfl_rungs[r].s0 >= 1u, 1u);
         eq("rung_s0_hi", g_tfl_rungs[r].s0 <= 4u, 1u);
         eq("rung_s1_stock", g_tfl_rungs[r].s1, 1u);
         eq("rung_tri_always", g_tfl_rungs[r].tri, 1u);
-        if (r > 0u) eq("cost_monotonic", g_tfl_cost_q8[r] < g_tfl_cost_q8[r - 1u], 1u);
         tfl_sync_rung((u8)r);
         eq("need_settex_720p", g_tfl_need_settex, (r == 3u) ? 0u : 1u);
     }
@@ -223,34 +222,15 @@ int main(void)
     eq("tri8_s0_rest", fake_tss[0][15], 1u);
 
     fake_tss[0][15] = 0u;
-    tfl_sync_rung(5u);
+    tfl_sync_manual(3u);
     tfl_flush(g_tfl_eff);
-    eq("r5_mip0_untouched", fake_tss[0][15], 0u);
+    eq("mip0_untouched", fake_tss[0][15], 0u);
     tfl_flush(0u);
 
-    /* 3c. Adaptive rungs: rung 3 stock bypass, rung 4 (+0.5f) & rung 5 (+1.0f) via GC_DEV+0x50C, d[15]==2 untouched, g_tfl_need_settex==0 */
+    /* 3c. Stock rung 3 bypass: g_tfl_eff==0, g_tfl_need_settex==0 */
     tfl_sync_rung(TFL_RUNG_STOCK);
     eq("r3_bypass", g_tfl_eff, 0u);
     eq("r3_no_settex", g_tfl_need_settex, 0u);
-
-    fake_tss[0][15] = 2u; fake_dev_lodbias = 0u; fake_tss[1][16] = 0u;
-    tfl_sync_rung(4u);
-    tfl_flush(g_tfl_eff);
-    eq("r4_s0_min_unchanged", fake_tss[0][14], 2u); eq("r4_mip_tri", fake_tss[0][15], 2u); eq("r4_dev_bias", fake_dev_lodbias, 0x3F000000u);
-    eq("r4_s1_delta", fake_tss[1][16], 0xBF000000u); /* B1(0.0) - B0(+0.5) = -0.5 */
-    eq("r4_mask_bias_s1", tfl_mod_mask, 6u);
-    tfl_flush(0u);
-    eq("r4_rest_bias", fake_dev_lodbias, 0u);
-    eq("r4_rest_s1", fake_tss[1][16], 0u);
-
-    tfl_sync_rung(5u);
-    tfl_flush(g_tfl_eff);
-    eq("r5_s0_min_unchanged", fake_tss[0][14], 2u); eq("r5_s0_mip_tri", fake_tss[0][15], 2u);
-    eq("r5_dev_bias", fake_dev_lodbias, 0x3F800000u);
-    eq("r5_s1_delta", fake_tss[1][16], 0xBF000000u); /* B1(+0.5) - B0(+1.0) = -0.5 */
-    eq("r5_mask_bias_s1", tfl_mod_mask, 6u);
-    tfl_flush(0u);
-    eq("r5_rest_mip", fake_tss[0][15], 2u); eq("r5_rest_bias", fake_dev_lodbias, 0u);
 
     /* 4. Real tfl_settex: Stage 0 & 1 dirty with dedup; stages 2-3 ignored */
     fake_dirty = 0u;
@@ -268,14 +248,15 @@ int main(void)
     tfl_settex((tfl_ptr_t)mip1, 0u);
     eq("dirty_s0_dedup", fake_dirty, 0u);
 
-    /* 5. #1393 All-Mode Surgical Table & Zero Double-Add Verification (all 5 res buckets x 4 tiers) */
+    /* 5. #1393 All-Mode Surgical Table & Zero Double-Add Verification (all 5 res buckets x tiers) */
     {
         u32 rb, ti;
+        u32 n_tiers = (u32)(sizeof(g_tfl_detail_target[0]) / sizeof(g_tfl_detail_target[0][0]));
         eq("lut_dyn6_720p", tfl_res_bucket(6u), TFL_RB_720P_PROG);
         eq("lut_fld7",      tfl_res_bucket(7u), TFL_RB_1080I_FIELD);
         eq("lut_fld8_ui",   tfl_res_bucket(8u), TFL_RB_1080I_FIELD);
         for (rb = 0u; rb < TFL_RB_COUNT; rb++) {
-            for (ti = 0u; ti < 4u; ti++) {
+            for (ti = 0u; ti < n_tiers; ti++) {
                 float b0, b1, d1;
                 memcpy(&b0, &g_tfl_bias[rb][TFL_CLS_BASE][ti], 4);
                 memcpy(&b1, &g_tfl_detail_target[rb][ti], 4);
@@ -306,27 +287,14 @@ int main(void)
     eq("f540_atest_s1_0", fake_tss[1][16],  0u);
     tfl_flush(0u);
     fake_atest = 0u;
-
-    /* Rung 4 (+0.125f BASE, -0.625f S1 delta -> -0.50f DETAIL) & Rung 5 (+0.5f BASE, -0.5f S1 delta -> 0.0f DETAIL) */
-    tfl_sync_rung(4u);
-    tfl_flush(g_tfl_eff);
-    eq("f540_r4_bias", fake_dev_lodbias, 0x3E000000u);     /* +0.125f */
-    eq("f540_r4_s1d",  fake_tss[1][16],  0xBF200000u);     /* -0.625f */
-    tfl_flush(0u);
-
-    tfl_sync_rung(5u);
-    tfl_flush(g_tfl_eff);
-    eq("f540_r5_bias", fake_dev_lodbias, 0x3F000000u);     /* +0.50f */
-    eq("f540_r5_s1d",  fake_tss[1][16],  0xBF000000u);     /* -0.50f */
-    tfl_flush(0u);
     g_res_cur = 3u;
 
-    /* 7. #1449 Water shader stock pin (tfl_water_draw): across ALL 6 GL_TFILT rungs x ALL 5 resolution modes:
-     *    - Prior non-water draw leaves NV2A HW loaded with GL_TFILT AF/LOD bias and TFL_DIRTY==0.
+    /* 7. #1449 Water shader stock pin (tfl_water_draw): across ALL 4 texture-filter rungs x ALL 5 resolution modes:
+     *    - Prior non-water draw leaves NV2A HW loaded with TFL AF/LOD bias and TFL_DIRTY==0.
      *    - All 4 water sub-passes emit exact stock 1X LINEAR/TRI & 0.0f global LOD bias (with Stage 0
      *      preserving stock -0.5f shader+0xE0 ripple bias in sub-pass 3 and Stage 3 reflection cube at 0.0f).
      *    - Pure leakage sub-pass (zero SetTSS inside water) still flushes stock HW via entry TFL_DIRTY|=0x10.
-     *    - Subsequent non-water draw (zero SetTSS) restores full GL_TFILT AF/LOD bias via exit TFL_DIRTY|=0x10. */
+     *    - Subsequent non-water draw (zero SetTSS) restores full TFL AF/LOD bias via exit TFL_DIRTY|=0x10. */
     {
         static const u32 k_modes[5] = { 0u, 1u, 3u, 4u, 7u };
         u32 mi, p;
@@ -336,7 +304,7 @@ int main(void)
             u32 rb = (u32)tfl_res_bucket(mode);
             g_res_cur = mode;
             for (r = 0u; r < TFL_RUNG_COUNT; r++) {
-                u32 tier = (u32)(g_tfl_rungs[r].bias_idx & 3u);
+                u32 tier = (u32)(g_tfl_rungs[r].bias_idx & 1u);
                 u32 want_min = (g_tfl_rungs[r].s0 > 1u) ? 3u : 2u;
                 u32 want_an  = (u32)g_tfl_rungs[r].s0;
                 float want_b0 = bits_to_f32(g_tfl_bias[rb][TFL_CLS_BASE][tier]);
@@ -372,7 +340,7 @@ int main(void)
                     eq("leak_hw_aniso", water_pass_hw_aniso[0][s], 1u);
                     eq("leak_hw_bias0", fabsf(water_pass_hw_bias[0][s]) == 0.0f ? 1u : 0u, 1u);
                 }
-                /* Subsequent non-water draw with ZERO SetTSS (proves exit TFL_DIRTY|=0x10 re-arms GL_TFILT) */
+                /* Subsequent non-water draw with ZERO SetTSS (proves exit TFL_DIRTY|=0x10 re-arms TFL) */
                 sim_d3d_flush_dirty_state();
                 eq("leak_post_hw_min0", hw_min[0], want_min);
                 eq("leak_post_hw_an0",  hw_aniso[0], want_an);
@@ -382,7 +350,7 @@ int main(void)
                 /* Full 4-sub-pass water_draw simulation */
                 fake_water_mode = 0u;
                 fake_dirty = 0x10u;
-                sim_d3d_flush_dirty_state(); /* re-load prior diffuse GL_TFILT into NV2A HW */
+                sim_d3d_flush_dirty_state(); /* re-load prior diffuse TFL into NV2A HW */
                 tfl_water_draw(&dummy_group);
                 for (p = 0u; p < 4u; p++) {
                     for (s = 0u; s < 4u; s++) {

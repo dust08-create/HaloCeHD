@@ -8,7 +8,7 @@ Feed visibility information to later draws and edge AA (`occ_publish`, `sem_vis`
 
 ## Owns
 
-All elastic culler caches (`occ_rbc`, `occ_rbc_aux`, `occ_sctri`, `occ_pcache`, `dch_t`, `occ_pbj`) bind via `#1360` `mem_bind_client()` / `mem_need()` with centralized `mem_frame_tick()` decay (`occ_pbj` tagged `MEM_FLAG_FENCE_DEFER`); `dch_t` uses `#1342` LIFO decal-stacking culling.
+All elastic culler caches (`occ_rbc`, `occ_rbc_aux`, `occ_sctri`, `occ_pcache`, `dch_t`, `occ_pbj`) bind via `#1360` `mem_bind_client()` / `mem_need()` with centralized `mem_frame_tick()` decay (`occ_pbj` tagged `MEM_FLAG_FENCE_DEFER`); `dch_t` caches decal bounds for conservative frustum + occlusion culling only (`#1470` excised overlapping-decal `DEC_STACK` and sub-pixel decal drops).
 
 The `occ*` visibility files, `cv0.c` and the two assembly glue files are listed in the module map.
 `OW=256`, `OH=144`, `zbuf` and camera/object globals are declared in `src/occ.c`.
@@ -20,7 +20,6 @@ Files: `src/asm/45_occ_glue.asm`, `src/asm/52_cbsp.asm`, `src/dev/cv0.c`, `src/o
 ## Does NOT own
 
 Shadow receiver scissoring belongs to shadows; AA edge selection belongs to GEAA.
-The governor does not own the player's culler enable choice (`GL_OCC` is reserved/inert in `src/gov.c`).
 
 ## Entry points and who calls them
 
@@ -28,7 +27,7 @@ The governor does not own the player's culler enable choice (`GL_OCC` is reserve
 `occ_draw` sees BSP geometry; `occ_objects` checks object bounds; `occ_cull` and `o3_sub` wrap later draws (`src/asm/45_occ_glue.asm`).
 The collision BSP recursion enters `cbsp_node` through the 0x88B91 patch (`src/asm/52_cbsp.asm`, patch table).
 occ.c includes dev/camo.c (TELEM; #51)
-`occ_on_tick` (occ_cull.c, called once per Present by `popts_hotkey`) owns `g_occ_on`: map type 2 (main menu) writes 0 every tick (D-arch-156), GEAA selected writes 2, else the OCCLUSION CULLING setting is applied when it changes or when the menu or GEAA was just left.
+`occ_on_tick` (occ_cull.c, called once per Present by `ab_hotkey`) owns `g_occ_on`: map type 2 (main menu) writes 0 every tick (D-arch-156), GEAA selected writes 2, else the OCCLUSION CULLING setting is applied when it changes or when the menu or GEAA was just left.
 
 ## Budgets
 
@@ -39,10 +38,7 @@ Depth image: 256 × 144 × 2 = 73,728 B (`OW`, `OH`, `zbuf`). Per-frame GPU work
 ## Rules
 
 - Keep uncertain visibility conservative and restore stock indices before their next consumer. [no check yet]
-- D-arch-144 (owner 12-07, #434; also fixes #28, the black pixel static was sub-pixel decals): cull decals at 4 px or less of projected screen size, an always-on optimization (knobs class `opt`, D-arch-138). Quote: "we should cull decals when they reach 4 pixels or less in screen size as an optimization, this can be always on but may work better going through the culler? Or is there a cheaper way to have the projected screen size to easily set this?"
-- D-arch-145 (owner 12-07, #434, Q1): the 4 px threshold is in output pixels, not render pixels: `tpp = pv.th / out_h` per window, scaled by the window's share of the output height in split screen, and not by the dynamic-resolution render height. Quote: "yes final output".
-- D-arch-148 (owner 12-07, #434, Q4): the decal LOD steps (`dec_lod_k`) are redefined in output pixels through the same `tpp`. Quote: "yes".
-- D-arch-149 (owner 12-07, #434, Q5): the 4 px cut has hysteresis: a decal is cut at 4 px or less and comes back only above a higher threshold (about 5 px, the author proposes the value). The state is one bit in the decal's `dch` entry, no extra pass; a `dch` miss defaults to "shown". Hardware check: a slow pan over the #28 hill shows no popping. Quote: "yes some buffer is a good idea to prevent popping on camera pans".
+- `#1470` Decal culling is strictly lossless frustum + occlusion culling (`occ_decal`); overlapping-decal (`DEC_STACK`) and sub-pixel/size-threshold decal drops are excised.
 - D-arch-156 (owner 12-07, #471): occlusion culling is skipped on the main menu, the one allowed menu-only exception (a single model against a skybox); the menu takes the full stock clear and sky. See [ui](ui.md) for the map-type setup.
 - D-arch-157 (owner 12-07, #473): the colour clear and the sky use one mechanism, screen tiles tested against the culler's CPU depth buffer (`occ_sky_rects` or its successor); clear and sky are drawn only in tiles the culler says are not occluded. Quote: "the color clear skip was an older optimization and should just be scrubbed or migrated entirely to the culling system, currently the skybox and clear should be done in screen tiles checked against the occlusion culler, so that we save clear and skybox drawing work where they are occluded." The old A3 colour-clear skip and its special cases go, as does the A4 GPU visibility-query grid unless a measurement shows it still saves work the culler cannot (that case returns to the owner with numbers). With no culler buffer for the window (main menu, cinematics, hybrid fallback) both are full stock draws.
 - Sky/clear tiles once per window (#503, S1 of #473): `occ_sky_tiles` (src/occ_tests.c) runs `occ_sky_rects` on its first call per window and viewport (key `occ_win_id` + the 6 viewport words at device +0xB00) and returns the cached rects; `gown_clrfix` reads the clear list through `occ_clear_tiles` (#516). The sky draw hook (46_sky.asm, under occ_xsave) calls `occ_sky_get`: the cached tiles, or computed through `occ_sky_tiles` when `clr_fix` has not run in this window (a video window, where render_window skips the sky call), so clear and sky together compute once per window.
@@ -52,10 +48,10 @@ Depth image: 256 × 144 × 2 = 73,728 B (`OW`, `OH`, `zbuf`). Per-frame GPU work
 
 Depth keys are reciprocal distance: larger is nearer; rasterization biases occluders away and tests use a conservative near bound (`QK`, `occ_raster.c`, `occ_cull.c`).
 Alpha-tested geometry cannot safely fill holes as opaque occluders (`occ_draw`). Visibility is per window, so restoration and publishing must follow the window hooks (`occ_restore`, `occ_publish`).
-The software path, scenery proxies and later-pass tests are distinct stages (`occ_scenery.c`, `occ_level.c`, `occ_objects.c`). The hybrid GPU depth path (`src/occ_hyb.c`) runs in all flavours (`hyb_on=2` governor-locked GPU path via `LR_OPATH`, `HEAD` WC-body JUMP default with `HF_SLOT` TELEM-only opt-in, lazy L1 `mem_acquire` contracts `occ_hyb_depth`/`occ_hyb_push`, conservative sky scissor active on `hyb_used` frames with `TELEM` escape `hyb_sky_off`); #1206 Slice B draws the active cached scenery occluders (`sc[]`, drawn last frame, nearest first, `SC_BUDGET`) in the same pass: their float3 vertices are copied into the tail of the `occ_hyb_push` WC buffer (commands grow up, vertices grow down, one all-or-nothing fit check, `hp.scn_ok`), drawn with `SET_CULL_FACE` (NV097 `0x039C`) = FRONT because scenery front faces have screen area < 0 (opposite of BSP `front` = +1); `hyb_scn_used` makes `occ_scen_raster` build only the hi-Z (`TELEM` escape `hyb_scn_off`, counters `H_SCN_*`); `cv0_on` gates dev measurement support (`cv0.c`).
+The software path, scenery proxies and later-pass tests are distinct stages (`occ_scenery.c`, `occ_level.c`, `occ_objects.c`). The hybrid GPU depth path (`src/occ_hyb.c`) runs in all flavours (`HEAD` WC-body JUMP default with `HF_SLOT` TELEM-only opt-in, lazy L1 `mem_acquire` contracts `occ_hyb_depth`/`occ_hyb_push`, conservative sky scissor active on `hyb_used` frames with `TELEM` escape `hyb_sky_off`); #1206 Slice B draws the active cached scenery occluders (`sc[]`, drawn last frame, nearest first, `SC_BUDGET`) in the same pass: their float3 vertices are copied into the tail of the `occ_hyb_push` WC buffer (commands grow up, vertices grow down, one all-or-nothing fit check, `hp.scn_ok`), drawn with `SET_CULL_FACE` (NV097 `0x039C`) = FRONT because scenery front faces have screen area < 0 (opposite of BSP `front` = +1); `hyb_scn_used` makes `occ_scen_raster` build only the hi-Z (`TELEM` escape `hyb_scn_off`, counters `H_SCN_*`); `cv0_on` gates dev measurement support (`cv0.c`).
 The per-part bound cache (`part_info`, `occ_objects.c`) takes its radius with one `sse_sqrt` (D-arch-31, #170; always on, no toggle): it replaced a 30-step Newton loop (about 30 `divss` per cache fill). The caller `occ_part` runs inside the xmm save of `45_occ_glue.asm`. The stored radius is `sqrt(r2) * 1.001 + 0.001`; the old loop was within 1 ulp of the root, so the stored radius differs by at most 2 ulp, except a one-vertex part (r2 = 0) where the old loop left a 2^-30 residue. `emu_occsqrt` proves it through the real compiled function (`--base` also compares the old build's cache entries and `occ_st` counters).
 The per-node bound radius in `occ_part` is `occ_node_r` (`helpers.h`): one `sqrtss` times a 1.0000005 round-up (never below the exact root, so no false cull), `d < 1e-6` gives 0; it replaced a 24-step Newton divide loop per used node (#292, #218 S1; result: docs/measure/292_result.md; host test: the retired test_occ_sqrt (#379)).
-Culler work may move between CPU and GPU, but arbitrary visibility suppression is not a governor lever (`GL_OCC`, `gov_occ_path`).
+Culler work may move between CPU and GPU, but visibility suppression must stay conservative.
 
 ## Open questions
 
@@ -148,10 +144,10 @@ The counters `ocs[]` (vproj hits and misses, tri_hidden calls, frustum / tile / 
 
 ## Full-Backbone Migration Plan (`#1206`, `#37`, `#241`, `#1153`)
 
-First end-to-end migration of a major feature across `memory`, `profiling`, `governor`, and `frame::fc_pred` (tracked as Slices 0–7 in `#1206`), informed by the 4.4-minute live `b30` playtest (`prewb1171v2dev`, 263 gameplay samples):
+First end-to-end migration of a major feature across `memory`, `profiling`, and `frame::fc_pred` (tracked as Slices 0–7 in `#1206`), informed by the 4.4-minute live `b30` playtest (`prewb1171v2dev`, 263 gameplay samples):
 
 - **Pre-`GM_WB` CPU placement (`#1171`, PR `#1207`):** `occ_fhook` runs in `gm_wb` before `0x0800E0` (`dynbuf_reset_hook` skips duplicate dynamic-buffer reset; `seam_frame_begin` runs in `gm_sky` after `g_vsm_win` upload), cutting mid-window GPU starve by 53–100% on `b30_warthog` and `dropship_shadow`.
-- **Dual-path depth & coarse HW visibility (`#37`, `#300`, `#1067`):** Retain both paths behind `governor` (`LR_OPATH`): pre-`GM_WB` CPU `occ_zb` on GPU-bound scenes (`c40_battle`, `a10_owner1`, `0 ms` GPU occlusion overhead) and Frame N+1 `HEAD` `occ_hyb` (`256x144` `LIN_D16` depth) on CPU-bound/headroom scenes with zero-wait CPU fallback on late fences.
+- **Dual-path depth & coarse HW visibility (`#37`, `#300`, `#1067`):** Support pre-`GM_WB` CPU `occ_zb` (`0 ms` GPU occlusion overhead) and Frame N+1 `HEAD` `occ_hyb` (`256x144` `LIN_D16` depth) with zero-wait CPU fallback on late fences.
 - **Lens flare visibility (`#37`):** Keep flares occluded by Halo's full GPU Z-buffer (`0x60560` already runs after `GM_OBJ` + `GM_BSP1`) by ring-buffering Halo's existing `0x000..0x3FF` slots across 3 frames (`3 x 128 = 384 <= 1024`) and reading completed slots non-blocking — zero stalls and zero extra depth passes.
 - **Measured live `b30` buffer contracts & anti-thrash targets (`#1206` Slice 3):**
   - `occ_zb`: `FIXED` `72 KB` (`MEM_LIFE_PERM`, `GENERAL`).
@@ -161,7 +157,7 @@ First end-to-end migration of a major feature across `memory`, `profiling`, `gov
   - `occ_pcache`: `STEPPED` `16/32/80 KB` (`380` live slots = `14.8 KB`) + `Z:` disk backing.
   - `occ_pbj`: `CONTINUOUS`/`STEPPED` `512/1024/1536 KB` in `MEM_ZONE_LOW_DMA`, **RAM-only LRU (explicit IDE-bus exception — NO `Z:` disk backing)** because rebuilding an index stream from resident static tag RAM takes `~1–5 us` vs `0.5–2.5 ms` HDD read; avoids contending with GEAA, culler AABBs, and future texture streaming.
   - `dch_t`: `STEPPED` `34/60/60 KB` (`99.9%` hit rate); `occ_rec`: `FIXED` `384 KB` `MEM_LIFE_DEV`.
-- **Release sub-section profiling & governor priority (`#1206` Slice 4):** Eliminate `src/occ_level.c` (`4->0`) from `gov_exceptions.tsv` and add 6 lightweight `REL` single-writer meters (`PQ_CULL_SCEN_MISS`, `PQ_CULL_RBC_MISS`, `PQ_CULL_PC_MISS`, `PQ_CULL_DEC_MISS`, `PQ_CULL_PBJ_FALLBACK`, `PQ_CULL_DEPTH`) driving `governor` `us/KB` cache priority/resize and `LR_OPATH`.
+- **Release sub-section profiling (`#1206` Slice 4):** Add 6 lightweight `REL` single-writer meters (`PQ_CULL_SCEN_MISS`, `PQ_CULL_RBC_MISS`, `PQ_CULL_PC_MISS`, `PQ_CULL_DEC_MISS`, `PQ_CULL_PBJ_FALLBACK`, `PQ_CULL_DEPTH`).
 - **Full-matrix stress benchmark (`#1206` Slice 7):** Automated 5-axis hardware suite artificially triggering bottleneck swaps, `mem_inj_mode` pressure/stealing, late `occ_hyb` fences / slow `Z:` reads, `fc_pred` motion vs cuts/reloads, and boundary oscillation + frozen pixel invariants.
 
 ## Slice D: culler audit fixes, stock-CPU hot loops, adaptive frame buffers (#1206)

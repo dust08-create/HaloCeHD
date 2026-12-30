@@ -520,15 +520,6 @@ widget_scale_entry:
     ; Original: MOV EDX, [EBP+0x14]; ADD EDX, 0x2C; PUSH EDX; PUSH EDI
     mov     edx, [ebp + 0x14]
     add     edx, 0x2C                       ; window rect (desc+0x2C = 0x2FEBBC copy)
-    ; dynamic res draws widgets after the upscale -> the window rect
-    ; must be the scaled (physical) one, else full-screen widgets (pause menu
-    ; dim) cover only H x 1.5 rows (640x360 -> 540 of 720)
-    cmp     dword [g_res_cur], 6        ; DYN_MODE
-    jne     .wr
-    cmp     dword [g_hy_active], 0
-    je      .wr
-    mov     edx, g_hy_scaled + 8
-.wr:
     push    edx
     push    edi
 

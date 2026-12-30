@@ -106,7 +106,7 @@ int main(void)
     check_mode("1920x540",  1920u, 540u,  0u);
     check_mode("1920x1080", 1920u, 1080u, 0u);
 
-    /* 2. Odd DynRes dimensions: non-512-byte multiples (need_trim == 1) */
+    /* 2. Non-512-byte-aligned dimensions (e.g. 854x480): need_trim == 1 */
     check_mode("854x480",   854u,  480u,  1u);
     check_mode("900x506",   900u,  506u,  1u);
 

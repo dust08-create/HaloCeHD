@@ -15,7 +15,7 @@ func init() {
 	registerCheck(&Check{
 		ID: "owners", Rule: "D-arch-2", Run: checkOwners,
 		Short:  "every src file has exactly one module owner (modules.json), and the hand inputs parse",
-		Inputs: sxStrs{"src/**", mapModulesJSON, mapEntriesTOML, "docs/modules/knobs.tsv"}})
+		Inputs: sxStrs{"src/**", mapModulesJSON, mapEntriesTOML}})
 }
 
 func sxFinding(file, msg, fix string) Finding {
@@ -54,10 +54,10 @@ func judgeOwners(srcFiles sxStrs, modulesText, entriesText string) sxFindings {
 	return out
 }
 
-var backboneMods = setOf("boot", "hal", "memory", "profiling", "recovery", "governor", "scheduler", "frame")
+var backboneMods = setOf("boot", "hal", "memory", "profiling", "recovery", "scheduler", "frame")
 
 // judgeBackbone (#862/#477 chokepoint): a changed public header of a backbone module (a src/**.h whose modules.json owner is one; today src/*.h, src/dev/*.h
-// and src/hal/*.h) or a contract metadata file (modules.json, entries.toml, knobs.tsv) needs docs/modules/backbone.md or the owning docs/modules/<mod>.md in
+// and src/hal/*.h) or a contract metadata file (modules.json, entries.toml) needs docs/modules/backbone.md or the owning docs/modules/<mod>.md in
 // the same change (any backbone module doc syncs a metadata file, which has no single owner); checkOwners waives the findings on a No-Contract-Change commit
 // marker. No changes (full-tree mode) or an unreadable modules.json (already reported by judgeOwners) yields no findings, so neither can false-positive.
 func judgeBackbone(changes []Change, modulesText string) sxFindings {
@@ -76,7 +76,7 @@ func judgeBackbone(changes []Change, modulesText string) sxFindings {
 	for _, ch := range changes {
 		p, mod := ch.Path, ""
 		switch {
-		case p == mapModulesJSON || p == mapEntriesTOML || p == "docs/modules/knobs.tsv":
+		case p == mapModulesJSON || p == mapEntriesTOML:
 			if !anyDoc && !changed["docs/modules/backbone.md"] {
 				mod = "backbone"
 			}

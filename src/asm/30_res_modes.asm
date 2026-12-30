@@ -81,12 +81,8 @@ RES_MODE_COUNT equ ($ - res_modes) / RM_SIZE
     ; 16:9 854x480 layout, squeezed onto the 640x480 surface by the viewport
     dd  640,  480, 0x51, 1, 1,  854,  480, 0, 0x80000, 0   ; 5 ANA UI state
 %define ANA_UI_MODE 5
-    ; 6 = DYNAMIC RESOLUTION (not selectable in RESOLUTION lists): 720p
-    ; signal, 3D at a variable logical W x H (written here by dyn_set_level)
-    ; in the top-left of the 1280x720 back buffer, upscaled before the HUD
-    ; exactly like 480P WIDE (hybrid), HUD/UI at 720p.
-res_mode_dyn:
-    dd 1280,  720, 0x51, 1, 6, 1280,  720, 1, 0x20000, 0   ; 6 DYNAMIC
+    ; 6 = reserved (720P fallback; keeps 1080I FIELD at canonical index 7 and 1080F UI at 8)
+    dd 1280,  720, 0x51, 1, 3, 1280,  720, 0, 0x20000, 0   ; 6 reserved (720P)
     ; 7 = 1080I FIELD (#1189): 1920x540 @ 60 Hz field-rendered into standard SMPTE 274M 1080i signal
     ; (ana=2 -> 2:1 vertical stretch, 0x1EE700=0.25f 16:9 FOV, 1x CRTC stride, 60 FPS + VSYNC ON locked)
 res_mode_1080f:
@@ -399,7 +395,6 @@ res_request_for_map:
     call    OCC_rm_pick_mode_c
     add     esp, 8
     mov     ebx, eax
-    call    dyn_request                   ; register-in/out EBX
     call    D3D_GETDISPCAPS
     push    eax
     push    ebx
@@ -408,7 +403,7 @@ res_request_for_map:
     add     esp, 12
     popad
     ret
-g_ir_flip:       db 1                     ; governor IR modes without MSAA present by flip (see res_compute)
+g_ir_flip:       db 1                     ; IR modes without MSAA present by flip (see res_compute)
 ALIGN 4
 g_res_caps:      dd 0
 g_res_msidx:     dd 0

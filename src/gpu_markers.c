@@ -12,7 +12,7 @@
  * links to ASM-only labels).
  *
  * Calling safety: callers in 49_gpu_markers.asm preserve GPRs via pushad/popad
- * and do NOT save XMM/MMX state around these hooks (except gov_gpu_busy, which
+ * and do NOT save XMM/MMX state around these hooks (except pf_gpu_busy, which
  * keeps its own occ_xsave/occ_xrest wrapper in ASM), so every entry point uses
  * target("no-sse,no-mmx") on __i386__.
  */
@@ -161,33 +161,31 @@ struct gm_ctx {
     u32 *pf_p_per;                        /* 0x16C: OCC_pf_p_per */
     u32 *pf_gph_us;                       /* 0x170: OCC_pf_gph_us */
     u32 *pf_gph_cpu;                      /* 0x174: OCC_pf_gph_cpu */
-    u32 *gov_ovl_us;                      /* 0x178: OCC_gov_ovl_us */
-    u32 *gov_hy_us;                       /* 0x17C: OCC_gov_hy_us */
-    u32 *gov_pp_us;                       /* 0x180: OCC_gov_pp_us */
-    u32 *gov_lm_ok;                       /* 0x184: OCC_gov_lm_ok */
-    u32 *gov_lm_g;                        /* 0x188: OCC_gov_lm_g */
-    u32 *gov_lm_c;                        /* 0x18C: OCC_gov_lm_c */
-    u32 *gov_ph;                          /* 0x190: OCC_gov_ph */
-    u32 *gov_ph_new;                      /* 0x194: OCC_gov_ph_new */
-    u32 *gov_gm_g;                        /* 0x198: OCC_gov_gm_g */
-    u32 *gov_gm_c;                        /* 0x19C: OCC_gov_gm_c */
-    u32 *gov_gm_mask;                     /* 0x1A0: OCC_gov_gm_mask */
-    u32 *gov_gpu_busy_last;               /* 0x1A4: OCC_gov_gpu_busy_last */
-    u32 *gov_gpu_span_last;               /* 0x1A8: OCC_gov_gpu_span_last */
-    u32 *gov_gpu_meas;                    /* 0x1AC: OCC_gov_gpu_meas */
-    u32 *gown_ck;                         /* 0x1B0: OCC_gown_ck */
+    u32 *pf_ovl_us;                       /* 0x178: OCC_pf_ovl_us */
+    u32 *pf_hy_us;                        /* 0x17C: OCC_pf_hy_us */
+    u32 *pf_pp_us;                        /* 0x180: OCC_pf_pp_us */
+    u32 *pf_lm_ok;                        /* 0x184: OCC_pf_lm_ok */
+    u32 *pf_lm_g;                         /* 0x188: OCC_pf_lm_g */
+    u32 *pf_lm_c;                         /* 0x18C: OCC_pf_lm_c */
+    u32 *pf_ph;                           /* OCC_pf_ph */
+    u32 *pf_gm_g;                         /* OCC_pf_gm_g */
+    u32 *pf_gm_c;                         /* OCC_pf_gm_c */
+    u32 *pf_gpu_busy_last;                /* OCC_pf_gpu_busy_last */
+    u32 *pf_gpu_span_last;                /* OCC_pf_gpu_span_last */
+    u32 *pf_gpu_meas;                     /* OCC_pf_gpu_meas */
+    u32 *gown_ck;                         /* OCC_gown_ck */
 
     /* Thin ASM/D3D callbacks */
-    void (*end_begin_vis)(u32 slot);      /* 0x1B4 */
-    u32  (*gown_stamp)(u32 slot, u32 r);  /* 0x1B8 */
-    void (*kickoff)(void);                /* 0x1BC */
-    void (*ld_frame)(void);               /* 0x1C0 */
-    u32  (*get_vis_res)(u32 slot, u32 *cnt, u32 *ts); /* 0x1C4 */
-    void (*gov_gpu_busy)(void);           /* 0x1C8 */
+    void (*end_begin_vis)(u32 slot);
+    u32  (*gown_stamp)(u32 slot, u32 r);
+    void (*kickoff)(void);
+    void (*ld_frame)(void);
+    u32  (*get_vis_res)(u32 slot, u32 *cnt, u32 *ts);
+    void (*pf_gpu_busy)(void);
 };
 
 #if defined(__i386__)
-_Static_assert(sizeof(struct gm_ctx) == 0x1BC, "gm_ctx ABI size mismatch");
+_Static_assert(sizeof(struct gm_ctx) == 0x1B4, "gm_ctx ABI size mismatch");
 #endif
 
 static inline u32 gm_xchg_zero(u32 *p)
@@ -371,7 +369,6 @@ void GM_ATTR gpu_mark_c(const struct gm_ctx *c, u32 marker)
 #ifdef TELEM
     gm_sub_step(c, marker);
 #endif
-    gov_la_step(marker, c->gm_wb, c->gm_lgt, c->gm_present);
     if (*c->g_gmark == 0u)
         return;
     t0 = pf_now();
@@ -466,8 +463,8 @@ void GM_ATTR gpu_frame_c(const struct gm_ctx *c)
     /* Pre-window GPU time (mirror / earlier split-screen windows) + inter-frame GPU gap */
     {
         u32 wb0_ts = c->gt_tsa[0];
-        gov_prewin_us = 0u;
-        gov_inter_us = 0u;
+        pf_prewin_us = 0u;
+        pf_inter_us = 0u;
         if (gm_wb0_iss[set] != 0u) {
             gm_wb0_iss[set] = 0u;
             if (c->get_vis_res(GM_WB0_SLOT0 + set, c->gt_cnt, c->gt_ts) == 0u) {
@@ -475,18 +472,18 @@ void GM_ATTR gpu_frame_c(const struct gm_ctx *c)
                 if (gm_wb_cnt[set] > 1u) {
                     u32 pw = gns_us_c(c, c->gt_tsa[0] - wb0_ts);
                     if (pw > 50u && pw < 200000u)
-                        gov_prewin_us = pw;
+                        pf_prewin_us = pw;
                 }
             }
         }
         if (gm_prev_pp_ts != 0u && (s32)(wb0_ts - gm_prev_pp_ts) > 0) {
             u32 ig = gns_us_c(c, wb0_ts - gm_prev_pp_ts);
-            if (ig < 200000u) gov_inter_us = ig;
+            if (ig < 200000u) pf_inter_us = ig;
         }
     }
 
     /* Overlay GPU time */
-    *c->gov_ovl_us = 0u;
+    *c->pf_ovl_us = 0u;
     if (c->g_ovl_iss[set] != 0u) {
         c->g_ovl_iss[set] = 0u;
         if (c->get_vis_res(set + c->ovl_slot0, c->gt_cnt, c->gt_ts) == 0u) {
@@ -494,28 +491,28 @@ void GM_ATTR gpu_frame_c(const struct gm_ctx *c)
             if (us < 200000u) {
                 *c->pf_s_ovlg += us;
                 (*c->pf_p_ovlg)++;
-                *c->gov_ovl_us = us;
+                *c->pf_ovl_us = us;
             }
         }
     }
 
     /* Dynamic-resolution upscale GPU time */
-    *c->gov_hy_us = 0u;
+    *c->pf_hy_us = 0u;
     if (c->g_hy_iss[set] != 0u) {
         c->g_hy_iss[set] = 0u;
         if (c->get_vis_res(set * 2u + c->hy_slot0, c->gt_cnt, c->g_hy_ts0) == 0u &&
             c->get_vis_res(set * 2u + c->hy_slot0 + 1u, c->gt_cnt, c->gt_ts) == 0u) {
             us = gns_us_c(c, c->gt_ts[0] - c->g_hy_ts0[0]);
             if (us < 200000u) {
-                *c->gov_hy_us = us;
+                *c->pf_hy_us = us;
                 *c->g_hy_te = c->gt_ts[0];
             }
         }
     }
 
     /* Pre-Present (overlay/upscale/AA) vs real D3D_PRESENT flip wait (#1171) */
-    *c->gov_pp_us = 0u;
-    gov_flip_us = 0u;
+    *c->pf_pp_us = 0u;
+    pf_flip_us = 0u;
     {
         u32 fl0_ok = 0u, fl0_ts = 0u, pp_ok = 0u, pp_ts = 0u;
         if (gm_fl0_iss[set] != 0u) {
@@ -536,11 +533,11 @@ void GM_ATTR gpu_frame_c(const struct gm_ctx *c)
         if (fl0_ok && pp_ok) {
             u32 pre_us = gns_us_c(c, fl0_ts - c->gt_tsa[gm_pres]);
             u32 fl_us = gns_us_c(c, pp_ts - fl0_ts);
-            if (pre_us < 200000u) *c->gov_pp_us = pre_us;
-            if (fl_us < 200000u) gov_flip_us = fl_us;
+            if (pre_us < 200000u) *c->pf_pp_us = pre_us;
+            if (fl_us < 200000u) pf_flip_us = fl_us;
         } else if (pp_ok) {
             us = gns_us_c(c, pp_ts - c->gt_tsa[gm_pres]);
-            if (us < 200000u) *c->gov_pp_us = us;
+            if (us < 200000u) *c->pf_pp_us = us;
         }
     }
 
@@ -555,13 +552,13 @@ void GM_ATTR gpu_frame_c(const struct gm_ctx *c)
     }
 
     /* Limiter-point GPU/CPU times relative to window begin */
-    *c->gov_lm_ok = 0u;
+    *c->pf_lm_ok = 0u;
     if (c->g_lm_iss[set] != 0u) {
         c->g_lm_iss[set] = 0u;
         if (c->get_vis_res(set + c->lm_slot0, c->gt_cnt, c->gt_ts) == 0u) {
             us = gns_us_c(c, c->gt_ts[0] - c->gt_tsa[0]);
             if (us < 200000u) {
-                *c->gov_lm_g = us;
+                *c->pf_lm_g = us;
                 {
                     u32 idle_us = gns_us_c(c, c->gt_tsa[gm_pres] - c->gt_ts[0]);
                     if (idle_us < 200000u) {
@@ -573,8 +570,8 @@ void GM_ATTR gpu_frame_c(const struct gm_ctx *c)
                 if (tpu != 0u) {
                     u32 lm_c = (c->g_lm_tsc[set] - c->gt_tsc[0]) / tpu;
                     if (lm_c < 200000u) {
-                        *c->gov_lm_c = lm_c;
-                        *c->gov_lm_ok = 1u;
+                        *c->pf_lm_c = lm_c;
+                        *c->pf_lm_ok = 1u;
                     }
                 }
             }
@@ -593,7 +590,7 @@ void GM_ATTR gpu_frame_c(const struct gm_ctx *c)
         u32 dw = c->gt_wts[i + 1u] - c->gt_wts[i];
         c->pf_gph_us[i] += gpu_us;
         if ((issued & (1u << c->gm_lgt)) != 0u)
-            c->gov_ph[i] = gpu_us;
+            c->pf_ph[i] = gpu_us;
         if (dw > dt)
             dw = dt;
         c->pf_gph_cpu[i] += (dt - dw) / tpu;
@@ -603,13 +600,13 @@ void GM_ATTR gpu_frame_c(const struct gm_ctx *c)
      * so Detailed (lv=2) and release builds report clean HUD/phase timings (never hiding PACE inside HUD). */
     {
         u32 wb_ts = c->gt_tsa[0];
-        c->pf_gph_us[gm_ph + 0u] += *c->gov_hy_us;
+        c->pf_gph_us[gm_ph + 0u] += *c->pf_hy_us;
         c->pf_gph_us[gm_ph + 1u] += *c->g_lm_us;
         for (i = 0u; i < gm_ph; i++) {
             s32 p_lo = (s32)(c->gt_tsa[i] - wb_ts);
             s32 p_hi = (s32)(c->gt_tsa[i + 1u] - wb_ts);
             u32 sub_ns = 0u;
-            if (*c->gov_hy_us != 0u)
+            if (*c->pf_hy_us != 0u)
                 sub_ns += gm_ovlap(c->g_hy_ts0[0], *c->g_hy_te, wb_ts, p_lo, p_hi);
             if (gspan_cull_us != 0u)
                 sub_ns += gm_ovlap(gspan_cull_t0, gspan_cull_t1, wb_ts, p_lo, p_hi);
@@ -622,7 +619,7 @@ void GM_ATTR gpu_frame_c(const struct gm_ctx *c)
                 c->pf_gph_us[i] -= sub_us;
                 if ((issued & (1u << c->gm_lgt)) != 0u) {
                     u32 gs = gns_us_c(c, sub_ns);
-                    c->gov_ph[i] = gs < c->gov_ph[i] ? c->gov_ph[i] - gs : 0u;
+                    c->pf_ph[i] = gs < c->pf_ph[i] ? c->pf_ph[i] - gs : 0u;
                 }
             }
         }
@@ -636,33 +633,29 @@ void GM_ATTR gpu_frame_c(const struct gm_ctx *c)
         }
     }
 
-    if ((issued & (1u << c->gm_lgt)) != 0u)
-        *c->gov_ph_new = 1u;
-
     /* GPU BUSY estimate inputs (relative to window begin) */
     for (i = 0u; i < gm_n; i++) {
-        c->gov_gm_g[i] = gns_us_c(c, c->gt_tsa[i] - c->gt_tsa[0]);
-        c->gov_gm_c[i] = (c->gt_tsc[i] - c->gt_tsc[0]) / tpu;
+        c->pf_gm_g[i] = gns_us_c(c, c->gt_tsa[i] - c->gt_tsa[0]);
+        c->pf_gm_c[i] = (c->gt_tsc[i] - c->gt_tsc[0]) / tpu;
     }
-    *c->gov_gm_mask = issued;
     {
         u32 lag_ns = c->gt_tsa[0] - gm_wb_pt[set];
-        gov_gm_lag_us = (lag_ns < 250000000u) ? gns_us_c(c, lag_ns) : 0u;
+        pf_gm_lag_us = (lag_ns < 250000000u) ? gns_us_c(c, lag_ns) : 0u;
     }
-    c->gov_gpu_busy();
+    c->pf_gpu_busy();
 
-    if (*c->gov_gpu_busy_last != 0u) {
-        if (gov_prewin_us != 0u)
-            *c->gov_gpu_busy_last += gov_prewin_us;
-        pf_ps[PQ_GPU_MIRR] += gov_prewin_us;
+    if (*c->pf_gpu_busy_last != 0u) {
+        if (pf_prewin_us != 0u)
+            *c->pf_gpu_busy_last += pf_prewin_us;
+        pf_ps[PQ_GPU_MIRR] += pf_prewin_us;
         pf_pn[PQ_GPU_MIRR]++;
     }
-    us = gns_us_c(c, c->gt_tsa[gm_pres] - c->gt_tsa[0]) + gov_prewin_us;
-    *c->gov_gpu_span_last = us;
+    us = gns_us_c(c, c->gt_tsa[gm_pres] - c->gt_tsa[0]) + pf_prewin_us;
+    *c->pf_gpu_span_last = us;
     if (*c->set_pstats != 0u)
         *c->pf_s_span += us;
-    if (*c->gov_gpu_meas != 0u && *c->gov_gpu_busy_last != 0u)
-        us = *c->gov_gpu_busy_last;
+    if (*c->pf_gpu_meas != 0u && *c->pf_gpu_busy_last != 0u)
+        us = *c->pf_gpu_busy_last;
     *c->g_gpu_fr_us = us;
     *c->pf_s_busy += us;
 

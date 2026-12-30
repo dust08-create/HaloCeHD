@@ -40,7 +40,6 @@ type BenchEnv struct {
 	MS     *uint32 `json:"g_res_ms,omitempty"`
 	FPS    *uint32 `json:"set_fps,omitempty"`
 	AA     *uint32 `json:"set_aa,omitempty"`
-	GovEn  *uint32 `json:"g_gov_en,omitempty"`
 	PStats *uint32 `json:"set_pstats,omitempty"`
 	SlowPM *uint32 `json:"g_slow_pm,omitempty"`
 	TscUS  *uint32 `json:"g_tsc_per_us,omitempty"`
@@ -1187,10 +1186,10 @@ func covBlocks(changed, hitLines xmb) (hit, missed xss) {
 	return hit, missed
 }
 
-var benchEnvSyms = xfields("OCC_g_res_cur g_res_W g_res_H g_res_physW g_res_physH g_res_ms OCC_set_fps OCC_set_msaa_sp OCC_g_gov_en OCC_set_pstats g_slow_pm g_tsc_per_us")
+var benchEnvSyms = xfields("OCC_g_res_cur g_res_W g_res_H g_res_physW g_res_physH g_res_ms OCC_set_fps OCC_set_msaa_sp OCC_set_pstats g_slow_pm g_tsc_per_us")
 
-func (e *BenchEnv) ptrs() [12]**uint32 {
-	return [12]**uint32{&e.ResCur, &e.ResW, &e.ResH, &e.PhysW, &e.PhysH, &e.MS, &e.FPS, &e.AA, &e.GovEn, &e.PStats, &e.SlowPM, &e.TscUS}
+func (e *BenchEnv) ptrs() [11]**uint32 {
+	return [11]**uint32{&e.ResCur, &e.ResW, &e.ResH, &e.PhysW, &e.PhysH, &e.MS, &e.FPS, &e.AA, &e.PStats, &e.SlowPM, &e.TscUS}
 }
 
 func parseExpectRes(s string) (uint32, uint32, error) {
@@ -1207,7 +1206,7 @@ func (s *Session) readBenchEnv(lookup symLookup) *BenchEnv {
 	env, any := &BenchEnv{}, false
 	for i, p := range env.ptrs() {
 		n := 4
-		if i >= 6 && i <= 9 {
+		if i >= 6 && i <= 8 {
 			n = 1
 		}
 		if addr, err := lookup(benchEnvSyms[i]); err == nil {

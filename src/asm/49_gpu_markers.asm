@@ -6,16 +6,27 @@ HY_SLOT0 equ 0x710  ; report slot registry: 40_gpu_timing.asm
 PP_SLOT0 equ 0x720  ; report slot registry: 40_gpu_timing.asm
 LM_SLOT0 equ 0x44E  ; report slot registry: 40_gpu_timing.asm
 
-; #1321 (#55 Wave 3B): wait-booking aliases moved from retired 47_waits_limiter.asm
-g_ld_gpu     equ OCC_g_ld_gpu
-g_ld_frame   equ OCC_g_ld_frame
-g_ld_n       equ OCC_g_ld_n
-g_gw_w3      equ OCC_g_gw_w3
-g_gw_w10     equ OCC_g_gw_w10
-g_lm_us      equ OCC_g_lm_us
-g_wait_run   equ OCC_g_wait_run
+; #1321 (#55 Wave 3B): wait-booking and profiler marker aliases (frame_waits.c / pf.c)
+g_ld_gpu       equ OCC_g_ld_gpu
+g_ld_frame     equ OCC_g_ld_frame
+g_ld_n         equ OCC_g_ld_n
+g_gw_w3        equ OCC_g_gw_w3
+g_gw_w10       equ OCC_g_gw_w10
+g_lm_us        equ OCC_g_lm_us
+g_wait_run     equ OCC_g_wait_run
+g_gw_gpu       equ OCC_g_gw_gpu
+g_gpu_fr_us    equ OCC_g_gpu_fr_us
+g_wait_all     equ OCC_g_wait_all
+g_ovl_fr       equ OCC_g_ovl_fr
+g_gmark        equ OCC_g_gmark
+g_gm_samp      equ OCC_g_gm_samp
+g_gm_cheap_set equ OCC_g_gm_cheap_set
+g_gm_cheap     equ OCC_g_gm_cheap
+g_gm_kick      equ OCC_g_gm_kick
+g_gm_t0        equ OCC_g_gm_t0
+g_gm_cyc       equ OCC_g_gm_cyc
 %ifdef DEVFLAV
-ld_dev_prev  equ OCC_ld_dev_prev
+ld_dev_prev    equ OCC_ld_dev_prev
 %endif
 
 ; LIMIT: Halo's frame limiter 0xBB060 (moved from retired 47_waits_limiter.asm next to lm_gmark).
@@ -72,7 +83,7 @@ ovl_gmark:
     popad
     ret
 
-; governor hy_gmark: EAX = 0 before / 1 after the dynamic-resolution upscale
+; hy_gmark: EAX = 0 before / 1 after the dynamic-resolution upscale
 hy_gmark:
     pushad
     push    eax
@@ -91,7 +102,7 @@ fl0_gmark:
     popad
     ret
 
-; governor pp_gmark: report right after D3D_PRESENT (slot PP_SLOT0 + set)
+; pp_gmark: report right after D3D_PRESENT (slot PP_SLOT0 + set)
 pp_gmark:
     pushad
     push    gm_ctx
@@ -112,7 +123,7 @@ lm_gmark:
 ; gpu_mark: EAX = marker (all registers preserved).
 gpu_mark:
 %ifdef TELEM
-    mov     [tl_dc_phase], eax                ; governor draw-call counter phase
+    mov     [tl_dc_phase], eax                ; draw-call counter phase
     cmp     eax, GM_PRESENT                   ; render-target map probe window (62_telem.asm rt74_frame)
     jne     .r74
     push    eax
@@ -189,9 +200,9 @@ gm_get_vis_res:
     call    0x1810F0                          ; D3D GetVisibilityTestResult
     ret
 
-gm_gov_gpu_busy:
+gm_pf_gpu_busy:
     call    occ_xsave
-    call    OCC_gov_gpu_busy                  ; -> gov_gpu_busy_last (0 = no estimate)
+    call    OCC_pf_gpu_busy                   ; -> pf_gpu_busy_last (0 = no estimate)
     call    occ_xrest
     ret
 
@@ -211,7 +222,7 @@ gm_sets:    dd (1 << GM_N) - 1                ; 0 ALL
             dd GM_OLD | GM_FXG                ; 5 OLD+FX
             dd GMB(GM_PRESENT)                ; 6 NONE (only the end-of-frame marker)
             dd GMB(GM_WB) | GMB(GM_PRESENT)   ; 7 LITE: window begin + end (GPU load)
-g_gm_sel    equ OCC_g_gm_sel                  ; C-owned (src/gov.c)
+g_gm_sel    equ OCC_g_gm_sel                  ; C-owned (src/pf.c)
 
 ALIGN 4
 gm_ctx:
@@ -305,27 +316,25 @@ gm_ctx:
     dd OCC_pf_p_per                           ; 0x16C
     dd OCC_pf_gph_us                          ; 0x170
     dd OCC_pf_gph_cpu                         ; 0x174
-    dd OCC_gov_ovl_us                         ; 0x178
-    dd OCC_gov_hy_us                          ; 0x17C
-    dd OCC_gov_pp_us                          ; 0x180
-    dd OCC_gov_lm_ok                          ; 0x184
-    dd OCC_gov_lm_g                           ; 0x188
-    dd OCC_gov_lm_c                           ; 0x18C
-    dd OCC_gov_ph                             ; 0x190
-    dd OCC_gov_ph_new                         ; 0x194
-    dd OCC_gov_gm_g                           ; 0x198
-    dd OCC_gov_gm_c                           ; 0x19C
-    dd OCC_gov_gm_mask                        ; 0x1A0
-    dd OCC_gov_gpu_busy_last                  ; 0x1A4
-    dd OCC_gov_gpu_span_last                  ; 0x1A8
-    dd OCC_gov_gpu_meas                       ; 0x1AC
+    dd OCC_pf_ovl_us                          ; 0x178
+    dd OCC_pf_hy_us                           ; 0x17C
+    dd OCC_pf_pp_us                           ; 0x180
+    dd OCC_pf_lm_ok                           ; 0x184
+    dd OCC_pf_lm_g                            ; 0x188
+    dd OCC_pf_lm_c                            ; 0x18C
+    dd OCC_pf_ph
+    dd OCC_pf_gm_g
+    dd OCC_pf_gm_c
+    dd OCC_pf_gpu_busy_last
+    dd OCC_pf_gpu_span_last                   ; 0x1A8
+    dd OCC_pf_gpu_meas                        ; 0x1AC
     dd OCC_gown_ck                            ; 0x1B0
     dd gm_end_begin_vis                       ; 0x1B4
     dd gm_gown_stamp                          ; 0x1B8
     dd gm_kickoff                             ; 0x1BC
     dd OCC_ld_frame_c                         ; 0x1C0
     dd gm_get_vis_res                         ; 0x1C4
-    dd gm_gov_gpu_busy                        ; 0x1C8
+    dd gm_pf_gpu_busy                         ; 0x1C8
 
 g_hy_iss:    db 0, 0, 0, 0
 hy_open:     db 0
