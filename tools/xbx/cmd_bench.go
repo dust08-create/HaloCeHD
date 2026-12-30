@@ -125,29 +125,21 @@ func (s *Session) withGown(lkp symLookup, pfx string, total *uint32, fn func()) 
 	return nil
 }
 
-// waitPresentSettle waits until 2 Present frames advance with loading idle (#1481).
-func (s *Session) waitPresentSettle(lkp symLookup, timeout xdur) error {
-	frA, err := lookupOCC(lkp, "gown_ck")
-	if err != nil {
-		return nil
+func (s *Session) waitPresentSettle(lkp symLookup) error {
+	if lkp == nil {
+		if syms, err := s.Symbols(); err == nil { lkp = tableLookup(syms) } else { return nil }
 	}
-	frA += 13 * 4 // gown_ck[GOK_FRAMES]
+	frA, err := lookupOCC(lkp, "gown_ck")
+	if err != nil { return nil }
+	frA += 52
 	ldA, ldErr := lookupOCC(lkp, "g_loading_seen")
 	base, ok, _ := s.peekU32(frA)
-	if !ok {
-		return nil
+	if !ok { return nil }
+	for end := xnow().Add(8 * xsec); xnow().Before(end); xslp(50 * xms) {
+		if ldErr == nil { if b, ok, _ := s.peek1(ldA, 1); ok && len(b) == 1 && b[0] != 0 { continue } }
+		if cur, ok, _ := s.peekU32(frA); ok && cur-base >= 2 { return nil }
 	}
-	for end := xnow().Add(timeout); xnow().Before(end); xslp(50 * xms) {
-		if ldErr == nil {
-			if b, lok, _ := s.peek1(ldA, 1); lok && len(b) == 1 && b[0] != 0 {
-				continue
-			}
-		}
-		if cur, ok, _ := s.peekU32(frA); ok && cur-base >= 2 {
-			return nil
-		}
-	}
-	return xef("console did not advance 2 Present frames within %v after relaunch/load", timeout)
+	return xef("stalled <2 Present frames in 8s")
 }
 
 func (s *Session) loadBenchScene(pm PadMap, ticket string, tg benchTarget, god bool) (err error) {
@@ -418,7 +410,7 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 				}
 				captureStill := func(tag string, tg benchTarget, burst int, checkGown bool) xss {
 					mustSOK(s.loadBenchScene(pm, c.Ticket, tg, true))
-					mustSOK(s.waitPresentSettle(sym(), 8*xsec))
+					mustSOK(s.waitPresentSettle(sym()))
 					for _, nm := range [...]string{"set_stats", "set_pstats"} {
 						if pa, err := lookupOCC(sym(), nm); err == nil {
 							if b, ok, _ := s.peek1(pa, 1); ok && len(b) == 1 && b[0] != 0 {
@@ -547,7 +539,7 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 						k := j ^ i&1
 						r := mustS(s.Relaunch(rems[k], "", 0, 0))
 						mustSOK(s.waitMenuUp())
-						mustSOK(s.waitPresentSettle(sym(), 8*xsec))
+						mustSOK(s.waitPresentSettle(sym()))
 						if ftags[k] != "" && r.Hello.Tag != "" {
 							keepDeploySyms("", ftags[k], r.Hello.Tag)
 						}
@@ -627,9 +619,7 @@ func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr St
 	defer catch(&err)
 	tryOK(s.poke1(ramAddrs[1], xbs("\xff\xff\xff\xff"), "dv_avail_min reset"))
 	tryOK(s.loadBenchScene(pm, ticket, tg, true))
-	if syms, serr := s.Symbols(); serr == nil {
-		tryOK(s.waitPresentSettle(tableLookup(syms), 8*xsec))
-	}
+	tryOK(s.waitPresentSettle(nil))
 	poll, maxb := try2(s.telemCfg())
 	_, stopCap, cleanCap, err := s.beginCapture(infos, true)
 	tryOK(err)
