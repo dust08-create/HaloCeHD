@@ -1160,6 +1160,7 @@ static void mem_record_oom(u32 need_b, u32 max_b, u16 cid, u16 fl, u32 fatal)
 #if (defined(TELEM) || defined(PLAYTEST)) && !defined(H7_MEMORY_HOSTTEST)
     if (fatal) {
         u32 free_kb = mem_arena_free_bytes() >> 10;
+        extern volatile u32 h7_kthunk[142];
         u32 fn = h7_kthunk[29u]; /* MmQueryStatistics (181) */
         if (fn) {
             u32 ms[9] = { 36u };
