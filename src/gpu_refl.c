@@ -55,8 +55,10 @@
 #define REFL_MEM_PRIO            96u   /* elastic priority below fb_pool and culler clients */
 #define REFL_OWN_ID              0x6101u
 
-/* Halo D3D8 render-state constants (RS[65] = 0x40310 NV097_SET_DITHER_ENABLE verified at 0x1F08C8). */
+/* Halo D3D8 render-state constants (RS[65] = 0x40310 NV097_SET_DITHER_ENABLE verified at 0x1F08C8;
+ * RS[0x83] = D3DRS_EDGEANTIALIAS NV097 SET_LINE/POLY_SMOOTH_ENABLE). */
 #define REFL_RS_DITHER           65u
+#define REFL_RS_EDGEAA           0x83u
 #define REFL_CMP_LESSEQUAL       0x203u
 #define REFL_CMP_ALWAYS          0x207u
 #define REFL_CW_RGB              0x00010101u
@@ -426,6 +428,117 @@ REFL_GR static inline u32 refl_dp_step(struct refl_dp_sm *sm, u32 ev,
     }
     return 0u;
 }
+
+/* Pure integer u32 -> IEEE-754 float32 bits (exact for 0..65535, zero FPU/SSE). */
+REFL_GR static inline u32 refl_u32_to_f32_bits(u32 v)
+{
+    u32 msb, exp, mant;
+    if (v == 0u) return 0u;
+    msb = 31u;
+    while (msb > 0u && !(v & (1u << msb))) msb--;
+    exp = 127u + msb;
+    if (msb <= 23u) {
+        mant = (v << (23u - msb)) & 0x7FFFFFu;
+    } else {
+        mant = (v >> (msb - 23u)) & 0x7FFFFFu;
+    }
+    return (exp << 23) | mant;
+}
+
+/* Compute NV2A 64-byte-aligned linear texture physical offset for vertical Bayer row shift dy (0..3).
+ * Because color_pitch is always a multiple of 64 B, base_va + dy * color_pitch is strictly 64 B aligned
+ * and maps composite UV row v -> surface row v + dy with 0.000 px horizontal error. */
+REFL_GR static inline u32 refl_tex_bayer_va(u32 base_va, u32 bayer_dy, u32 color_pitch)
+{
+    return base_va + (bayer_dy & 3u) * color_pitch;
+}
+
+/* Copy stock 3-row VS c-84..c-82 mirror composite constants (12 dwords) and replace c-84.zw
+ * (dwords 2 & 3) with exact live owned linear RT dimensions (w, h), preserving bump scales & anim. */
+REFL_GR static inline void refl_comp_patch_vsc(u32 out[12], const u32 src[12], u32 w, u32 h)
+{
+    u32 i;
+    for (i = 0u; i < 12u; i++) out[i] = src[i];
+    out[2] = refl_u32_to_f32_bits(w);
+    out[3] = refl_u32_to_f32_bits(h);
+}
+
+/* Clip a world-space mirror portal polygon against w_clip >= 0.01f (Sutherland-Hodgman) using
+ * row-major clip matrix vsm[4][4] (g_vsm[0..3]), project to screen pixels inside
+ * [vp_x..vp_x+vp_w, vp_y..vp_y+vp_h], write up to max_out (x,y) pairs into out_xy, and report
+ * tight pixel bounding box. Pure x87 (no-sse,no-mmx), 0 static BSS. Returns clipped vertex count. */
+REFL_X87 REFL_X87_FN u32 refl_portal_clip_project(const float *verts_xyz, u32 n_verts,
+                                                  const float vsm[4][4],
+                                                  u32 vp_x, u32 vp_y, u32 vp_w, u32 vp_h,
+                                                  float *out_xy, u32 max_out,
+                                                  u32 *out_min_x, u32 *out_min_y,
+                                                  u32 *out_max_x, u32 *out_max_y)
+{
+    float in_c[16][4];
+    float cl_c[20][4];
+    u32 n_in, n_cl = 0u, i, j;
+    const float w_near = 0.01f;
+    float fx0 = (float)vp_x, fy0 = (float)vp_y;
+    float fw = (float)vp_w, fh = (float)vp_h;
+    float fx1 = fx0 + fw, fy1 = fy0 + fh;
+    float bmin_x = fx1, bmin_y = fy1, bmax_x = fx0, bmax_y = fy0;
+
+    if (!verts_xyz || n_verts < 3u || !vsm || !vp_w || !vp_h) return 0u;
+    n_in = n_verts > 16u ? 16u : n_verts;
+    for (i = 0u; i < n_in; i++) {
+        float px = verts_xyz[i * 3u + 0u];
+        float py = verts_xyz[i * 3u + 1u];
+        float pz = verts_xyz[i * 3u + 2u];
+        for (j = 0u; j < 4u; j++) {
+            in_c[i][j] = vsm[j][0] * px + vsm[j][1] * py + vsm[j][2] * pz + vsm[j][3];
+        }
+    }
+
+    for (i = 0u; i < n_in; i++) {
+        u32 ni = (i + 1u < n_in) ? (i + 1u) : 0u;
+        float w0 = in_c[i][3], w1 = in_c[ni][3];
+        u32 in0 = (w0 >= w_near) ? 1u : 0u;
+        u32 in1 = (w1 >= w_near) ? 1u : 0u;
+        if (in0 && n_cl < 20u) {
+            for (j = 0u; j < 4u; j++) cl_c[n_cl][j] = in_c[i][j];
+            n_cl++;
+        }
+        if (in0 != in1 && n_cl < 20u) {
+            float denom = w1 - w0;
+            float t = (denom != 0.0f) ? ((w_near - w0) / denom) : 0.0f;
+            if (t < 0.0f) t = 0.0f;
+            if (t > 1.0f) t = 1.0f;
+            for (j = 0u; j < 4u; j++) cl_c[n_cl][j] = in_c[i][j] + t * (in_c[ni][j] - in_c[i][j]);
+            cl_c[n_cl][3] = w_near;
+            n_cl++;
+        }
+    }
+    if (n_cl < 3u) return 0u;
+    if (max_out && n_cl > max_out) n_cl = max_out;
+
+    for (i = 0u; i < n_cl; i++) {
+        float inv_w = 1.0f / cl_c[i][3];
+        float sx = fx0 + (0.5f + 0.5f * (cl_c[i][0] * inv_w)) * fw;
+        float sy = fy0 + (0.5f - 0.5f * (cl_c[i][1] * inv_w)) * fh;
+        if (sx < fx0) sx = fx0;
+        if (sx > fx1) sx = fx1;
+        if (sy < fy0) sy = fy0;
+        if (sy > fy1) sy = fy1;
+        if (out_xy) {
+            out_xy[i * 2u + 0u] = sx;
+            out_xy[i * 2u + 1u] = sy;
+        }
+        if (sx < bmin_x) bmin_x = sx;
+        if (sx > bmax_x) bmax_x = sx;
+        if (sy < bmin_y) bmin_y = sy;
+        if (sy > bmax_y) bmax_y = sy;
+    }
+    if (out_min_x) *out_min_x = (u32)(s32)bmin_x;
+    if (out_min_y) *out_min_y = (u32)(s32)bmin_y;
+    if (out_max_x) *out_max_x = (u32)(s32)(bmax_x + 0.999f);
+    if (out_max_y) *out_max_y = (u32)(s32)(bmax_y + 0.999f);
+    return n_cl;
+}
 /* GPU_REFL_PROD_END */
 
 #ifndef H7_REFL_HOSTTEST
@@ -435,14 +548,24 @@ REFL_GR static inline u32 refl_dp_step(struct refl_dp_sm *sm, u32 ev,
 MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 0u, REFL_TARGET_BYTES, REFL_MAX_BYTES,
                  0u, REFL_MEM_PRIO | MEM_FLAG_FENCE_DEFER, 0u, PQ_GPU_MIRR);
 
-/* Runtime knobs (zero stock deletion in Slice 3; default refl_own=0 keeps stock path active
- * until Slice 4 parity A/B benching proves win at identical R5G6B5 + WxH). */
+/* Runtime knobs (zero stock deletion in Slice 3/4; default refl_own=0 keeps stock path active
+ * until parity A/B benching proves win at identical R5G6B5 + WxH). */
 u8 refl_own          = 0u;               /* 0 = stock mirror pass, 1 = owned planar reflection core */
 u8 refl_parity_mode  = 0u;               /* 1 = pin logical WxH to stock quarter (W/2 x H/2) for A/B */
 u8 refl_zfmt         = REFL_ZFMT_D24S8;  /* 0 = LIN_D24S8 (6 Bpp), 1 = LIN_D16 (4 Bpp) */
 u8 refl_mip_bias_q4  = 20u;              /* +1.25f reflection mip LOD bias (Q4: 16..24 = +1.0..+1.5f) */
 u8 refl_lod_scale_q4 = 24u;              /* 1.5x model LOD-distance push-down (Q4: 16..32 = 1.0..2.0x) */
 u8 refl_bench_det    = 0u;               /* 1 = lock Bayer (dx,dy)=(0,0) for deterministic xbx bench */
+u8 refl_cull         = 1u;               /* 1 = enable occ_frame culler inside owned mirror pass */
+u8 refl_geaa         = 1u;               /* 1 = enable HW edge AA inside owned mirror pass when g_seam_on */
+
+/* Live per-frame wiring flags read by ASM hooks (40_gpu_timing.asm / 45_occ_glue.asm). */
+u8 refl_active       = 0u;               /* 1 while owned Color_refl holds this frame's reflection */
+u8 refl_in_pass      = 0u;               /* 1 while inside render_window mirror pass */
+u8 refl_cull_active  = 0u;               /* 1 while occ_active allows CAM_MIRROR culling */
+u8 refl_glass_bound  = 0u;               /* 1 after refl_glass_tex_hook bound owned tex for BX==2 glass */
+
+extern u8 g_seam_on;                     /* seam.c: GEAA master switch */
 
 /* Scalar / small-struct runtime state (0 static BSS arrays). */
 static mem_handle_t          refl_h;
@@ -450,6 +573,13 @@ static u32                   refl_va;
 static u32                   refl_granted;
 static u32                   refl_fence_ent;
 static u16                   refl_fence_slot = MEM_REPORT_NONE;
+static u8                    refl_seen_frame;
+static u8                    refl_edgeaa_pushed;
+static u32                   refl_saved_qsurf;
+static u32                   refl_saved_qz;
+static float                 refl_saved_occ_front;
+static u32                   refl_saved_occ_wpos;
+static u32                   refl_saved_occ_wneg;
 static struct gsurf          refl_col_surf;
 static struct gsurf          refl_col_tex;
 static struct gsurf          refl_z_surf;
@@ -459,21 +589,33 @@ static struct refl_dp_sm     refl_sm;
 static struct gpu_ctx        refl_ctx;
 
 #define REFL_FRUSTUM_PX_Y    (*(volatile u32 *)0x002FED6Cu)
+#define REFL_GSBSP           (*(volatile const u32 *)0x0039BE58u)
+#define REFL_CAM_CLUSTER     (*(volatile const s32 *)0x002FEDC4u)
+#define REFL_Q_SURF_G        (*(volatile u32 *)0x002E35B4u)
+#define REFL_Q_DEPTH_G       (*(volatile u32 *)0x002E35B8u)
+#define REFL_D3D_BEGIN       ((void (GC_STD *)(u32))0x1846C0u)
+#define REFL_D3D_V4F         ((void (GC_STD *)(s32, float, float, float, float))0x184580u)
+#define REFL_D3D_END         ((void (GC_STD *)(void))0x184700u)
+#define REFL_PRIM_TRIFAN     7u
 
-/* Build NV2A D3DSurface/D3DTexture headers over current refl_va + refl_lay. */
+/* Build NV2A D3DSurface/D3DTexture headers over current refl_va + refl_lay.
+ * refl_col_tex shifts base by bayer_dy * color_pitch (exact multiple of 64 B) so composite UV
+ * row v reads reflected row v + bayer_dy with zero horizontal shift and zero shader edits. */
 REFL_GR static void refl_build_headers(void)
 {
     u32 z_code = (refl_zfmt == REFL_ZFMT_D16) ? GS_LIN_D16 : GS_LIN_D24S8;
+    u32 tex_va;
     if (!refl_va || !refl_lay.w || !refl_lay.h || refl_lay.total_bytes > refl_granted) {
         memset(&refl_col_surf, 0, sizeof refl_col_surf);
         memset(&refl_col_tex,  0, sizeof refl_col_tex);
         memset(&refl_z_surf,   0, sizeof refl_z_surf);
         return;
     }
+    tex_va = refl_tex_bayer_va(refl_va, refl_st.bayer_dy, refl_lay.color_pitch);
     (void)gsurf_hdr(&refl_col_surf, GS_SURFACE, GS_LIN_R5G6B5,
                     refl_va, refl_lay.pitch_w, refl_lay.h_pad, refl_lay.color_pitch);
     (void)gsurf_hdr(&refl_col_tex,  GS_TEXTURE, GS_LIN_R5G6B5,
-                    refl_va, refl_lay.pitch_w, refl_lay.h_pad, refl_lay.color_pitch);
+                    tex_va, refl_lay.w, refl_lay.h, refl_lay.color_pitch);
     (void)gsurf_hdr(&refl_z_surf,   GS_SURFACE, z_code,
                     refl_va + refl_lay.z_offset, refl_lay.pitch_w, refl_lay.h_pad, refl_lay.z_pitch);
 }
@@ -565,14 +707,22 @@ REFL_GR void refl_res_release(void)
  * Zero overhead when refl_own == 0 and no grant is held. */
 REFL_GR void refl_frame_tick(void)
 {
+    u8 seen = refl_seen_frame;
+    refl_seen_frame  = 0u;
+    refl_active      = 0u;
+    refl_glass_bound = 0u;
     if (!refl_own && !refl_h.id) return;
+    if (!seen) {
+        (void)refl_demand_bytes(&refl_st, (u32)(refl_own != 0u), 0u, 0u, 0u, 0u,
+                                g_res_cur, (u32)refl_zfmt, (u32)refl_parity_mode);
+    }
     if (refl_h.id) {
         if (mem_pending_shrink(&refl_h) && refl_fence_idle()) {
             u16 ack_slot = mem_report_alloc(REFL_OWN_ID);
             (void)mem_ack_shrink(&refl_h, ack_slot);
             if (ack_slot != MEM_REPORT_NONE) (void)mem_report_free(ack_slot);
         }
-        if (refl_st.want_release) {
+        if (refl_st.want_release || !refl_own) {
             (void)mem_need(&refl_h, 0u);
             refl_release_if_idle(0u);
         }
@@ -606,8 +756,8 @@ REFL_GR u32 refl_prepare(u32 has_mirror, u32 vis_w, u32 vis_h, u32 main_w, u32 m
                            (u32)refl_zfmt, (u32)refl_parity_mode, &refl_lay)) {
         return 0u;
     }
-    refl_build_headers();
     refl_bayer_step(&refl_st, g_res_cur, dvbl, (u32)refl_bench_det);
+    refl_build_headers();
     return (refl_col_surf.common != 0u && refl_z_surf.common != 0u) ? 1u : 0u;
 }
 
@@ -721,6 +871,264 @@ REFL_GR void refl_comp_end(void)
 {
     refl_fence_stamp(GOR_REFL_COMP);
     gown_end(GOR_REFL_COMP, GO_DEFER | GO_RS | GO_TEX | GO_KEEPRT);
+}
+
+/* ---- #1004 Slice 4 Live Pipeline Hooks (gated on refl_own=0|1; stock untouched when 0) ---- */
+
+/* Read logical front-buffer dimensions (excludes MSAA expansion; fallback 1280x720). */
+REFL_GR static void refl_main_fb_dims(u32 *out_w, u32 *out_h)
+{
+    u32 sz = *(volatile const u32 *)(GC_DEV + 0x2168u + 0x10u);
+    if (sz) {
+        *out_w = (sz & 0xFFFu) + 1u;
+        *out_h = ((sz >> 12) & 0xFFFu) + 1u;
+    } else {
+        *out_w = 1280u;
+        *out_h = 720u;
+    }
+}
+
+/* Project active mirror cluster's polygons via current g_vsm[0..3] and emit Option C
+ * depth-push triangle fans (Z = 1.0f via SetViewport MinZ=MaxZ=1.0f). Pure x87 (no-sse,no-mmx). */
+REFL_X87 static u32 refl_emit_portal_quads(u32 vp_x, u32 vp_y, u32 vp_w, u32 vp_h)
+{
+    u32 sbsp = REFL_GSBSP;
+    s32 cl = REFL_CAM_CLUSTER;
+    u32 drawn = 0u;
+    float vsm_f[4][4];
+    float xy[40];
+    u32 i;
+
+    __builtin_memcpy(vsm_f, g_vsm, sizeof vsm_f);
+    if (sbsp && cl >= 0) {
+        s32 cl_cnt = *(volatile const s32 *)(sbsp + 0x134u);
+        u32 cl_ptr = *(volatile const u32 *)(sbsp + 0x138u);
+        if (cl_ptr && cl < cl_cnt) {
+            u32 cbase = cl_ptr + (u32)cl * 0x68u;
+            s32 m_cnt = *(volatile const s32 *)(cbase + 0x50u);
+            u32 m_ptr = *(volatile const u32 *)(cbase + 0x54u);
+            if (m_ptr && m_cnt > 0) {
+                if (m_cnt > 16) m_cnt = 16;
+                for (i = 0u; i < (u32)m_cnt; i++) {
+                    u32 mbase = m_ptr + i * 0x40u;
+                    u32 nv = (u32)*(volatile const u16 *)(mbase + 0x34u);
+                    const float *vp = (const float *)(uintptr_t)*(volatile const u32 *)(mbase + 0x38u);
+                    u32 n_out = refl_portal_clip_project(vp, nv, vsm_f, vp_x, vp_y, vp_w, vp_h,
+                                                         xy, 20u, 0, 0, 0, 0);
+                    if (n_out >= 3u) {
+                        u32 k;
+                        REFL_D3D_BEGIN(REFL_PRIM_TRIFAN);
+                        for (k = 0u; k < n_out; k++) {
+                            REFL_D3D_V4F(-1, xy[k * 2u + 0u], xy[k * 2u + 1u], 1.0f, 1.0f);
+                        }
+                        REFL_D3D_END();
+                        drawn++;
+                    }
+                }
+            }
+        }
+    }
+    if (drawn == 0u) {
+        /* Fail-open full-viewport fallback (e.g. standing directly on mirror plane): write Z=1.0. */
+        float x0 = (float)vp_x, y0 = (float)vp_y;
+        float x1 = x0 + (float)vp_w, y1 = y0 + (float)vp_h;
+        REFL_D3D_BEGIN(REFL_PRIM_TRIFAN);
+        REFL_D3D_V4F(-1, x0, y0, 1.0f, 1.0f);
+        REFL_D3D_V4F(-1, x1, y0, 1.0f, 1.0f);
+        REFL_D3D_V4F(-1, x1, y1, 1.0f, 1.0f);
+        REFL_D3D_V4F(-1, x0, y1, 1.0f, 1.0f);
+        REFL_D3D_END();
+        drawn = 1u;
+    }
+    return drawn;
+}
+
+/* Estimate visible mirror screen area before render_window using main-window g_vsm_win[0..3].
+ * Falls back to main_w/2 x main_h/2 if no valid polygon projection exists. Pure x87 (no-sse,no-mmx). */
+REFL_X87 static void refl_estimate_vis_wh(u32 main_w, u32 main_h, u32 *out_w, u32 *out_h)
+{
+    u32 sbsp = REFL_GSBSP;
+    s32 cl = REFL_CAM_CLUSTER;
+    u32 min_x = main_w, min_y = main_h, max_x = 0u, max_y = 0u;
+    u32 any = 0u, i;
+    float vsm_f[4][4];
+
+    *out_w = main_w >> 1;
+    *out_h = main_h >> 1;
+    if (!sbsp || cl < 0) return;
+    __builtin_memcpy(vsm_f, g_vsm_win, sizeof vsm_f);
+    {
+        s32 cl_cnt = *(volatile const s32 *)(sbsp + 0x134u);
+        u32 cl_ptr = *(volatile const u32 *)(sbsp + 0x138u);
+        if (cl_ptr && cl < cl_cnt) {
+            u32 cbase = cl_ptr + (u32)cl * 0x68u;
+            s32 m_cnt = *(volatile const s32 *)(cbase + 0x50u);
+            u32 m_ptr = *(volatile const u32 *)(cbase + 0x54u);
+            if (m_ptr && m_cnt > 0) {
+                if (m_cnt > 16) m_cnt = 16;
+                for (i = 0u; i < (u32)m_cnt; i++) {
+                    u32 mbase = m_ptr + i * 0x40u;
+                    u32 nv = (u32)*(volatile const u16 *)(mbase + 0x34u);
+                    const float *vp = (const float *)(uintptr_t)*(volatile const u32 *)(mbase + 0x38u);
+                    u32 x0 = 0u, y0 = 0u, x1 = 0u, y1 = 0u;
+                    if (refl_portal_clip_project(vp, nv, vsm_f, 0u, 0u, main_w, main_h,
+                                                 0, 0u, &x0, &y0, &x1, &y1) >= 3u) {
+                        if (x0 < min_x) min_x = x0;
+                        if (y0 < min_y) min_y = y0;
+                        if (x1 > max_x) max_x = x1;
+                        if (y1 > max_y) max_y = y1;
+                        any = 1u;
+                    }
+                }
+            }
+        }
+    }
+    if (any && max_x > min_x && max_y > min_y) {
+        *out_w = max_x - min_x;
+        *out_h = max_y - min_y;
+    }
+}
+
+/* Entry of mirror render_window (0x05DB75 refl_mir_win_hook) when refl_own == 1.
+ * Allocates/resizes owned refl_rt, swaps Halo's quarter RT/depth globals so 0x0800E0 -> 0x07E8A0
+ * binds (&refl_col_surf, &refl_z_surf) natively, and enables mirrored-winding occ_frame culling. */
+REFL_X87 void refl_mir_begin_c(const void *render_frustum)
+{
+    u32 main_w, main_h, vis_w, vis_h, dvbl;
+    (void)render_frustum;
+    refl_in_pass = 0u;
+    refl_cull_active = 0u;
+    if (!refl_own) return;
+
+    refl_main_fb_dims(&main_w, &main_h);
+    vis_w = main_w >> 1;
+    vis_h = main_h >> 1;
+    if (!refl_parity_mode) {
+        refl_estimate_vis_wh(main_w, main_h, &vis_w, &vis_h);
+    }
+    dvbl = (g_res_cur == 7u) ? (u32)(g_f540_lock60 > 0u) : 1u;
+    if (!refl_prepare(1u, vis_w, vis_h, main_w, main_h, dvbl)) {
+        return; /* fail-open to stock quarter RT on OOM / refused grant */
+    }
+
+    refl_saved_qsurf = REFL_Q_SURF_G;
+    refl_saved_qz    = REFL_Q_DEPTH_G;
+    REFL_Q_SURF_G    = (u32)&refl_col_surf;
+    REFL_Q_DEPTH_G   = (u32)&refl_z_surf;
+    refl_in_pass     = 1u;
+    refl_active      = 1u;
+    refl_seen_frame  = 1u;
+    if (refl_cull) {
+        refl_saved_occ_front = front;
+        refl_saved_occ_wpos  = occ_wpos;
+        refl_saved_occ_wneg  = occ_wneg;
+        front                = -front;
+        refl_cull_active     = 1u;
+    }
+}
+
+/* Called at gm_sky right after 0x0800E0 bound (&refl_col_surf, &refl_z_surf) and uploaded Lengyel
+ * oblique g_vsm[0..3], strictly before reflected render_sky / objects / BSP1.
+ * Runs Option C zero-stencil depth-push portal mask inside GOR_REFL (closed before world draws
+ * so zero GOK_NEST), then sets world viewport (0, bayer_dy, w, h, 0..1), DITHER=1, optional
+ * HW edge AA, mip LOD bias push-down, and 0x002FED6C model LOD push-down. */
+REFL_X87 void refl_on_mirror_wb_done(void)
+{
+    struct refl_dp_cmd cmd;
+    u32 vp_dy;
+    if (!refl_in_pass || !refl_col_surf.common || !refl_z_surf.common) return;
+
+    vp_dy = refl_st.bayer_dy & 3u;
+    if (!refl_dp_step(&refl_sm, REFL_EV_PORTAL_BEGIN, &refl_lay, 0u, vp_dy, 1u, &cmd)) return;
+
+    gown_begin(GOR_REFL);
+    gpu_ctx_save(&refl_ctx);
+    GC_SETRT((u32)&refl_col_surf, (u32)&refl_z_surf);
+    GC_SETVIEWPORT(cmd.vp);
+    GO_CLEAR(0u, 0, cmd.clear_mask, 0u, cmd.clear_z_bits, 0u);
+    GC_SETRS(TF_RS_SEN, 0u);
+    GC_SETRS(TF_RS_CULL, 0u);
+    GC_SETRS(TF_RS_ABLEND, 0u);
+    GC_SETRS(TF_RS_ATEST, 0u);
+    GC_SETRS(TF_RS_CWRITE, cmd.rs_cwrite);
+    GC_SETRS(TF_RS_ZEN, cmd.rs_zen);
+    GC_SETRS(TF_RS_ZFUNC, cmd.rs_zfunc);
+    GC_SETRS(TF_RS_ZWRITE, cmd.rs_zwrite);
+    GC_SETRS(REFL_RS_DITHER, 0u);
+    GC_SETVS(0x004u);
+    (void)refl_emit_portal_quads(0u, vp_dy, refl_lay.w, refl_lay.h);
+    gpu_ctx_restore(&refl_ctx);
+
+    if (refl_dp_step(&refl_sm, REFL_EV_WORLD_BEGIN, &refl_lay, 0u, vp_dy, 0u, &cmd)) {
+        GC_SETVIEWPORT(cmd.vp);
+        GC_SETRS(TF_RS_SEN, 0u);
+        GC_SETRS(REFL_RS_DITHER, cmd.rs_dither);
+        if (g_seam_on && refl_geaa) {
+            GC_SETRS(REFL_RS_EDGEAA, 1u);
+            refl_edgeaa_pushed = 1u;
+        }
+        if (cmd.push_lod_mip) refl_lod_mip_push();
+    }
+    /* Close GOR_REFL without GO_SURF so the (0, bayer_dy, w, h, 0..1) viewport stays live
+     * across Halo's reflected draws and gown_cur == 0 (zero GOK_NEST). */
+    gown_end(GOR_REFL, GO_DEFER | GO_RS | GO_VS);
+}
+
+/* Epilogue of mirror render_window (0x05DB75 refl_mir_win_hook): restores LOD/mip/edge-AA,
+ * restores occ winding & stock quarter globals, stamps NV2A fence, keeps refl_active=1 for composite. */
+REFL_X87 void refl_mir_end_c(void)
+{
+    struct refl_dp_cmd cmd;
+    if (!refl_in_pass) return;
+
+    if (refl_dp_step(&refl_sm, REFL_EV_PASS_END, &refl_lay, 0u, 0u, 0u, &cmd)) {
+        if (cmd.pop_lod_mip) refl_lod_mip_pop();
+    } else {
+        refl_lod_mip_pop();
+    }
+    if (refl_edgeaa_pushed) {
+        GC_SETRS(REFL_RS_EDGEAA, 0u);
+        refl_edgeaa_pushed = 0u;
+    }
+    if (refl_cull_active) {
+        front    = refl_saved_occ_front;
+        occ_wpos = refl_saved_occ_wpos;
+        occ_wneg = refl_saved_occ_wneg;
+        refl_cull_active = 0u;
+    }
+    refl_fence_stamp(GOR_REFL);
+    REFL_Q_SURF_G = refl_saved_qsurf;
+    REFL_Q_DEPTH_G = refl_saved_qz;
+    refl_in_pass = 0u;
+}
+
+/* Composite texture bind hook (0x0763B0 BSP mirror & 0x0686D0 glass BX==2 mirror):
+ * binds owned LIN_R5G6B5 refl_col_tex (already shifted by bayer_dy * color_pitch) on stage
+ * inside GOR_REFL_COMP, preserving stock OFFSET_PROJECTIVE_TEXTURE_2D & main_Z early-Z. */
+REFL_GR void refl_comp_bind_tex_c(u32 stage, u32 is_glass)
+{
+    if (!refl_active || !refl_col_tex.common) return;
+    gown_begin(GOR_REFL_COMP);
+    GC_SETRS(TF_RS_SEN, 0u);
+    GC_SETTEXTURE(stage & 3u, (u32)&refl_col_tex);
+    if (is_glass) refl_glass_bound = 1u;
+    refl_fence_stamp(GOR_REFL_COMP);
+    gown_end(GOR_REFL_COMP, GO_DEFER | GO_TEX);
+}
+
+/* Composite VS c-84 upload hook (0x07656D BSP mirror & 0x0688B2 glass BX==2 mirror):
+ * replaces stock 320/240 (or W/2 x H/2) linear-texel dims in c-84.zw with live owned (w, h)
+ * and uploads via shadow-safe gpu_vsc_set(). Pure integer (general-regs-only, zero XMM). */
+REFL_GR void refl_comp_vsc_c(s32 reg, const u32 *data, u32 count, u32 is_glass)
+{
+    u32 tmp[12];
+    if (is_glass) refl_glass_bound = 0u;
+    if (refl_active && data && count == 3u && reg == -84 && refl_lay.w && refl_lay.h) {
+        refl_comp_patch_vsc(tmp, data, refl_lay.w, refl_lay.h);
+        gpu_vsc_set(reg, tmp, count);
+        return;
+    }
+    gpu_vsc_set(reg, data, count);
 }
 
 #endif /* !H7_REFL_HOSTTEST */

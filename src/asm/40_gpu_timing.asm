@@ -332,6 +332,17 @@ gm_wb:
     jmp     gm_common
 gm_sky:
     mov     byte [g_wb_flag], 0
+    ; #1004 Slice 4: right after 0x0800E0 bound owned (Color_refl, Z_refl) & uploaded Lengyel oblique g_vsm,
+    ; run Option C zero-stencil depth-push portal mask + Bayer viewport + mip/model LOD push-down.
+    cmp     byte [OCC_refl_in_pass], 0
+    je      .sky_norefl
+    pushfd
+    pushad
+    cld
+    call    OCC_refl_on_mirror_wb_done
+    popad
+    popfd
+.sky_norefl:
 %ifdef TELEM
     T0D_PT  OCC_t0d_pt_a                      ; candidate (a), right after window begin
 %endif
@@ -615,5 +626,94 @@ mirror_oblique_hook:
     pop     ebx
     add     esp, 0x54
     ret     4
+
+; #1004 Slice 4: Owned Planar Reflection live pipeline hooks (gated on OCC_refl_own=0|1;
+; when refl_own == 0, every hook is a single compare + tail-jump with zero overhead & bit-exact stock).
+; All C targets are target("general-regs-only") or target("no-sse,no-mmx"): zero XMM touch.
+refl_mir_win_hook:                            ; CALL 0x05D410 @0x05DB75 (6 stack args, ret 24, DL=0)
+    cmp     byte [OCC_refl_own], 0
+    je      0x05D410
+    pushfd
+    pushad
+    cld
+    push    dword [esp + 48]                  ; render_frustum (entry [esp+12] + 36 pushad/fd)
+    call    OCC_refl_mir_begin_c
+    add     esp, 4
+    popad
+    popfd
+    push    dword [esp + 24]                  ; is_mirror
+    push    dword [esp + 24]                  ; rasterizer_frustum
+    push    dword [esp + 24]                  ; rasterizer_camera
+    push    dword [esp + 24]                  ; render_frustum
+    push    dword [esp + 24]                  ; render_camera
+    push    dword [esp + 24]                  ; player (-1)
+    call    0x05D410                          ; pops our 24 B; DL preserved
+    pushfd
+    pushad
+    cld
+    call    OCC_refl_mir_end_c
+    popad
+    popfd
+    ret     24
+
+refl_bsp_tex_hook:                            ; CALL 0x07E790 @0x0763B0 (push stage, ret 4)
+    cmp     byte [OCC_refl_active], 0
+    je      0x07E790
+    pushfd
+    pushad
+    cld
+    push    dword 0                           ; is_glass = 0
+    push    dword [esp + 44]                  ; stage (entry [esp+4] + 36 + 4)
+    call    OCC_refl_comp_bind_tex_c
+    add     esp, 8
+    popad
+    popfd
+    ret     4
+
+refl_glass_tex_hook:                          ; CALL 0x07E790 @0x0686D0 (BX==2 glass mirror, push stage, ret 4)
+    cmp     byte [OCC_refl_active], 0
+    je      0x07E790
+    pushfd
+    pushad
+    cld
+    push    dword 1                           ; is_glass = 1
+    push    dword [esp + 44]                  ; stage
+    call    OCC_refl_comp_bind_tex_c
+    add     esp, 8
+    popad
+    popfd
+    ret     4
+
+refl_bsp_vsc_hook:                            ; CALL 0x183F90 @0x07656D (reg, data, count; stdcall ret 12)
+    cmp     byte [OCC_refl_active], 0
+    je      0x183F90
+    pushfd
+    pushad
+    cld
+    push    dword 0                           ; is_glass = 0
+    push    dword [esp + 52]                  ; count
+    push    dword [esp + 52]                  ; data
+    push    dword [esp + 52]                  ; reg
+    call    OCC_refl_comp_vsc_c
+    add     esp, 16
+    popad
+    popfd
+    ret     12
+
+refl_glass_vsc_hook:                          ; CALL 0x183F90 @0x0688B2 (reg, data, count; stdcall ret 12)
+    cmp     byte [OCC_refl_glass_bound], 0
+    je      0x183F90
+    pushfd
+    pushad
+    cld
+    push    dword 1                           ; is_glass = 1
+    push    dword [esp + 52]                  ; count
+    push    dword [esp + 52]                  ; data
+    push    dword [esp + 52]                  ; reg
+    call    OCC_refl_comp_vsc_c
+    add     esp, 16
+    popad
+    popfd
+    ret     12
 
 ; ---------------------------------------------------------------------------

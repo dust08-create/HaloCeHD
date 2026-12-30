@@ -14,7 +14,10 @@ occ_active:                                   ; -> ZF=0 when culling may run thi
     cmp     byte [g_occ_on], 0                ; OCCLUSION CULLING (always-on unless poked off)
     je      .x
     cmp     byte [CAM_MIRROR], 0
-    jne     .x
+    je      .ok
+    cmp     byte [OCC_refl_cull_active], 0    ; #1004 Slice 4: enable occ_frame on owned mirror pass
+    je      .x
+.ok:
     inc     eax
 .x: test    eax, eax
     pop     eax

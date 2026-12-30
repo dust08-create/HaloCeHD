@@ -328,3 +328,108 @@ int main(void) {
 }
 `)
 }
+
+func TestReflCompositeVscAndBayerAddr(t *testing.T) {
+	runGPUReflDriver(t, "refl_comp_vsc_bayer", `
+static float u2f(u32 b) { float f; memcpy(&f, &b, 4u); return f; }
+
+int main(void) {
+    /* Pure integer u32 -> IEEE-754 float32 exact for all reflection dimensions 0..1280. */
+    const u32 vals[7] = { 0u, 96u, 160u, 240u, 360u, 640u, 1280u };
+    for (u32 i = 0u; i < 7u; i++) {
+        float got = u2f(refl_u32_to_f32_bits(vals[i]));
+        if (got != (float)vals[i]) {
+            printf("FAIL u32_to_f32 %u -> %f\n", vals[i], got);
+            return 1;
+        }
+    }
+
+    /* Composite VS c-84 patch preserves bump_scale_u/v and anim rows, overrides c-84.zw = (w, h). */
+    u32 src[12] = {
+        0x3F800000u, 0x40000000u, 0x43A00000u, 0x43700000u, /* c-84: bump_u=1, bump_v=2, stock 320, 240 */
+        0x3F800000u, 0u, 0u, 0x3F000000u,                   /* c-83 */
+        0u, 0x3F800000u, 0u, 0xBF000000u                    /* c-82 */
+    };
+    u32 dst[12];
+    refl_comp_patch_vsc(dst, src, 640u, 360u);
+    if (dst[0] != src[0] || dst[1] != src[1]) return 2;
+    if (u2f(dst[2]) != 640.0f || u2f(dst[3]) != 360.0f) return 3;
+    for (u32 i = 4u; i < 12u; i++) {
+        if (dst[i] != src[i]) return 4;
+    }
+
+    /* NV2A linear texture vertical Bayer offset strictly 64-byte aligned for all dy in 0..3. */
+    struct refl_rt_layout lay;
+    if (!refl_calc_rt_size(1536u << 10, 1280u, 720u, 3u, REFL_ZFMT_D24S8, 1u, &lay)) return 5;
+    u32 base = 0x82000000u;
+    for (u32 dy = 0u; dy < 4u; dy++) {
+        u32 va = refl_tex_bayer_va(base, dy, lay.color_pitch);
+        if ((va & 63u) != 0u) return 6;
+        if (va != base + dy * lay.color_pitch) return 7;
+        if (va - base + lay.h * lay.color_pitch > lay.z_offset) return 8;
+    }
+
+    printf("PASS TestReflCompositeVscAndBayerAddr\n");
+    return 0;
+}
+`)
+}
+
+func TestReflPortalClipProject(t *testing.T) {
+	runGPUReflDriver(t, "refl_portal_clip", `
+int main(void) {
+    /* Identity-like RH view-proj: cx = x, cy = y, cz = z, cw = z (camera at origin looking +Z). */
+    const float vsm[4][4] = {
+        { 1.0f, 0.0f, 0.0f, 0.0f },
+        { 0.0f, 1.0f, 0.0f, 0.0f },
+        { 0.0f, 0.0f, 1.0f, 0.0f },
+        { 0.0f, 0.0f, 1.0f, 0.0f }
+    };
+    float out_xy[40];
+    u32 x0 = 0u, y0 = 0u, x1 = 0u, y1 = 0u;
+
+    /* 1. Interior quad at z=2 spanning x=[-1,+1], y=[-1,+1] -> NDC [-0.5,+0.5] -> [160..480, 92..272] with dy=2. */
+    const float q_in[12] = {
+        -1.0f, -1.0f, 2.0f,
+         1.0f, -1.0f, 2.0f,
+         1.0f,  1.0f, 2.0f,
+        -1.0f,  1.0f, 2.0f
+    };
+    u32 n = refl_portal_clip_project(q_in, 4u, vsm, 0u, 2u, 640u, 360u, out_xy, 20u, &x0, &y0, &x1, &y1);
+    if (n != 4u) return 1;
+    if (x0 != 160u || x1 != 480u || y0 != 92u || y1 != 272u) {
+        printf("FAIL interior bbox (%u,%u)-(%u,%u)\n", x0, y0, x1, y1);
+        return 2;
+    }
+
+    /* 2. Near-plane straddling quad (2 verts behind camera z=-1, 2 verts in front z=+2) -> clips cleanly to >= 4 verts inside vp. */
+    const float q_strad[12] = {
+        -1.0f, -0.5f, -1.0f,
+         1.0f, -0.5f, -1.0f,
+         1.0f, -0.5f,  2.0f,
+        -1.0f, -0.5f,  2.0f
+    };
+    n = refl_portal_clip_project(q_strad, 4u, vsm, 0u, 3u, 640u, 360u, out_xy, 20u, &x0, &y0, &x1, &y1);
+    if (n < 3u) {
+        printf("FAIL straddling clip n=%u\n", n);
+        return 3;
+    }
+    for (u32 i = 0u; i < n; i++) {
+        float sx = out_xy[i * 2u + 0u], sy = out_xy[i * 2u + 1u];
+        if (sx < 0.0f || sx > 640.0f || sy < 3.0f || sy > 363.0f) return 4;
+    }
+
+    /* 3. Entirely behind camera (z=-2) -> rejected (returns 0). */
+    const float q_behind[12] = {
+        -1.0f, -1.0f, -2.0f,
+         1.0f, -1.0f, -2.0f,
+         1.0f,  1.0f, -2.0f,
+        -1.0f,  1.0f, -2.0f
+    };
+    if (refl_portal_clip_project(q_behind, 4u, vsm, 0u, 0u, 640u, 360u, out_xy, 20u, &x0, &y0, &x1, &y1) != 0u) return 5;
+
+    printf("PASS TestReflPortalClipProject\n");
+    return 0;
+}
+`)
+}

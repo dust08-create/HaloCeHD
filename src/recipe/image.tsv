@@ -117,6 +117,12 @@ patch	0x05C03F:0a:90
 patch	0x05CCAB:d9:e9
 d32	0x05CCAC:0xD9502444:mirror_oblique_hook
 patch	0x05CEEC:0f,8a,b2,00,00,00:e9,b3,00,00,00,90
+# #1004 Slice 4: Owned planar reflection live wiring behind refl_own=0|1 A/B toggle (stock untouched when 0)
+rel32	0x05DB76:0x05D410:refl_mir_win_hook
+rel32	0x0763B1:0x07E790:refl_bsp_tex_hook
+rel32	0x07656E:0x183F90:refl_bsp_vsc_hook
+rel32	0x0686D1:0x07E790:refl_glass_tex_hook
+rel32	0x0688B3:0x183F90:refl_glass_vsc_hook
 rel32	0x05D7AC:0x054010:gm_trs
 rel32	0x05D7B9:0x074D10:gm_p6
 rel32	0x05D806:0x05E270:gm_tr1
