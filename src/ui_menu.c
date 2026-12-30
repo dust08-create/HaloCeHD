@@ -163,23 +163,47 @@ static void shot_opt_saved_c(void)
     g_cap_timeout = 600u;
 }
 
-/* Direct static XBE replacement for CALL map_load (0x353B0) @0x58DD4 (stdcall 1 arg -> EAX scenario tag id). */
-u32 GC_STD ui_map_load_hook(u32 name_ptr)
+/* Direct static XBE replacement for CALL map_load (0x353B0) @0x58DD4 (stdcall 1 arg -> EAX scenario tag id).
+ * Preserves ALL 8 GPRs, EFLAGS, DF, and Halo's original stack frame around pre/post helpers, invoking
+ * stock 0x353B0 directly on Halo's original argument slot (identical ABI to retired 20_menu.asm). */
+u32 ui_map_load_ret;
+
+static __attribute__((used, noinline)) void ui_map_load_pre(void)
 {
-    u32 ret;
     pbc_mapgen++;
     if (*(volatile const u8 *)0x2DE9C0u) res_gpu_idle_direct();
     pp_ip_map_teardown();
     mem_map_end();
     mem_tag_tail_evacuate();
-    ret = ((u32 (GC_STD *)(u32))0x000353B0u)(name_ptr);
+}
+
+static __attribute__((used, noinline)) void ui_map_load_post(void)
+{
     pbc_mapgen++;
     g_st_font_map = 0u;
     if (*(volatile const u8 *)0x2DE9C0u) mem_tag_tail_register();
     ui_inject();
     rm_request_for_map_c();
-    return ret;
 }
+
+__asm__(".text\n"
+        ".globl ui_map_load_hook\n"
+        "ui_map_load_hook:\n"
+        "    popl ui_map_load_ret\n"
+        "    pushfl\n"
+        "    pushal\n"
+        "    cld\n"
+        "    call ui_map_load_pre\n"
+        "    popal\n"
+        "    popfl\n"
+        "    call 0x000353B0\n"
+        "    pushfl\n"
+        "    pushal\n"
+        "    cld\n"
+        "    call ui_map_load_post\n"
+        "    popal\n"
+        "    popfl\n"
+        "    jmp  *ui_map_load_ret\n");
 
 /* event fn 4 (A = accept + back; direct engine EVT table entry at 0x209040, ret 4, AL = 1):
  * read this page's spinners back into the settings, apply resolution, mark ini dirty, and arm CUSTOM capture. */

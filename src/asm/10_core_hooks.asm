@@ -26,7 +26,10 @@ kernel_init:
     call    resolve_kernel_exports
 
     ; scratch memory for runtime UI tag injection (mod options menu; src/ui_inject.c)
+    pushad
+    cld
     call    OCC_ui_boot
+    popad
 
     ; settings from D:\halo_hd.ini (if present)
 %ifdef DEVFLAV

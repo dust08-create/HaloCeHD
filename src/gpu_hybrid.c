@@ -354,15 +354,8 @@ void hybrid_end(void)
     if (g_rm_ctx) rm_compute_c(g_rm_ctx, g_res_cur);
 }
 
-/* Direct static XBE replacement for CALL hud_draw (0xE3330) @0xD6E33 (was hud_draw_hook in 10_core_hooks.asm). */
-void hud_draw_hook(void)
-{
-    if (!g_hy_active) hybrid_begin();
-    ((void (*)(void))0x000E3330u)();
-}
-
-/* Direct static XBE replacement for CALL 0x11A3A0 @0x5D3CF (cinematic overlay window: letterbox bars + chapter title). */
-void cine_overlay_hook(void)
+/* Helper for cine_overlay_hook (0x5D3CF -> 0x11A3A0): apply hybrid UI state before letterbox/title draw. */
+static __attribute__((used, noinline)) void cine_overlay_c(void)
 {
     if (!g_hy_active) {
         hybrid_begin();
@@ -370,7 +363,6 @@ void cine_overlay_hook(void)
         hy_apply(hyu.scaled);
         if (g_rm_ctx) GC_SETVIEWPORT((const u32 *)g_rm_ctx->viewport_full);
     }
-    ((void (*)(void))0x0011A3A0u)();
 }
 
 /* CALL at 0x7E98D (rasterizer_set_render_target -> SetViewport), ANA/720p-HUD state, screen case: map viewport -> physical */
@@ -382,8 +374,10 @@ void GC_STD vp_halo(const u32 *vp)
     GC_SETVIEWPORT(hyu.vp_buf);
 }
 
-/* #55 Wave 5: retired src/asm/35_hybrid_480w.asm hooks (custom register / x87 ABIs).
- * - hy_rtt_begin: gm_wb fast-path entry (preserves all GPRs + EFLAGS).
+/* #55 Wave 5: retired src/asm/35_hybrid_480w.asm hooks (custom register / XMM / x87 ABIs).
+ * - hy_rtt_begin: gm_wb fast-path entry (preserves all GPRs + EFLAGS + XMM0..7: hy_zoomed uses SSE1).
+ * - hud_draw_hook: CALL 0x0E3330 @0xD6E33 (preserves all GPRs + EFLAGS + DF before tail-jump).
+ * - cine_overlay_hook: CALL 0x11A3A0 @0x5D3CF (preserves all GPRs + EFLAGS + DF before tail-jump).
  * - vp_halo_hook: CALL 0x1817F0 @0x7E98D (DI = render target case; only 0 maps).
  * - flare_ana_hook: JMP @0x63E80 (EAX = {sx, sy} or NULL; g_ana_k != 1.0f iff g_ana != 0).
  * - sun_ray_stub: CALL 0x1846C0 @0x7244C (ST0 = ray step; writes B+0x14 and scaled x at B+0x1C). */
@@ -395,10 +389,48 @@ __asm__(".text\n"
         "    pushfl\n"
         "    pushal\n"
         "    cld\n"
+        "    subl $128, %esp\n"
+        "    movups %xmm0,   0(%esp)\n"
+        "    movups %xmm1,  16(%esp)\n"
+        "    movups %xmm2,  32(%esp)\n"
+        "    movups %xmm3,  48(%esp)\n"
+        "    movups %xmm4,  64(%esp)\n"
+        "    movups %xmm5,  80(%esp)\n"
+        "    movups %xmm6,  96(%esp)\n"
+        "    movups %xmm7, 112(%esp)\n"
         "    call hy_rtt_begin_c\n"
+        "    movups   0(%esp), %xmm0\n"
+        "    movups  16(%esp), %xmm1\n"
+        "    movups  32(%esp), %xmm2\n"
+        "    movups  48(%esp), %xmm3\n"
+        "    movups  64(%esp), %xmm4\n"
+        "    movups  80(%esp), %xmm5\n"
+        "    movups  96(%esp), %xmm6\n"
+        "    movups 112(%esp), %xmm7\n"
+        "    addl $128, %esp\n"
         "    popal\n"
         "    popfl\n"
         "1:  ret\n"
+        ".globl hud_draw_hook\n"
+        "hud_draw_hook:\n"
+        "    cmpl $0, g_hy_active\n"
+        "    jne  1f\n"
+        "    pushfl\n"
+        "    pushal\n"
+        "    cld\n"
+        "    call hybrid_begin\n"
+        "    popal\n"
+        "    popfl\n"
+        "1:  jmp  0x000E3330\n"
+        ".globl cine_overlay_hook\n"
+        "cine_overlay_hook:\n"
+        "    pushfl\n"
+        "    pushal\n"
+        "    cld\n"
+        "    call cine_overlay_c\n"
+        "    popal\n"
+        "    popfl\n"
+        "    jmp  0x0011A3A0\n"
         ".globl vp_halo_hook\n"
         "vp_halo_hook:\n"
         "    cmpl $0, g_vp_on\n"

@@ -656,44 +656,67 @@ u32 lgt_rdraw_enter_c(u32 *fr)
 
 /* #55 Wave 5: direct static XBE replacements for stock 0x544D0 (@0x93DA5 in 0x93C00)
  * and 0x547A0 (@0x93EE3 in 0x93DD0), retiring src/asm/43_lights.asm completely.
- * Stock callers pass stdcall(4 args) + EBX = sphere centre; callers are retail x87/int
- * MSVC code (no live XMM) and reload EAX/ECX/EDX/EFLAGS immediately after the call. */
-static __attribute__((used, noinline)) void lsc_dispatch_c(u32 target, const float *centre, u32 *args)
-{
-    u32 r = lsc_enter_c(centre, args);
-    if (r == 1u) return;
-    {
-        u32 t = target, a = (u32)args, c = (u32)centre;
-        __asm__ volatile(
-            "pushl %%ebx\n\t"
-            "movl %2, %%ebx\n\t"
-            "pushl 12(%1)\n\t"
-            "pushl 8(%1)\n\t"
-            "pushl 4(%1)\n\t"
-            "pushl 0(%1)\n\t"
-            "call *%0\n\t"
-            "popl %%ebx"
-            : "+a"(t), "+d"(a), "+c"(c)
-            :
-            : "memory", "cc");
-    }
-    if (r >= 2u) lsc_done_c();
-}
-
+ * Preserves ALL 8 GPRs, EFLAGS, DF, and XMM0..7 (lsc_enter_c / lsc_sphere_scissor_c
+ * use SSE1) around lsc_enter_c and lsc_done_c, and tail-jumps directly to the stock
+ * target untouched on r == 0 (zero extra stack depth on top of 0x544D0's 16 KB frame). */
 __asm__(".text\n"
         ".globl lsc_544d0\n"
         "lsc_544d0:\n"
-        "    movl $0x0544D0, %eax\n"
+        "    pushl $0x0544D0\n"
         "    jmp  1f\n"
         ".globl lsc_547a0\n"
         "lsc_547a0:\n"
-        "    movl $0x0547A0, %eax\n"
-        "1:  lea  4(%esp), %edx\n"
-        "    pushl %edx\n"
-        "    pushl %ebx\n"
+        "    pushl $0x0547A0\n"
+        "1:  pushfl\n"
+        "    pushal\n"
+        "    cld\n"
+        "    leal 44(%esp), %eax\n"
+        "    subl $128, %esp\n"
+        "    movups %xmm0,   0(%esp)\n"
+        "    movups %xmm1,  16(%esp)\n"
+        "    movups %xmm2,  32(%esp)\n"
+        "    movups %xmm3,  48(%esp)\n"
+        "    movups %xmm4,  64(%esp)\n"
+        "    movups %xmm5,  80(%esp)\n"
+        "    movups %xmm6,  96(%esp)\n"
+        "    movups %xmm7, 112(%esp)\n"
         "    pushl %eax\n"
-        "    call lsc_dispatch_c\n"
-        "    addl $12, %esp\n"
+        "    pushl %ebx\n"
+        "    call lsc_enter_c\n"
+        "    addl $8, %esp\n"
+        "    movups   0(%esp), %xmm0\n"
+        "    movups  16(%esp), %xmm1\n"
+        "    movups  32(%esp), %xmm2\n"
+        "    movups  48(%esp), %xmm3\n"
+        "    movups  64(%esp), %xmm4\n"
+        "    movups  80(%esp), %xmm5\n"
+        "    movups  96(%esp), %xmm6\n"
+        "    movups 112(%esp), %xmm7\n"
+        "    addl $128, %esp\n"
+        "    cmpl $1, %eax\n"
+        "    ja   3f\n"
+        "    je   2f\n"
+        "    popal\n"
+        "    popfl\n"
+        "    ret\n"
+        "2:  popal\n"
+        "    popfl\n"
+        "    addl $4, %esp\n"
+        "    ret  $16\n"
+        "3:  popal\n"
+        "    popfl\n"
+        "    pushl 20(%esp)\n"
+        "    pushl 20(%esp)\n"
+        "    pushl 20(%esp)\n"
+        "    pushl 20(%esp)\n"
+        "    call *16(%esp)\n"
+        "    pushfl\n"
+        "    pushal\n"
+        "    cld\n"
+        "    call lsc_done_c\n"
+        "    popal\n"
+        "    popfl\n"
+        "    addl $4, %esp\n"
         "    ret  $16\n");
 #endif
 #pragma GCC pop_options
