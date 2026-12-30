@@ -474,7 +474,7 @@ static u32 RES_SW_ATTR tb_should_skip_lim(u32 on, u32 fps60, u32 num_bufs, u32 i
     /* #1381: Stock D3D_INITFB (0x188D7D) already sets WRITE=1, MODULO=3 (2-in-flight triple buffering),
      * and Halo's 0x0BB060 frame limiter exits with 0 ms wait whenever below target FPS (vblank >= target-1).
      * Never skip 0x0BB060: at 60 FPS cap it prevents 2-frame-ahead VSync wall queuing (+16.7 ms lag,
-     * live scanout buffer races on late VBlank, and fake WL_W3 overload in the governor). */
+     * live scanout buffer races on late VBlank, and fake WL_W3 overload). */
     (void)on; (void)fps60; (void)num_bufs; (void)is_aa; (void)phys_h; (void)inflight; (void)loading;
     return 0u;
 }

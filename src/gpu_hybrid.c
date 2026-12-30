@@ -16,7 +16,7 @@
  * x * 640 / 854 (vp_halo, called from the asm stub at the SetViewport call 0x7E98D). hybrid_end (once per frame, from the present hook) puts the logical
  * state back. cine_overlay (CALL 0x11A3A0 @0x5D3CF, the letterbox bars and chapter title, no HUD) applies the UI state, or re-applies the scaled one.
  * Deleted with #409 (D-arch-122 / 128): hy_direct (the single-pass copy into the next front), the swizzled temp (g_hy_swz, the normalized texcoords), the
- * governor experiment switches g_hy_exp / g_hy_mark_at and the dead stats words g_hy_ran / g_hy_last.
+ * experiment switches g_hy_exp / g_hy_mark_at and the dead stats words g_hy_ran / g_hy_last.
  *
  * hy_at (the first asm_tab, D-arch-118, with no new asm label, D-arch-129): the asm stubs in 35_hybrid_480w.asm build on the stack, for the call, a table of
  * the asm data and code C cannot see (the resolution values, the mod's viewports, the AA present parameters and the scale, the addresses of res_compute /

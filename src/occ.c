@@ -89,7 +89,6 @@ struct occ_stats {
     u32 shid;                      /* (sub-chunks, dropped) */
     u32 vtskip;                    /* object / part / light / shadow tests skipped (visible recently) */
     u32 ltest, lhid;               /* dynamic light spheres tested / hidden (overlay LGT h/t) */
-    u32 shdlod;                    /* shadows skipped by the shadow LOD this frame (overlay SHD LOD) */
     u32 flrn, flrhid;              /* retired flare counters; kept at zero for the stats ABI (158c uses real GPU depth) */
 };
 struct occ_stats occ_st;           /* running (this frame) */
@@ -123,12 +122,11 @@ void occ_ov_syms(void)
     PFSYM(pf_p_ovlg, pf_pn, PQ_OVL_GPU);
     OVSYM(windows); OVSYM(c_bsp); OVSYM(c_scn); OVSYM(c_env);
     OVSYM(otests); OVSYM(occl); OVSYM(ptest); OVSYM(pocc); OVSYM(ptris); OVSYM(ptocc);
-    OVSYM(ltest); OVSYM(lhid); OVSYM(shdlod); OVSYM(shdocc); OVSYM(fxpart); OVSYM(fxcull); OVSYM(ptln); OVSYM(ptlocc);
+    OVSYM(ltest); OVSYM(lhid); OVSYM(shdocc); OVSYM(fxpart); OVSYM(fxcull); OVSYM(ptln); OVSYM(ptlocc);
     OVSYM(decn); OVSYM(decocc); OVSYM(decstack); OVSYM(sky_n); OVSYM(sky_keep); OVSYM(flrn); OVSYM(flrhid);
 }
 
 u16 *occ_zb;                       /* set by the asm side (ExAllocatePool, 72 KB) */
-/* (governor M0, occ_gl, the governor's culler level, is gone - the culler is never shed; GL_OCC is reserved) */
 u32 occ_valid;                     /* camera usable this window */
 
 static float cR[3], cU[3], cF[3], cP[3];
@@ -157,7 +155,7 @@ void *memcpy(void *d, const void *s, u32 n)
 }
 
 #ifdef DETCTR
-/* governor culler study (--det-ctr builds only, #779; cumulative): [0/1] raster-pass vproj misses / calls, [2/3] cull-pass misses / calls,
+/* culler study (--det-ctr builds only, #779; cumulative): [0/1] raster-pass vproj misses / calls, [2/3] cull-pass misses / calls,
  * [4] tri_hidden calls, [5] near / frustum, [6] hidden by tiles, [7] exact hidden, [8] exact visible, [9] cyc tri_exact,
  * [10] cyc tri_hidden, [11] raster calls, [12] raster set up (past back face / tiny), [13] chunk classes, [14] cyc chunk
  * classes, [15] rows rasterized */
@@ -167,7 +165,7 @@ u32 ocs[20], ocs_ph;   /* [16] cyc env cull pass, [17] cyc scenery raster, [18] 
 #define OCS(i, v) ((void)0)
 #endif
 #ifdef TELEM
-/* (governor T0d, src/dev/t0d.c): consumer-order events and upside counters, only while the PC poke t0d_on asks */
+/* (T0d, src/dev/t0d.c): consumer-order events and upside counters, only while the PC poke t0d_on asks */
 extern u32 t0d_on;
 static void t0d_ev(u32 id);
 void t0d_test(u32 kind, u32 t0, u32 f0, u32 hidden);
@@ -198,7 +196,7 @@ static inline void cv_leave_i(u32 *p) { if (*p != 0xFFu) cv_leave(p); }   /* (of
 #define T0D_EV(id) ((void)0)
 #define CV_SCOPE(c)
 #endif
-extern u32 occ_pf;                       /* governor prefetch bits (below) */
+extern u32 occ_pf;                       /* prefetch bits (below) */
 #ifndef EXALLOC_OCC
 #define EXALLOC_OCC(n) ((*(void *(__attribute__((stdcall)) **)(u32))0x1D66A0)(n))
 #endif
@@ -397,9 +395,8 @@ void occ_publish(void)
  * Include order is part of the compiler input and cave layout. */
 #pragma GCC push_options
 #pragma GCC optimize("Os")              /* per-object / per-range / per-frame / setup modules: size over speed */
-/* #1206 Slice 4: generic elastic cache priority registration (implemented in src/gov.c) */
-enum { GOV_DOM_CPU_CACHE = 0, GOV_DOM_GPU_RT = 1, GOV_DOM_DMA_STREAM = 2, GOV_DOM_IO_LRU = 3 };
-void gov_cache_register(mem_handle_t *h, u32 owner_id, u8 domain, u8 base_prio, u32 min_b, u32 max_b, u32 step_b, u8 pf_cost_q);
+/* #1206 Slice 4: memory client domain tags */
+enum { MEM_DOM_CPU_CACHE = 0, MEM_DOM_GPU_RT = 1, MEM_DOM_DMA_STREAM = 2, MEM_DOM_IO_LRU = 3 };
 #include "occ_raster.c"
 #include "occ_draw.c"
 #include "occ_cull.c"
@@ -546,15 +543,14 @@ void occ_pub_tail_c(void)
     }
     g_occ_mm_l = occ_mism; occ_mism = 0;
 }
-u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE node test in the collision BSP vector recursion */
+u32 cbsp_sse = 1;                         /* SSE node test in the collision BSP vector recursion */
 #include "interp.c"
-#include "tick.c"                       /* governor tick work (node-matrix skip) */
+#include "tick.c"                       /* exact tick work (node-matrix & inert-object skip) */
 #include "present_pacing.c"             /* present pacing / Present-time frame logic (was 31_present_pacing.asm, #55) */
 #include "pf.c"                         /* the profiling module's frame core (#327: quantities, thunks, frame close, windows, GPU idle split; was fa.c) */
-#include "gov.c"
 #include "cbsp.c"                       /* collision-BSP node tests (was 52_cbsp.asm, #55) */
 #include "lights.c"                     /* dynamic-light scissor decisions (was 43_lights.asm, #55) */
-#include "gov_waits.c"                  /* frame waits, limiter, CPU levers (was 47/53, #55) */
+#include "frame_waits.c"                /* frame wait booking, limiter, draw/tick wrappers (#1470) */
 #include "gpu_ctx.c"                    /* D3D state save / restore for mod GPU passes */
 #include "kern.c"                       /* which kernel runs (OXOS by export 445) and a readable stop (memory module, #770) */
 #include "fb_pool.c"                   /* the frame-buffer pool (memory module; was 51_fb_pool.asm, #397) */
@@ -603,7 +599,7 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "dev/gpu_pass.c"                   /* (6): empty pass at gm_post behind the gpass_on poke (#796: a --det-ctr build's) */
 #endif
 #ifdef TELEM
-#include "dev/t0d.c"                       /* governor stage T0d measurements behind the t0d_on poke (debug builds) */
+#include "dev/t0d.c"                       /* stage T0d measurements behind the t0d_on poke (debug builds) */
 #include "dev/cv0.c"                        /* culler v2 V0 meters behind the cv0_on poke (debug builds) */
 #endif
 #ifdef OCC_HYB

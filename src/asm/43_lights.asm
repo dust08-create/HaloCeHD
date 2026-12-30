@@ -24,10 +24,9 @@ g_lgt_multi   equ OCC_g_lgt_multi
 g_lgt_near    equ OCC_g_lgt_near
 g_lgt_last_t  equ OCC_g_lgt_last_t
 g_lgt_last_k  equ OCC_g_lgt_last_k
-g_lgt_last_us equ OCC_g_lgt_last_us           ; C-owned (src/gov.c)
+g_lgt_last_us equ OCC_g_lgt_last_us           ; C-owned (src/pf.c)
 g_lgt_last_m  equ OCC_g_lgt_last_m
 g_lgt_last_n  equ OCC_g_lgt_last_n
-g_cpu_bound   equ OCC_g_cpu_bound             ; read by src/dev/62_telem.asm
 lsc_544d0:
     push    dword 0x0544D0
     jmp     lsc_common

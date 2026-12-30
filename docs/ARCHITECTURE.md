@@ -6,7 +6,7 @@ sections state the local requirements and identify enforcement gaps. A binding d
 implementation or hardware acceptance is complete. Each living module document
 uses the same eight headings and names source files or symbols for code facts.
 For the core backbone modules (`boot`, `hal`, `memory`, `profiling`,
-`recovery`, `governor`, `frame`), [backbone](modules/backbone.md)
+`recovery`, `frame`), [backbone](modules/backbone.md)
 is the canonical living architectural and interface spec (ratified design in
 `#477`; implementation phased in `#477` Phases B–C). For the planned GPU Hi-Z
 color/luma/velocity pyramid, perceptual tile VRS, anchor-frame Early-Z
@@ -29,7 +29,6 @@ backbone module contracts live in [backbone](modules/backbone.md). Most legacy C
 | [shadows](modules/shadows.md) | shadow blur/receiver optimization | `shd_walk_begin`, `shd_blur_wanted`, `shd_rdraw` |
 | [gpu](modules/gpu.md) | D3D ownership, command helpers, display modes | `gown_begin/end`, `gsurf_*`, `res_switch` |
 | [memory](modules/memory.md) | offscreen arena, frame-buffer pool, dev memory accounting | `arena_switch`, `ar_place`, `fb_pool_init` |
-| [governor](modules/governor.md) | cost judgment and amount-of-work levers | `gov_frame`, `lr_ord` |
 | [frame](modules/frame.md) | simulation/render interpolation, tick work and pacing | `ip_*`, `nmx_*`, `fa_*`, `present_hook` |
 | [dev](modules/dev.md) | telemetry, profiler, recorder, diagnostics and shared overlays | `tl_*`, `prof_isr`, `fr_frame`, `burst_post` |
 | [playtest](modules/playtest.md) | tester snapshots and build identity | `pt_frame`, `pt_state_fmt` |
@@ -48,7 +47,7 @@ backbone module contracts live in [backbone](modules/backbone.md). Most legacy C
 Current flow: the initial 0x15CB1 hook enters `kernel_init`; the runtime table
 redirects stock calls to assembly wrappers. Window begin reaches culler work;
 stock geometry feeds visibility and edge inputs; `gm_post` calls `fa_s_seam` /
-`seam_post` before HUD; Present supplies frame/governor measurements. The patch
+`seam_post` before HUD; Present supplies frame measurements. The patch
 sites and call order are checkable in `src/asm/11_patch_table.asm`,
 `src/asm/40_gpu_timing.asm` and `src/asm/31_present_pacing.asm`.
 
@@ -60,21 +59,19 @@ The code map is generated per build by `h7 map` into the git-ignored `builds/cod
 | Datum / action | Owner | Consumers / boundary |
 |---|---|---|
 | visibility and object bounds | culler | GEAA reads `sem_vis`, `g_vsm_win`; it does not recull by a separate policy |
-| edge tables, VBs, eligibility and contrast | GEAA | governor selects levels through `GL_SEAM`; `sb_obj`/`sc_bcls` define eligibility |
-| frame/CPU/GPU/target cost and headroom | governor + frame meters | `gov_slack_us`, `gov_pf_*`, `fa_*` feed path/admission decisions |
-| execution-path result and pending switch | GEAA | `gov_seam_path`, `gov_seam_hyw`, `seam_hyb_pend` tell governor what can change |
+| edge tables, VBs, eligibility and contrast | GEAA | `sb_obj`/`sc_bcls` define eligibility |
+| frame/CPU/GPU/target cost and headroom | profiling + frame meters | `pf_*`, `fa_*` feed path/admission decisions |
+| execution-path result and pending switch | GEAA | `seam_hyb_pend` tracks pending path changes |
 | GPU state and recorded-command generations | GPU | every feature uses `gown_begin/end`; `gown_bump` invalidates `pbj_*` replay |
 | offscreen placement / fit | memory | `ar_place` and `ar_hdr`; elastic requests report granted/degraded/blocked/refused (`mem_temp_bump` restored on `mem_frame_tick`) |
-| performance-affecting quality reduction | governor | memory may report constraints but cannot silently choose a visual lever |
 | shadow receiver decisions / caster cull | shadows / culler respectively | 0x6B04B chains `shd_t_rdraw` → `o3_sub` → stock 0x7A3D0; 0x5A98E belongs to culler |
 | exact stock layouts / unsafe casts | stock | HAL/features use `stk_*`; legacy raw accesses remain outside the migrated subset |
 
 Each new boundary declares owned state, hooks, GPU regions, allocations, passes,
-levers and uses of neighbors. One owner per datum; callers use interfaces rather
+and uses of neighbors. One owner per datum; callers use interfaces rather
 than duplicate stock/D3D state. Memory lifetimes require proven first write and
 last read, by disassembly or console recording, before reuse. Coarse phase masks
-alone are not that proof. Path placement and pipelining run first; the governor sheds
-only what cannot fit, and only from the eligibility list.
+alone are not that proof. Path placement and pipelining run first.
 
 ## Rules for new code
 
@@ -83,7 +80,7 @@ explicitly; unimplemented checks remain obligations, not claimed passes.
 
 | Rule | Contract | Present enforcement / limitation |
 |---|---|---|
-| L | L0 stock addresses/layouts/thunks; L1 HAL/memory/profiling; L2 governor; L3 frame/features; include own interface and lower layers only | the build compiles each layer with its own flags (`src/recipe/cflags.tsv`), so an include of a higher layer does not compile in the layer objects; L2 is not physically migrated |
+| L | L0 stock addresses/layouts/thunks; L1 HAL/memory/profiling; L2 frame/features; include own interface and lower layers only | the build compiles each layer with its own flags (`src/recipe/cflags.tsv`), so an include of a higher layer does not compile in the layer objects |
 | T1 | Read real stock/D3D state through one accessor; do not mirror it | shadow manifest accessor coverage check; semantic mirror detection is review |
 | T2 | Distinct handles, addresses and rectangle spaces; explicit conversions | `stock_ptr_t`, `rect_ndc_t`, `rect_fb_t`, `rect_rt_t`, strict conversion flags |
 | T3 | Enum state machines with exhaustive switches and no default | `-Wswitch-enum`, gate `no_default` for new layers |
@@ -110,7 +107,7 @@ The hard ratchet compares an existing path against its baseline with a noise
 band; regressions require a named, justified waiver with measured numbers.
 Targets and maturity margins are soft owner/PM review bands, not a reason to
 reject an unmeasured prototype. Warn at the target and review at the band edge.
-New work starts behind a default-off lever and its first console measurement
+New work starts behind a default-off switch and its first console measurement
 sets the target. When cost is high, compare with a lower bound (memory bandwidth,
 draw count or instruction floor) before choosing optimization, rebudgeting or
 removal. Runtime scheduling remains the safety net; it cannot withhold required

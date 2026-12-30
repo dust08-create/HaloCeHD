@@ -283,7 +283,7 @@ u32 arena_switch(u32 w, u32 h)
  *    block / headers under a live grant changed, I2 the grant overlaps something live at SHD by the clock / the ripple flag / a slot,
  *    I3 the bound draw header is not the one MEM built, I4 a grant alive at the next frame; details at mm_check), and the clock (2.4:
  *    mm_frame at Present, mm_window at every window begin with its kind from the window params).
- * Release cost: the code below + ~2.2 KB of headers (BSS-in-image: plain set 81, mirror set 11). The governor / scheduler interfaces (mm_stat, mm_cap, mm_query, BLOCKED)
+ * Release cost: the code below + ~2.2 KB of headers (BSS-in-image: plain set 81, mirror set 11). The scheduler interfaces (mm_stat, mm_cap, mm_query, BLOCKED)
  * are NOT in v0 (design 5.4: S3 needs granted / refused only). */
 enum mm_err { MM_OK = 0, MM_DEGRADED, MM_BLOCKED, MM_E_FULL, MM_E_ARG, MM_E_OFF, MM_E_CAP, MM_E_CLASS };
 typedef struct { u16 idx, gen; } mm_grant;

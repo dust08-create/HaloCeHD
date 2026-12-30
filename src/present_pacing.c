@@ -8,9 +8,7 @@
  * Integer-only (no SSE / MMX) except the three interpolation meter wrappers at the top, which the stubs
  * already bracket with occ_xsave; the TSC is read only through pf_now() / rt_tsc()
  * (src/pf.h), which is what lets the meter exception line for 31_present_pacing.asm go. Asm-owned cells are passed
- * by pointer or value (g_ir, g_pp, g_boot_pp, g_cur_physH, g_ovl_fr, g_wait_run, g_tl_late, the IP_EN_SRC byte:
- * a rating build points that define at a different byte, so the stub reads it, not this file). */
-extern u32 gov_cyc_ip;                    /* gov.c: TSC of the interpolation work since the last frame */
+ * by pointer or value (g_ir, g_pp, g_boot_pp, g_cur_physH, g_ovl_fr, g_wait_run, g_tl_late, the IP_EN_SRC byte). */
 extern u32 g_res_cur;                     /* gpu_res.c */
 extern u8  set_fps;                       /* ui_opts.c */
 void ip_tick(void);                       /* interp.c */
@@ -23,32 +21,29 @@ static inline u32 pp_ip_active(u32 ip_en)
                            (u32)(set_fps == 0u && g_res_cur != 7u));
 }
 
-/* Interpolation wraps (interp.c): the option byte and the governor meter. ip_en is the IP_EN_SRC byte the stub
- * read (g_ip_en, or the rating build's byte). The meter is the region clock (rt_tsc: TELEM slow-down point),
- * booked to gov_cyc_ip exactly as the asm bracket did. These three wrappers are the one part of this file
- * outside the no-SSE target: ip_tick / ip_begin / ip_end are SSE bodies and must not inline into a no-SSE
- * caller (the compiler rejects their inner SSE-convention calls), and the stubs already bracket every call
- * here with occ_xsave / occ_xrest, so xmm is protected exactly as it was around the asm bracket. The wrapper
- * bodies themselves are integer-only. */
+/* Interpolation wraps (interp.c): the option byte and the PQ_IP profiler meter. The meter uses
+ * the region clock (rt_tsc: TELEM slow-down point), booked directly to pf_cyc[PQ_IP]. These three
+ * wrappers stay outside the no-SSE target because ip_tick / ip_begin / ip_end are SSE bodies and
+ * the asm stubs bracket every call here with occ_xsave / occ_xrest. */
 void pp_ip_tick_c(u32 ip_en)
 {
     u32 t;
     ip_on = pp_ip_active(ip_en);
     t = rt_tsc();
     ip_tick();
-    gov_cyc_ip += rt_tsc() - t;
+    PF_ADD(IP, rt_tsc() - t);
 }
 void pp_ip_begin_c(void)
 {
     u32 t = rt_tsc();
     ip_begin();
-    gov_cyc_ip += rt_tsc() - t;
+    PF_ADD(IP, rt_tsc() - t);
 }
 void pp_ip_end_c(void)
 {
     u32 t = rt_tsc();
     ip_end();
-    gov_cyc_ip += rt_tsc() - t;
+    PF_ADD(IP, rt_tsc() - t);
 }
 
 #pragma GCC push_options
@@ -57,7 +52,8 @@ void pp_ip_end_c(void)
 
 #define PP_STD __attribute__((stdcall))
 
-/* C-owned state (was the data tail of 31_present_pacing.asm) */
+/* C-owned state (was the data tail of 31_present_pacing.asm + ab_slots) */
+void *ab_slots[4] __attribute__((aligned(4))) = { 0, 0, 0, 0 }; /* A/B hotkey slots (slot 0 empty) */
 u32 g_pw_wait;                            /* limiter / vblank waits (telemetry/dev accounting; reset by vsync_apply) */
 u32 g_vbl_tsc, g_vbl_per, g_vbl_lim;      /* last vblank TSC, refresh period, SOFT tear window (vbl_hook) */
 u32 g_late_up;                            /* late_upscale stretched this Present; restore IR after it */
@@ -83,8 +79,8 @@ void pp_createdevice_c(const u32 *pp, u32 *boot_pp)
 }
 
 /* The overlay CPU bracket of present_hook: net draw time (TSC minus the GPU waits inside it, clamped at zero)
- * booked to OVL_CPU and published as this frame's overlay CPU (the governors exclude it). g_wait_run is
- * 49_gpu_markers.asm's accumulator, g_ovl_fr is 30_res_modes.asm's cell; both arrive by pointer. */
+ * booked to OVL_CPU and published as this frame's overlay CPU (excluded from frame time). g_wait_run is
+ * frame_waits.c's accumulator, g_ovl_fr is pf.c's cell; both arrive by pointer. */
 static u32 pp_ovl_t0, pp_ovl_w0;
 void pp_ovl_begin_c(const u32 *wait_run)
 {
@@ -359,7 +355,7 @@ void pp_ip_render_pre_c(u32 ip_en)
                 .profile = (u8)MEM_PROFILE_CONTINUOUS, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0u },
             .fixed_hdr_bytes = sizeof(struct ip_hdr), .elem_bytes = PP_IP_NODE_BYTES, .grow_quantum = 4096u,
             .disk_max_bytes = 0u, .on_rebind = pp_ip_rebind, .ctx = 0,
-            .client_id = 0xC114u, .pf_stage = PQ_IP, .domain = GOV_DOM_CPU_CACHE, .base_prio = MEM_PRIO_DEFAULT
+            .client_id = 0xC114u, .pf_stage = PQ_IP, .domain = MEM_DOM_CPU_CACHE, .base_prio = MEM_PRIO_DEFAULT
         };
         if (mem_bind_client(&pp_h_ip, &d) > (u32)MEM_ST_DEGRADED) ip_alloc_failed = 1;
         return;

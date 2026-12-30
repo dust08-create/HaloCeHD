@@ -41,7 +41,7 @@ var (
 	bbMemBindRe        = sxRe(`\bmem_elastic_bind\s*\(`)
 	bbMemUnbindRe      = sxRe(`\bmem_elastic_unbind\s*\(`)
 	bbMemElastRe       = sxRe(`\bmem_(?:ensure|resize|need|bind_client)\s*\(`)
-	bbMemLegacyElastRe = sxRe(`\b(?:mem_(?:ensure|resize|need|bind_client|ack_shrink|pending_shrink)|gov_cache_register)\s*\(`)
+	bbMemLegacyElastRe = sxRe(`\bmem_(?:ensure|resize|need|bind_client|ack_shrink|pending_shrink)\s*\(`)
 	bbMemBannedIoCRe   = sxRe(`\bmem_(?:resize|hwm_tick)\s*\(`)
 	bbMemZeroStageRe   = sxRe(`\bmem_elastic_bind\s*\([^,]+,[^,]+,\s*0u?\s*,`)
 	bbMemFakeNeedRe    = sxRe(`\bmem_need\s*\([^,]+,\s*[^)]*\b(?:granted(?:_bytes|_b)?|cur_bytes|alloc_bytes)\b`)
@@ -286,7 +286,7 @@ func judgeBBMemRules(files sxStrMap, head map[string]bbMemContract, approvals st
 			if el && is15 && !bbMemElastRe.MatchString(m) {
 				out = append(out, *hwFail(c.file, "bb-memory", "R4 elastic "+c.client+" never calls mem_ensure/mem_resize", "wire mem_ensure() or mem_resize() in "+c.file))
 			} else if el && !is15 && !bbMemLegacyElastRe.MatchString(m) {
-				out = append(out, *hwFail(c.file, "bb-memory", "R4 elastic "+c.client+" never wires resize/shrink/cache hooks", "wire mem_ensure(), mem_resize(), or shrink/governor hooks in "+c.file))
+				out = append(out, *hwFail(c.file, "bb-memory", "R4 elastic "+c.client+" never wires resize/shrink/cache hooks", "wire mem_ensure(), mem_resize(), or shrink hooks in "+c.file))
 			}
 		}
 		if is15 && el && c.backing == "NONE" && c.noneReason != "LOW_DMA" && c.noneReason != "HOT_NO_SPILL" && !nodisk[strings.ToLower(c.client)] {
@@ -806,7 +806,7 @@ func checkBBMemory(ctx xctx, e *Env) (sxFindings, error) {
 		}
 		m := bbMemMaskC(raw)
 		if bbMemBannedIoCRe.MatchString(m) {
-			bad = append(bad, *hwFail(rel, "bb-memory", "forbidden raw mem_resize()/mem_hwm_tick() outside src/memory.c (#1360 IoC)", "use mem_bind_client()/mem_need()/mem_gov_step() instead"))
+			bad = append(bad, *hwFail(rel, "bb-memory", "forbidden raw mem_resize()/mem_hwm_tick() outside src/memory.c (#1360 IoC)", "use mem_bind_client()/mem_need()/mem_step_grow() instead"))
 		}
 		if bbMemZeroStageRe.MatchString(m) {
 			bad = append(bad, *hwFail(rel, "bb-memory", "mem_elastic_bind() requires non-zero pf_stage (#1360 IoC)", "pass a non-zero PQ_* stage or migrate to mem_bind_client()"))

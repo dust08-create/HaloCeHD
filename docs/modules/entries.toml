@@ -23,7 +23,6 @@ memory = ["kern_boot", # asm label call from 10_core_hooks.asm kernel_init (#770
   "mem_set_priority", "mem_get_priority", "mem_temp_bump", "mem_is_disk_backed", "mem_pending_shrink", "mem_ack_shrink", "mem_safe_tick",
   "mem_report_alloc", "mem_report_free", "mem_report_used_count",
 ]
-governor = ["rate_apply", "rate_key", "rate_label", "rate_move", "gov_glue_tick", "gov_glue_stats_tier", "gov_glue_popts", "gov_cache_register"]
 frame = ["fc_players", "fc_window", "fc_pred_extrap_rows"]
 dev = [
   "put_hex8_a", # asm label of 60_debug_tools.asm, called from playtest/64_playtest.asm
@@ -60,5 +59,4 @@ profiling = ["pf_cal_boot", "pf_cal_tick", "pf_now", "pf_clk", "pf_cull_cyc", "p
   "pf_lw_t0", # PF_LW timing macros (pf.h): a static, reached only through the macro
   "pf_lw_t1", # PF_LW timing macros (pf.h): a static, reached only through the macro
   # S291_MEMO macro (pf.h): a static inline, reached only through the macro
-  "pf_gov_end", # PF_GOV_SCOPE macro (pf.c): the cleanup attribute of the scope calls it (gov.c)
 ]

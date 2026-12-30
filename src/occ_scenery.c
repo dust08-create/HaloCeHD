@@ -154,7 +154,7 @@ static void occ_scenery_mem_init(void)
             },
             .fixed_hdr_bytes = 0u, .elem_bytes = 1u, .grow_quantum = 32u << 10, .disk_max_bytes = 768u << 10,
             .on_rebind = sc_tri_rebind, .ctx = 0, .client_id = 0xC104u,
-            .pf_stage = PQ_CULL_SC_MISS, .domain = GOV_DOM_CPU_CACHE, .base_prio = 115u, .reserved = { 0, 0, 0 }
+            .pf_stage = PQ_CULL_SC_MISS, .domain = MEM_DOM_CPU_CACHE, .base_prio = 115u, .reserved = { 0, 0, 0 }
         };
         (void)mem_bind_client(&sc_h_tri, &d);
     } else (void)mem_need(&sc_h_tri, sc_used * 6u + sv_used * 12u);
@@ -413,7 +413,7 @@ void occ_scen_raster(void)
 #ifdef OCC_HYB
     if (hyb_used && hyb_scn_used) { if (!hiz_ok) occ_hiz_build(); return; }   /* #1206 Slice B: the GPU pass already drew these occluders (same set, same camera); Slice D: hyb_collect built the hi-Z with the buffer */
 #endif
-    if (!occ_sctri) { if (!hiz_ok) occ_hiz_build(); return; }   /* (always enabled; independent of governor pressure) */
+    if (!occ_sctri) { if (!hiz_ok) occ_hiz_build(); return; }   /* (always enabled) */
     for (i = 0; i < SC_N; i++) {
         struct scen *e = &sc[i];
         float v[3], z;
@@ -500,7 +500,7 @@ OCC_HOT_BEGIN                              /* #1206 Slice D: decals and particle
 #define DEC_MAXD 512
 #define DEC_STACK 2                       /* 2 layers (/64: 4) */
 static float (*dec_c)[4];                 /* carved inside sc_h_dch (dch_apply) */
-#define DEC_GB 10u                                 /* governor stacking grid: 1024 buckets, 2-unit cells */
+#define DEC_GB 10u                                 /* stacking grid: 1024 buckets, 2-unit cells */
 #define DEC_GS 2.0f                                /* decals up to this size are grid members */
 #define DEC_GQ 1.3333f                             /* ... and up to this size are queried through the grid */
 static u16 *dec_ghead, *dec_gnext;                 /* (pool: allocated with the box cache - the C module is full) */
@@ -520,13 +520,10 @@ static inline u32 dec_match(u32 i, u32 tag, const float *c, float sz)
     t = 0.5f * maxf(sz, dec_c[i][3]);               /* overlapping layers (0.25) */
     return dx * dx + dy * dy + dz * dz <= t * t;
 }
-/* flags 1 = occlusion test (occlusion on + valid buffer), 2 = stacking limit (PERF OPTS on;
- * needs no buffer: works with culling off too). Window id = Halo's render-window counter 0x2FEB84. */
+/* flags 1 = occlusion test (occlusion on + valid buffer), 2 = stacking limit (needs no buffer).
+ * Window id = Halo's render-window counter 0x2FEB84. */
 #define DEC_WIN (*(const u32 *)0x2FEB84)
-extern u32 gov_lv[];                      /* governor (gov.c): [4] = GL_DEC decal LOD level */
-u32 occ_declod;                           /* governor decals skipped by the governor's decal LOD (frame sum) */
-static const float dec_lod_k[5] __attribute__((aligned(4))) = { 0.0f, 0.004f, 0.008f, 0.016f, 0.03f };   /* min size / distance (~2.5 .. 20 px at 720p) */
-/* governor (profile, b30 battle at stock speed: occ_decal = 15% of all CPU work, 2/3 of it stalled on the
+/* (profile, b30 battle at stock speed: occ_decal = 15% of all CPU work, 2/3 of it stalled on the
  * vertex reads - the decal VB is uncached memory, ~60 cycles per read). A decal's vertices never change while it
  * lives, so its world box is cached per decal datum index (decals data array [0x2FAB34]: 2048 x 0x38 B) and
  * reused while the datum's identity matches: salt + flags dword, tag, world position (+0x08) and the vertex range.
@@ -577,7 +574,7 @@ static u32 dch_alloc(void)
             },
             .fixed_hdr_bytes = 0u, .elem_bytes = 1u, .grow_quantum = 16u << 10, .disk_max_bytes = 0u,
             .on_rebind = dch_rebind, .ctx = 0, .client_id = 0xC109u,
-            .pf_stage = PQ_CULL_SC_MISS, .domain = GOV_DOM_CPU_CACHE, .base_prio = 120u, .reserved = { 0, 0, 0 }
+            .pf_stage = PQ_CULL_SC_MISS, .domain = MEM_DOM_CPU_CACHE, .base_prio = 120u, .reserved = { 0, 0, 0 }
         };
         if (mem_bind_client(&sc_h_dch, &d) > (u32)MEM_ST_DEGRADED || !dch_t) return 0;
     }
@@ -635,16 +632,9 @@ u32 occ_decal(const u8 *d, u32 first, u32 count, u32 flags)
     if (ce) { for (i = 0; i < 6; i++) ce->b[i] = b[i]; DCH_SETST(ce, 1u); }
 have_box:
     occ_st.decn++;
-    c[0] = 0.5f * (b[0] + b[1]); c[1] = 0.5f * (b[2] + b[3]); c[2] = 0.5f * (b[4] + b[5]);   /* shared centre / extent for governor LOD and stacking */
+    c[0] = 0.5f * (b[0] + b[1]); c[1] = 0.5f * (b[2] + b[3]); c[2] = 0.5f * (b[4] + b[5]);   /* shared centre / extent for stacking */
     sz = maxf(b[1] - b[0], maxf(b[3] - b[2], b[5] - b[4]));
-    if ((flags & 2) && gov_lv[4]) {                 /* governor DECAL LOD (governor GPU lever, ADAPTIVE QUALITY): decals smaller than k x their distance. #1206 Slice D:
-                                                     * ahead of the box test (6 floats vs an 8-corner box8 + hi-Z); the verdict is the same, a decal both LOD-culled and occluded is just counted as LOD */
-        u32 lv = gov_lv[4];
-        const float *cam = (const float *)0x2FC6C8;
-        float dx = c[0] - cam[0], dy = c[1] - cam[1], dz = c[2] - cam[2], k = dec_lod_k[lv > 4u ? 4u : lv];
-        if (sz * sz < k * k * (dx * dx + dy * dy + dz * dz)) { occ_declod++; return 1; }
-    }
-    if (flags & 1) {                              /* governor decals visible recently are not re-tested (as lights / shadows) */
+    if (flags & 1) {                              /* decals visible recently are not re-tested (as lights / shadows) */
         u32 vk = vt_key(6, (u32)d ^ (fbits(b[0]) << 3), fbits(b[2]) ^ (fbits(b[4]) << 7) ^ first);
         if (!vt_recent(vk)) {
 #ifdef TELEM
@@ -660,7 +650,7 @@ have_box:
     }
     if (!(flags & 2)) return 0;
     if (!dec_c && !dch_alloc()) return 0;
-    /* stacking. governor same-tag neighbours are found through a hash grid (2-unit cells) instead of a pass over every
+    /* stacking: same-tag neighbours are found through a hash grid (2-unit cells) instead of a pass over every
      * decal drawn so far in this window (O(n^2): ~60% of the remaining occ_decal time with ~475 decals). A decal of
      * size sz only matches decals of size <= 1.5 sz within 0.75 sz, so for sz <= 4/3 all matches are grid members
      * (size <= 2) inside the 1-2 cells per axis around it; bigger decals keep the linear pass. Same verdicts. */
@@ -672,7 +662,7 @@ have_box:
          * walks head->next (strictly newest-first LIFO). Thus the first `lim` overlapping decals seen
          * here are always the newest; marking excess older decals DCH_SETST(ce, 3u) permanently culls
          * them so a culled decal never resurrects. */
-        u32 lim = gov_lv[4] ? 1u : (u32)DEC_STACK;
+        u32 lim = (u32)DEC_STACK;
         if (sz <= DEC_GQ && !dec_goff && dec_gst) {
             float tq = 0.75f * sz;
             int x0 = flr(0.5f * (c[0] - tq)), x1 = flr(0.5f * (c[0] + tq)), y0 = flr(0.5f * (c[1] - tq)), y1 = flr(0.5f * (c[1] + tq));

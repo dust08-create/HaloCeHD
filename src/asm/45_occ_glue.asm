@@ -11,8 +11,8 @@ occ_active:                                   ; -> ZF=0 when culling may run thi
 .pre:
     push    eax
     xor     eax, eax
-    cmp     byte [g_occ_on], 0                ; OCCLUSION CULLING (the player's; governor M0: the governor never turns it off -
-    je      .x                                ; the old level-4 'governor shed the culler' test is gone)
+    cmp     byte [g_occ_on], 0                ; OCCLUSION CULLING (always-on unless poked off)
+    je      .x
     cmp     byte [CAM_MIRROR], 0
     jne     .x
     inc     eax
@@ -36,7 +36,7 @@ dynbuf_reset_hook:
     ret
 g_dynbuf_early: db 0
 g_occ_prewb:    db 0
-; governor M0  meter cross-check, TELEM only and only with OCC_t0d_on bit 64 (src/dev/t0d.c T_M block): the wall-clock
+; M0 meter cross-check, TELEM only and only with OCC_t0d_on bit 64 (src/dev/t0d.c T_M block): the wall-clock
 ; span of occ_fhook (minus Halo's own 0x542F0 collection), occ_cull and occ_pub's restore, to check the per-frame culler
 ; meter pf_us[PQ_CULL] (pf_cull_cyc()) against. Release / playtest: nothing.
 %macro M0_SPAN_BEGIN 0
@@ -62,11 +62,11 @@ g_occ_prewb:    db 0
 %endif
 %endmacro
 ; window start (render_objects): undo the last window's degenerate triangles, then fill this window's depth buffer and
-; run the level-triangle cull. governor M0 (design r1 Â§3, ): the shared core plus a depth source -
-;   occ_collect    shared core: undo, Halo's BSP1 surface collection (0x542F0, moved here in ), pools, the camera
+; run the level-triangle cull. Shared core plus a depth source -
+;   occ_collect    shared core: undo, Halo's BSP1 surface collection (0x542F0), pools, the camera
 ;                  and the buffer clear (occ_frame)
-;   occ_depth      the window's depth source -> occ_zb + hi-Z: the CPU raster (occ_src_cpu) or, from M1, the GPU
-;                  micro-frame (occ_src_gpu); the governor's gov_occ_path picks (M0: always CPU, nothing writes it)
+;   occ_depth      the window's depth source -> occ_zb + hi-Z: the CPU raster (occ_src_cpu) or GPU
+;                  hybrid depth (hyb_collect when hyb_on != 0)
 ;   occ_finish     shared tests that run now: the level-triangle cull of BSP1 (cull_early)
 ; Everything downstream of occ_zb (object / part / decal / light / shadow / particle tests, sky rects, occ_cull) is one
 ; code path for both sources.
@@ -86,7 +86,7 @@ occ_collect:                                  ; -> ZF = 0 when this window has a
     call    occ_xrest
     mov     dword [OCC_occ_valid], 0
     call    occ_active.pre                    ; (BSP1 flag not known yet)
-    jz      .x                                ; (governor M0: the 'visible recently' skips are always on, occ_tests.c occ_vt_on)
+    jz      .x                                ; (the 'visible recently' skips are always on, occ_tests.c occ_vt_on)
     mov     byte [g_occ_early], 1             ; collect this window's BSP1 surfaces
 %ifdef TELEM
     cmp     dword [OCC_t0d_on], 0             ; : TSC of Halo's own collection (slack (a) variant)
@@ -132,10 +132,10 @@ occ_collect:                                  ; -> ZF = 0 when this window has a
     call    occ_xrest
 .x: cmp     dword [OCC_occ_valid], 0          ; (ZF = 1: nothing to fill)
     ret
-occ_depth:                                    ; governor M0: the depth source (OCC_gov_occ_path, src/gov.c; append-only values)
-    cmp     dword [OCC_gov_occ_path], 1       ; OCC_PATH_GPU
-    jne     occ_src_cpu                       ; CPU (M0: always - nothing selects the GPU path yet)
+occ_depth:                                    ; the depth source: GPU hybrid when hyb_on != 0, else CPU raster
 %ifdef OCC_HYB
+    cmp     dword [OCC_hyb_on], 0
+    je      occ_src_cpu
     call    occ_xsave                         ; the deadline - the GPU depth into occ_zb if its fence passed (never a
     call    OCC_hyb_collect                   ; wait); then the walk always (SEAM's ranges, the env cull's input), the BSP raster
     call    occ_xrest                         ; only if the depth was not ready (occ_draw mode 0 tests hyb_used), scenery + hi-Z
@@ -146,13 +146,9 @@ occ_depth:                                    ; governor M0: the depth source (O
     DETONLY call occ_xrest
 %endif
     ret
+%else
+    jmp     occ_src_cpu
 %endif
-    call    occ_src_gpu
-    jz      occ_src_cpu                       ; GPU depth not ready: the CPU raster now, same window (r1 Â§4.5)
-    ret
-occ_src_gpu:                                  ; GPU depth source (micro-frame collect + readback): no producer before M1
-    xor     eax, eax                          ; ZF = 1: not ready
-    ret
 occ_src_cpu:                                  ; CPU depth source: this window's BSP1 surfaces via 0x54010 (our callbacks
 %ifdef TELEM
     CV0_CALL1 OCC_cv0_walk, dword 1                 ; the range walk's own time (src/dev/cv0.c CV_WALK)
@@ -173,8 +169,8 @@ occ_src_cpu:                                  ; CPU depth source: this window's 
     call    occ_xrest
     ret
 occ_finish:                                   ; env triangles culled NOW (BSP1 included), unless last
-    cmp     dword [g_occ_mm_l], 0             ; frame's BSP1 drew other ranges (governor M0: never shed by the governor -
-    jne     .x                                ; always enabled by the culler)
+    cmp     dword [g_occ_mm_l], 0             ; frame's BSP1 drew other ranges
+    jne     .x                                ; always enabled by the culler
     call    occ_xsave
     call    OCC_occ_cull_early
     call    occ_xrest
@@ -217,7 +213,7 @@ slot_idx:
 occ_cull:                                     ; after BSP1 (gm_bsp1e)
     pushad
     M0_SPAN_BEGIN
-    cmp     dword [OCC_occ_valid], 0          ; (governor M0: never shed by the governor - always enabled by the culler)
+    cmp     dword [OCC_occ_valid], 0          ; always enabled by the culler
     je      .x
     mov     ecx, D3D_DEV                      ; BSP1's draws to the GPU first
     call    D3D_KICKOFF                       ; (it idled during the cull: BSP1 +0.5 ms)
@@ -247,7 +243,7 @@ occ_pub:                                      ; per frame (present tick)
 seam_bsp_stub:
     mov     [0x2E36BF], al
     pushfd
-    cmp     byte [OCC_g_seam_menu], 0         ; (the menu's SEAM, so a set is prepared at lever step 4 too)
+    cmp     byte [OCC_g_seam_menu], 0         ; (the menu's SEAM)
     je      .x
     pushad
     sub     esp, 108
@@ -422,26 +418,22 @@ shd_pre:
     cmp     byte [OCC_shb_walk], 2
     jae shb_t_setup
     cmp     dword [OCC_occ_valid], 0
-    jne     .go
-    cmp     dword [OCC_gov_shd_lv], 0         ; governor shadow LOD (governor lever 6 with gov_shd_en): runs with the culler off too
     je shb_t_setup
-.go:pushad
+    pushad
     call    occ_xsave
     push    dword [esp + 44]                  ; radius
     mov     eax, [esp + 52]                   ; &entry->r
     sub     eax, 0x40
     push    eax
-    call    OCC_occ_shadow_gate               ; governor 2 = shadow LOD, 1 = hidden, 0 = draw
+    call    OCC_occ_shadow_gate               ; 1 = hidden, 0 = draw
     add     esp, 8
     call    occ_xrest
     mov     [shd_pre_r], eax
     popad
     cmp     dword [shd_pre_r], 0
     je shb_t_setup
-    cmp     dword [shd_pre_r], 1
-    jne     .lod
     inc     dword [OCC_occ_st + 84]           ; (shdocc)
-.lod:xor    eax, eax
+    xor     eax, eax
     ret     0x10
 ; OBJECTS FRONT TO BACK. CALL 0x52D50 @0x5A824 = 0x5A7B0's second collection
 ; (the first group's count is already in [0x2D1FD8]); CALL 0x5A7B0 @0x5B775 (render_objects
@@ -562,19 +554,14 @@ ALIGN 4
 ptl_pre_r:   dd 0
 
 
-; flags 1 = occlusion test (BACK+R3 on), 2 = stacking limit (PERF OPTS on, no buffer needed)
+; flags 1 = occlusion test (g_occ_on), 2 = stacking limit (always on)
 dec_wrap:
     pushad
-    xor     ebx, ebx
+    mov     ebx, 2
     cmp     byte [g_occ_on], 0
-    je      .m1
-    or      bl, 1
-.m1:cmp     byte [g_popts_on], 0              ; governor stacking limit = ADAPTIVE QUALITY
     je      .m2
-    or      bl, 2
-.m2:test    ebx, ebx
-    jz      .stock                            ; neither: the stock draw, registers and ZF as at entry
-    call    occ_xsave
+    or      bl, 1
+.m2:call    occ_xsave
     push    ebx                               ; flags
     push    dword [esp + 48]                  ; count
     push    dword [esp + 48]                  ; first (esp moved by 8)
@@ -587,9 +574,6 @@ dec_wrap:
     cmp     dword [dec_res], 0
     je 0x184230
     ret     12
-.stock:
-    popad
-    jmp     0x184230
 ALIGN 4
 dec_res:     dd 0
 fxs_part:    dd 0
@@ -603,7 +587,7 @@ o2s_slot:    dd 0
 o2s_save:    dd 0
 shd_pre_r:   dd 0
 obj_wrap:
-    call    ip_mark                           ; governor render list entry -> interpolation 'seen' table
+    call    ip_mark                           ; render list entry -> interpolation 'seen' table
     cmp     dword [OCC_occ_valid], 0
     je obj_draw
     pushad
@@ -639,7 +623,7 @@ obj_wrap:
     call    scis_n
     popad
     ret     4
-; ip_mark (governor ): seen[hash(datum)] = { datum, render frame } (interp.c snapshots only objects drawn in the last
+; ip_mark: seen[hash(datum)] = { datum, render frame } (interp.c snapshots only objects drawn in the last
 ; renders, plus their attachments). All registers kept (flags are free at this call boundary).
 ip_mark:
     push    eax

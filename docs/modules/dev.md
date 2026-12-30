@@ -23,7 +23,7 @@ Shared stats/ini/screenshot assembly is included under its actual build conditio
 
 `occ.c` conditionally includes telemetry, burst, T0d and profiler support; assembly calls `tl_*`/`telem_*` frame/command entries. The crash catcher, the relaunch and the quick-reboot launch (`telem_relaunch_arm`, `telem_kexec`) went in #733.
 `prof_isr` samples instruction addresses; profile attribution (the old host script is archived) moves into xbx under #737.
-`cm_frame` (TELEM) runs once per Present from `present_hook` after D3D Present; `popts_hotkey` (`src/asm/41_clear.asm`, gpu module) sets `cm_req` on BACK + L3 and `ov_tags_dbg` (`src/pf_ov.c`) shows `cm_on` (`src/dev/camo.c`).
+`cm_frame` (TELEM) runs once per Present from `present_hook` after D3D Present; `ab_hotkey` (`src/asm/41_clear.asm`, gpu module) sets `cm_req` on BACK + L3 and `ov_tags_dbg` (`src/pf_ov.c`) shows `cm_on` (`src/dev/camo.c`).
 
 ## Budgets
 

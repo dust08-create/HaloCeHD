@@ -74,24 +74,13 @@
     "src/dev/dv_mem.c",
     "src/gpu_arena.c"
   ],
-  "governor": [
-    "src/gov.h",
-    "src/gov_v2.h",
-    "src/gov_v2.c",
-    "src/impact.h",
-    "src/gov_contract.h",
-    "src/gov_lookahead.h",
-    "src/gov.c",
-    "src/gov_waits.c",
-    "src/gpu_bot.h",
-    "src/playtest/pt_rate.c",
-    "src/asm/42_gov_glue_ab.asm"
-  ],
   "frame": [
     "src/tick.c",
     "src/interp.c",
     "src/fctx.c",
     "src/fctx.h",
+    "src/frame_waits.c",
+    "src/gpu_bot.h",
     "src/asm/31_present_pacing.asm",
     "src/present_pacing.c"
   ],

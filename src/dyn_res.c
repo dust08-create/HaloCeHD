@@ -23,9 +23,7 @@
  * EAX = mode contract goes through the dyn_res_compute_tramp stub).
  * C-owned cells keep their asm names through the equ aliases in
  * 33_dyn_res.asm (g_dyn_H / g_dyn_maxH / g_dyn_minH / g_dyn_changes /
- * g_dyn_test / g_dyn_tcount / g_dyn_tseq are read by 32 / 42 / 60 / 61).
- * The two asm-owned scalars dyn_tick reads once (g_dyn_force in
- * 42_gov_glue_ab.asm, g_gov_en beside it) are snapshot arguments. */
+ * g_dyn_test / g_dyn_tcount / g_dyn_tseq are read by 32 / 60 / 61). */
 #define DYN_GR __attribute__((target("general-regs-only"), noinline, optimize("Os")))
 
 #define DYN_MODE        6u                /* DYN_MODE (00_header.asm): DYNAMIC RESOLUTION row of res_modes */
@@ -53,15 +51,18 @@ struct dyn_bridge {
 
 /* the dynamic-resolution state (was the data tail of 33_dyn_res.asm) */
 static const u16 dyn_max_tab[5] = { 720, 648, 576, 540, 468 };          /* all H = 36k -> W = 64k, exact 16:9 */
-static const u16 dyn_min_tab[9] = { 360, 432, 468, 540, 576, 720, 324, 288, 252 }; /* governor lower minimums appended (ini indices kept) */
+static const u16 dyn_min_tab[9] = { 360, 432, 468, 540, 576, 720, 324, 288, 252 }; /* lower minimums appended (ini indices kept) */
 u32 g_dyn_H;                              /* render height in use (0 = dynamic resolution off) */
 u32 g_dyn_maxH = 720;
 u32 g_dyn_minH = 360;
 u32 g_dyn_changes;                        /* level changes so far (overlay DYN) */
-u32 g_dyn_fps = 30;                       /* governor target frame rate (30 / 60) */
-u32 g_dyn_test;                           /* ini dyn_test: sweep shots instead of controlling */
+u32 g_dyn_fps = 30;                       /* target frame rate (30 / 60) */
+u32 g_dyn_test;                           /* ini dyn_test: sweep shots */
 u32 g_dyn_tcount;                         /* frames until the next sweep shot */
 u32 g_dyn_tseq;                           /* sweep state: 1 = stepping down, 2 = back at max, 0 = done */
+#ifdef TELEM
+u32 g_dyn_force;                          /* PC-forced dynamic-resolution height (0 = off; dev-only #1263) */
+#endif
 
 /* res_mode_dyn W/H from g_dyn_H (W = H*16/9 rounded to even) */
 static DYN_GR void dyn_write_mode(const struct dyn_bridge *b)
@@ -124,7 +125,7 @@ DYN_GR u32 dyn_request_c(u32 mode, const struct dyn_bridge *b)
         return mode;
     }
     set_vsync = 0;                        /* frame timing needs vblank pacing */
-    g_dyn_fps = set_fps ? 60u : 30u;      /* governor target = the mode's FRAME RATE */
+    g_dyn_fps = set_fps ? 60u : 30u;      /* target = the mode's FRAME RATE */
     maxH = dyn_max_tab[set_dyn_max < 5u ? set_dyn_max : 0u];
     minH = dyn_min_tab[set_dyn_min < 9u ? set_dyn_min : 0u];
     if (minH > maxH) minH = maxH;         /* min > max: fixed at max */
@@ -159,8 +160,8 @@ static DYN_GR void dyn_test_step(const struct dyn_bridge *b)
     g_dyn_tcount = DYN_TEST_FRAMES;
 }
 
-/* Once per frame from present_hook: runs only the ini dyn_test sweep
- * countdown; dynamic resolution scaling is driven by src/gov.c (#1263). */
+/* Once per frame from present_hook: runs the ini dyn_test sweep countdown
+ * (dynamic resolution otherwise stays fixed at maxH). */
 DYN_GR void dyn_tick_c(const struct dyn_bridge *b)
 {
     if (g_res_cur != DYN_MODE || g_res_pending != 0xFFFFFFFFu || g_loading_override) return;

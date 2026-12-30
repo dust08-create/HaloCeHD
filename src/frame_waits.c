@@ -1,13 +1,12 @@
-/* gov_waits.c - governor wait booking + CPU-lever hook logic (#55; #included by occ.c after gov.c).
- * Owns all wait-booking probes (retired src/asm/47_waits_limiter.asm in #1321) and CPU-lever hooks
- * (retired src/asm/53_cpu_levers.asm in #1317). g_wait_run is C-owned here alongside g_wait_all,
- * g_gw_gpu (gov.c), and g_pw_wait (present_pacing.c).
+/* frame_waits.c - frame wait booking + draw/culler/tick wrappers (#1470; #included by occ.c after lights.c).
+ * Owns all wait-booking probes (retired src/asm/47_waits_limiter.asm in #1321) and exact
+ * draw/culler/tick hooks (div_hook, dv_hook, pbj_getfix, pf_loop, nmx_wrap_c, obi_wrap).
+ * g_wait_run is C-owned here alongside g_wait_all, g_gw_gpu (pf.c), and g_pw_wait (present_pacing.c).
  *
- * Integer-only (no SSE / MMX / x87), so the stubs need no occ_xsave except where they already
- * had it (aip/att around the SSE pre-checks in tick.c). The region clock for the tick meters
- * is wl_rt below, defined OUTSIDE the no-sse region: rt_tsc() is always_inline pf_clk and
- * inlining it into a no-sse function is a target-option mismatch. Waits use the raw TSC
- * (wl_now), never the region clock, exactly as the asm rdtsc did. */
+ * Integer-only (no SSE / MMX / x87), so the stubs need no occ_xsave except where gp_draw_tick
+ * uses SSE. The region clock for the tick meters is wl_rt below, defined OUTSIDE the no-sse
+ * region: rt_tsc() is always_inline pf_clk and inlining it into a no-sse function is a
+ * target-option mismatch. Waits use the raw TSC (wl_now), never the region clock. */
 #define WL_STD __attribute__((stdcall))
 
 /* the region clock (TELEM: the slow-down region point first, as RT_RDTSC did) */
@@ -20,7 +19,7 @@ static __attribute__((noinline)) u32 wl_now(void) { return pf_now(); }
 
 /* ---- wait booking (47_waits_limiter.asm) -------------------------------------------------
  * Kinds, in stub order. wl_begin stamps the wait; wl_end books it: every wait joins
- * *wait_all and *wait_run (the phase CPU subtracts the latter); the kind adds its own rows.
+ * g_wait_all and g_wait_run (the phase CPU subtracts the latter); the kind adds its own rows.
  * In the dev flavours the dev CPU inside the wait (a measured DPC interrupting it, already
  * booked by dev_end) is removed first, as DEV_WAIT_BEGIN/END did. The sites are
  * nonrecursive (the asm dev cells already were), so the stamps are per-kind globals. */
@@ -118,7 +117,7 @@ u32 wl_end(u32 k)
             PF_ADD(FLARE_WAIT, book);
         }
         g_ld_gpu += book;
-        g_gw_gpu += book;                  /* the governor's gw (never reset) */
+        g_gw_gpu += book;                  /* cumulative GPU wait (never reset) */
     } else if (k == WL_VBL) {
         g_pw_wait += dt;                   /* limiter / vblank waits */
         pf_ps[PQ_VBL_WAIT] += dt;
@@ -141,7 +140,7 @@ u32 wl_end(u32 k)
 extern u8 pf_ov_lv, set_pstats;            /* pf_ov.c / ui_opts.c (asm: st_lv / set_pstats) */
 static u32 ld_prev;
 #if defined(TELEM) || defined(PLAYTEST)
-u32 ld_dev_prev;                   /* stats page source table (61_stats, dev flavours) */
+u32 ld_dev_prev;                           /* stats page source table (61_stats, dev flavours) */
 #endif
 void ld_frame_c(void)
 {
@@ -167,26 +166,7 @@ void ld_frame_c(void)
     g_ld_n++;
 }
 
-/* ---- CPU levers (53_cpu_levers.asm) ------------------------------------------------------ */
-
-/* particle thinning: 1 = create it, 0 = skip it as if the array were full. At gov_cs_ptl
- * 1..4 a deterministic pattern keeps 3/4, 1/2, 1/3, 1/4 (levels above 4 thin as 4). */
-static u32 ptl_ctr, ptl_c3;
-u32 ptl_skipped;
-u32 ptl_keep_c(void)
-{
-    u32 lv = gov_cs_ptl, keep;
-    if (!lv) return 1;
-    ptl_ctr++;
-    if (lv == 1u) keep = (ptl_ctr & 3u) != 3u;
-    else if (lv == 2u) keep = !(ptl_ctr & 1u);
-    else if (lv == 3u) {
-        if (++ptl_c3 < 3u) keep = 0;
-        else { ptl_c3 = 0; keep = 1; }
-    } else keep = !(ptl_ctr & 3u);
-    if (!keep) ptl_skipped++;
-    return keep;
-}
+/* ---- draw / culler / exact-tick wrappers ------------------------------------------------- */
 
 /* push-buffer index cache replay (div_hook): 1 = the draw was emitted as BEGIN / JUMP copy /
  * END, 0 = run the stock draw (also after mode 5's empty-copy JUMP). Pool allocation is owned
@@ -223,7 +203,7 @@ u32 div_try_c(u32 type, u32 count, const u16 *indices)
 
 u32 g_pf_dist = 0x40u;                     /* index-copy prefetch distance (pf_loop; kept stock) */
 
-/* node-matrix skip wrap (stdcall handle, as the stock call): pre says skip, else time the
+/* node-matrix exact-skip wrap (stdcall handle, as the stock call): pre says skip, else time the
  * real computation for post. EAX/ECX/EDX are the callee's to clobber, as at the call site. */
 void WL_STD nmx_wrap_c(u32 handle)
 {
@@ -234,16 +214,8 @@ void WL_STD nmx_wrap_c(u32 handle)
     nmx_post(handle, wl_rt() - t0);
 }
 
-/* particle update meter (stdcall dt): cycles to the governor's thinning-lever estimate */
-void WL_STD ptl_upd_c(u32 dt)
-{
-    u32 t0 = wl_rt();
-    ((void (WL_STD *)(u32))0x10E7A0u)(dt);
-    gov_cyc_ptl += wl_rt() - t0;
-}
-
-/* inert-object wrap (ECX handle at the site; the stub passes it on the stack): 1 = skip the
- * update whole, 2 = run it then verify, 0 = run it. */
+/* inert-object exact-skip wrap (ECX handle at the site; the stub passes it on the stack):
+ * 1 = skip the update whole, 2 = run it then verify, 0 = run it. */
 void obi_wrap_c(u32 handle)
 {
     u32 r = obi_pre(handle);
@@ -251,15 +223,6 @@ void obi_wrap_c(u32 handle)
     ((void (__attribute__((fastcall)) *)(u32))0x8FB70u)(handle);      /* object_update (ECX = handle) */
     if (r == 2u) obi_post();
 }
-
-/* AI perception / attachment wraps keep their asm glue (occ_xsave around the SSE pre-checks,
- * the stock call's own register contract); only the meter stamps move here. */
-u32 aip_skip, att_skip, att_h;
-static u32 aip_t0, att_t0;
-void aip_begin_c(void) { aip_t0 = wl_rt(); }
-void aip_end_c(void) { aip_post(wl_rt() - aip_t0); }
-void att_begin_c(void) { att_t0 = wl_rt(); }
-void att_end_c(void) { att_post(wl_rt() - att_t0); }
 
 /* #1198: bounded idle-GPU recovery for CDevice_BlockOnFence spin loop (0x00188384). */
 #include "gpu_bot.h"
@@ -324,9 +287,8 @@ static void bot_drill_run(void)
 
 #pragma GCC pop_options
 
-#ifndef H7_GOV_WAITS_HOSTTEST
-/* #55 Wave 3A: retired src/asm/53_cpu_levers.asm (9.1 KB) into owning gov_waits.c.
- * C-owned 128-byte XMM save slot (movups matches 45_occ_glue.asm:occ_xsave, zero NASM dependency). */
+#ifndef H7_FRAME_WAITS_HOSTTEST
+/* C-owned 128-byte XMM save slot (movups matches 45_occ_glue.asm:occ_xsave, zero NASM dependency). */
 static u8 __attribute__((used, aligned(16))) gw_xmm[128];
 
 __asm__(
@@ -351,30 +313,6 @@ __asm__(
     "    movups gw_xmm+96, %xmm6\n"
     "    movups gw_xmm+112, %xmm7\n"
     "    ret\n"
-
-    ".globl ptl_new_wrap\n"
-    "ptl_new_wrap:\n"
-    "    pushl %eax\n"
-    "    pushl %ecx\n"
-    "    pushl %edx\n"
-    "    call  ptl_keep_c\n"
-    "    testl %eax, %eax\n"
-    "    popl  %edx\n"
-    "    popl  %ecx\n"
-    "    popl  %eax\n"
-    "    jz    1f\n"
-    "    jmp   0x10E8B0\n"
-    "1:  orl   $-1, %eax\n"
-    "    ret\n"
-
-    ".globl rm_lod_wrap\n"
-    "rm_lod_wrap:\n"
-    "    cmpl  $0x3F800000, gov_lod_k\n"
-    "    je    0x0A26B0\n"
-    "    flds  4(%esp)\n"
-    "    fmuls gov_lod_k\n"
-    "    fstps 4(%esp)\n"
-    "    jmp   0x0A26B0\n"
 
     ".globl div_hook\n"
     "div_hook:\n"
@@ -470,49 +408,6 @@ __asm__(
     "    decl  %ecx\n"
     "    jnz   6b\n"
     "    jmp   0x184471\n"
-
-    ".globl aip_wrap\n"
-    "aip_wrap:\n"
-    "    pushal\n"
-    "    call  gw_xsave\n"
-    "    pushl 36(%esp)\n"
-    "    call  aip_pre\n"
-    "    addl  $4, %esp\n"
-    "    movl  %eax, aip_skip\n"
-    "    call  gw_xrest\n"
-    "    popal\n"
-    "    cmpl  $0, aip_skip\n"
-    "    jne   7f\n"
-    "    call  aip_begin_c\n"
-    "    pushl 4(%esp)\n"
-    "    call  0x156770\n"
-    "    pushal\n"
-    "    call  aip_end_c\n"
-    "    popal\n"
-    "7:  ret   $4\n"
-
-    ".globl att_wrap\n"
-    "att_wrap:\n"
-    "    movl  %eax, att_h\n"
-    "    pushal\n"
-    "    call  gw_xsave\n"
-    "    pushl att_h\n"
-    "    call  att_pre\n"
-    "    addl  $4, %esp\n"
-    "    movl  %eax, att_skip\n"
-    "    call  gw_xrest\n"
-    "    popal\n"
-    "    cmpl  $0, att_skip\n"
-    "    jne   8f\n"
-    "    call  att_begin_c\n"
-    "    movl  att_h, %eax\n"
-    "    pushl 8(%esp)\n"
-    "    pushl 8(%esp)\n"
-    "    call  0x08D760\n"
-    "    pushal\n"
-    "    call  att_end_c\n"
-    "    popal\n"
-    "8:  ret   $8\n"
 
     ".globl obi_wrap\n"
     "obi_wrap:\n"

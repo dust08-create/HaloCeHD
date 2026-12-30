@@ -1,20 +1,20 @@
-/* t0d.c - governor stage T0d measurements (docs/modules/culler.md).
+/* t0d.c - stage T0d measurements (docs/modules/culler.md).
  * Debug builds only: #included by occ.c under TELEM after gpu_pass.c; release builds have none of it. Nothing here
  * runs while the PC poke t0d_on is 0 (the asm points test it first; the C hooks test their bit).
  *
  * t0d_on bits: any bit = the points + slack; 1 = consumer-order events + cumulative culled counts; 2 = fence probe at
  * candidate (a); 4 = fence probe at candidate (b); 8 = M4 upside counters; 16 = CPU-transform cost of the occluders;
- * 32 = (T0d-2) end-of-frame fence probes (gm_post, after Present); 64 = (governor M0) culler meter
+ * 32 = (T0d-2) end-of-frame fence probes (gm_post, after Present); 64 = (M0) culler meter
  * cross-check (T_M block: the per-frame meter pf_us[PQ_CULL] (= pf_cull_cyc()) against the wall-clock spans of
  * occ_fhook minus Halo's 0x542F0 collection, occ_cull and occ_pub's restore, asm M0_SPAN_* in 45_occ_glue.asm).
  * (T0d-2) additions, all APPENDED to t0d_st (layout below), read through the atomic snapshot t0d_snap:
  *   Q  per fence probe (a / b): every verdict (virtually ready / late) joined with the GPU headroom at submit (target
- *      period - gov_gpu_busy_last, 1 ms bins), pp_us (gov_pp_us) and the vblank phase at
+ *      period - pf_gpu_busy_last, 1 ms bins), pp_us (pf_pp_us) and the vblank phase at
  *      submit; ready / late transitions; the predictor "last latency < t0d_pred_lat_us and headroom >= h", h = 0..15 ms
  *   E  end-of-frame probes (bit 32): one GET_REPORT at gm_post and one right after Present, slots 0x670 + set * 2 + k
  *      (3 frame sets): readiness at (a) of the next frame, at its collection and at the collection two frames later
  *   OC slack from the collection (obj) to the first occ_cull_ranges (bit 0 events), native / stock
- *   G  per published frame: GPU busy / span / pp / upscale (gov_*), CPU busy (native + burn), the CPU / GPU / balanced
+ *   G  per published frame: GPU busy / span / pp / upscale (pf_*), CPU busy (native + burn), the CPU / GPU / balanced
  *      class, 1 ms histograms (the culling on / off GPU comparison of owner decision 1)
  * Points (asm, 40_gpu_timing.asm; each gets g_slow_pm, g_gcal and the frame's slow-down burn so far g_tl_burn):
  *   b   t0d_pt_b    CALL 0x5DBC0 @0xBCCC9 (render_frame_windows -> render_windows), once a frame: candidate (b)
@@ -36,7 +36,7 @@
  * Results: t0d_st[] (u32, APPEND-ONLY layout below; the old t0d_read.py decoded it, archived in #634 S9), t0d_cons[4][32] (frames
  * each consumer id ran per phase), t0d_seq[] / t0d_seqn (last frame's order of first occurrences: id | phase << 8). */
 #include "../helpers.h"
-#define T0D_SLOT_A        0x732u                 /* registry: governor 0x732..0x734 (T0d uses 0x732 / 0x733) */
+#define T0D_SLOT_A        0x732u                 /* registry: 0x732..0x734 (T0d uses 0x732 / 0x733) */
 #define T0D_SLOT_B        0x733u
 #define T0D_SLOT_C        0x734u                 /* clock-bound check */
 #define T0D_PTIMER        (*(volatile const u32 *)0xFD009400u)   /* NV_PTIMER_TIME_0 (low word of the GPU timer) */
@@ -84,7 +84,7 @@ enum {  /* t0d_st[] layout: APPEND ONLY (design §9.2; the old t0d_read.py) */
     T_EA = T_QB + 228,                           /* end-of-frame probes: 2 x E_N (k 0 = gm_post, 1 = after Present) */
     T_OC = T_EA + 2 * 124,                       /* obj -> first cull_ranges: OC_* */
     T_G = T_OC + 21,                             /* per published frame: G_* */
-    T_M = T_G + 99,                              /* (governor M0, t0d_on bit 64): the culler meter vs spans, M_* */
+    T_M = T_G + 99,                              /* (M0, t0d_on bit 64): the culler meter vs spans, M_* */
     T_N = T_M + 12
 };
 enum { P_ISSUED, P_SKIP, P_READY, P_SPUN, P_SPIN_US, P_LATE, P_LANDED, P_NEVER, P_UNCOLL, P_LAT_N, P_LAT_SUM,
@@ -104,7 +104,7 @@ enum { Q_HR,                                     /* [2][40]: (R, L) x GPU headro
        Q_PH = Q_PPH + 32,                        /* [2][16]: (R, L) x vblank phase at submit, 1/16 refresh bins */
        Q_PP_N = Q_PH + 32, Q_PP_SUM, Q_PP_MAX,   /* pp_us: verdict frames, sum, max (us) */
        Q_NV,                                     /* verdict frames */
-       Q_NOEST,                                  /* ... of which no GPU busy estimate (gov_gpu_busy_last = 0): not in Q_HR / Q_PRED */
+       Q_NOEST,                                  /* ... of which no GPU busy estimate (pf_gpu_busy_last = 0): not in Q_HR / Q_PRED */
        Q_PLAT_NA,                                /* ... predictor had no previous latency (first frame / never landed) */
        Q_N };
 /* end-of-frame probe k (0 = gm_post, 1 = after Present), at T_EA + k * E_N */
@@ -116,14 +116,14 @@ enum { OC_N, OC_WALL, OC_NAT, OC_STOCK, OC_MIN, OC_HIST /* [16] native, 128 us b
 enum { G_FRAMES, G_VALID, G_BUSY, G_SPAN, G_PP, G_HY, G_PER_N, G_PER_US, G_CPU_N, G_CPU_STOCK, G_CPU_NAT, G_CPUB, G_GPUB,
        G_BAL, G_CAD /* [5] retired cadence slots (zero; layout preserved) */, G_BUSY_HIST = G_CAD + 5 /* [40] 1 ms */,
        G_CPU_HIST = G_BUSY_HIST + 40, G_SZ = G_CPU_HIST + 40 };
-/* (governor M0 gate, r3 decision 3 item 3): per published frame with bit 64, native us sums. The meter must agree
+/* (M0 gate): per published frame with bit 64, native us sums. The meter must agree
  * with the spans within 5%: SPAN = M_FH + M_CL + M_PUB + (M_MTR - M_IN), i.e. the wall time of the culler's frame-start
  * work, its BSP1 level cull and its undo, plus the culler's timed tests that run in other hooks (objects, parts, decals,
  * lights, shadows, particles, sky rects). */
 enum { M_FRAMES,                                 /* frames published with bit 64 */
        M_RUN,                                    /* ... of which the culler ran a window (occ_st.windows > 0) */
        M_MTR,                                    /* meter: pf_cull_cyc() of the frame (what pf_us[PQ_CULL] holds next frame) */
-       M_GOV,                                    /* pf_us[PQ_CULL] as the governor had it this frame (the previous frame's meter) */
+       M_PF,                                     /* pf_us[PQ_CULL] this frame (the previous frame's meter) */
        M_FH, M_CL, M_PUB,                        /* spans: occ_fhook minus 0x542F0, occ_cull, occ_pub's occ_restore */
        M_IN,                                     /* meter cycles inside those spans (the rest of M_MTR ran in other hooks) */
        M_MAX,                                    /* largest meter of one frame (us) */
@@ -158,7 +158,7 @@ float t0d_xb[512][4] __attribute__((aligned(16)));   /* transform scratch ring (
 
 struct t0dp { u32 e, g0, gobj, st, direct, vslack, vslack2, *sd, *vp, *q, hrb, ph, pp, plat, last_lat, v, pv; };
 /* st: 0 none, 1 issued, 2 collected ready, 3 collected late. q = its T_Q block; at submit hrb (headroom ms bin,
- * 0xFF = no estimate), ph (vblank phase /16), pp (gov_pp_us), plat (the previous latency, 0xFFFFFFFF none); last_lat; v =
+ * 0xFF = no estimate), ph (vblank phase /16), pp (pf_pp_us), plat (the previous latency, 0xFFFFFFFF none); last_lat; v =
  * this frame's verdict (0 none, 1 ready, 2 late), pv = the previous one */
 static struct t0dp t0p_a = { .sd = t0d_st + T_SDA, .vp = t0d_st + T_COL + 6, .q = t0d_st + T_QA, .last_lat = 0xFFFFFFFFu },
                    t0p_b = { .sd = t0d_st + T_SDB, .vp = t0d_st + T_COL + 8, .q = t0d_st + T_QB, .last_lat = 0xFFFFFFFFu };
@@ -200,7 +200,7 @@ static u32 t0d_refresh_us(u32 k)
 }
 static u32 t0d_hrb(u32 k)                    /* GPU headroom bin (ms, 0..39) = target period - GPU busy; 0xFF: no estimate */
 {
-    u32 n = t0d_src.fps && *t0d_src.fps ? 1u : 2u, g = gov_gpu_busy_last, hr;
+    u32 n = t0d_src.fps && *t0d_src.fps ? 1u : 2u, g = pf_gpu_busy_last, hr;
     if (!g) return 0xFFu;
     hr = n * t0d_refresh_us(k);
     hr = hr > g ? hr - g : 0;
@@ -212,7 +212,7 @@ static void t0d_qsubmit(struct t0dp *p)
     p->hrb = t0d_hrb(k);
     p->ph = u && dt < vp ? dt / u : 15u;                    /* (vblank interrupt time: last vblank -> now) */
     if (p->ph > 15u) p->ph = 15u;
-    p->pp = gov_pp_us; p->plat = p->last_lat;
+    p->pp = pf_pp_us; p->plat = p->last_lat;
 }
 static void t0d_verdict(struct t0dp *p, u32 ready, u32 lat) { p->v = ready ? 1u : 2u; p->last_lat = lat; }
 static void t0d_qframe(struct t0dp *p)   /* end of frame: this frame's verdict into the joint statistics */
@@ -572,7 +572,7 @@ static void t0d_snapshot(void)
 /* (owner decision 1): GPU / CPU load of every published frame, the same numbers with the culler on and off */
 static void t0d_gframe(u32 k)
 {
-    u32 *g = t0d_st + T_G, t = rdtsc32(), busy = gov_gpu_busy_last, cpu = 0, have = 0;
+    u32 *g = t0d_st + T_G, t = rdtsc32(), busy = pf_gpu_busy_last, cpu = 0, have = 0;
     g[G_FRAMES]++;
     if (f_tprev) {
         u32 per = (t - f_tprev) / k;
@@ -586,7 +586,7 @@ static void t0d_gframe(u32 k)
         g[G_CPU_HIST + (cpu / 1000u > 39u ? 39u : cpu / 1000u)]++;
     }
     if (!busy) return;                           /* no GPU busy estimate yet (frame-2 markers incomplete) */
-    g[G_VALID]++; g[G_BUSY] += busy; g[G_SPAN] += gov_gpu_span_last; g[G_PP] += gov_pp_us; g[G_HY] += gov_hy_us;
+    g[G_VALID]++; g[G_BUSY] += busy; g[G_SPAN] += pf_gpu_span_last; g[G_PP] += pf_pp_us; g[G_HY] += pf_hy_us;
     g[G_BUSY_HIST + (busy / 1000u > 39u ? 39u : busy / 1000u)]++;
     if (have) {
         if (cpu * 10u > busy * 11u) g[G_CPUB]++;
@@ -610,7 +610,7 @@ static void t0d_mframe(u32 k)
     u32 *m = t0d_st + T_M, mt = t0d_us(pf_cull_last_cyc, k), i;   /* (latched by pf_frame: it ran before occ_publish) */
     m[M_FRAMES]++;
     if (occ_st.windows) m[M_RUN]++;
-    m[M_MTR] += mt; m[M_GOV] += pf_us[PQ_CULL];
+    m[M_MTR] += mt; m[M_PF] += pf_us[PQ_CULL];
     m[M_FH] += t0d_us(m_cyc[0], k); m[M_CL] += t0d_us(m_cyc[1], k); m[M_PUB] += t0d_us(m_cyc[2], k);
     m[M_IN] += t0d_us(m_cyc[3], k); m[M_COL] += t0d_us(m_col, k);
     if (mt > m[M_MAX]) m[M_MAX] = mt;

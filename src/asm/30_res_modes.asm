@@ -408,7 +408,7 @@ res_request_for_map:
     add     esp, 12
     popad
     ret
-g_ir_flip:       db 1                     ; governor IR modes without MSAA present by flip (see res_compute)
+g_ir_flip:       db 1                     ; IR modes without MSAA present by flip (see res_compute)
 ALIGN 4
 g_res_caps:      dd 0
 g_res_msidx:     dd 0

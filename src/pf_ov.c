@@ -6,7 +6,7 @@
  * 0 OFF, 1 FPS, 2 DETAILED, 3 DEV (dev flavours only); pf_ov_lv is the LIVE level BACK+DOWN cycles from OFF up to the top (not saved); the asm reads pf_ov_lv as st_lv.
  * set_pstats (the GPU / CPU phase markers, the culler test recorder) is on only at the DEV level (release --dbg-stats: DETAILED; plain release: never). Lines are NUL separated, an empty line ends the list.
  * S5b (#350): the TIMINGS and event counts come from the profiling module's rows (src/pf_q.h: PACE_WAIT, GPU_BUSY, GPU_SPAN, GPU_PERIOD, GPU_PHASE, OVL_CPU, OVL_GPU, MK, UPSC (the page column of
- * GPU_PHASE), the idle split in the ATTR line); the state fields (resolution, AA, DYN, memory, lever levels, culler counts) stay read from their owners (D-arch-112), and so do the
+ * GPU_PHASE), the idle split in the ATTR line); the state fields (resolution, AA, DYN, memory, culler counts) stay read from their owners (D-arch-112), and so do the
  * waits and clocks of the load line that S5c replaces (g_ld_*, g_vw_cyc, g_xs_*). Each line says which pf row it shows in docs/modules/profiling.md.
  * The text is rebuilt once a second, so nothing here is hot (SIMD: rejected). Include after seam.c / telem.c (the sources it reads are C globals). */
 #include "pf_contract.h"                                  /* #477 Phase B2b: pf_ov_state_t snapshot contract */
@@ -49,7 +49,7 @@ _Static_assert(OV_PH + 3u == PF_GPH_N && OV_PH + 0u == PF_GPH_UPSC && OV_PH + 1u
 enum {
     OVS_LV, OVS_SET_PSTATS, OVS_TEXT, OVS_FPS10, OVS_TEARS, OVS_IPK, OVS_MMSTATS, OVS_RES_W, OVS_RES_H, OVS_CUR_MS, OVS_RES_CUR,
     OVS_DYN_H, OVS_DYN_MAXH, OVS_DYN_CHG, OVS_GT_FRAMES, OVS_TSC_US, OVS_VSYNC, OVS_PHYS,
-    OVS_POPTS_ON, OVS_LSC_N, OVS_LSC_C, OVS_LSC_K, OVS_LGT_T, OVS_LGT_US, OVS_LGT_M, OVS_LGT_N, OVS_OCC_ON,
+    OVS_LSC_N, OVS_LSC_C, OVS_LSC_K, OVS_LGT_T, OVS_LGT_US, OVS_LGT_M, OVS_LGT_N, OVS_OCC_ON,
     OVS_OC_N, OVS_OC_SUM, OVS_AB, OVS_IP_EN, OVS_LD_GPU, OVS_LD_VBL, OVS_LD_FRAME, OVS_LD_N, OVS_X1, OVS_BLD, OVS_WBUF,
 #if defined(TELEM) || defined(PLAYTEST)
     OVS_LD_DEV_PREV,
@@ -63,7 +63,7 @@ static void *const *ov_s;
 /* the page rows (src/pf.c): the period sums and sample counts the asm and pf_frame add to, cleared here */
 #define OV_GN   pf_pn[PQ_GPU_BUSY]                        /* GPU read-back samples: GPU_BUSY and GPU_SPAN */
 #define OV_NPER pf_pn[PQ_GPU_PERIOD]
-#define OV_EST (gov_gpu_meas && gov_gpu_busy_last)          /* the busy ESTIMATE exists: the label says EST (else the measured span) */
+#define OV_EST (pf_gpu_meas && pf_gpu_busy_last)          /* the busy ESTIMATE exists: the label says EST (else the measured span) */
 
 
 static u32 ov_sm_runs;                                    /* seam_runs at the last refresh (was st_sm_runs) */
@@ -196,7 +196,7 @@ static u16 *ov_line2(u16 *d)                            /* size, AA by name, dyn
     ov_sm_runs = runs;                                      /* seam_runs advanced since the last refresh (SEAM really drew; seam.c counts while an overlay is shown)? */
     if (smp < 2u) {
         if (!g_seam_menu) d = pf_put(d, "NO AA");           /* 1 sample (or 0 = none) */
-        else {                                              /* GEAA on (the menu's, also at lever step 7); SKIP = it did not draw since the last refresh */
+        else {                                              /* GEAA on; SKIP = it did not draw since the last refresh */
             d = pf_put(d, adv ? "GEAA" : "GEAA SKIP");
             if (adv && seam_part) d = pf_put(d, " PARTIAL");   /* the live set is an incremental (fallback) one, not the BSP precompute */
 #ifdef OV_DETAIL
@@ -211,7 +211,7 @@ static u16 *ov_line2(u16 *d)                            /* size, AA by name, dyn
         if (ms & 0x100u) d = pf_put(d, " Q");
         if (ms & 0x200u) d = pf_put(d, " G");
     }
-    if (OV_U32(OVS_RES_CUR) == OV_DYN_MODE && OV_U32(OVS_DYN_H)) {   /* DYN: the LIVE render height / its maximum and the level changes so far (g_dyn_H: governor and legacy alike) */
+    if (OV_U32(OVS_RES_CUR) == OV_DYN_MODE && OV_U32(OVS_DYN_H)) {   /* DYN: the LIVE render height / its maximum and the level changes so far */
         d = ov_sl(d, "  DYN ", OV_U32(OVS_DYN_H)); *d++ = '/'; d = ov_dec(d, OV_U32(OVS_DYN_MAXH));
         d = ov_sl(d, " C ", OV_U32(OVS_DYN_CHG));
     }
@@ -223,19 +223,15 @@ static u16 *ov_line2(u16 *d)                            /* size, AA by name, dyn
         } else {
             d = pf_put(d, g_tfl_cur.tri ? "  TRI" : "  BIL");
         }
-        /* #1349/#1374: always show mip bias cleanly without hiding at 0; WLDN0 dropped from top bar */
-        static const char *const k_bias_lbl[4] = { " +0.0", " +0.0", " +0.5", " +1.0" };
-        d = pf_put(d, k_bias_lbl[g_tfl_cur.bias_idx & 3u]);
+        /* #1349/#1374: show stock 0.0 mip bias cleanly */
+        d = pf_put(d, " +0.0");
     }
     return d;                                               /* the caller adds the rest and ends the line */
 }
 /* S5e (#381, D-arch-115/116/117): the RELEASE page is 3 lines (L1 FPS + state, L2 CPU = work | WAIT GPU, IDLE, L3 GPU = phases | STARVE PACE FLIP) in every flavour and tier; a
- * --dbg-stats build (PFDBG, flavour.rs) adds the old state / load / bucket / phase / idle / governor / culler lines and, in the dev flavours, the detail lines. The comment below
- * describes the page before S5e; its lines 2-8 are now the PFDBG lines.
- * ---- the NEW page (S5c, #351 of #342; D-arch-110..114). Every TIMING is the window mean of a pf row over the last closed governor window ('-' until one closed, or until a GPU read-back sample
- * came in for the sample rows: pf_gnw); the state fields (resolution, AA, DYN, memory, lever levels, culler counts, A/B slots, the build tag) are read from their owners (D-arch-112).
- * Release FULL = 8 lines: 1 FPS / FRAME / TEARS, 2 state, 3 CPU / GPU / WAIT GPU / PACE / bound, 4 CPU buckets, 5 GPU phases, 6 GPU idle split + clocks + overlay cost, 7 governor, 8 culler counts.
- * LIGHT = lines 1-3, FPS = line 1. Playtest and telem add the dev detail lines (D-arch-113: the GEAA counters line is dev only), telem more. Which row each number shows: docs/modules/profiling.md. */
+ * --dbg-stats build (PFDBG, flavour.rs) adds the old state / load / bucket / phase / idle / culler lines and, in the dev flavours, the detail lines.
+ * ---- the NEW page (S5c, #351 of #342; D-arch-110..114). Every TIMING is the window mean of a pf row over the last closed 500 ms window ('-' until one closed, or until a GPU read-back sample
+ * came in for the sample rows: pf_gnw); the state fields (resolution, AA, DYN, memory, culler counts, A/B slots, the build tag) are read from their owners (D-arch-112). */
 #define OV_W(q) pf_mean[PQ_##q]
 static u16 *ov_dash(u16 *d) { *d++ = '-'; return d; }
 static u16 *ov_wms(u16 *d, u32 us) { return pf_win ? pf_ms(d, us) : ov_dash(d); }                  /* a per-frame row: the window mean, ms 0.1 */
@@ -322,7 +318,7 @@ static u16 *ov_buckets(u16 *d, const char *tick)          /* the CPU work bucket
 {
     static const struct { const char *nm; u8 q; } row[] __attribute__((aligned(4))) = {
         { 0, PQ_TICK }, { " (AI ", PQ_AI }, { " OBJ ", PQ_OBJ }, { " FX ", PQ_FXF }, { " GEAA ", PQ_SEAM },
-        { " CULL ", PQ_CULL }, { " IP ", PQ_IP }, { " GOV ", PQ_GOV }, { " REND ", PQ_REST }
+        { " CULL ", PQ_CULL }, { " IP ", PQ_IP }, { " REND ", PQ_REST }
 #if defined(PLAYTEST) || defined(TELEM)
         , { " KRN_MM ", PQ_KERN_MM }, { " XCRSWAP ", PQ_KERN_ZRAM }, { " KRN_IRQ ", PQ_KERN_IRQ }
 #endif
@@ -411,11 +407,11 @@ static u16 *ov_d_load(u16 *d)                               /* CPU and GPU again
     d = ov_lab(d, "  WAIT GPU ", OV_W(GPU_WAITED));
     d = ov_lab(d, " (FLARE ", OV_W(FLARE_WAIT)); *d++ = ')';
     d = ov_lab(d, "  PACE ", OV_W(PACE_WAIT));
-    d = pf_put(d, gov_last_bn == 2u ? "  BOUND GPU" : "  BOUND CPU");
+    d = pf_put(d, pf_mean[PQ_GPU_BUSY] > pf_mean[PQ_FRAME_CPU] ? "  BOUND GPU" : "  BOUND CPU");
     *d++ = 0;
     return d;
 }
-static u16 *ov_d_cpu(u16 *d)                               /* the CPU buckets (the governor's lever meters: AI, TL = OBJ, PTL = FX, GEAA, OPATH = CULL, IP, LTRI = LCLIP inside REST) */
+static u16 *ov_d_cpu(u16 *d)                               /* the CPU buckets (AI, OBJ, FX, GEAA, CULL, IP, LCLIP inside REST) */
 {
     d = ov_buckets(d, "TICK ");
     d = ov_lab(d, " (LCLIP ", OV_W(LCLIP)); *d++ = ')';
@@ -442,6 +438,7 @@ static u16 *ov_d_idle(u16 *d)                               /* the GPU idle spli
     d = pf_put(d, "  NV2A "); d = ov_dec(d, ov_nv2a_mhz());              /* NV2A core PLL, CPU (TSC) */
     d = pf_put(d, " CPU "); d = ov_dec(d, OV_U32(OVS_TSC_US)); d = pf_put(d, " MHZ");
     d = ov_lab(d, "  OVL CPU ", OV_W(OVL_CPU)); d = ov_glab(d, " GPU ", OV_W(OVL_GPU));
+    d = pf_put(d, "  MK "); d = pf_win ? ov_dec(d, OV_W(MK)) : ov_dash(d); d = pf_put(d, "US");
 #if defined(TELEM) || defined(PLAYTEST)
     {
         u32 v = dev_sum_us;
@@ -450,24 +447,6 @@ static u16 *ov_d_idle(u16 *d)                               /* the GPU idle spli
         dev_sum_us = 0; dev_n = 0; dev_max_us = 0;
     }
 #endif
-    *d++ = 0;
-    return d;
-}
-static u16 *ov_d_gov(u16 *d)                               /* the governor: target, CPU / GPU of its window, bottleneck, lever levels, probes / kept, the marker cost, ADAPTIVE QUALITY */
-{
-    u32 i;
-    d = pf_put(d, "GOV T "); d = ov_us(d, gov_last_target);
-    d = pf_put(d, " C "); d = ov_us(d, gov_last_cpu);
-    d = pf_put(d, " G EST "); d = ov_us(d, gov_last_gpu);
-    d = pf_put(d, gov_last_bn == 2u ? "  GPU LV " : "  CPU LV ");
-    for (i = 1; i < 8u; i++) {                              /* light clip / light radius / decal LOD / resolution steps / object detail / GEAA (slots 0 and 3 reserved) */
-        if (i == 3u) continue;
-        d = ov_dec(d, gov_lv[i]);
-        if (i != 7u) *d++ = '/';
-    }
-    d = ov_pair(d, "  P ", gov_probes, gov_kept);
-    d = pf_put(d, "  MK "); d = pf_win ? ov_dec(d, OV_W(MK)) : ov_dash(d); d = pf_put(d, "US");
-    d = pf_put(d, OV_U8(OVS_POPTS_ON) ? "  AQ ON" : "  AQ OFF");
     *d++ = 0;
     return d;
 }
@@ -500,17 +479,16 @@ static u16 *ov_n_detail(u16 *d)                           /* dev detail lines: t
     d = pf_put(d, "LIT FLR "); d = ov_gms(d, pf_wph_us[5u]);
     d = pf_put(d, "  DIFF "); d = ov_gms(d, pf_wph_us[8u]);
     d = ov_sl(d, "  CUL ", occ_last.shdocc);
-    d = ov_sl(d, "  LOD ", occ_last.shdlod);
     *d++ = 0;
     d = ov_phs(d, pf_wph_cpu, "CPU PH PRE "); *d++ = 0;                /* (the CPU the render submission spent in each GPU phase: the old CPU line; its CULL column was the XS bracket, which read high: CULL is line 4) */
     d = ov_seam_line(d);
-    n = OV_U32(OVS_LSC_N);                                  /* the light scissor / light triangle clip / cone / shadow LOD / late flares of ADAPTIVE QUALITY */
+    n = OV_U32(OVS_LSC_N);                                  /* light scissor / light triangle clip / cone counters */
     d = ov_sl(d, "OPTS LSC ", n); *d++ = ' '; d = ov_dec(d, n ? OV_U32(OVS_LSC_C) / n : 0u); *d++ = '%';
     if (OV_U32(OVS_LGT_T) != 0xFFFFFFFFu) {
         *d++ = ' '; *d++ = 'T'; d = ov_tenths(d, OV_U32(OVS_LGT_T)); *d++ = '%'; *d++ = ' '; d = ov_dec(d, OV_U32(OVS_LGT_US)); *d++ = 'U'; *d++ = 'S';
         *d++ = ' '; *d++ = 'M'; d = ov_dec(d, OV_U32(OVS_LGT_M)); *d++ = ' '; *d++ = 'N'; d = ov_dec(d, OV_U32(OVS_LGT_N));
     }
-    d = ov_sl(d, "  CONE ", OV_U32(OVS_LSC_K)); d = ov_sl(d, "  SHD LOD ", occ_last.shdlod);
+    d = ov_sl(d, "  CONE ", OV_U32(OVS_LSC_K));
     d = pf_put(d, "  GEAA GPU "); d = ov_gg_us == 0xFFFFFFFFu ? ov_dash(d) : ov_us(d, ov_gg_us);   /* seam.c's GPU span of GEAA (arrives two frames late) */
     d = ov_lab(d, "  WAITS VSYNC ", OV_W(VBL_WAIT)); d = ov_lab(d, " FLARE ", OV_W(FLARE_WAIT));
     *d++ = 0;
@@ -696,7 +674,7 @@ static u16 *ov_build_new(u16 *d)
 #endif
             OV_TEST_LINES(d);
 #ifdef PFDBG
-            d = ov_d_state(d); d = ov_d_load(d); d = ov_d_cpu(d); d = ov_d_gpu(d); d = ov_d_idle(d); d = ov_d_gov(d); d = ov_d_occ(d);   /* --dbg-stats: the debug lines */
+            d = ov_d_state(d); d = ov_d_load(d); d = ov_d_cpu(d); d = ov_d_gpu(d); d = ov_d_idle(d); d = ov_d_occ(d);   /* --dbg-stats: the debug lines */
 #if defined(TELEM) || defined(PLAYTEST)
             if (!ov_rel) d = ov_n_detail(d);
 #endif
@@ -749,8 +727,7 @@ void pf_ov_cycle(void)                                    /* BACK+DOWN: OFF -> F
  * (backbone.md S3.3). Flags: bit 0 = GPU timing estimated (OV_EST),
  * bit 1 = window-mean timing snapshot (frame_id = closed window count pf_win),
  * bit 2 = visible_count/culled_count populated (PFDBG only; 0 means unavailable).
- * gov_level reports the max active lever level across gov_lv[1..7] (excluding
- * reserved slot 3), never gov_last_bn. Returns 1 when valid, 0 on NULL. */
+ * rsv_level is always 0. Returns 1 when valid, 0 on NULL. */
 #define PF_OV_F_EST        0x01u
 #define PF_OV_F_WIN_MEAN   0x02u
 #define PF_OV_F_CULL_VALID 0x04u
@@ -759,7 +736,7 @@ static u32 pf_sat_add(u32 a, u32 b) { return a > 0xFFFFFFFFu - b ? 0xFFFFFFFFu :
 
 u32 pf_ov_snapshot(pf_ov_state_t *out)
 {
-    u32 fr, cpu, wait, i, lv = 0u;
+    u32 fr, cpu, wait;
     u8 fl = (u8)((OV_EST ? PF_OV_F_EST : 0u) | PF_OV_F_WIN_MEAN);
     if (!out) return 0u;
     fr = pf_mean[PQ_FRAME_WALL];
@@ -772,13 +749,13 @@ u32 pf_ov_snapshot(pf_ov_state_t *out)
     out->cpu_us = cpu;
     out->gpu_us = pf_mean[PQ_GPU_BUSY];
     out->wait_us = wait;
-    if (!gov_last_target) {
+    if (!pf_cap) {
         out->headroom_us = 0;
-    } else if (gov_last_target >= fr) {
-        u32 d = gov_last_target - fr;
+    } else if (pf_cap >= fr) {
+        u32 d = pf_cap - fr;
         out->headroom_us = d > 0x7FFFFFFFu ? 0x7FFFFFFF : (int32_t)d;
     } else {
-        u32 d = fr - gov_last_target;
+        u32 d = fr - pf_cap;
         out->headroom_us = d > 0x7FFFFFFFu ? -0x7FFFFFFF : -(int32_t)d;
     }
 #ifdef PFDBG
@@ -789,11 +766,7 @@ u32 pf_ov_snapshot(pf_ov_state_t *out)
     out->visible_count = 0u;
     out->culled_count = 0u;
 #endif
-    for (i = 1u; i < 8u; i++) {
-        if (i == 3u) continue;
-        if (gov_lv[i] > lv) lv = gov_lv[i];
-    }
-    out->gov_level = (uint16_t)lv;
+    out->rsv_level = 0u;
     out->flags = fl;
     out->reserved = 0u;
     return (u32)pf_ov_state_valid(out);

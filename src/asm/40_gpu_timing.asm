@@ -65,7 +65,7 @@ GM_PH      equ 25                             ; fine phases per frame
 ;   0x458..0x45A  FL0 pre-D3D_PRESENT stamp (real FLIP wait = pp_ts - fl0_ts)     src/gpu_markers.c
 ;   0x45B..0x4FF  free
 ;   0x500..0x5FF  free               (formerly A4 sky probe SKY_SLOT0, retired by #473)
-;   0x600..0x62F  GSPAN governor spans   GSPAN_G12_SLOT0 + set*16 + id*2 + end (3 sets x 8 ids x begin/end)  src/gpu_span.c
+;   0x600..0x62F  GSPAN G12 spans     GSPAN_G12_SLOT0 + set*16 + id*2 + end (3 sets x 8 ids x begin/end)  src/gpu_span.c
 ;   0x630..0x63F  free
 ;   0x640..0x66F  GSPAN AA1 spans     GSPAN_AA1_SLOT0 + set*16 + id*2 + end (3 sets x 8 ids x begin/end)  src/gpu_span.c
 ;                 (ids 0..4 SEAM src/seam.c: id 4 the whole pass, metered while a stats overlay is on, ; 5 / 6 burst.c; 7 reserved (was the SEAM contrast downsample), )
@@ -79,9 +79,8 @@ GM_PH      equ 25                             ; fine phases per frame
 ;   0x700..0x702  OVL overlay GPU time   OVL_SLOT0 + set      30_res_modes.asm / 49_gpu_markers.asm
 ;   0x710..0x715  HY upscale pair        HY_SLOT0 + set*2 + k 49_gpu_markers.asm
 ;   0x720..0x722  PP post-Present        PP_SLOT0 + set       49_gpu_markers.asm
-;   0x732..0x734  reserved: governor micro-frame fence + begin / end markers (design r1 5.1)
-;                 T0d fence probes (telem, src/dev/t0d.c): 0x732 candidate (a), 0x733 candidate (b), 0x734 clock bound
-;   0x800..0xBFF  reserved: governor queries (1024)
+;   0x732..0x734  T0d fence probes (telem, src/dev/t0d.c): 0x732 candidate (a), 0x733 candidate (b), 0x734 clock bound
+;   0x800..0xBFF  reserved queries (1024)
 ;   0xC00..0xFE7  SEAM alignment probe (telem, , src/seam.c; from ): 0xC00 + 5 * edge + count (200 edges x 5)
 ;   0xFE8..0xFEE  SEAM depth sweep (telem, ): 0xFE8 + k (7 counts); one-shot, no set rotation
 ;   0xFEF         SEAM fence (every flavour, , src/seam.c se_rep): a report behind SEAM's draws before a set is freed / the
@@ -103,7 +102,7 @@ GSPAN_AA1_SLOT0 equ 0x640                     ; span meter (gpu_span.c GSPAN_AA1
 ; read through pf.h. The macros are the register-preserving stubs: eax / ecx / edx and EFLAGS kept
 ; (the asm bracket kept eax / edx, and EFLAGS in TELEM builds; keeping them always is strictly
 ; safer), g_wait_run (49_gpu_markers.asm) passed by pointer. The accumulators are C-owned; the
-; equ aliases keep the asm names 42_gov_glue_ab.asm / 49_gpu_markers.asm read and write.
+; equ aliases keep the asm names 49_gpu_markers.asm reads and writes.
 g_xs_cull  equ OCC_xs_cull                    ; TSC: culler work this stats period (taken by gpu_frame)
 g_xs_upsc  equ OCC_xs_upsc                    ; TSC: dynamic-resolution upscale CPU (hy_gmark)
 %macro XS_BEGIN 0
@@ -135,7 +134,7 @@ g_xs_upsc  equ OCC_xs_upsc                    ; TSC: dynamic-resolution upscale 
     popfd
 %endmacro
 %ifdef TELEM
-; (governor T0d, src/dev/t0d.c): a C point, only while the PC poke OCC_t0d_on != 0; every register and flag kept.
+; (T0d, src/dev/t0d.c): a C point, only while the PC poke OCC_t0d_on != 0; every register and flag kept.
 ; Args (cdecl): g_slow_pm, g_gcal, g_tl_burn (this frame's slow-down burn so far: native = wall - burn).
 %macro T0D_PT 1
     pushfd
@@ -277,7 +276,7 @@ gm_wb:
     popad
     popfd
 %endif
-    call    hy_rtt_begin                      ; governor 3D into the hybrid temp (before window begin sets the target)
+    call    hy_rtt_begin                      ; 3D into the hybrid temp (before window begin sets the target)
     pushfd                                    ; C (src/gpu_timing.c gm_wb_c): g_wb_flag = 1, and while the arena is in
     cld                                       ; force re-arm the water ripple flag (RT 2..5 share RT 6's memory);
     push    eax                               ; every register and EFLAGS kept for the stock window begin
@@ -467,7 +466,7 @@ gm_lmap:
     jmp     gm_common
 GM_THUNK gm_p2,    GM_P2,    0x075780
 GM_THUNK gm_p3,    GM_P3,    0x054010
-GM_THUNK gm_p4,    GM_P4,    OCC_wldn_p4_pass
+GM_THUNK gm_p4,    GM_P4,    0x054010
 GM_THUNK gm_trs,   GM_TRS,   0x054010
 GM_THUNK gm_p6,    GM_P6,    0x074D10
 GM_THUNK gm_bspe,  GM_FXP,   0x10C300

@@ -1,14 +1,8 @@
 ; DYNAMIC RESOLUTION . Mode 6 = 480P WIDE's hybrid path with a variable
 ; 3D size: H in [min, max] (16:9, W = H*16/9 rounded to even), output and
-; HUD/UI at 720p. dyn_tick (present_hook, after Present) times frames over
-; 8-frame windows against the target (30/60 FPS, vsync):
-;   slow window (>110% of target) AND the governor's GPU-limit evidence (gov_gpu_lim)
-;                                     -> down to H*sqrt(0.86 target / GPU estimate), 1..3 steps
-;   N fast windows (<=103%)           -> one step up (probe); a probe that is
-;                                        followed by a drop doubles N (2..64)
-; A step = res_compute + res_halo_apply without touching D3D (frame buffers,
-; temp and resolve surfaces and the quarter texture stay at MAX size; all
-; per-size constants - site table, descriptors, hook variables - follow).
+; HUD/UI at 720p. A step = res_compute + res_halo_apply without touching D3D
+; (frame buffers, temp and resolve surfaces and the quarter texture stay at
+; MAX size; all per-size constants - site table, descriptors, hook variables - follow).
 ;
 ; The logic is C now (src/dyn_res.c, #55 ASM -> C): integer-only
 ; (general-regs-only, no SSE / MMX / x87 - the sqrt is exact integer
@@ -27,7 +21,10 @@ g_dyn_fps      equ OCC_g_dyn_fps
 g_dyn_test     equ OCC_g_dyn_test         ; ini dyn_test (42 / 60 read and write it)
 g_dyn_tcount   equ OCC_g_dyn_tcount
 g_dyn_tseq     equ OCC_g_dyn_tseq
-g_tsc_per_us   equ OCC_gov_tsc_us         ; one variable: the C time base pf_tsc_us (src/pf.c, measured at boot by pf_cal_boot, 733 until then)
+%ifdef TELEM
+g_dyn_force    equ OCC_g_dyn_force
+%endif
+g_tsc_per_us   equ OCC_pf_tsc_us          ; one variable: the C time base pf_tsc_us (src/pf.c, measured at boot by pf_cal_boot, 733 until then)
 
 ALIGN 4
 dyn_bridge_tab:                           ; struct dyn_bridge (src/dyn_res.c)

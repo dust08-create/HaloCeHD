@@ -212,12 +212,6 @@ done:
     W16(sp, 0x3C) = (u16)cur;
 }
 
-/* #1374: ANISO & TEX FILTER lock to OFF(0) whenever ADAPTIVE QUALITY (set_popts) is ON. */
-static __attribute__((noinline)) void ui_tfilt_skip(u32 r, u32 sp)
-{
-    if (r == O_ANISO && set_popts) W16(sp, 0x3C) = 0;
-}
-
 /* #1189: FPS locks to 60 (1) whenever that map type's resolution is 1080I FIELD (list_res 3, dynres off). */
 static __attribute__((noinline)) void ui_fps_skip(u32 r, u32 sp)
 {
@@ -295,7 +289,6 @@ static void ui_help(u32 w, const u32 *rm, const u8 *ss)
             help += ud_help_off(v);
         } else {
             ui_aa_skip(r, sp, rm, ss);              /* AA rows skip entries the mode can't use (a link / action row is no AA row: it returns) */
-            ui_tfilt_skip(r, sp);                   /* #1374: ANISO/TEX FILTER lock out when ADAPTIVE QUALITY is ON */
             ui_fps_skip(r, sp);                     /* #1189: FPS locks to 60 in 1080I FIELD */
             help += W16(sp, 0x3C);
         }

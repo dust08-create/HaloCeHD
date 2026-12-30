@@ -9,7 +9,7 @@
  * aa1x_*: AA + dynamic resolution composite (g_aa1x_en): the upscale lands in a 1x physical-size surface S, the HUD is drawn into S and
  * Present's copy reads S 1:1 (filter 2, factors 1): no stretch into the AA back buffer and no second filtering (~4.5 ms at 2x, 6 ms at 4x).
  * C owns the data; the asm keeps `equ` aliases (34_msaa_resolve.asm) and stubs where it calls with live registers. The tile regions the
- * old resolve / hybrid temp could take (governor A/B, never on) are gone (D-arch-122). Integer-only (no SSE / MMX): the u / v fix is
+ * old resolve / hybrid temp could take (A/B, never on) are gone (D-arch-122). Integer-only (no SSE / MMX): the u / v fix is
  * x87 (6 ops) like the asm. SIMD: rejected (24 B header copy; SSE would need an fxsave mid-frame). */
 #include "stock/stock.h"
 #pragma GCC push_options

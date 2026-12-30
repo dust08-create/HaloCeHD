@@ -209,26 +209,8 @@ func requiresMet(v Variant, on map[string]bool) bool {
 	return true
 }
 
-// rateLever is the 1-based number of the variant's env value, 0 when the env var does not hold one.
-func rateLever(v Variant, env string) int64 {
-	for i, n := range v.Values {
-		if n == env {
-			return int64(i + 1)
-		}
-	}
-	return 0
-}
-
-// leverOn is the 1-based rating lever value when active and its requirements are met, else 0.
-func (v Variant) leverOn(on map[string]bool, getenv func(string) string) int64 {
-	if v.Env == "-" || !requiresMet(v, on) {
-		return 0
-	}
-	return rateLever(v, getenv(v.Env))
-}
-
-// cDefines is the -D list of a flavour: its own, DV_CAP=<memory.tsv dev_region_bytes> for playtest and dev, then each variant that is on (the rating build only without --defines, as h720-build).
-func (r *Recipe) cDefines(f *Flavour, on map[string]bool, getenv func(string) string) []string {
+// cDefines is the -D list of a flavour: its own, DV_CAP=<memory.tsv dev_region_bytes> for playtest and dev, then each variant that is on.
+func (r *Recipe) cDefines(f *Flavour, on map[string]bool) []string {
 	d := append([]string(nil), f.CDefines...)
 	for _, x := range f.CDefines { // the dev region (D-arch-237): playtest and dev C get its size, src/dev/dv_mem.c refuses past it
 		if x == "PLAYTEST" || x == "TELEM" {
@@ -240,9 +222,7 @@ func (r *Recipe) cDefines(f *Flavour, on map[string]bool, getenv func(string) st
 		if v.CDefine == "-" {
 			continue
 		}
-		if n := v.leverOn(on, getenv); n != 0 {
-			d = append(d, strings.ReplaceAll(v.CDefine, "@N@", strconv.FormatInt(n, 10)))
-		} else if v.Env == "-" && on[v.Name] {
+		if v.Env == "-" && on[v.Name] {
 			d = append(d, v.CDefine)
 		}
 	}
@@ -256,22 +236,16 @@ func asmLine(def string) string {
 	return "%define " + def + " 1\n"
 }
 
-func (r *Recipe) asmDefines(f *Flavour, on map[string]bool, getenv func(string) string) string {
+func (r *Recipe) asmDefines(f *Flavour, on map[string]bool) string {
 	var s strings.Builder
 	for _, d := range f.ASMDefines {
 		s.WriteString(asmLine(d))
 	}
-	replaced := map[string]bool{}
 	for _, v := range r.Variants {
-		if v.leverOn(on, getenv) != 0 && v.Replaces != "-" {
-			replaced[v.Replaces] = true
-		}
-	}
-	for _, v := range r.Variants {
-		if v.ASMDefine == "-" || replaced[v.Name] {
+		if v.ASMDefine == "-" {
 			continue
 		}
-		if v.leverOn(on, getenv) != 0 || v.Env == "-" && (v.Switch == "-" || on[v.Name]) { // ip-default: always, unless replaced
+		if v.Env == "-" && (v.Switch == "-" || on[v.Name]) {
 			s.WriteString(asmLine(v.ASMDefine))
 		}
 	}
@@ -402,7 +376,7 @@ func (r *Recipe) Info(a infoArgs, lookup func(string) (string, bool)) (out strin
 		}
 		res = append(res, kv{"tag", t})
 	}
-	defines := r.cDefines(flavour, on, getenv)
+	defines := r.cDefines(flavour, on)
 	if a.defSet {
 		defines = splitDefines(a.defines)
 	}
@@ -434,7 +408,7 @@ func (r *Recipe) Info(a infoArgs, lookup func(string) (string, bool)) (out strin
 	return append(res,
 		kv{"flavour", flavour.Name},
 		kv{"c_defines", defines},
-		kv{"asm_defines", r.asmDefines(flavour, on, getenv)},
+		kv{"asm_defines", r.asmDefines(flavour, on)},
 		kv{"occ_off", r.occOff(defines)},
 		kv{"cave_size", cave},
 		kv{"cave_sizes", caves},

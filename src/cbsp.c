@@ -1,5 +1,5 @@
-/* cbsp.c - governor collision-BSP node tests (culler module; #included by occ.c
- * after gov.c, was src/asm/52_cbsp.asm, #55). The asm file keeps only the two
+/* cbsp.c - collision-BSP node tests (culler module; #included by occ.c
+ * after pf.c, was src/asm/52_cbsp.asm, #55). The asm file keeps only the two
  * hook stubs: they replay the displaced stock instructions when cbsp_sse is 0
  * and otherwise call here, then jump to the stock exit this returns.
  * Float order and NaN behaviour match the SSE asm exactly (no fast-math in

@@ -571,52 +571,6 @@ int main(void) {
 }
 `
 
-const govMemArbiterDriver = `
-#include <stdio.h>
-#include <stdint.h>
-#include <string.h>
-#include "gov.h"
-#include "memory.h"
-uint32_t pf_mean[64];
-uint32_t pf_med3[64];
-static int fails;
-static void eq(const char *n, uint32_t g, uint32_t w) { if (g != w) { printf("FAIL %s %u!=%u\n", n, g, w); fails++; } }
-int main(void) {
-	mem_contract_t c; memset(&c, 0, sizeof c); mem_handle_t h = {0}, hz = {0};
-	uint32_t p1, pz;
-	c.req.owner_id = 0x41u; c.req.align = 4096u; c.req.min_bytes = 16384u; c.req.target_bytes = 16384u; c.req.max_bytes = 65536u;
-	c.req.lifetime = (uint8_t)MEM_LIFE_MAP; c.req.mem_class = (uint8_t)MEM_CLASS_CPU; c.req.oom_policy = (uint8_t)MEM_OOM_SHED_ELASTIC;
-	c.step_bytes = 16384u; c.profile = (uint8_t)MEM_PROFILE_STEPPED; c.zone = (uint8_t)MEM_ZONE_GENERAL;
-	eq("acq", mem_acquire(&c, &h), (uint32_t)MEM_ST_GRANTED);
-	eq("bind", mem_elastic_bind(&h, 0x41u, 3u, 140u), 1u);
-	eq("arb_upd", gov_mem_arbiter_tick(1u, 1u), 1u);
-	p1 = mem_get_priority(&h);
-	eq("arb_prio_drop", p1, 116u);
-	/* Deadband: immediate second tick with same state makes 0 updates. */
-	eq("arb_deadband", gov_mem_arbiter_tick(1u, 1u), 0u);
-	/* High stage cost boosts priority above base. */
-	pf_mean[3] = 200u; pf_med3[3] = 240u;
-	eq("arb_boost_upd", gov_mem_arbiter_tick(1u, 0u), 1u);
-	eq("arb_boost_gt", mem_get_priority(&h) > 140u ? 1u : 0u, 1u);
-	/* Z_LRU client gets spill discount vs unbacked client under memory pressure. */
-	c.req.owner_id = 0x42u; c.req.flags = MEM_FLAG_BACK_Z_LRU;
-	eq("acq_z", mem_acquire(&c, &hz), (uint32_t)MEM_ST_GRANTED);
-	eq("bind_z", mem_elastic_bind(&hz, 0x42u, 4u, 140u), 1u);
-	pf_mean[3] = 0u; pf_med3[3] = 0u;
-	eq("arb_z_upd", gov_mem_arbiter_tick(1u, 1u), 2u);
-	p1 = mem_get_priority(&h); pz = mem_get_priority(&hz);
-	eq("arb_z_lower", pz < p1 ? 1u : 0u, 1u);
-	mem_release(&h); mem_release(&hz);
-	if (fails) return 1;
-	puts("ok");
-	return 0;
-}
-`
-
 func TestMemElasticLifecycle(t *testing.T) {
 	runHostC(t, memElasticLifecycleDriver, nil, "src/memory.c")
-}
-
-func TestGovMemArbiter(t *testing.T) {
-	runHostC(t, govMemArbiterDriver, []string{"-DH7_GOV_ARBITER_HOSTTEST"}, "src/memory.c", "src/gov.c")
 }
