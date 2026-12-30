@@ -735,7 +735,7 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
 
         /* --- frame buffers */
         c->free_fb();
-        fb_pool_resize(pp[0x04 / 4], pp[0x10 / 4]);
+        fb_pool_resize(pp[0x00 / 4], pp[0x04 / 4], pp[0x10 / 4], *c->g_ir, pp[0x0C / 4], *c->g_res_H);
         /* 1080I: allocate flip surfaces 8 rows taller (1088); 1080I FIELD: 4 rows taller (544 = 34*16)
          * for NV2A 16-row PFB tile alignment and bottom-line wrap guard. */
         saved_h = pp[0x04 / 4];
@@ -750,7 +750,7 @@ void RES_SW_ATTR res_switch_c(const struct res_sw_ctx *c, u32 mode)
         if (hr < 0) {
             /* OOM -> free partial allocation, then fall back to plain 720P */
             c->free_fb();
-            fb_pool_resize(720u, 0u);
+            fb_pool_resize(1280u, 720u, 0u, 0u, 2u, 720u);
             (*c->g_res_fallbacks)++;
             *c->g_req_msaa = 0;
             *c->g_res_switch_mode = c->res_fallback_mode;

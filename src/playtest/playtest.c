@@ -128,17 +128,23 @@ u32 pt_state_fmt(char *buf, u32 max, pt_valid_fn valid)
         const u16 *e = pt_ft[(pt_ft_n - i) & (PT_FT_N - 1u)];
         p10(e[0]); pc(' '); p10(e[1]); pc(' '); p10(e[2]); nl();
     }
-    /* #1367: RAM / OOM / sim64 release-equivalent telemetry for D:\bugs\NNNN\state.txt */
+    /* #1367/#1472: RAM / OOM / sim64 release-equivalent telemetry for D:\bugs\NNNN\state.txt */
     {
         extern u32 g_ram_mb, g_sim64_oom_hit, g_sim64_raw_kb, g_sim64_dv_kb, g_sim64_est_rel_kb, g_sim64_peak_kb;
+        extern u32 g_sim64_spill_b, g_sim64_spill_peak_b, g_sim64_last_oom_cid;
+        extern u32 g_dv_arena_used_b, g_dv_arena_cap_b;
         extern u8 set_sim64;
         const mem_oom_fault_t *oom = mem_last_oom_fault();
         mem_elastic_stat_t es[8];
         u32 ec = mem_elastic_snapshot(es, 8u), fk = mem_arena_free_bytes() >> 10;
         ps("ram: mb="); pd(g_ram_mb); ps(" free_kb="); pd(fk);
         ps(" est_release_kb="); pd(g_sim64_est_rel_kb); ps(" raw_used_kb="); pd(g_sim64_raw_kb);
-        ps(" dv_overhead_kb="); pd(g_sim64_dv_kb); ps(" peak_kb="); pd(g_sim64_peak_kb);
+        ps(" dv_overhead_kb="); pd(g_sim64_dv_kb); ps(" dv_arena_kb="); pd(g_dv_arena_used_b >> 10);
+        pc('/'); pd(g_dv_arena_cap_b >> 10); ps(" peak_kb="); pd(g_sim64_peak_kb);
         ps(" sim64="); pd(set_sim64); ps(" sim64_oom="); pd(g_sim64_oom_hit);
+        ps(" sim64_spill_kb="); pd(g_sim64_spill_b >> 10);
+        ps(" sim64_spill_peak_kb="); pd(g_sim64_spill_peak_b >> 10);
+        ps(" sim64_oom_cid=0x"); px(g_sim64_last_oom_cid);
         ps(" last_oom=cid:"); pd(oom ? oom->client_id : 0u);
         ps(",req:"); pd(oom ? oom->need_bytes : 0u);
         ps(",avail:"); pd(mem_arena_free_bytes()); nl();

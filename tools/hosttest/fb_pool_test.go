@@ -28,22 +28,22 @@ func TestFBPoolBytesForMode(t *testing.T) {
 #include <stdio.h>
 #include <stdint.h>
 typedef uint32_t u32;
-#define FB_POOL_720  0x1280000u
-#define FB_POOL_2X   0x1E00000u
-#define FB_POOL_HUGE 0x2A80000u
+typedef uint16_t u16;
 %s
 static int fails;
 static void eq(const char *n, u32 got, u32 want) {
     if (got != want) { printf("FAIL %%s got=0x%%x want=0x%%x\n", n, got, want); fails++; }
 }
 int main(void) {
-    eq("720p_noaa",    fb_pool_bytes_for_mode(720u, 0u),       FB_POOL_720);
-    eq("720p_1x",      fb_pool_bytes_for_mode(720u, 0x2011u),  FB_POOL_720);
-    eq("720p_2x_msaa", fb_pool_bytes_for_mode(720u, 0x1121u),  FB_POOL_2X);
-    eq("720p_2x_ssv",  fb_pool_bytes_for_mode(720u, 0x2012u),  FB_POOL_2X);
-    eq("720p_4x_msaa", fb_pool_bytes_for_mode(720u, 0x1122u),  FB_POOL_HUGE);
-    eq("1080i_noaa",   fb_pool_bytes_for_mode(1080u, 0u),      FB_POOL_HUGE);
-    eq("1088_noaa",    fb_pool_bytes_for_mode(1088u, 0u),      FB_POOL_HUGE);
+    /* Zero-slack mode-exact fb_pool sizes (#1472) */
+    eq("480p_noaa",      fb_pool_mode_bytes(640u,  480u,  0u,      0u, 2u, 480u),  0x04B0000u); /* 4.6875 MiB */
+    eq("720p_noaa",      fb_pool_mode_bytes(1280u, 720u,  0u,      0u, 2u, 720u),  0x0E10000u); /* 14.0625 MiB (no 4.44 MiB slack!) */
+    eq("480p_wide",      fb_pool_mode_bytes(1280u, 720u,  0x2011u, 1u, 2u, 480u),  0x1068000u); /* 16.40625 MiB (includes 2.34 MiB hybrid temp) */
+    eq("720p_2x_msaa",   fb_pool_mode_bytes(1280u, 720u,  0x1121u, 0u, 2u, 720u),  0x189C000u); /* 24.609375 MiB */
+    eq("480w_2x_msaa",   fb_pool_mode_bytes(1280u, 720u,  0x1121u, 1u, 2u, 480u),  0x1C20000u); /* 28.125 MiB (+ aa1x) */
+    eq("720p_4x_msaa",   fb_pool_mode_bytes(1280u, 720u,  0x1122u, 0u, 2u, 720u),  0x26AC000u); /* 38.671875 MiB */
+    eq("1080i_field",    fb_pool_mode_bytes(1920u, 540u,  0u,      0u, 2u, 540u),  0x1540000u); /* 21.25 MiB */
+    eq("1080i_noaa",     fb_pool_mode_bytes(1920u, 1080u, 0u,      0u, 2u, 1080u), 0x2A80000u); /* 42.5 MiB */
     if (fails) return 1;
     printf("OK fb_pool_test\n");
     return 0;

@@ -260,6 +260,40 @@ static u16 *ov_ph(u16 *d, const u32 *a, const char *nm, u32 first, u32 cnt)     
 #define OV_USED_ALL (OV_A32(OVS_MMSTATS)[1] - OV_A32(OVS_MMSTATS)[2])   /* pages in use (a macro: no symbol of its own in release) */
 static u16 *ov_mb(u16 *d, u32 pg) { return ov_tenths(d, (pg * 10u) >> 8); }                                 /* pages -> MB.x */
 #if defined(PLAYTEST) || defined(TELEM)
+/* OV_FREE_FMT_BEGIN (tools/hosttest/sim64_zero_margin_test.go compiles this block) */
+/* #1472: Zero-float, zero-64-bit-div signed KiB -> "[-]M.T" formatter (negative values ceiling-round so any spill displays <= -0.1, never -0.0). */
+static u16 *ov_put_signed_mb1(u16 *d, s32 kb)
+{
+    u32 akb, mb, rem, tenth;
+    if (kb < 0) {
+        *d++ = '-';
+        akb = (u32)(-kb);
+        mb = akb >> 10;
+        rem = akb & 1023u;
+        tenth = (rem * 10u + 1023u) >> 10;
+        if (tenth >= 10u) { mb++; tenth = 0u; }
+    } else {
+        akb = (u32)kb;
+        mb = akb >> 10;
+        tenth = ((akb & 1023u) * 10u) >> 10;
+    }
+    d = ov_dec(d, mb);
+    *d++ = '.';
+    return ov_dec(d, tenth);
+}
+static u16 *ov_hex16(u16 *d, u32 v)
+{
+    u32 sh = 12u;
+    if (v > 0xFFFFu) sh = 28u;
+    for (;;) {
+        u32 nib = (v >> sh) & 0xFu;
+        *d++ = (u16)(nib < 10u ? ('0' + nib) : ('A' + nib - 10u));
+        if (!sh) break;
+        sh -= 4u;
+    }
+    return d;
+}
+/* OV_FREE_FMT_END */
 /* #1411: XCRSWAP (Xbox Compressed RAM Swap) top-line readout: physical(effective)MB (0 B release, 0 branches). */
 static u16 *ov_xcrswap_fmt(u16 *d, const oxos_kern_prof_t *kp)
 {
@@ -293,9 +327,18 @@ static u16 *ov_n_l1(u16 *d, u32 lv)                     /* line 1: FPS only at t
     if (vs > 2u) vs = 0u;
     d = pf_put(d, vs == 1u ? "  VSYNC SOFT" : vs == 2u ? "  VSYNC ADAPTIVE" : "  VSYNC ON");
     d = pf_put(d, "  OUT "); d = ov_dec(d, ph[0]); *d++ = 'x'; d = ov_dec(d, ph[1]);
-    { u32 tp = OV_A32(OVS_MMSTATS)[1], af = mem_arena_free_bytes() >> 12, u = OV_USED_ALL > af + OV_DEV_PG ? OV_USED_ALL - af - OV_DEV_PG : 0u; d = pf_put(d, "  FREE "); d = ov_mb(d, tp > u ? tp - u : 0u); d = ov_sl(d, "/", tp >> 8); d = pf_put(d, "MB"); }   /* top FREE = total - (ALL - ARENA_FREE - DEV) */
 #if defined(PLAYTEST) || defined(TELEM)
+    {   /* #1472: exact retail-equivalent free RAM; goes negative (e.g. FREE -13.5/64MB) when 64MB SIM spills. */
+        u32 tp = OV_A32(OVS_MMSTATS)[1], av = OV_A32(OVS_MMSTATS)[2];
+        u32 sim64_on = (u32)(set_sim64 != 0u && !g_ram64);
+        u32 cap_kb = (g_ram64 || sim64_on) ? 65536u : (tp << 2);
+        u32 rel_kb = mem_sim64_rel_used_kb(tp, av);
+        s32 free_kb = (s32)cap_kb - (s32)rel_kb;
+        d = pf_put(d, "  FREE "); d = ov_put_signed_mb1(d, free_kb); d = ov_sl(d, "/", cap_kb >> 10); d = pf_put(d, "MB");
+    }
     d = ov_xcrswap_fmt(d, pf_kp_ptr);
+#else
+    { u32 tp = OV_A32(OVS_MMSTATS)[1], af = mem_arena_free_bytes() >> 12, u = OV_USED_ALL > af ? OV_USED_ALL - af : 0u; d = pf_put(d, "  FREE "); d = ov_mb(d, tp > u ? tp - u : 0u); d = ov_sl(d, "/", tp >> 8); d = pf_put(d, "MB"); }
 #endif
     if (g_thermal_ptr) {
         const volatile u8 *th = (const volatile u8 *)g_thermal_ptr;
@@ -542,9 +585,26 @@ static u16 *ov_n_detail(u16 *d)                           /* dev detail lines: t
 #endif
 #endif                                                    /* PFDBG */
 #ifdef OV_DEVLINES
-static u16 *ov_dev_mem(u16 *d)                            /* DEV level: MEM ALL (everything in use) and DEV (the dev / playtest part: dv_mem + the dev image; 0 in release) */
+static u16 *ov_dev_mem(u16 *d)                            /* DEV level: MEM ALL (actual total allocated physical RAM) and DEV (isolated 10 MiB dev arena + spill) */
 {
+#if defined(PLAYTEST) || defined(TELEM)
+    u32 tp = OV_A32(OVS_MMSTATS)[1], av = OV_A32(OVS_MMSTATS)[2];
+    u32 krnl_kb = tp > av ? ((tp - av) << 2) : 0u;
+    u32 idle_kb = mem_arena_free_bytes() >> 10;
+    u32 dv_free_kb = g_dv_arena_cap_b > g_dv_arena_used_b ? ((g_dv_arena_cap_b - g_dv_arena_used_b) >> 10) : 0u;
+    u32 all_kb = krnl_kb > (idle_kb + dv_free_kb) ? (krnl_kb - idle_kb - dv_free_kb) : 0u;
+    u32 dv_used_kb = (g_dv_arena_cap_b ? g_dv_arena_used_b : (dv_mem + dv_img)) >> 10;
+    u32 dv_cap_kb = g_dv_arena_cap_b >> 10;
+    d = pf_put(d, "MEM ALL "); d = ov_put_signed_mb1(d, (s32)all_kb);
+    d = pf_put(d, " DEV "); d = ov_put_signed_mb1(d, (s32)dv_used_kb);
+    *d++ = '/'; d = ov_put_signed_mb1(d, (s32)dv_cap_kb); d = pf_put(d, "MB");
+    if (set_sim64 && !g_ram64 && g_sim64_spill_b > 0u) {
+        d = pf_put(d, " SPILL +"); d = ov_put_signed_mb1(d, (s32)(g_sim64_spill_b >> 10));
+        d = pf_put(d, "MB (0x"); d = ov_hex16(d, g_sim64_last_oom_cid); *d++ = ')';
+    }
+#else
     d = pf_put(d, "MEM ALL "); d = ov_mb(d, OV_USED_ALL); d = pf_put(d, " DEV "); d = ov_mb(d, OV_DEV_PG); d = pf_put(d, "MB");
+#endif
     *d++ = 0;
     return d;
 }
@@ -627,7 +687,7 @@ static void ov_crash_banner_update(void)
     g_h7_shell_banner_ready = 0u;
 #endif
     if (set_sim64 && g_sim64_oom_hit) {
-        g_sim64_oom_hit -= (u32)(g_sim64_est_rel_kb <= 65536u);
+        g_sim64_oom_hit -= (u32)(g_sim64_spill_b == 0u && g_sim64_est_rel_kb <= 65536u);
         if (g_sim64_oom_hit) {
             static const char sim_msg[] = "64MB OOM! PRESS SCREENSHOT FOR BUG PACKET";
             for (i = 0u; i + 1u < (u32)sizeof(sim_msg) && i < 127u; i++)

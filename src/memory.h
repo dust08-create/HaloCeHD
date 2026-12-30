@@ -178,7 +178,11 @@ int      mem_disk_store_v2(uint32_t h, uint32_t key, const void *buf, uint32_t l
 uint32_t mem_disk_fetch_v2(uint32_t h, uint32_t key, void *dst, uint32_t cap);
 uint32_t mem_unaccounted_v2(void);
 void     mem_zram_stats_v2(oxos_zram_stats_t *out);
+#if defined(TELEM) || defined(PLAYTEST) || defined(H7_MEMORY_HOSTTEST)
 uint32_t mem_sim64_pressure_pg(uint32_t est_rel_kb);
+uint32_t mem_sim64_rel_used_kb(uint32_t tot_pg, uint32_t avail_pg);
+void     mem_sim64_toggle_live(void);
+#endif
 
 #ifdef TELEM
 extern uint32_t mem_inj_mode;

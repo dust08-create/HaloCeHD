@@ -8,6 +8,10 @@ unsigned int g_clr_n, g_clr_skip, g_clr_last_n, g_clr_last_s;
 #ifdef TELEM
 extern unsigned int cm_req;
 #endif
+#if defined(TELEM) || defined(PLAYTEST)
+extern unsigned char set_sim64;
+extern void mem_sim64_toggle_live(void);
+#endif
 #if defined(PLAYTEST) && !defined(OWNERTEST)
 extern unsigned char g_late_sky;
 extern unsigned int  tb_on;
@@ -33,11 +37,22 @@ static const ab_pt_preset_t ab_pt_presets[] = {
 #pragma GCC target("no-sse,no-mmx")
 #pragma GCC optimize("Os")
 
+#if defined(TELEM) || defined(PLAYTEST)
+extern unsigned char set_sim64;
+extern void mem_sim64_toggle_live(void);
+#endif
 #if defined(PLAYTEST) && !defined(OWNERTEST)
 const char *ab_pt_cur_label(void)
 {
     unsigned int idx = ab_pt_idx < AB_PT_COUNT ? (unsigned int)ab_pt_idx : 0u;
     return ab_pt_presets[idx].label;
+}
+
+static void ab_osd_raw(const char *s)
+{
+    unsigned int i = 0u, j = 0u;
+    while (s[j] && i < 79u) ab_osd_text[i++] = (unsigned short)(unsigned char)s[j++];
+    ab_osd_text[i] = 0u;
 }
 
 static void ab_osd_set(const char *s)
@@ -85,6 +100,10 @@ unsigned int clr_hook_c(unsigned int clear_color)
 unsigned int ab_hotkey_pad(unsigned int held, unsigned int fresh, unsigned char **ab_slots)
 {
     if ((held & 0x2800u) == 0x2800u && (fresh & 0x2800u)) {
+#if defined(TELEM) || defined(PLAYTEST)
+extern unsigned char set_sim64;
+extern void mem_sim64_toggle_live(void);
+#endif
 #if defined(PLAYTEST) && !defined(OWNERTEST)
         (void)ab_slots;
         ab_pt_step(1);
@@ -95,6 +114,10 @@ unsigned int ab_hotkey_pad(unsigned int held, unsigned int fresh, unsigned char 
         return 1u;
     }
     if ((held & 0x2400u) == 0x2400u && (fresh & 0x2400u)) {
+#if defined(TELEM) || defined(PLAYTEST)
+extern unsigned char set_sim64;
+extern void mem_sim64_toggle_live(void);
+#endif
 #if defined(PLAYTEST) && !defined(OWNERTEST)
         (void)ab_slots;
         ab_pt_step(-1);
@@ -107,6 +130,17 @@ unsigned int ab_hotkey_pad(unsigned int held, unsigned int fresh, unsigned char 
     if ((held & 0x2200u) == 0x2200u && (fresh & 0x2200u)) {
         return 2u;
     }
+#if defined(TELEM) || defined(PLAYTEST)
+    if ((held & 0x2100u) == 0x2100u && (fresh & 0x2100u)) {
+        set_sim64 ^= 1u;
+        mem_sim64_toggle_live();
+#if defined(PLAYTEST) && !defined(OWNERTEST)
+        ab_osd_raw(set_sim64 ? "BACK+UP: 64MB SIM ON" : "BACK+UP: 64MB SIM OFF");
+        ab_osd_timer = 180u;
+#endif
+        return 1u;
+    }
+#endif
 #ifdef TELEM
     if ((held & 0x6000u) == 0x6000u && (fresh & 0x4000u)) {
         cm_req = 1u;

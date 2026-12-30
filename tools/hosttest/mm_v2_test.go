@@ -331,13 +331,13 @@ int main(void) {
 
     assert(mem_sim64_pressure_pg(65536u) == 0u);
     assert(mem_sim64_pressure_pg(70000u) == 0u);
-    assert(mem_sim64_pressure_pg(61440u) == 1024u); /* 4 MiB headroom == MEM_TRIM_FLOOR_PG */
-    assert(mem_sim64_pressure_pg(63488u) == 512u);  /* 2 MiB headroom < MEM_TRIM_FLOOR_PG */
+    assert(mem_sim64_pressure_pg(61440u) == 1024u); /* 4 MiB headroom */
+    assert(mem_sim64_pressure_pg(63488u) == 512u);  /* 2 MiB headroom */
 
-    /* Simulate closed-loop 64MB SIM trigger: est_rel_kb = 63488 KiB -> sim_pg = 512 < 1024 -> shrink_sync_v2 reclaims 2 MiB */
+    /* Verify Ring-0 OXOS MM v2 direct reclaim helper still responds to explicit deficit */
     uint32_t sim_pg = mem_sim64_pressure_pg(63488u);
-    assert(sim_pg < MEM_TRIM_FLOOR_PG);
-    uint32_t deficit = MEM_TRIM_FLOOR_PG - sim_pg;
+    assert(sim_pg == 512u);
+    uint32_t deficit = 1024u - sim_pg;
     uint32_t reclaimed = mem_shrink_sync_v2(deficit << 12, OXOS_MM_PRIO_DYNRES);
     assert(reclaimed >= (deficit << 12));
 
