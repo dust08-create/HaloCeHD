@@ -1,22 +1,25 @@
-/* flare.c - zero-stall batched NV2A lens flare visibility (#1213, module: fx).
+/* flare.c - zero-stall batched NV2A lens flare visibility (#1213, #1459, module: fx).
  *
  * #included by src/occ.c after src/gpu_own.c (inside #pragma GCC optimize("Os")).
  * Replaces stock Halo CE's synchronous per-flare spin-wait (0x60460 -> 0x63460) and
  * per-flare CDevice_KickOff() spam (0x62240 -> 0x63C00 -> 0x181C30) with:
  *   1. 3-bank NV2A visibility report ring (3 x 340 = 1,020 <= 1,024 slots in 0x000..0x3FF),
  *      allocated lazily via L1 mem_acquire (flr_ring, FIXED 12 KB, MEM_LIFE_PERM, 0xF101).
- *   2. Non-blocking oldest-first FIFO drain in flr_update() (replaces 0x60460 @0x80225):
- *      checks gown_landed(bank.last_entry) once per pending bank; never spin-waits, never
- *      snaps *pb to 0 on late reads, and writes directly to each flare's persistent target
- *      byte *pb (zero queue-index bleed-through).
- *   3. Batched issue in flr_batch_begin() / flr_test_c() / flr_batch_end() (wrapping 0x60560
- *      inside GM_FLR and replacing 0x62240 @0x60683): optional conservative occ_zb / Hi-Z
- *      pre-cull skips GPU queries + sun_glow_draw for behind-wall flares (dynamic characters,
- *      vehicles, and player weapons still occlude flares pixel-accurately via the batched
- *      NV2A query against Halo's full-res GPU Z-buffer), EndVis emits GET_REPORT without
- *      KickOff, and flr_batch_end() executes one push_kick() per window.
+ *   2. Non-blocking oldest-first FIFO drain in flr_update() (entered via flr_update_entry
+ *      @0x80226): fast-rejects on bk->last_entry then verifies gown_landed(r->entry) on EVERY
+ *      GPU entry in the bank before reading any e[2] (preventing stale-zero readback across
+ *      multi-page 3-bank slot rotation on camera pan); never spin-waits, never snaps *pb to 0
+ *      on late reads, and writes directly to each flare's persistent target byte *pb.
+ *   3. Batched issue in flr_issue_entry() / flr_test_entry / flr_test_c() (wrapping 0x60560
+ *      inside GM_FLR and replacing 0x62240 @0x60684): optional conservative occ_zb / Hi-Z
+ *      pre-cull skips GPU queries + sun_glow_draw for behind-wall flares; GPU quads match
+ *      stock 0x63C00 floor() bounds and half>=1.0f clamping, arm gown_report(slot) after
+ *      D3D_End (matching 0x181C30), bracket ZPASS_COUNT_ENABLE=0 + GET_REPORT with NV097
+ *      WAIT_FOR_IDLE (0x0110) so batched back-to-back queries drain Z-ROP fragments and retire
+ *      GET_REPORT cleanly without per-flare KickOff, and execute one push_kick() per window.
  *
- * Pentium III safe (MMX + SSE1 only); flr_update / flr_batch_{begin,end} are no-sse,no-mmx.
+ * Pentium III safe (MMX + SSE1 only); flr_update_entry / flr_issue_entry / flr_update /
+ * flr_batch_{begin,end} are no-sse,no-mmx; flr_test_entry preserves xmm0..7 on the stack.
  */
 #ifndef H7_FLARE_HOSTTEST
 #include "helpers.h"
@@ -58,7 +61,7 @@ _Static_assert(FLR_BANKS * FLR_BANK_SLOTS * sizeof(struct flr_rec) <= FLR_CONTRA
 #endif
 
 struct flr_bank {
-    flr_rep_t last_entry;                           /* NV2A report VA of last GPU query in this bank (FIFO fence) */
+    flr_rep_t last_entry;                           /* NV2A report VA of last GPU query in this bank (fast-reject fence) */
     u16       count;                                /* total recorded entries (GPU + Hi-Z/off-screen) */
     u16       gpu_n;                                /* NV2A visibility slots consumed in this bank (0..FLR_BANK_SLOTS) */
     u8        state;                                /* FLR_BK_FREE / FLR_BK_OPEN / FLR_BK_PENDING */
@@ -72,7 +75,7 @@ u32 flr_hiz_on   = 1u;                              /* 1 = conservative occ_zb /
 
 /* Lightweight diagnostic counters (read via xbx peek) */
 u32 flr_st_tested, flr_st_gpu, flr_st_hiz, flr_st_drained;
-u32 flr_bank_busy, flr_overflow, flr_emit_fail, flr_map_flushes;
+u32 flr_bank_busy, flr_overflow, flr_emit_fail, flr_map_flushes, flr_partial_wait;
 
 static struct flr_rec  *flr_ring;
 static mem_handle_t     flr_h_ring;
@@ -176,6 +179,23 @@ FLR_NOSSE static void flr_check_mapgen(void)
     if (flr_open_bank >= 0) flr_seal_open(); /* keep in-flight NV2A slots pinned until landed; stale=1 suppresses *pb writes */
 }
 
+/* #1459: fast-reject on bk->last_entry, then verify EVERY GPU report entry in bank b has
+ * landed (e[3] != 0xFFFFFFFF) before reading any e[2] or freeing the bank's NV2A slots.
+ * Prevents reading stale e[2]==0 from 3 frames prior when camera pan shifts slot indices
+ * across multi-page 3-bank rotations. */
+FLR_NOSSE static u32 flr_bank_ready(const struct flr_bank *bk, const struct flr_rec *recs)
+{
+    u32 j, ready = 1u;
+    if (bk->gpu_n == 0u) return 1u;
+    if (!gown_landed(bk->last_entry)) return 0u;
+    for (j = 0u; recs && j < (u32)bk->count; j++) {
+        flr_rep_t e = recs[j].entry;
+        ready &= (u32)(!e || gown_landed(e));
+    }
+    flr_partial_wait += ready ^ 1u;
+    return ready;
+}
+
 /* Non-blocking oldest-first FIFO drain: preserves strict temporal ordering on *pb.
  * Stops at the first unlanded bank so newer Hi-Z/GPU banks never overtake older in-flight GPU queries. */
 FLR_NOSSE static void flr_drain_ready(void)
@@ -183,9 +203,10 @@ FLR_NOSSE static void flr_drain_ready(void)
     while (flr_pending_n > 0u) {
         u32 b = flr_rd;
         struct flr_bank *bk = &flr_bk[b];
-        if (bk->gpu_n > 0u && !gown_landed(bk->last_entry)) break;
-        if (!bk->stale && flr_ring) {
-            const struct flr_rec *recs = flr_ring + b * FLR_BANK_SLOTS;
+        const struct flr_rec *recs = flr_ring ? (flr_ring + b * FLR_BANK_SLOTS) : (const struct flr_rec *)0;
+        if (!flr_bank_ready(bk, recs)) break;
+        __asm__ volatile("" ::: "memory");          /* do not hoist e[2] reads above per-entry e[3] landing checks */
+        if (!bk->stale && recs) {
             u32 j;
             for (j = 0u; j < (u32)bk->count; j++) {
                 const struct flr_rec *r = &recs[j];
@@ -204,7 +225,7 @@ FLR_NOSSE static void flr_drain_ready(void)
     }
 }
 
-/* Hook for 0x060460 @0x080225 (rasterizer_frame_begin): pure integer (no occ_xsave needed). */
+/* Hook body for 0x060460 @0x080225 (rasterizer_frame_begin): pure integer (no occ_xsave needed). */
 FLR_NOSSE void flr_update(void)
 {
     flr_check_mapgen();
@@ -213,14 +234,14 @@ FLR_NOSSE void flr_update(void)
     FLR_QUEUE_N = 0; /* stock 0x60460 resets the per-frame flare queue count */
 }
 
-/* Hook before 0x060560 inside GM_FLR (flr_issue_wrap): pure integer. */
+/* Hook before 0x060560 inside GM_FLR (flr_issue_entry): pure integer. */
 FLR_NOSSE void flr_batch_begin(void)
 {
     flr_batch_emitted = 0u;
     flr_check_mapgen();
-    if (flr_open_bank >= 0) return; /* split-screen / multi-window: keep appending to this frame's bank */
     flr_ring_ensure();
-    flr_drain_ready();              /* reclaim any bank that landed since rasterizer_frame_begin */
+    flr_drain_ready();              /* reclaim any bank that landed since rasterizer_frame_begin (even after mirror pass) */
+    if (flr_open_bank >= 0) return; /* split-screen / multi-window: keep appending to this frame's bank */
     if (flr_pending_n >= FLR_BANKS || flr_bk[flr_wr].state != (u8)FLR_BK_FREE) {
         flr_bank_busy++;            /* GPU >2 full frames behind: leave *pb smoothly untouched */
         return;
@@ -233,7 +254,7 @@ FLR_NOSSE void flr_batch_begin(void)
     flr_open_bank = (s32)flr_wr;
 }
 
-/* Hook after 0x060560 inside GM_FLR (flr_issue_wrap): one push_kick() for the whole window batch. */
+/* Hook after 0x060560 inside GM_FLR (flr_issue_entry): one push_kick() for the whole window batch. */
 FLR_NOSSE void flr_batch_end(void)
 {
     if (flr_batch_emitted > 0u) {
@@ -243,6 +264,21 @@ FLR_NOSSE void flr_batch_end(void)
 }
 
 #ifndef H7_FLARE_HOSTTEST
+/* #1459: C entry points migrated out of src/asm/40_gpu_timing.asm (flr_update_hook / flr_issue_wrap). */
+FLR_NOSSE void flr_update_entry(void)
+{
+    uintptr_t fn = flr_async_on ? (uintptr_t)flr_update : 0x00060460u;
+    ((void (*)(void))fn)();
+}
+
+FLR_NOSSE void flr_issue_entry(void)
+{
+    u32 on = flr_async_on;
+    if (on) flr_batch_begin();
+    ((void (*)(void))0x00060560u)();
+    if (on) flr_batch_end();
+}
+
 /* Stock 0x637A0 (q_flare_project): EDX = pos, stdcall (float radius, float ctr[3], float half[2]), ret 12.
  * Uses an explicit args[] pointer so pushl operands are never %esp-relative under -fomit-frame-pointer. */
 static __attribute__((noinline)) u32 flr_project(const float *pos, float radius, float ctr[3], float half[2])
@@ -278,16 +314,20 @@ static inline void flr_viewport(s32 *vx, s32 *vy, s32 *vw, s32 *vh)
     }
     *vx = 0; *vy = 0; *vw = (s32)g_res_W; *vh = (s32)g_res_H;
 }
+#endif
 
-/* Emit BeginVis + screen quad (D3D8 Begin/SetVertexData4f/End) + EndVis_NoKick (NO per-flare KickOff). */
+/* Emit BeginVis + screen quad (D3D8 Begin/SetVertexData4f/End) + stock-order gown_report(slot)
+ * + WAIT_FOR_IDLE-bracketed EndVis_NoKick (NO per-flare KickOff).
+ * #1459: Calling gown_report(slot) after FLR_D3D_END matches stock 0x181C30, and bracketing
+ * ZPASS_COUNT_ENABLE=0 + GET_REPORT with NV097 WAIT_FOR_IDLE (0x0110) drains quad fragments
+ * through NV2A Z-ROP before disabling/reading ZPASS_PIXEL_CNT and retires GET_REPORT before
+ * the next batched flare's CLEAR_REPORT_VALUE (0x17C8=1). */
 static flr_rep_t flr_emit_quad(u32 slot, s32 x0, s32 y0, s32 x1, s32 y1, float z)
 {
     flr_rep_t e;
     float fx0, fy0, fx1, fy1;
     if (!gown_rawok()) return 0u;
     gown_begin(GOR_FLR);
-    e = gown_report(slot);
-    if (!e) { gown_end(GOR_FLR, 0u); return 0u; }
     fx0 = (float)x0; fy0 = (float)y0; fx1 = (float)x1; fy1 = (float)y1;
     FLR_BEG_VIS();
     FLR_D3D_BEG(7u);
@@ -296,24 +336,30 @@ static flr_rep_t flr_emit_quad(u32 slot, s32 x0, s32 y0, s32 x1, s32 y1, float z
     FLR_D3D_V4F(0u, fx1, fy1, z, 1.0f);
     FLR_D3D_V4F(0u, fx0, fy1, z, 1.0f);
     FLR_D3D_END();
-    if (push_begin(3)) {
-        PUSH_HDR(0x17CCu, 2u);                          /* ZPASS_COUNT_ENABLE = 0, GET_REPORT */
+    e = gown_report(slot);
+    if (!e) { FLR_END_VIS(slot); gown_end(GOR_FLR, GO_REPORT); return 0u; }
+    if (push_begin(7)) {
+        PUSH_HDR(0x0110u, 1u);                      /* NV097_WAIT_FOR_IDLE: drain Z-ROP into ZPASS_PIXEL_CNT */
+        PUSH_EMIT(0u);
+        PUSH_HDR(0x17CCu, 2u);                      /* ZPASS_COUNT_ENABLE = 0, GET_REPORT */
         PUSH_EMIT(0u);
         PUSH_EMIT((e & 0x02FFFFFFu) | 0x01000000u);
-        if (!push_end()) FLR_END_VIS(slot);             /* fail-safe: never leave ZPASS_COUNT_ENABLE=1 */
+        PUSH_HDR(0x0110u, 1u);                      /* NV097_WAIT_FOR_IDLE: retire GET_REPORT before next CLEAR_REPORT */
+        PUSH_EMIT(0u);
+        if (!push_end()) FLR_END_VIS(slot);         /* fail-safe: never leave ZPASS_COUNT_ENABLE=1 */
     } else {
         FLR_END_VIS(slot);
     }
     gown_end(GOR_FLR, GO_REPORT);
     return e;
 }
-#endif
 
-static inline s32 flr_round_s16(float v)
+/* Exact stock 0x63C00 coordinate clamp + floor(v) (0x19e7b), NOT floor(v + 0.5f). */
+static inline s32 flr_floor_s16(float v)
 {
     if (!(v > -32767.0f)) return -32767;
     if (!(v <  32767.0f)) return  32767;
-    return floori(v + 0.5f);
+    return floori(v);
 }
 
 /* Conservative occ_zb / Hi-Z pre-cull: returns 1 only when the entire flare quad (+1 texel pad)
@@ -358,7 +404,7 @@ static inline void flr_bank_push(u32 b, u8 *pb, flr_rep_t entry, s32 expected)
     }
 }
 
-/* Hook for 0x062240 @0x060683 (called under occ_xsave/occ_xrest from flr_test_hook). */
+/* Hook body for 0x062240 @0x060683 (called from flr_test_entry with xmm0..7 saved on stack). */
 s32 flr_test_c(u32 idx, const float *pos, float radius)
 {
     float ctr[3], half[2], hx, hy;
@@ -373,17 +419,17 @@ s32 flr_test_c(u32 idx, const float *pos, float radius)
     occ_st.flrn++;
 #endif
     pb = FLR_ENTRY_PB_BY_IDX(idx);
-    if (!flr_project(pos, radius, ctr, half) || !(ctr[2] >= 0.0f && half[0] >= 0.0f && half[1] >= 0.0f)) {
+    if (!flr_project(pos, radius, ctr, half) || !(ctr[2] >= 0.0f)) {
         if (flr_open_bank >= 0 && flr_bk[(u32)flr_open_bank].count < (u16)FLR_BANK_SLOTS)
             flr_bank_push((u32)flr_open_bank, pb, (flr_rep_t)0, 0);
         return 0;
     }
-    hx = half[0] > 1.0f ? half[0] : 1.0f;
-    hy = half[1] > 1.0f ? half[1] : 1.0f;
-    x0 = flr_round_s16(ctr[0] - hx);
-    y0 = flr_round_s16(ctr[1] - hy);
-    x1 = flr_round_s16(ctr[0] + hx);
-    y1 = flr_round_s16(ctr[1] + hy);
+    hx = (half[0] >= 1.0f) ? half[0] : 1.0f;
+    hy = (half[1] >= 1.0f) ? half[1] : 1.0f;
+    x0 = flr_floor_s16(ctr[0] - hx);
+    y0 = flr_floor_s16(ctr[1] - hy);
+    x1 = flr_floor_s16(ctr[0] + hx);
+    y1 = flr_floor_s16(ctr[1] + hy);
     expected = (x1 - x0) * (y1 - y0);
     if (expected <= 0) {
         if (flr_open_bank >= 0 && flr_bk[(u32)flr_open_bank].count < (u16)FLR_BANK_SLOTS)
@@ -423,4 +469,47 @@ s32 flr_test_c(u32 idx, const float *pos, float radius)
 
 #ifndef H7_FLARE_HOSTTEST
 #pragma GCC pop_options
+
+/* #1459: minimal ABI trampoline migrated out of src/asm/40_gpu_timing.asm (was flr_test_hook).
+ * Replaces CALL 0x062240 @0x060683 inside 0x060560:
+ *   Custom ABI: EAX = idx, EDX = const float *pos, [esp+4] = float radius (stdcall: ret 4).
+ *   Returns EAX = s32 expected_area; preserves EBX/ESI/EDI/EBP/ECX/EDX and xmm0..7 on stack (0 B BSS). */
+__asm__(
+    ".text\n"
+    ".globl flr_test_entry\n"
+    "flr_test_entry:\n"
+    "    cmpl  $0, flr_async_on\n"
+    "    jne   1f\n"
+    "    jmp   0x00062240\n"
+    "1:\n"
+    "    pushl %ecx\n"
+    "    pushl %edx\n"
+    "    subl  $128, %esp\n"
+    "    movups %xmm0,   0(%esp)\n"
+    "    movups %xmm1,  16(%esp)\n"
+    "    movups %xmm2,  32(%esp)\n"
+    "    movups %xmm3,  48(%esp)\n"
+    "    movups %xmm4,  64(%esp)\n"
+    "    movups %xmm5,  80(%esp)\n"
+    "    movups %xmm6,  96(%esp)\n"
+    "    movups %xmm7, 112(%esp)\n"
+    "    cld\n"
+    "    pushl 140(%esp)\n"
+    "    pushl %edx\n"
+    "    pushl %eax\n"
+    "    call  flr_test_c\n"
+    "    addl  $12, %esp\n"
+    "    movups   0(%esp), %xmm0\n"
+    "    movups  16(%esp), %xmm1\n"
+    "    movups  32(%esp), %xmm2\n"
+    "    movups  48(%esp), %xmm3\n"
+    "    movups  64(%esp), %xmm4\n"
+    "    movups  80(%esp), %xmm5\n"
+    "    movups  96(%esp), %xmm6\n"
+    "    movups 112(%esp), %xmm7\n"
+    "    addl  $128, %esp\n"
+    "    popl  %edx\n"
+    "    popl  %ecx\n"
+    "    ret   $4\n"
+);
 #endif
