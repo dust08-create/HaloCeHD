@@ -369,3 +369,16 @@ func TestBBMemoryR1ToR5(t *testing.T) {
 		t.Fatalf("expected 0 findings with mem-nodisk-ok nd, got %v", f)
 	}
 }
+
+func TestBBMemFakeNeedRepoWide(t *testing.T) {
+	files := sxStrMap{
+		"src/occ_level.c":   "void f(void){ mem_need(&occ_h_rbc, occ_h_rbc.granted_bytes); }\n",
+		"src/occ_scenery.c": "void g(void){ mem_need(&sc_h_dch, occ_dch_live_need(dch_frame_seen)); }\n",
+		"src/comment.c":     "/* mem_need(&h, h.granted_bytes); */\nvoid h(void){ mem_need(&h, live_cnt); }\n",
+		"src/memory.c":      "void m(void){ mem_need(&h, h.granted_bytes); }\n",
+	}
+	got := judgeBBMemFakeNeed(files)
+	if len(got) != 1 || got[0].File != "src/occ_level.c" || got[0].Rule != "bb-memory/fake-need" {
+		t.Fatalf("expected single repo-wide fake-need finding on src/occ_level.c, got %+v", got)
+	}
+}
