@@ -355,8 +355,8 @@ static void GM_ATTR __attribute__((noinline)) gm_emit_slot(const struct gm_ctx *
 static void GM_ATTR __attribute__((noinline)) gm_stamp_aux(
     const struct gm_ctx *c, u32 req, u32 slot, u8 *iss, u8 clr_mask, u8 set_bit, u32 *tsc, u32 *wts)
 {
-    if (*c->g_gmark == 0u)
-        return;
+    if (*c->g_gmark <= 1u)
+        return; /* #1455: aux mid-frame stamps only when g_gmark>=2 (pstats/diag) */
     if ((c->gm_sets[*c->g_gm_sel] & req) != req)
         return;
     if (GM_IN_DRAW(c)) {
@@ -448,7 +448,8 @@ void GM_ATTR lsky_gmark_c(const struct gm_ctx *c)
     u32 set = *c->g_gm_set;
 #ifdef TELEM
     tl_dc_phase = c->gm_sky;
-    gm_sub_step(c, c->gm_sky);
+    if (*c->g_gmark > 1u)
+        gm_sub_step(c, c->gm_sky);
 #endif
     gm_stamp_aux(c, (1u << c->gm_sky) | (1u << GM_BSP1_IDX) | (1u << GM_FLR_IDX),
                  GM_LSKY_SLOT0 + set, &gm_lsky_iss[set], 0u, 1u,
