@@ -147,7 +147,8 @@ int main(void)
     eq("boot_used_zero", mem_stat_current()->used_bytes, 0u);
     eq("boot_scratch_zero", g_ui_scratch, 0u);
     eq("contract_min_zero", k_ui_scratch_c.req.min_bytes, 0u);
-    eq("contract_stepped", k_ui_scratch_c.profile, (u32)MEM_PROFILE_STEPPED);
+    eq("contract_continuous", k_ui_scratch_c.profile, (u32)MEM_PROFILE_CONTINUOUS);
+    eq("contract_step_zero", k_ui_scratch_c.step_bytes, 0u);
 
     /* 2. Menu <-> gameplay cycles exercising REAL ui_inject() + ui_scratch_acquire() + ui_scratch_release() */
     for (cycle = 0u; cycle < 3u; cycle++) {
@@ -288,8 +289,8 @@ func TestUiScratchLifecycleZeroGameplayAndContract(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read mem_contracts.tsv: %v", err)
 	}
-	if !strings.Contains(string(conB), "ui_scratch\tsrc/ui_inject.c\tSTEPPED\t0\t256\t256\tNONE\t0") {
-		t.Fatalf("mem_contracts.tsv missing STEPPED 0->256KB ui_scratch contract row")
+	if !strings.Contains(string(conB), "ui_scratch\tsrc/ui_inject.c\tCONTINUOUS\t0\t256\t256\tNONE\t0") {
+		t.Fatalf("mem_contracts.tsv missing CONTINUOUS 0->256KB ui_scratch contract row")
 	}
 
 	tmp := t.TempDir()

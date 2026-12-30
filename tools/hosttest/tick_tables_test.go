@@ -114,16 +114,23 @@ int main(void)
         struct mem_slot *sl = mem_slot_find(tick_h_tbl.id);
         check("slot_found", sl != 0);
         if (sl) {
+            check("slot_continuous", sl->profile == (u8)MEM_PROFILE_CONTINUOUS && sl->step_b == 0u);
             sl->flags |= MEM_FL_SHRINK;
             sl->want_size = 0u;
         }
         check("shrink_drops_nmx", tick_tables_ensure() == 0);
-        check("shrink_nmx_null", nmx_t == 0 && nmx_fck == 0 && nmx_nn == 0);
+        check("shrink_nmx_null", nmx_t == 0 && nmx_fck == 0 && nmx_nn == 0 && tick_h_tbl.base_addr == 0u);
     }
 
-    /* 4. Re-grow back to 44 KiB when pressure clears */
+    /* 4. Re-grow back to 44 KiB when pressure clears, then test direct mem_frame_tick pressure shrink -> 0 B */
     check("regrow_nmx", tick_tables_ensure() == 1);
     check("regrow_live", nmx_t != 0 && tick_h_tbl.granted_bytes == TICK_NMX_BYTES);
+    mem_press_latch = 4u;
+    mem_frame_tick(); /* frame of mem_need: keeps 44 KiB, resets frame_used = 0 */
+    mem_frame_tick(); /* next frame under pressure with frame_used == 0: drops 44 KiB -> 0 B */
+    check("press_tick_drops_to_zero", tick_h_tbl.granted_bytes == 0u && tick_h_tbl.base_addr == 0u && nmx_t == 0);
+    mem_press_latch = 0u;
+    check("press_regrow_nmx", tick_tables_ensure() == 1 && tick_h_tbl.granted_bytes == TICK_NMX_BYTES && nmx_t != 0);
 
     /* 5. mem_map_end() auto-releases MEM_LIFE_MAP client to 0 B */
     check("map_end_swept", mem_map_end() >= 1u);

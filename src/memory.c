@@ -496,6 +496,7 @@ static u32 mem_span_alloc(u8 zone, u32 bytes, u32 align, u32 low64, u32 map_only
 {
     u32 i, pass, best_sz = 0xFFFFFFFFu;
     int best = -1;
+    if (!bytes) return 0;
     if (align < MEM_DEF_ALIGN) align = MEM_DEF_ALIGN;
     for (pass = 0u; pass < 2u && best < 0; pass++) {
         for (i = 0; i < MEM_MAX_SPANS; i++) {
@@ -894,6 +895,7 @@ static uint32_t mem_resize(mem_handle_t *h, uint32_t new_target_bytes)
     if (!sp) return (uint32_t)MEM_ST_REFUSED;
     if (want < sl->size) {
         if (!mem_shrink_tail_now(sl, sp, want)) return (uint32_t)MEM_ST_DEGRADED;
+        h->base_addr = sl->base;
         sl->flags &= (u8)~MEM_FL_SHRINK; sl->want_size = 0;
     } else {
         u32 add = want - sl->size, end = sl->base + sl->size;

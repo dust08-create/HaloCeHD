@@ -132,6 +132,8 @@ int main(void)
     sl = mem_slot_find(se_mm_exts[0].h.id);
     chk("cpu_slot_found", sl != 0);
     if (sl) {
+        eq("cpu_continuous", sl->profile, (u32)MEM_PROFILE_CONTINUOUS);
+        eq("cpu_step_zero", sl->step_b, 0u);
         sl->flags |= MEM_FL_SHRINK;
         sl->want_size = 128u << 10;
     }
@@ -139,12 +141,15 @@ int main(void)
     eq("cpu_shrunk_to_128k", seam_mm_bytes[0], 128u << 10);
     eq("cpu_handle_shrunk", se_mm_exts[0].h.granted_bytes, 128u << 10);
 
-    /* 5. Transient bake scratch grows 64K -> 320K via mem_ensure() and returns to 0 B on release */
+    /* 5. Transient bake scratch grows continuously (4KB-page elastic) via mem_ensure() and returns to 0 B on release */
     u0 = mem_stat_current()->used_bytes;
+    eq("scr_continuous", k_seam_scr_c.profile, (u32)MEM_PROFILE_CONTINUOUS);
+    eq("scr_step_zero", k_seam_scr_c.step_bytes, 0u);
     scr = se_scratch_acquire(50000u);
     chk("scr_64k_ok", scr != 0u && se_mm_scr_h.granted_bytes == (64u << 10));
     scr = se_scratch_acquire(300000u);
-    chk("scr_320k_ok", scr != 0u && se_mm_scr_h.granted_bytes == (320u << 10));
+    chk("scr_cont_ok", scr != 0u && se_mm_scr_h.granted_bytes >= 300000u &&
+        se_mm_scr_h.granted_bytes <= (320u << 10) && (se_mm_scr_h.granted_bytes & 0xFFFu) == 0u);
     memset((void *)(uintptr_t)scr, 0x3C, 300000u);
     se_scratch_release();
     eq("scr_released_zero", se_mm_scr_h.id, 0u);
@@ -197,9 +202,9 @@ func TestSeamWaveB2RealContractsAndShrink(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, cid := range []string{"seam_cpu\tsrc/seam.c\tSTEPPED\t0\t256\t6144\tZ_LRU\t6144",
-		"seam_gpu_wc\tsrc/seam.c\tSTEPPED\t0\t128\t2048\tNONE\t0",
-		"seam_build_scratch\tsrc/seam.c\tSTEPPED\t0\t64\t2048\tNONE\t0"} {
+	for _, cid := range []string{"seam_cpu\tsrc/seam.c\tCONTINUOUS\t0\t256\t6144\tZ_LRU\t6144",
+		"seam_gpu_wc\tsrc/seam.c\tCONTINUOUS\t0\t128\t2048\tNONE\t0",
+		"seam_build_scratch\tsrc/seam.c\tCONTINUOUS\t0\t64\t2048\tNONE\t0"} {
 		if !strings.Contains(string(ctB), cid) {
 			t.Fatalf("mem_contracts.tsv missing Wave B2 contract prefix %q", cid)
 		}

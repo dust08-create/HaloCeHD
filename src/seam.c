@@ -468,8 +468,8 @@ SE_NI void se_zero32(u32 *d, u32 n) { __asm__ volatile("rep stosl" : "+D"(d), "+
 #define SE_MM_CID_GPU     0x0442u
 #define SE_MM_CPU_MAX_B   (6144u << 10)
 #define SE_MM_GPU_MAX_B   (2048u << 10)
+#define SE_MM_SCR_TGT_B   (64u << 10)
 #define SE_MM_SCR_MAX_B   (2048u << 10)
-#define SE_MM_STEP_B      (64u << 10)
 #define SE_MM_MAX_EXT     16u
 #define SE_MM_MAX_BLK     64u
 
@@ -486,7 +486,7 @@ static const mem_contract_t k_seam_scr_c = {
         .owner_id     = SE_MM_OWN_SCR,
         .align        = 0x1000u,
         .min_bytes    = 0u,
-        .target_bytes = SE_MM_STEP_B,
+        .target_bytes = SE_MM_SCR_TGT_B,
         .max_bytes    = SE_MM_SCR_MAX_B,
         .flags        = 40u,
         .lifetime     = (uint8_t)MEM_LIFE_FRAME,
@@ -494,11 +494,14 @@ static const mem_contract_t k_seam_scr_c = {
         .oom_policy   = (uint8_t)MEM_OOM_REFUSE,
         .reserved     = 0u,
     },
-    .step_bytes = SE_MM_STEP_B,
-    .profile    = (uint8_t)MEM_PROFILE_STEPPED,
+    .step_bytes = 0u,
+    .profile    = (uint8_t)MEM_PROFILE_CONTINUOUS,
     .zone       = (uint8_t)MEM_ZONE_GENERAL,
     .reserved   = 0u,
 };
+MEM_CONTRACT_STATIC_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_FRAME, 0u, SE_MM_SCR_TGT_B, SE_MM_SCR_MAX_B, 0u, 40u);
+MEM_CONTRACT_STATIC_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 0u, 256u << 10, SE_MM_CPU_MAX_B, 0u, 60u | MEM_FLAG_BACK_Z_LRU);
+MEM_CONTRACT_STATIC_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 0u, 128u << 10, SE_MM_GPU_MAX_B, 0u, 70u);
 
 SE_NI u32 se_mm_blk_slot(void)
 {
@@ -537,12 +540,11 @@ SE_NI u32 se_mm_alloc(u32 n, u32 prot)
     for (ei = 0u; ei < SE_MM_MAX_EXT && se_mm_exts[ei].used; ei++) {}
     bi = se_mm_blk_slot();
     if (ei >= SE_MM_MAX_EXT || bi >= SE_MM_MAX_BLK) return 0u;
-    ext_sz = (n + (SE_MM_STEP_B - 1u)) & ~(SE_MM_STEP_B - 1u);
     min_e = wc ? (128u << 10) : (256u << 10);
-    if (ext_sz < min_e) ext_sz = min_e;
+    ext_sz = n < min_e ? min_e : n;
     cap = wc ? SE_MM_GPU_MAX_B : SE_MM_CPU_MAX_B;
     if (seam_mm_bytes[wc] + ext_sz > cap) {
-        ext_sz = (n + (SE_MM_STEP_B - 1u)) & ~(SE_MM_STEP_B - 1u);
+        ext_sz = n;
         if (seam_mm_bytes[wc] + ext_sz > cap) return 0u;
     }
     {
@@ -559,8 +561,8 @@ SE_NI u32 se_mm_alloc(u32 n, u32 prot)
                 .oom_policy   = (uint8_t)MEM_OOM_REFUSE,
                 .reserved     = 0u,
             },
-            .step_bytes = SE_MM_STEP_B,
-            .profile    = (uint8_t)MEM_PROFILE_STEPPED,
+            .step_bytes = 0u,
+            .profile    = (uint8_t)MEM_PROFILE_CONTINUOUS,
             .zone       = (uint8_t)(wc ? MEM_ZONE_LOW_DMA : MEM_ZONE_GENERAL),
             .reserved   = 0u,
         };
@@ -628,7 +630,7 @@ SE_NI void se_mm_free(u32 va)
 /* Transient single-call geometry bake scratch (MEM_LIFE_FRAME, 0 B outside active bake). */
 SE_NI u32 se_scratch_acquire(u32 bytes)
 {
-    u32 need = (bytes + (SE_MM_STEP_B - 1u)) & ~(SE_MM_STEP_B - 1u);
+    u32 need = (bytes + 0xFFFu) & ~0xFFFu;
     if (!need || need > SE_MM_SCR_MAX_B) return 0u;
     if (!se_mm_scr_h.id) {
         if (mem_acquire(&k_seam_scr_c, &se_mm_scr_h) > (u32)MEM_ST_DEGRADED) return 0u;
