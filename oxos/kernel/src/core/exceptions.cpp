@@ -1,6 +1,7 @@
 // Structured exception handling: trap translation, handler dispatch, raise, unwind, stack walks (spec/stock/14).
 #include <core/core.h>
 #include <diagnostics/diagnostics.h>
+#include <memory/memory.h>
 #include <arch/arch.h>
 #include <runtime/runtime.h>
 #include <debugger/debug_port.h>
@@ -83,9 +84,16 @@ static ULONG __cdecl UnwindGuard(PEXCEPTION_RECORD Record, PVOID Frame, PCONTEXT
 static BOOLEAN DispatchException(PEXCEPTION_RECORD Record, PCONTEXT Context) {
     ExceptionsDispatched = ExceptionsDispatched + 1;
     EXCEPTION_REGISTRATION *nested = nullptr; // the highest frame whose handler was running when this one was raised
+    EXCEPTION_REGISTRATION *prev = nullptr;
+    ULONG steps = 0;
     for (EXCEPTION_REGISTRATION *r = ExceptionListHead(); r && r != EXCEPTION_CHAIN_END; r = r->Next) {
-        if (((ULONG)r & 3) || (ULONG)r < 0x10000)
-            break; // corrupt chain
+        if (++steps > 32 || r == prev || ((ULONG)r & 3) || (ULONG)r < 0x10000)
+            break; // corrupt, cyclic, or runaway SEH chain (#1476)
+#ifndef XK_HOST_TEST
+        if (!MmIsAddressValid(r) || !MmIsAddressValid((UCHAR *)r + sizeof(EXCEPTION_REGISTRATION) - 1))
+            break;
+#endif
+        prev = r;
         EXCEPTION_REGISTRATION *dispatcherContext = nullptr;
         ULONG disposition = KiExecuteHandler(Record, r, Context, &dispatcherContext, ExceptionGuard);
         if (r == nested) { // past the frames of the handler this exception was raised in
@@ -223,8 +231,11 @@ extern "C" void KiDispatchTrap(KTRAP_FRAME_XK *Frame) {
         UnexpectedException(vector, Frame->ErrorCode, Frame->Eip); // machine check, reserved vectors
     }
     DispatchDepth = DispatchDepth + 1;
-    if (DispatchDepth > 8)
+    if (DispatchDepth > 8) {
+        WD_SAVE_TRAP_FRAME(Frame);
+        LastExceptionEsp = (ULONG)(&Frame->EFlags + 1);
         KiUnhandled(&record, vector, Frame->ErrorCode);
+    }
     if (Frame->EFlags & 0x200)
         sti(); // handlers run with interrupts as the faulting code had them
 
@@ -254,7 +265,15 @@ extern "C" void KiDispatchTrap(KTRAP_FRAME_XK *Frame) {
                   record.ExceptionInformation[1]);
         XK_SERIAL("    eax %08lx ebx %08lx ecx %08lx edx %08lx esi %08lx edi %08lx ebp %08lx esp %08lx efl %08lx\n", Frame->Eax, Frame->Ebx, Frame->Ecx,
                   Frame->Edx, Frame->Esi, Frame->Edi, Frame->Ebp, context.Esp, Frame->EFlags);
-        [[maybe_unused]] auto code = (const UCHAR *)Frame->Eip;
+        UCHAR code[12] = {};
+#ifndef XK_HOST_TEST
+        for (ULONG i = 0; i < 12u; i++) {
+            ULONG va = Frame->Eip + i;
+            if (va < 0x10000u || va < Frame->Eip || !MmIsAddressValid((PVOID)va))
+                break;
+            code[i] = *(const volatile UCHAR *)va;
+        }
+#endif
         ULONG cr0, cr4;
         __asm__ volatile("mov %%cr0, %0" : "=r"(cr0));
         __asm__ volatile("mov %%cr4, %0" : "=r"(cr4));
@@ -300,9 +319,16 @@ extern "C" [[noreturn]] void KiUnwind(EXCEPTION_REGISTRATION *TargetFrame, PVOID
     }
     Record->ExceptionFlags |= EXCEPTION_UNWINDING | (TargetFrame ? 0 : EXCEPTION_EXIT_UNWIND);
     EXCEPTION_REGISTRATION *r = ExceptionListHead();
+    EXCEPTION_REGISTRATION *prev = nullptr;
+    ULONG steps = 0;
     while (r && r != EXCEPTION_CHAIN_END && r != TargetFrame) {
-        if (((ULONG)r & 3) || (ULONG)r < 0x10000)
+        if (++steps > 32 || r == prev || ((ULONG)r & 3) || (ULONG)r < 0x10000)
             break;
+#ifndef XK_HOST_TEST
+        if (!MmIsAddressValid(r) || !MmIsAddressValid((UCHAR *)r + sizeof(EXCEPTION_REGISTRATION) - 1))
+            break;
+#endif
+        prev = r;
         EXCEPTION_REGISTRATION *dispatcherContext = nullptr;
         ULONG disposition = KiExecuteHandler(Record, r, Context, &dispatcherContext, UnwindGuard);
         if (disposition == ExceptionCollidedUnwind) {

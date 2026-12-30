@@ -737,6 +737,16 @@ static void LaunchTitle(ULONG Reason) {
                 break;
             }
         }
+        ULONG lastStage = (diagnostics::H720H7Rb[0] == WD_RB_MAGIC)
+            ? (diagnostics::H720H7Rb[2] >> 16) : diagnostics::H720WdRb.stage;
+        if (wd_should_fallback_default(wdPath, &diagnostics::H720WdRb, lastStage)) {
+            // #1476 Hole #2: broken scratch XBE failed early or hit max fails -> fall back to default.xbe (keeps H7PK/CRASH.BIN).
+            if (diagnostics::WdFallbackPath(wdPath, sizeof(wdPath), &folder) &&
+                NT_SUCCESS(LoadFromFolder(wdPath, folder, true))) {
+                TitleLaunched = 3;
+                return;
+            }
+        }
         status = LoadFromFolder(wdPath, folder, true);
         if (NT_SUCCESS(status)) {
             TitleLaunched = 3;

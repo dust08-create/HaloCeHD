@@ -127,6 +127,7 @@ type CrashDump struct {
 	Crumbs   []Crumb    `json:"crumbs"`
 	Stack    xus        `json:"stack_valid_words"`
 	Watchdog [3]uint32  `json:"wd_last_kick_deadline_period_ms"`
+	EipBytes []byte     `json:"eip_bytes,omitempty"`
 }
 
 var regNames = xsplit("eax|ebx|ecx|edx|esi|edi|ebp|esp|eip|eflags", "|")
@@ -171,6 +172,12 @@ func decodeCrashDump(b xbs) (d CrashDump, err error) {
 			d.Stack = append(d.Stack, le32(b, 0x1D0+4*i))
 		}
 	}
+	if n := int(b[0x2EC]); n > 0 {
+		if n > 16 {
+			n = 16
+		}
+		d.EipBytes = append([]byte(nil), b[0x2DC:0x2DC+n]...)
+	}
 	return
 }
 
@@ -196,6 +203,13 @@ func (d CrashDump) text() string {
 	}
 	w := d.Watchdog
 	s += xsp("\nwatchdog last_kick=%d deadline=%d period=%d ms\n", w[0], w[1], w[2])
+	if len(d.EipBytes) > 0 {
+		s += xsp("eip_bytes[%d]", len(d.EipBytes))
+		for _, v := range d.EipBytes {
+			s += xsp(" %02x", v)
+		}
+		s += "\n"
+	}
 	for i, cr := range d.Crumbs {
 		s += xsp("crumb %d: %d ms stage %d flags 0x%x arg0 0x%x arg1 0x%x\n", i, cr.MS, cr.Stage, cr.Flags, cr.Arg0, cr.Arg1)
 	}

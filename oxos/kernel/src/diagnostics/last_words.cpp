@@ -122,8 +122,11 @@ bool WdFallbackPath(char *Out, ULONG Cap, ULONG *FolderLen) {
 
 void WdArmForTitle() {
     wd_rb_boot_enter(&H720WdRb, WD_FLAG_ARMED);
-    if (H720WdHb.magic == WD_HB_MAGIC && H720WdHb.version == WD_HB_VERSION)
-        H720WdHb.mode = (wd_u8)(H720WdHb.mode | WD_HB_MODE_RECOVER);
+    ULONG flags = save_flags_cli();
+    // #1476 Hole #1: arm H7HB immediately with 12 s LOAD limit before CallTitleEntry()
+    // and clear stale WD_HB_F_LATCHED (WdBuildFullPacket already saved prior hang in H7PK).
+    WdHbArmEarly(&H720WdHb, KeTickCount, (wd_u32)(ULONG)KeGetCurrentThread(), 1);
+    restore_flags(flags);
 }
 
 void WdSetStage(ULONG Stage) {
@@ -280,6 +283,17 @@ static void WdBuildFullPacket(ULONG Cause, ULONG Code, const WdFaultRegs *R, ULO
     }
     memcpy(rec + 0x0C8, &smask, 8);
 
+    // #1473 / #1476: page-present-checked 16-byte faulting EIP opcode capture (H7CR 0x2DC..0x2EC).
+    UCHAR eipLen = 0;
+    for (ULONG i = 0; i < 16u; i++) {
+        ULONG va = R->Eip + i;
+        if (va < 0x10000u || va < R->Eip || !MmIsAddressValid((PVOID)va))
+            break;
+        rec[0x2DC + i] = *(const volatile UCHAR *)va;
+        eipLen++;
+    }
+    rec[0x2EC] = eipLen;
+
     // Trailer H7CP (ext 0x000..0x1FF): live map_name, build_tag mirror, cam, bsp, gov, ft_last
     if (hasCtx && gctx.map_va && WdReadable(gctx.map_va, 32)) {
         const char *m = (const char *)gctx.map_va;
@@ -376,6 +390,8 @@ static void WdBuildFullPacket(ULONG Cause, ULONG Code, const WdFaultRegs *R, ULO
         epTicks = *(const volatile wd_u32 *)WD_EP_MMIO_TICKS & 0x00FFFFFFu;
         haveEpFault = true;
     }
+    if (H720WdRb.stage <= WD_STAGE_GAME_INIT && H720WdHb.magic == WD_HB_MAGIC && H720WdHb.beat > 1u)
+        wd_rb_set_stage(&H720WdRb, (wd_u8)WD_STAGE_MENU); // title already reached Present loop; reseal CRC before record_fault (#1476)
     wd_rb_record_fault(&H720WdRb, (wd_u8)Cause, Code, local.Eip, local.Esp, Cr2, Extra);
     if (haveEpFault)
         wd_rb_store_ep_fault(&H720WdRb, epFlag, epSeq, epTicks);

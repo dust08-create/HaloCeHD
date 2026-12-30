@@ -185,6 +185,24 @@ int main(void)
     expect_u32("sat stays 255", rb.fails, 255u);
     expect_u32("sat mode", rb.mode, WD_MODE_RECOVERY_SHELL);
 
+    /* #1476 Hole #2: scratch XBE fallback policy (never crash-loop broken scratch XBEs) */
+    expect_u32("is_def back",  (wd_u32)wd_path_is_default_xbe("\\Device\\Harddisk0\\Partition1\\Games\\Halo\\default.xbe"), 1u);
+    expect_u32("is_def semi",  (wd_u32)wd_path_is_default_xbe("\\Device\\Harddisk0\\Partition1\\Games\\Halo;DEFAULT.XBE"), 1u);
+    expect_u32("is_def scr",   (wd_u32)wd_path_is_default_xbe("\\Device\\Harddisk0\\Partition1\\Games\\Halo\\h720dev\\xbx\\p55w5bdev.xbe"), 0u);
+    expect_u32("is_def empty", (wd_u32)wd_path_is_default_xbe(""), 0u);
+
+    wd_rb_init(&rb);
+    wd_rb_boot_enter(&rb, WD_FLAG_ARMED);
+    expect_u32("fb healthy scratch", (wd_u32)wd_should_fallback_default("\\Games\\Halo\\h720dev\\xbx\\p55.xbe", &rb, WD_STAGE_GAME_INIT), 0u);
+    wd_rb_record_fault(&rb, WD_CAUSE_HANG, WD_HB_BUGCHECK, 0x3b5000u, 0u, 12000u, 0u);
+    expect_u32("fb early scratch", (wd_u32)wd_should_fallback_default("\\Games\\Halo\\h720dev\\xbx\\p55.xbe", &rb, WD_STAGE_GAME_INIT), 1u);
+    expect_u32("fb early default", (wd_u32)wd_should_fallback_default("\\Games\\Halo\\default.xbe", &rb, WD_STAGE_GAME_INIT), 0u);
+    expect_u32("fb ingame1 scratch", (wd_u32)wd_should_fallback_default("\\Games\\Halo\\h720dev\\xbx\\p1004.xbe", &rb, WD_STAGE_IN_GAME), 0u);
+    wd_rb_record_fault(&rb, WD_CAUSE_EXC, 14u, 0x493e6u, 0u, 0x34u, 0u);
+    wd_rb_record_fault(&rb, WD_CAUSE_EXC, 14u, 0x493e6u, 0u, 0x34u, 0u);
+    expect_u32("fb maxfails scratch", (wd_u32)wd_should_fallback_default("\\Games\\Halo\\h720dev\\xbx\\p1004.xbe", &rb, WD_STAGE_IN_GAME), 1u);
+    expect_u32("fb maxfails default", (wd_u32)wd_should_fallback_default("\\Games\\Halo\\default.xbe", &rb, WD_STAGE_IN_GAME), 0u);
+
     puts(fails ? "FAILURES" : "ok");
     return fails != 0;
 }

@@ -101,6 +101,18 @@ void BootMarkWatchdog(ULONG Eip, UCHAR Irql, [[maybe_unused]] bool Idle) {
                 hardware::chipset::WriteCmos(0x72, now >> 12 > 255 ? 255 : (UCHAR)(now >> 12));
             }
         }
+#if H720_PROBE1 && H720_WATCHDOG
+        else if (TitleRunning && now < 4096u && !(now & 0xFFu)) {
+            // #1476 Hole #3b: sub-4 s early-boot EIP trace every 256 ms in Cerbios-safe CMOS 0x68..0x6C.
+            if (hardware::chipset::ReadCmos(0x70) != 'T')
+                TitleRunning = FALSE;
+            else {
+                for (int i = 0; i < 4; i++)
+                    hardware::chipset::WriteCmos((UCHAR)(0x68 + i), (UCHAR)(Eip >> (8 * i)));
+                hardware::chipset::WriteCmos(0x6C, (UCHAR)((now >> 8) & 0xFFu));
+            }
+        }
+#endif
         return;
     }
     if (now - LastMarkTick < 3000)
@@ -111,6 +123,13 @@ void BootMarkWatchdog(ULONG Eip, UCHAR Irql, [[maybe_unused]] bool Idle) {
     hardware::chipset::WriteCmos(0x7C, Irql);
     ULONG s = (now - LastMarkTick) / 1000;
     hardware::chipset::WriteCmos(0x7D, (UCHAR)(s > 255 ? 255 : s));
+#if H720_PROBE1 && H720_WATCHDOG && !defined(XK_HOST_TEST)
+    if (now - LastMarkTick >= 10000u) {
+        // #1476 Hole #3a: recover automatically if OXOS boot or title shutdown stalls >= 10 s with IRQs alive.
+        WdNoteColdReset('W', LastStep, Eip);
+        KiQuickReboot();
+    }
+#endif
 }
 
 #if H720_PROBE1
@@ -161,6 +180,7 @@ void BootMarksDone() {
     hardware::chipset::WriteCmos(0x72, 0);
 #if H720_PROBE1 && H720_WATCHDOG
     hardware::chipset::WriteCmos(0x60, 0);
+    hardware::chipset::WriteCmos(0x6C, 0);
 #endif
     hardware::chipset::WriteCmos(0x70, 'T');
     TitleRunning = TRUE;
@@ -298,6 +318,17 @@ void TakePreviousBootMarks() {
             b.HungIdle = HangUnpackIdle(at);
             b.HungSamples = b.HungRun > 3 ? 3 : b.HungRun;
         }
+#if H720_WATCHDOG
+        else {
+            UCHAR earlyTicks = hardware::chipset::ReadCmos(0x6C);
+            if (earlyTicks) {
+                b.HungEip[0] = Cmos32(0x68);
+                b.HungSamples = 1;
+                b.HungPad = earlyTicks; // 256 ms ticks before < 4 s lockup (#1476)
+                hardware::chipset::WriteCmos(0x6C, 0);
+            }
+        }
+#endif
 #endif
     }
     if (last == 'P' || last == 'X' || last == 'Y' || last == 'B')
@@ -305,9 +336,9 @@ void TakePreviousBootMarks() {
     else
         b.CleanSince++;
 #if H720_PROBE1 && H720_WATCHDOG
-    { // Capture Cerbios-safe cold-reset / trap reason from CMOS 0x61..0x67 (#763).
+    { // Capture Cerbios-safe cold-reset / trap reason from CMOS 0x61..0x67 (#763 / #1476).
         UCHAR cr = hardware::chipset::ReadCmos(0x61);
-        if (cr == 'E' || cr == 'F' || cr == 'S' || cr == 'G' || cr == 'R' || cr == 'P') {
+        if (cr == 'E' || cr == 'F' || cr == 'S' || cr == 'G' || cr == 'R' || cr == 'P' || cr == 'W') {
             H720_HANG_RECORD r = {};
             r.Seq = b.BootSeq;
             r.Kind = cr;
