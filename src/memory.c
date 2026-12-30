@@ -1705,7 +1705,7 @@ static void mem_drill_run(void)
         ok += (u32)(cb_cnt >= 2u);
         /* 12. #1367 / #1418 mem_record_oom drill (dev-only: must not call release fb_pool_alloc) */
         {
-            mem_record_oom(4096u, 4096u, 0xD7u, 0u);
+            mem_record_oom(4096u, 4096u, 0xD7u, 0u, 1u);
             ok += 1u;
         }
         /* 13. #1380 OXOS MM v2 bridge drill (noop fallback + real ordinal 453 re-attach) */
