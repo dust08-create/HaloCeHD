@@ -420,6 +420,7 @@ GO_GR void gown_res_end(u32 did_reset)
     if (did_reset) m |= 1u << GOG_SURF;
 #ifdef TELEM
     if (gown_chk) { u32 k; for (k = 0; k < 4u; k++) if (GC_D(0xBA0 + 4u * k)) gown_ckf(GOK_TEX, GOR_RES, k, GC_D(0xBA0 + 4u * k), 0, GC_D(0)); }
+    gown_fput = GC_D(0); /* res_switch resets/wraps pushbuffer: resync frame scan start (#1481) */
 #endif
     if (*(volatile u32 *)0x18F598u != gown_res_ms) m |= 1u << GOG_AA;
     gown_bump(m);
@@ -434,6 +435,7 @@ u32 gown_ring[32][4] __attribute__((aligned(4))), gown_ri;            /* region,
 u32 gown_dpc[24] __attribute__((aligned(4)));                         /* first ERROR / NOTIFY, plus total event count */
 u32 gown_fatal[24] __attribute__((aligned(4))), gown_fatal_ring[32][4] __attribute__((aligned(4))); /* latest terminal candidate and its ownership history */
 u32 gown_fput, gown_scan_max = 0x40000u;  /* frame scan start (Put at the last Present), word cap per scan */
+static u32 gown_chk_prev, gown_fwraps;    /* #1481: resync on gown_chk 0->2 edge and detect ring laps */
 static u32 gs_open, gs_clip[2], gs_rect[2], gs_surf[3], gs_seen;
 static u32 gown_rt0[2];                   /* dev+0x40C / 0x410 at the open region's begin (GO_KEEPRT) */
 static u32 gown_rth[4];                   /* GO_HOLD: { region, rt, z, frame } of a paused region (its resume takes rt / z as rt0) */
@@ -550,6 +552,7 @@ GO_GR static void gown_scan(u32 region, u32 p, u32 end)
         if ((w & 3u) == 2u || w == 0x00020000u) { gown_ckf(GOK_JUMP, region == GOR_FRAME ? gown_who(p) : region, 0, w, 1, p); break; }
         c = w >> 18 & 0x7FFu; m = w & 0x1FFCu; ni = w & 0x40000000u;
         if (!c) { p += 4u; continue; }
+        if (p < end && p + 4u * (c + 1u) > end) { gown_ck[GOK_TRUNC]++; break; }
         if (!(w >> 13 & 7u))                                          /* subchannel 0 (3D, as D3D) */
             for (i = 0; i < c; i++) gown_meth(region, ni ? m : m + 4u * i, *(volatile const u32 *)(p + 4u + 4u * i), p);
         p += 4u * (c + 1u);
@@ -580,6 +583,7 @@ GO_GR static void gown_region_done(u32 region, u32 cls, u32 put0, u32 put1)
 { DET_SCOPE();   /* (#779: per region end) */
     u32 *e = gown_ring[gown_ri++ & 31u];
     e[0] = region | cls << 16; e[1] = put0; e[2] = put1; e[3] = gown_ck[GOK_FRAMES];
+    if (put1 < put0) gown_fwraps++;
     if (cls & GO_HOLD) { gown_rth[0] = region; gown_rth[1] = gown_rt0[0]; gown_rth[2] = gown_rt0[1]; gown_rth[3] = e[3]; }
     if (!gown_chk) return;
     if ((cls & GO_KEEPRT) && (GC_D(0x40C) != gown_rt0[0] || GC_D(0x410) != gown_rt0[1]))
@@ -600,10 +604,16 @@ u32 gown_cov[4] __attribute__((aligned(4))), gown_cov0[4] __attribute__((aligned
                                            * draws, indices, replayed indices */
 GO_GR void gown_frame(void)
 { DEV_SCOPE();
-    u32 put = GC_D(0), k;
+    u32 put = GC_D(0), k, armed = gown_chk >= 2u, lapped;
     for (k = 0; k < 4u; k++) { gown_cov[k] = pbj_cov[k] - gown_cov0[k]; gown_cov0[k] = pbj_cov[k]; }
     gown_ck[GOK_FRAMES]++;
-    if (gown_chk >= 2u && gown_fput && gown_fput != put) { gs_open = 0; gs_seen = 0; gown_scan(GOR_FRAME, gown_fput, put); }
+    if (armed && gown_chk_prev >= 2u && gown_fput && gown_fput != put) {
+        lapped = gown_fwraps >= 2u || (gown_fwraps == 1u && put >= gown_fput);
+        if (lapped) gown_ck[GOK_TRUNC]++;
+        else { gs_open = 0; gs_seen = 0; gown_scan(GOR_FRAME, gown_fput, put); }
+    }
+    gown_fwraps = 0u;
+    gown_chk_prev = gown_chk;
     gown_fput = put;
 }
 
