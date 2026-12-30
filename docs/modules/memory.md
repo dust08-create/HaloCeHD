@@ -118,6 +118,7 @@ Buffer inventory (720p, release unless T = dev only; sizes in bytes):
 | MSAA resolve, hybrid 480w temp, aa1x, screenshot temp (`fb_pool_alloc`) | gpu | 3,686,400 each | per mode / transient |
 | quarter + stock RT 2..6 (arena off) / arena S2 block (arena on) | gpu / memory | 1,110,016 / 1,011,712 | per mode |
 | shadow atlas (MEM v0 `mm_batch_get`) | shadows | 32,768 per 128 × 128 map | per window |
+| `refl_rt` (`src/gpu_refl.c`, `#1004` S3 `CONTINUOUS` `LOW_DMA` `FENCE_DEFER`) | gpu | 0 B (no mirror) / 256 KiB target / 5,632 KiB max (`LIN_R5G6B5` + `Z_refl`) | per map (lazy, idle-decay to 0 B) |
 | SEAM LUT `se_mlut`, line ring `se_crb`, results `seam_res` | geaa | 32,768 + 49,152 + 32,768 | permanent |
 | SEAM state `g` | geaa | >= 1,089,536 | permanent |
 | SEAM pool / arena (`se_budget`) | geaa | <= 6,291,456 (12,582,912 TELEM; 2,097,152 on 64 MB) | load + LRU |

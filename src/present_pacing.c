@@ -237,9 +237,11 @@ void pp_resolve_latch_c(void)             /* stats: resolves / hybrid this frame
 /* Post-dbg_present_tick frame-end safe point (#1206 Slice 3): runs strictly after
  * occ_pub -> occ_restore() so MEM_LIFE_FRAME culler scratch can be cleared cleanly
  * before mem_frame_tick() reclaims the frame bump arena. */
+void refl_frame_tick(void);               /* gpu_refl.c (#1004): fence-deferred shrink ack & zero-mirror decay */
 void pp_frame_end_c(void)
 {
     occ_arena_end_frame();
+    refl_frame_tick();
     mem_frame_tick();
 }
 s32 pp_res_take_c(u32 boot_pp0)           /* a pending mode switch: return mode (>= 0), or -1 if none / no boot_pp */

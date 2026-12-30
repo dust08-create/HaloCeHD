@@ -58,6 +58,8 @@
 #define GOR_EASKIN   23u                  /* (TELEM, ea_skin.c): edge AA on / off + the blend / alpha test re-send around a wrapped part draw */
 #include "hal/gown_ids.h"                 /* GOR_SCIS 25 (hal/scis), class GO_SCIS 0x400 (one definition for both layers) */
 #define GOR_FLR      27u                  /* #1213 (src/flare.c): batched NV2A lens-flare visibility queries */
+#define GOR_REFL     28u                  /* #1004 (src/gpu_refl.c): owned planar reflection pass (Z_refl portal push + world) */
+#define GOR_REFL_COMP 29u                 /* #1004 (src/gpu_refl.c): owned planar reflection composite pass against main_Z */
 #define GOR_MASK     0xFFFFu              /* gown_ring[][0] = region | classes << 16 */
 #define GO_SURF      0x01u                /* state classes (re-armed at gown_end: GO_SURF, GO_DEFER; the rest name what the region */
 #define GO_DEFER     0x02u                /* touched and who re-sends it: gpu_ctx_restore / D3D's own restore 0x184FE0 / nothing */
@@ -380,6 +382,7 @@ GO_GR static void gown_unbind(void)
         if (t) { GC_SETTEXTURE(s, 0); gown_unbound++; }
     }
 }
+GO_GR void refl_res_release(void);        /* gpu_refl.c (#1004): release refl_rt on GPU-idle mode switch */
 GO_GR void gown_res_begin(void)
 {
     gown_res_ms = *(volatile u32 *)0x18F598u;
@@ -389,6 +392,7 @@ GO_GR void gown_res_begin(void)
     { u32 k; for (k = 0; k < 4u; k++) gown_fbold[k] = GC_D(gown_fbo[k] + 4u) & 0x0FFFFFFFu; }
 #endif
     gown_unbind();
+    refl_res_release();
 }
 GO_GR void gown_res_end(u32 did_reset)
 {
