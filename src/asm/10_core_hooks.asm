@@ -25,8 +25,8 @@ kernel_init:
     ; Resolve kernel exports
     call    resolve_kernel_exports
 
-    ; scratch memory for runtime UI tag injection (mod options menu)
-    call    mod_menu_boot_init
+    ; scratch memory for runtime UI tag injection (mod options menu; src/ui_inject.c)
+    call    OCC_ui_boot
 
     ; settings from D:\halo_hd.ini (if present)
 %ifdef DEVFLAV
@@ -785,15 +785,7 @@ meter_wrapper:
 ; HUD. Single-window only (split-screen windows keep their own viewports).
 ; The sniper element/meter wrappers restore [hud_vp_restore] afterwards.
 ; ============================================================================
-%define HUD_DRAW            0x0E3330
-%define HUD_DRAW_CALL       0x0D6E33
-
-hud_draw_hook:
-    ; 480P WIDE -> upscale 3D, HUD/UI at 720p.  480P ANA -> HUD/UI in
-    ; a 16:9 854x480 layout squeezed by the viewport
-    call    hybrid_begin
-    jmp     HUD_DRAW
-
+; hud_draw_hook moved to src/gpu_hybrid.c (OCC_hud_draw_hook, #55 Wave 5).
 ALIGN 4
 hud_vp_restore: dd viewport_full
 

@@ -58,25 +58,25 @@ stats_build:
     popad
     ret
 .src:
-    dd st_lv, set_pstats, st_text, st_fps10, st_tears, st_ip, st_mmstats, g_res_W, g_res_H, g_cur_ms, g_res_cur
-    dd g_gt_frames, g_tsc_per_us, set_vsync, g_cur_physW
-    dd g_lsc_last_n, g_lsc_last_c, g_lsc_last_k, g_lgt_last_t, g_lgt_last_us, g_lgt_last_m, g_lgt_last_n
-    dd g_occ_on, g_oc_n, g_oc_sum, ab_slots, g_ip_en, g_ld_gpu, OCC_pf_s_vbl, g_ld_frame, g_ld_n, g_st_x1, s_st_bld, st_wbuf
+    dd OCC_pf_ov_lv, OCC_set_pstats, st_text, st_fps10, st_tears, st_ip, st_mmstats, g_res_W, g_res_H, g_cur_ms, g_res_cur
+    dd g_gt_frames, g_tsc_per_us, OCC_set_vsync, g_cur_physW
+    dd OCC_g_lsc_last_n, OCC_g_lsc_last_c, OCC_g_lsc_last_k, OCC_g_lgt_last_t, OCC_g_lgt_last_us, OCC_g_lgt_last_m, OCC_g_lgt_last_n
+    dd g_occ_on, g_oc_n, g_oc_sum, ab_slots, OCC_g_ip_en, g_ld_gpu, OCC_pf_s_vbl, g_ld_frame, g_ld_n, g_st_x1, s_st_bld, st_wbuf
 %ifdef DEVFLAV
     dd ld_dev_prev
 %endif
 
 ; dbg_draw_overlay: called right after widget_render_all (UI coordinate space)
 dbg_draw_overlay:
-    cmp     dword [g_cap_state], 0        ; screenshot-keys capture prompt
+    cmp     dword [OCC_g_cap_state], 0    ; screenshot-keys capture prompt
     je      .nocap
     pushad
     pushfd
     mov     eax, g_cap_text_wait
-    cmp     dword [g_cap_state], 1
+    cmp     dword [OCC_g_cap_state], 1
     je      .ct
     mov     eax, g_cap_text_rec
-    cmp     dword [g_cap_state], 2
+    cmp     dword [OCC_g_cap_state], 2
     je      .ct
     mov     eax, g_cap_text_done
 .ct:mov     [st_draw_text], eax
@@ -172,8 +172,8 @@ dbg_draw_overlay:
     popad
 .ncrash:
 %endif
-    mov     al, [st_lv]
-    or      al, [set_pstats]
+    mov     al, [OCC_pf_ov_lv]
+    or      al, [OCC_set_pstats]
     jz      .r
 .st_ok:
     cmp     dword [st_ready], 0
@@ -228,10 +228,10 @@ dbg_draw_overlay:
 .draw_col:
     ; font tag for the current map (tag array changes on every map load)
     mov     eax, [G_TAG_ARRAY]
-    cmp     eax, [st_font_map]
+    cmp     eax, [OCC_g_st_font_map]
     je      .havefont
     push    edx
-    mov     [st_font_map], eax
+    mov     [OCC_g_st_font_map], eax
     push    s_font_name
     mov     edi, 0x666F6E74               ; 'font'
     call    HALO_TAG_LOADED

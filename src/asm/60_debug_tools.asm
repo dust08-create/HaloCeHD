@@ -205,7 +205,7 @@ dbg_present_tick:
     call    telem_file_tick               ; telemetry ring -> D:\h720dev\telem\telemNNNN.bin when asked
 %endif
     ; screenshot combo (menu: SCREENSHOT KEYS) on any controller
-    cmp     dword [g_cap_state], 0        ; not while recording a new combo (nor during the 2 s failure line, state 4)
+    cmp     dword [OCC_g_cap_state], 0        ; not while recording a new combo (nor during the 2 s failure line, state 4)
     jne     .nopad
     call    shot_combo_mask               ; EAX = required mask
     test    eax, eax
@@ -236,8 +236,8 @@ dbg_present_tick:
     mov     dword [g_ini_dirty], 0
     call    ini_save
 .noini:
-    mov     al, [st_lv]                   ; overlay refresh (either overlay)
-    or      al, [set_pstats]
+    mov     al, [OCC_pf_ov_lv]            ; overlay refresh (either overlay)
+    or      al, [OCC_set_pstats]
     jz      .x
     call    stats_tick
 .x: DEV_END dev_present
@@ -286,7 +286,7 @@ pad_held_mask:
 
 ; -> EAX = mask for the configured screenshot keys
 shot_combo_mask:
-    movzx   eax, byte [set_shot]
+    movzx   eax, byte [OCC_set_shot]
     cmp     eax, 3
     jae     .custom
     mov     eax, [shot_presets + eax*4]
@@ -298,35 +298,19 @@ shot_combo_mask:
     mov     eax, BTN_BACK | BTN_BLACK     ; nothing recorded yet
 .r: ret
 
-; called from mod_opts_save: switching to CUSTOM starts the capture
-shot_opt_saved:
-    push    eax
-    movzx   eax, byte [set_shot]
-    cmp     al, [g_shot_prev]
-    mov     [g_shot_prev], al
-    je      .x
-    cmp     eax, 3
-    jne     .x
-    mov     ecx, g_cap_state              ; state, mask, frames, timeout are consecutive
-    mov     dword [ecx], 1                ; wait for all buttons released
-    xor     eax, eax
-    mov     [ecx + 4], eax
-    mov     [ecx + 8], eax
-    mov     dword [ecx + 12], 600         ; ~20 s
-.x: pop     eax
-    ret
+; shot_opt_saved moved to src/ui_menu.c (shot_opt_saved_c, #55 Wave 5).
 
 ; input hook (CALL input_update @0xBD746): while capturing, read the pads for
 ; the capture and then clear Halo's pad state so the game ignores them.
 input_update_hook:
     call    INPUT_UPDATE
-    cmp     dword [g_cap_state], 0
+    cmp     dword [OCC_g_cap_state], 0
     je      .r
-    cmp     dword [g_cap_state], 4        ; the screenshot-failure line: counts down, input untouched
+    cmp     dword [OCC_g_cap_state], 4    ; the screenshot-failure line: counts down, input untouched
     jne     .cap
-    dec     dword [g_cap_timeout]
+    dec     dword [OCC_g_cap_timeout]
     jnz     .r
-    mov     dword [g_cap_state], 0
+    mov     dword [OCC_g_cap_state], 0
     ret
 .cap:
     pushad
@@ -337,34 +321,34 @@ input_update_hook:
     inc     ecx
     cmp     ecx, 4
     jb      .p
-    dec     dword [g_cap_timeout]
+    dec     dword [OCC_g_cap_timeout]
     jz      .cancel
-    cmp     dword [g_cap_state], 1
+    cmp     dword [OCC_g_cap_state], 1
     jne     .rec
     test    ebx, ebx                      ; state 1: wait until nothing is held
     jnz     .clear
-    inc     dword [g_cap_state]           ; 1 -> 2: recording
+    inc     dword [OCC_g_cap_state]       ; 1 -> 2: recording
     jmp     .clear
 .rec:
-    cmp     dword [g_cap_state], 2
+    cmp     dword [OCC_g_cap_state], 2
     jne     .clear                        ; state 3 ends via timeout
     test    ebx, ebx
     jz      .released
-    or      [g_cap_mask], ebx             ; state 2: union of everything held
-    inc     dword [g_cap_frames]
+    or      [OCC_g_cap_mask], ebx         ; state 2: union of everything held
+    inc     dword [OCC_g_cap_frames]
     jmp     .clear
 .released:
-    cmp     dword [g_cap_frames], 6       ; ignore taps shorter than ~0.2 s
+    cmp     dword [OCC_g_cap_frames], 6   ; ignore taps shorter than ~0.2 s
     jb      .clear
-    mov     eax, [g_cap_mask]
+    mov     eax, [OCC_g_cap_mask]
     mov     [g_shot_custom], ax
     mov     dword [g_ini_dirty], 1
-    inc     dword [g_cap_state]           ; 2 -> 3: show the result for a moment
-    mov     dword [g_cap_timeout], 90
+    inc     dword [OCC_g_cap_state]       ; 2 -> 3: show the result for a moment
+    mov     dword [OCC_g_cap_timeout], 90
     call    cap_build_text
     jmp     .clear
 .cancel:
-    mov     dword [g_cap_state], 0
+    mov     dword [OCC_g_cap_state], 0
 .clear:
     mov     edi, HALO_GAMEPADS
     mov     ecx, 0x28                     ; 4 pads x 0x28 bytes
@@ -415,11 +399,6 @@ cap_build_text:
 ALIGN 4
 shot_presets:   dd BTN_BACK | BTN_BLACK, BTN_BACK, BTN_L3 | BTN_R3
 g_shot_custom:  dd 0
-g_shot_prev:    dd 0
-g_cap_state:    dd 0                      ; 0 off, 1 wait release, 2 recording, 3 show result, 4 screenshot-failed line (2 s)
-g_cap_mask:     dd 0
-g_cap_frames:   dd 0
-g_cap_timeout:  dd 0
 btn_names:      db 'A', 0, 'B', 0, 'X', 0, 'Y', 0, 'BLACK', 0, 'WHITE', 0, 'LT', 0, 'RT', 0
                 db 'UP', 0, 'DOWN', 0, 'LEFT', 0, 'RIGHT', 0, 'START', 0, 'BACK', 0, 'L3', 0, 'R3', 0
 s_cap_done:     db 'SCREENSHOT KEYS: ', 0
@@ -631,7 +610,7 @@ shot_fail:
     cmp     ecx, 4
     jbe     .r
     mov     ecx, 3
-.r: cmp     dword [g_cap_state], 0
+.r: cmp     dword [OCC_g_cap_state], 0
     jne     .x
     mov     edi, g_cap_text_done
     mov     esi, sft_pre
@@ -640,19 +619,19 @@ shot_fail:
     call    put_str_w
     xor     eax, eax
     stosw
-    mov     dword [g_cap_state], 4
-    mov     dword [g_cap_timeout], 60     ; ~2 s of game ticks (input hook, 30 per second)
+    mov     dword [OCC_g_cap_state], 4
+    mov     dword [OCC_g_cap_timeout], 60 ; ~2 s of game ticks (input hook, 30 per second)
 .x: popad
     ret
 cap_line:                                 ; (pushad done) ESI = ascii text: the 2 s line, unless a key capture in progress keeps its own
-    cmp     dword [g_cap_state], 0
+    cmp     dword [OCC_g_cap_state], 0
     jne     .x
     mov     edi, g_cap_text_done
     call    put_str_w
     xor     eax, eax
     stosw
-    mov     dword [g_cap_state], 4
-    mov     dword [g_cap_timeout], 60     ; ~2 s of game ticks (input hook, 30 per second)
+    mov     dword [OCC_g_cap_state], 4
+    mov     dword [OCC_g_cap_timeout], 60 ; ~2 s of game ticks (input hook, 30 per second)
 .x: popad
     ret
 ; ini_fail : the settings could not be written (full / read-only drive): they stay active in RAM; the 2 s line shows once per boot.
@@ -786,27 +765,35 @@ shot_gpu_copy:
     and     eax, 0xFFFF0000
     or      eax, 0x100                    ; high refcount (never destroyed by D3D)
     mov     [edi], eax
-    GOWN_B  GOR_SHOT                      ; one gpu_own.c region (D3D's AA-copy protocol)
-    VSK_KEEP                              ;
-    push    g_resolve_state
-    call    D3D_STATE_SAVE
+    cld
+    push    GOR_SHOT                      ; one gpu_own.c region (D3D's AA-copy protocol)
+    call    OCC_gown_begin
+    push    OCC_g_vsk
+    call    OCC_gpu_vs_keep
+    add     esp, 8
+    push    OCC_g_resolve_state
+    call    0x184E50                      ; D3D_STATE_SAVE
     push    2
     push    dword [g_shot_surf]           ; src (tiled front buffer as texture)
     push    g_shot_tsurf                  ; dst (linear)
-    push    g_resolve_state
-    call    D3D_AACOPY_SETUP
+    push    OCC_g_resolve_state
+    call    0x184D80                      ; D3D_AACOPY_SETUP
     push    D3D_DEV
-    call    D3D_STARTPUSH
+    call    0x188660                      ; D3D_STARTPUSH
     push    0
     push    1
     push    1
     push    eax
     call    D3D_AA_QUAD
     mov     [D3D_DEV], eax
-    push    g_resolve_state
-    call    D3D_STATE_RESTORE
-    VSK_FIX                               ; Halo's shader / cache / hw 0-1
-    GOWN_E  GOR_SHOT, GO_COPY | GO_KEEPRT
+    push    OCC_g_resolve_state
+    call    0x184FE0                      ; D3D_STATE_RESTORE
+    push    OCC_g_vsk
+    call    OCC_gpu_vs_fix                ; Halo's shader / cache / hw 0-1
+    push    GO_COPY | GO_KEEPRT
+    push    GOR_SHOT
+    call    OCC_gown_end
+    add     esp, 12
     call    gpu_idle                      ; copy finished before the CPU reads it
 .x: popad
     ret
@@ -896,8 +883,8 @@ ini_save:
     cmp     ebx, MOD_OPT_COUNT
     jae     .write
     imul    edx, ebx, OPT_SZ
-    mov     esi, [mod_options + edx + 16]     ; key
-    mov     eax, [mod_options + edx + 8]
+    mov     esi, [OCC_mod_options + edx + 16] ; key
+    mov     eax, [OCC_mod_options + edx + 8]
     movzx   eax, byte [eax]
     call    ini_kv
     inc     ebx
@@ -956,7 +943,7 @@ ini_load:
     cmp     ebx, MOD_OPT_COUNT
     jae     .skip
     imul    edx, ebx, OPT_SZ
-    mov     edi, [mod_options + edx + 16]
+    mov     edi, [OCC_mod_options + edx + 16]
     push    esi
     call    ini_key
     jnc     .nomatch
@@ -973,16 +960,16 @@ ini_load:
 .numend:
     cmp     eax, SEAM_RETIRED_IDX             ; an AA row's 10 (the retired SEAM ADAPTIVE) loads as SEAM (9); the next save writes 9
     jne     .nr10
-    cmp     dword [mod_options + edx + 4], AA_LIST_ID
+    cmp     dword [OCC_mod_options + edx + 4], AA_LIST_ID
     jne     .nr10
     mov     al, SEAM_IDX
 .nr10:
     ; clamp to list count
-    mov     ecx, [mod_options + edx + 4]
-    mov     ecx, [mod_lists + ecx*4]
+    mov     ecx, [OCC_mod_options + edx + 4]
+    mov     ecx, [OCC_mod_lists + ecx*4]
     cmp     eax, [ecx]
     jae     .nomatch
-    mov     ecx, [mod_options + edx + 8]
+    mov     ecx, [OCC_mod_options + edx + 8]
     mov     [ecx], al
 .nomatch:
     pop     esi
@@ -1081,8 +1068,8 @@ ini_extra_load:
     jne     .s
     jmp     .l
 .done:
-    mov     al, [set_shot]                ; no capture for the value loaded at boot
-    mov     [g_shot_prev], al
+    mov     al, [OCC_set_shot]            ; no capture for the value loaded at boot
+    mov     [OCC_g_shot_prev], al
     popad
     ret
 ; ini_key: ESI = line start, EDI = key -> CF = 1 and ESI = value start if the line is 'key=...';
@@ -1192,6 +1179,7 @@ put_str_w:
 
 ALIGN 4
 g_ini_dirty    equ OCC_g_ini_dirty            ; fsx.c (#786: the disk speed code sets it from C)
+g_cap_state    equ OCC_g_cap_state            ; ui_menu.c (#55 Wave 5; 41_clear.asm still reads)
 s_ini_head:    db '; Halo HD mod settings (values are list indices, see mod menu)', 13, 10
                db '; GEAA contrast default: HIER (all builds)', 13, 10
                db '; AA: 9=GEAA (Geometric Edge AA)', 13, 10, 0

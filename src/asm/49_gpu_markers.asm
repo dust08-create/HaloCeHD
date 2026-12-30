@@ -241,7 +241,7 @@ gm_ctx:
     dd GM_SCOPEB                              ; 0x030
     dd GM_PRESENT                             ; 0x034
     dd GOR_MARK                               ; 0x038
-    dd set_pstats                             ; 0x03C
+    dd OCC_set_pstats                         ; 0x03C
     dd g_gmark                                ; 0x040
     dd g_gm_cheap                             ; 0x044
     dd g_gm_kick                              ; 0x048
@@ -287,24 +287,24 @@ gm_ctx:
     dd g_clr_skip                             ; 0x0E8
     dd g_clr_last_n                           ; 0x0EC
     dd g_clr_last_s                           ; 0x0F0
-    dd g_lsc_sc                               ; 0x0F4
-    dd g_lsc_cov                              ; 0x0F8
-    dd g_lsc_calls                            ; 0x0FC
-    dd g_lsc_cone                             ; 0x100
-    dd g_lsc_last_n                           ; 0x104
-    dd g_lsc_last_c                           ; 0x108
-    dd g_lsc_last_k                           ; 0x10C
-    dd g_lgt_tn                               ; 0x110
-    dd g_lgt_tc                               ; 0x114
-    dd g_lgt_skipd                            ; 0x118
-    dd g_lgt_tcyc                             ; 0x11C
-    dd g_lgt_multi                            ; 0x120
-    dd g_lgt_near                             ; 0x124
-    dd g_lgt_last_t                           ; 0x128
-    dd g_lgt_last_k                           ; 0x12C
-    dd g_lgt_last_us                          ; 0x130
-    dd g_lgt_last_m                           ; 0x134
-    dd g_lgt_last_n                           ; 0x138
+    dd OCC_g_lsc_sc                           ; 0x0F4
+    dd OCC_g_lsc_cov                          ; 0x0F8
+    dd OCC_g_lsc_calls                        ; 0x0FC
+    dd OCC_g_lsc_cone                         ; 0x100
+    dd OCC_g_lsc_last_n                       ; 0x104
+    dd OCC_g_lsc_last_c                       ; 0x108
+    dd OCC_g_lsc_last_k                       ; 0x10C
+    dd OCC_g_lgt_tn                           ; 0x110
+    dd OCC_g_lgt_tc                           ; 0x114
+    dd OCC_g_lgt_skipd                        ; 0x118
+    dd OCC_g_lgt_tcyc                         ; 0x11C
+    dd OCC_g_lgt_multi                        ; 0x120
+    dd OCC_g_lgt_near                         ; 0x124
+    dd OCC_g_lgt_last_t                       ; 0x128
+    dd OCC_g_lgt_last_k                       ; 0x12C
+    dd OCC_g_lgt_last_us                      ; 0x130
+    dd OCC_g_lgt_last_m                       ; 0x134
+    dd OCC_g_lgt_last_n                       ; 0x138
     dd OCC_pf_u_mk                            ; 0x13C
     dd OCC_pf_u_upsc                          ; 0x150
     dd OCC_pf_s_ovlg                          ; 0x154

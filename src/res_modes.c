@@ -7,11 +7,7 @@
  * defined in 30_res_modes.asm and are passed through struct rm_ctx.
  */
 
-#ifdef __i386__
-#define RM_NO_SSE __attribute__((target("no-sse,no-mmx")))
-#else
-#define RM_NO_SSE
-#endif
+#include "res_modes.h"
 
 #if defined(__i386__)
 typedef u32 rm_uptr;
@@ -38,72 +34,6 @@ typedef uintptr_t rm_uptr;
 #define RM_RK_FIXANA   16u
 
 #define RM_MODE_DWORDS 10u
-
-/* Layout matches rm_ctx in src/asm/30_res_modes.asm (32-bit pointers on x86). */
-struct rm_ctx {
-    const u32 *res_modes;
-    const u8  *res_site_table;
-    const u32 *ms_types;
-    const u8  *ms_ss;
-    u32        res_mode_count;
-    u32        res_boot_mode;
-    u32        ms_idx_count;
-    u32        seam_idx;
-
-    u32 *g_res_W;
-    u32 *g_res_H;
-    u32 *g_res_physW;
-    u32 *g_res_physH;
-    u32 *g_res_flags;
-    u8  *g_hd;
-    u32 *g_ir;
-    u32 *g_ana;
-    u32 *g_res_UIw;
-    u32 *g_res_xoff;
-    u32 *g_res_343;
-    u32 *g_res_msidx;
-    u32 *g_res_ms;
-    u32 *g_res_pitchW;
-    u32 *g_res_bbcount;
-    u32 *g_res_forced;
-    u32 *g_res_caps;
-    u32 *g_res_pending;
-    u32 *g_res_site_mismatch;
-    u32 *g_req_msaa;
-    u32 *g_force_plain;
-    u8  *g_ir_flip;
-
-    float *g_bbscale_x;
-    float *g_bbscale_y;
-    float *scale_factor;
-    float *loading_scale;
-    float *x_offset;
-    float *loading_x_off;
-    float *scale_x;
-    float *g_uv_inset_u;
-    float *g_uv_inset_v;
-    u32   *g_uv_inset_on;
-
-    u32 *g_ana_k;
-    u32 *g_ana_ik;
-    u32 *g_ana_1mik;
-    u32 *g_sun_hx;
-
-    u32 *viewport_scaled;
-    u32 *viewport_loading;
-    u32 *viewport_full;
-    u32 *viewport_phys;
-    u32 *viewport_sniper;
-    u32 *viewport_sniper_numbers;
-    float *constants_vec23_2x;
-
-    u8  *g_seam_on;
-    u8  *g_seam_menu;
-    u8  *g_seam_force;   /* NULL in non-TELEM builds */
-
-    u32 *d3d_caps_cache;
-    u32  telem_on;
-};
 
 static RM_NO_SSE u32 rm_f2u(float f) {
     u32 u;
@@ -168,6 +98,10 @@ static RM_NO_SSE u32 rm_eff_disp_h(u32 h, u32 ana) {
     return (ana == 2u) ? (h << 1) : h;
 }
 
+/* Cached at boot by res_boot_init -> rm_compute_c so gpu_hybrid.c, ui_menu.c,
+ * and rm_request_for_map_c access mode tables and viewports directly in C (#55 Wave 5). */
+const struct rm_ctx *g_rm_ctx;
+
 RM_NO_SSE void rm_compute_c(const struct rm_ctx *c, u32 mode_idx) {
     const u32 *m = c->res_modes + (mode_idx * RM_MODE_DWORDS);
     u32 physW = m[0];
@@ -183,6 +117,8 @@ RM_NO_SSE void rm_compute_c(const struct rm_ctx *c, u32 mode_idx) {
     u32 eff_h, sw, msidx, ms, pitch_x, u_bits, v_bits;
     s32 sx, sy;
     float ui_sx, ui_sy, u_ins, v_ins;
+
+    g_rm_ctx = c;
 
     *c->g_res_physW = physW;
     *c->g_res_physH = physH;
@@ -467,3 +403,21 @@ RM_NO_SSE void rm_aa_copy_scale_c(const struct rm_ctx *c, u32 push, u32 ret_eax)
     v[0x1F] *= sy;
     v[0x23] *= sy;
 }
+
+#if defined(__i386__)
+u32 ui_map_pick(void);
+RM_NO_SSE void rm_request_for_map_c(void) {
+    u32 pick, eff, caps;
+    if (g_loading_override) {
+        g_loading_req = 1u;
+        return;
+    }
+    if (!g_rm_ctx) {
+        return;
+    }
+    pick = ui_map_pick();
+    eff  = rm_pick_mode_c(g_rm_ctx, pick);
+    caps = ((u32 (*)(void))0x00189F80u)(); /* D3D_GETDISPCAPS */
+    rm_finish_req_c(g_rm_ctx, eff, caps);
+}
+#endif
