@@ -42,6 +42,8 @@
 
 #define REFL_MIN_W               160u
 #define REFL_MIN_H               96u
+#define REFL_PARITY_W            320u  /* exact stock quarter RT width  (0x07FD09 = 0x140) */
+#define REFL_PARITY_H            240u  /* exact stock quarter RT height (0x07FD04 = 0xF0) */
 #define REFL_MAX_W               1280u
 #define REFL_MAX_H               720u
 #define REFL_PAD_PX              4u    /* +4 px for 4x4 temporal Bayer jitter (dx, dy in 0..3) */
@@ -211,10 +213,10 @@ REFL_GR static inline u32 refl_calc_rt_size(u32 granted_bytes, u32 main_w, u32 m
     z_bpp = (z_fmt == REFL_ZFMT_D16) ? 2u : 4u;
     bpp = 2u + z_bpp;
 
-    /* Parity A/B lock: exact stock quarter W/2 x H/2 (e.g. 640x360 @ 720p, 320x240 @ 480p). */
+    /* Parity A/B lock: exact stock quarter 320x240 (0x07FD0E: 0x140 x 0xF0). */
     if (parity_mode != 0u) {
-        u32 pw = cap_w >> 1;
-        u32 ph = (cap_h >> 1) & ~1u;
+        u32 pw = REFL_PARITY_W <= cap_w ? REFL_PARITY_W : cap_w;
+        u32 ph = (REFL_PARITY_H <= cap_h ? REFL_PARITY_H : cap_h) & ~1u;
         if (pw < REFL_MIN_W) pw = REFL_MIN_W;
         if (ph < REFL_MIN_H) ph = REFL_MIN_H;
         if (refl_layout_for_wh(pw, ph, z_fmt, &lay) && lay.total_bytes <= granted_bytes) {
@@ -301,8 +303,8 @@ REFL_GR static inline u32 refl_demand_bytes(struct refl_ctrl *st, u32 has_mirror
     st->want_release = 0u;
     refl_clamp_main_dims(main_w, main_h, res_cur, &cap_w, &cap_h);
     if (parity_mode != 0u) {
-        req_w = cap_w >> 1;
-        req_h = (cap_h >> 1) & ~1u;
+        req_w = REFL_PARITY_W;
+        req_h = REFL_PARITY_H;
     } else {
         req_w = vis_w;
         req_h = vis_h;
@@ -1001,9 +1003,12 @@ REFL_X87 void refl_mir_begin_c(const void *render_frustum)
     if (!refl_own) return;
 
     refl_main_fb_dims(&main_w, &main_h);
-    vis_w = main_w >> 1;
-    vis_h = main_h >> 1;
-    if (!refl_parity_mode) {
+    if (refl_parity_mode) {
+        vis_w = REFL_PARITY_W;
+        vis_h = REFL_PARITY_H;
+    } else {
+        vis_w = main_w >> 1;
+        vis_h = main_h >> 1;
         refl_estimate_vis_wh(main_w, main_h, &vis_w, &vis_h);
     }
     dvbl = (g_res_cur == 7u) ? (u32)(g_f540_lock60 > 0u) : 1u;

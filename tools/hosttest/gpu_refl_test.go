@@ -132,35 +132,39 @@ func TestReflParityLockAndMidFrameShrink(t *testing.T) {
 int main(void) {
     struct refl_rt_layout lay;
 
-    /* 720p parity A/B mode at 6 Bpp (LIN_R5G6B5 + LIN_D24S8): exact 640x360 quarter. */
-    if (!refl_calc_rt_size(2048u << 10, 1280u, 720u, 3u, REFL_ZFMT_D24S8, 1u, &lay)) return 1;
-    if (lay.w != 640u || lay.h != 360u || lay.pitch_w != 672u || lay.h_pad != 364u) {
+    /* 720p parity A/B mode at 6 Bpp (LIN_R5G6B5 + LIN_D24S8): exact stock 320x240 quarter (0x07FD0E). */
+    if (!refl_calc_rt_size(1024u << 10, 1280u, 720u, 3u, REFL_ZFMT_D24S8, 1u, &lay)) return 1;
+    if (lay.w != 320u || lay.h != 240u || lay.pitch_w != 352u || lay.h_pad != 244u) {
         printf("FAIL 720p parity got %ux%u pitch=%u\n", lay.w, lay.h, lay.pitch_w);
         return 2;
     }
-    if (lay.total_bytes > (1536u << 10)) return 3;
+    if (lay.total_bytes > (520u << 10)) return 3;
 
-    /* 480p parity A/B mode: exact 320x240 quarter. */
-    if (!refl_calc_rt_size(1024u << 10, 640u, 480u, 0u, REFL_ZFMT_D24S8, 1u, &lay)) return 4;
-    if (lay.w != 320u || lay.h != 240u || lay.pitch_w != 352u) return 5;
+    /* 720p parity A/B mode at 4 Bpp (LIN_R5G6B5 + LIN_D16): exact stock 320x240 (<= 344 KiB). */
+    if (!refl_calc_rt_size(512u << 10, 1280u, 720u, 3u, REFL_ZFMT_D16, 1u, &lay)) return 4;
+    if (lay.w != 320u || lay.h != 240u || lay.pitch_w != 352u || lay.total_bytes > (348u << 10)) return 5;
+
+    /* 480p parity A/B mode: exact stock 320x240 quarter. */
+    if (!refl_calc_rt_size(1024u << 10, 640u, 480u, 0u, REFL_ZFMT_D24S8, 1u, &lay)) return 6;
+    if (lay.w != 320u || lay.h != 240u || lay.pitch_w != 352u) return 7;
 
     /* Mid-frame shrink ladder down to floor and below floor: zero overrun, graceful degrade. */
-    const u32 shrinks[6] = { 1500u << 10, 512u << 10, 256u << 10, 160u << 10, 120u << 10, 64u << 10 };
+    const u32 shrinks[6] = { 600u << 10, 400u << 10, 256u << 10, 160u << 10, 120u << 10, 64u << 10 };
     u32 prev_area = 0xFFFFFFFFu;
     for (u32 i = 0u; i < 6u; i++) {
         u32 ok = refl_calc_rt_size(shrinks[i], 1280u, 720u, 3u, REFL_ZFMT_D24S8, 1u, &lay);
         if (i < 5u) {
             if (!ok) {
                 printf("FAIL shrink[%u]=%u rejected\n", i, shrinks[i]);
-                return 6;
+                return 8;
             }
-            if (lay.total_bytes > shrinks[i] || lay.pitch_w * (lay.h + 4u) * 6u > shrinks[i]) return 7;
+            if (lay.total_bytes > shrinks[i] || lay.pitch_w * (lay.h + 4u) * 6u > shrinks[i]) return 9;
             u32 area = lay.w * lay.h;
-            if (area > prev_area) return 8;
+            if (area > prev_area) return 10;
             prev_area = area;
         } else {
             /* 64 KiB < 160x96@6Bpp floor -> fail closed 0 B. */
-            if (ok != 0u || lay.w != 0u || lay.total_bytes != 0u) return 9;
+            if (ok != 0u || lay.w != 0u || lay.total_bytes != 0u) return 11;
         }
     }
     printf("PASS TestReflParityLockAndMidFrameShrink\n");
