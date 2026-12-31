@@ -18,11 +18,8 @@ import (
 // default.xbe_orig, default_hdd_patched.xbe, defaultv1.xbe, the saves and halo_hd.ini are never written: the only reads are
 // hashes, and default.xbe_orig as the source of a copy for --stock.
 const (
-	instTarget = "default.xbe"
-	instOld    = "default.xbe.old" // what the console's rename-over leaves when it is cut in the middle (xw.c xw_rename_over)
-	instNew    = devRoot + "/boot/default.new"
-	instRst    = devRoot + "/boot/default.rst"
-	instStock  = "default.xbe_orig"
+	instTarget, instOld, instStock = "default.xbe", "default.xbe.old", "default.xbe_orig"
+	instNew, instRst               = devRoot + "/boot/default.new", devRoot + "/boot/default.rst"
 )
 
 // instKept says whether a file under h720dev/boot is one install keeps across the sweep's rotation and its floor drops.
@@ -59,33 +56,32 @@ func failInst(f string, a ...any) *instError { return &instError{Msg: xsp(f, a..
 
 // instBuildDirs are the folders a TAG is looked for in, in order: XBX_BUILDS, else the builds folder above the working directory
 // (a worktree's own, when the command runs inside it), then the project checkout's builds folder.
-func instBuildDirs() xss {
-	var out xss
-	if d, err := buildsDir(); err == nil {
-		out = append(out, d)
+func instBuildDirs() (out xss) {
+	if d, e := buildsDir(); e == nil {
+		out = xss{d}
 	}
-	if r, err := projectRoot(); err == nil {
-		d := pjoin(r, "HaloCeHD", "builds")
-		if len(out) == 0 || xcln(out[0]) != xcln(d) {
+	if r, e := projectRoot(); e == nil {
+		if d := pjoin(r, "HaloCeHD", "builds"); len(out) == 0 || xcln(out[0]) != xcln(d) {
 			out = append(out, d)
 		}
 	}
-	return out
+	return
 }
 
 func resolveInstall(arg string, allowDirty, release bool) (_ *instImage, err error) {
 	defer catch(&err)
-	ref := func(code, f string, a ...any) { panic(tryErr{refuseInst(code, f, a...)}) }
+	chk := func(bad bool, code, f string, a ...any) {
+		if bad {
+			panic(tryErr{refuseInst(code, f, a...)})
+		}
+	}
 	var xbe string
 	if xany(arg, `/\`) || xsuf(xlow(arg), ".xbe") {
 		xbe = arg
-		if _, e := xst(xbe); e != nil {
-			ref("bad-image", "no file %s", arg)
-		}
+		_, e := xst(xbe)
+		chk(e != nil, "bad-image", "no file %s", arg)
 	} else {
-		if !validTag.MatchString(arg) {
-			ref("bad-image", "tag %q: letters, digits, ., - and _ only", arg)
-		}
+		chk(!validTag.MatchString(arg), "bad-image", "tag %q: letters, digits, ., - and _ only", arg)
 		dirs := instBuildDirs()
 		for _, d := range dirs {
 			if p := pjoin(d, arg+".xbe"); exists(p) {
@@ -93,15 +89,13 @@ func resolveInstall(arg string, allowDirty, release bool) (_ *instImage, err err
 				break
 			}
 		}
-		if xbe == "" {
-			ref("bad-image", "no builds/%s.xbe (looked in: %s); build it first, or give the path of the .xbe", arg, xjoin(dirs, ", "))
-		}
+		chk(xbe == "", "bad-image", "no builds/%s.xbe (looked in: %s); build it first, or give the path of the .xbe", arg, xjoin(dirs, ", "))
 	}
-	jp := xtsuf(xbe, filepath.Ext(xbe)) + ".json"
+	ext := filepath.Ext(xbe)
+	jp := xtsuf(xbe, ext) + ".json"
+	jb := xfb(jp)
 	b, e := xrf(jp)
-	if e != nil {
-		ref("no-record", "no %s beside the image: only a build of the build tool is installed", xfb(jp))
-	}
+	chk(e != nil, "no-record", "no %s beside the image: only a build of the build tool is installed", jb)
 	var meta struct {
 		Tag    string
 		Dirty  bool
@@ -111,34 +105,18 @@ func resolveInstall(arg string, allowDirty, release bool) (_ *instImage, err err
 			Flavour string
 		}
 	}
-	if e = xju(b, &meta); e != nil {
-		ref("no-record", "%s: %v", xfb(jp), e)
-	}
-	img := &instImage{Tag: xor(meta.Tag, xtsuf(xfb(xbe), filepath.Ext(xbe))), Path: xbe, Flavour: meta.Flags.Flavour, Dev: meta.Flags.Dev || meta.Flags.Flavour == "dev"}
-	switch meta.Flags.Flavour {
-	case "dev", "playtest":
-	case "release":
-		if !release {
-			ref("release", "%s is a release build: after it xbx cannot reach the console any more (no xl link) and the way back is FTP. --release installs it anyway", img.Tag)
-		}
-	default:
-		ref("bad-flavour", "%s.json says flavour %q: only dev, playtest (and release with --release) builds are installed", img.Tag, meta.Flags.Flavour)
-	}
-	if meta.Dirty && !allowDirty {
-		ref("dirty", "%s.json says the tree was dirty: a scratch build is not installed (--allow-dirty overrides)", img.Tag)
-	}
+	e = xju(b, &meta)
+	chk(e != nil, "no-record", "%s: %v", jb, e)
+	fl, xb := meta.Flags.Flavour, xfb(xbe)
+	tag := xor(meta.Tag, xtsuf(xb, ext))
+	chk(fl == "release" && !release, "release", "%s is a release build: after it xbx cannot reach the console any more (no xl link) and the way back is FTP. --release installs it anyway", tag)
+	chk(fl != "dev" && fl != "playtest" && fl != "release", "bad-flavour", "%s.json says flavour %q: only dev, playtest (and release with --release) builds are installed", tag, fl)
+	chk(meta.Dirty && !allowDirty, "dirty", "%s.json says the tree was dirty: a scratch build is not installed (--allow-dirty overrides)", tag)
 	raw, e := xrf(xbe)
-	if e != nil {
-		ref("bad-image", "%v", e)
-	}
-	if len(raw) < 1<<20 || string(raw[:4]) != "XBEH" {
-		ref("bad-image", "%s is not an xbe image (%d bytes)", xbe, len(raw))
-	}
-	if meta.SHA256 != "" && !xeq(xsp("%x", sha256.Sum256(raw)), meta.SHA256) {
-		ref("record-mismatch", "%s does not match its record %s (sha256 differs): the file changed after the build", xfb(xbe), xfb(jp))
-	}
-	img.Size, img.CRC = int64(len(raw)), crc32.ChecksumIEEE(raw)
-	return img, nil
+	chk(e != nil, "bad-image", "%v", e)
+	chk(len(raw) < 1<<20 || string(raw[:4]) != "XBEH", "bad-image", "%s is not an xbe image (%d bytes)", xbe, len(raw))
+	chk(meta.SHA256 != "" && !xeq(xsp("%x", sha256.Sum256(raw)), meta.SHA256), "record-mismatch", "%s does not match its record %s (sha256 differs): the file changed after the build", xb, jb)
+	return &instImage{tag, xbe, int64(len(raw)), crc32.ChecksumIEEE(raw), fl, meta.Flags.Dev || fl == "dev"}, nil
 }
 
 type fileInfo struct {
