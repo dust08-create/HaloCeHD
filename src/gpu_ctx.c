@@ -266,7 +266,11 @@ void gpu_ctx_restore(const struct gpu_ctx *c)
     for (i = 0; i < GC_NRS; i++)
         if (i != 0x74 && GC_RS[i] != c->rs[i]) {
             if (i == 54u || (pure && i < 57u) || (!c->ps_h && GC_FF_OWNED(i)) || (fog && i - 8u < 2u)) GC_RS[i] = c->rs[i];   /* shadow only */
-            else GC_SETRS(i, c->rs[i]);
+            else {
+                u32 v = c->rs[i];
+                if (i == 57u) v = ((v - 0x0200u) <= 7u) ? v : 0x0203u; /* #1484: never forward 0 to NV097 0x0354 */
+                GC_SETRS(i, v);
+            }
         }
     if (fog) GC_SETRS(0x52, c->rs[0x52]);
     GC_SETVIEWPORT(c->vp);                                     /* (SetRenderTarget resets it to the full surface) */
