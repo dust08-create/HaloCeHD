@@ -353,10 +353,10 @@ static void GM_ATTR __attribute__((noinline)) gm_emit_slot(const struct gm_ctx *
 }
 
 static void GM_ATTR __attribute__((noinline)) gm_stamp_aux(
-    const struct gm_ctx *c, u32 req, u32 slot, u8 *iss, u8 clr_mask, u8 set_bit, u32 *tsc, u32 *wts)
+    const struct gm_ctx *c, u32 min_gm, u32 req, u32 slot, u8 *iss, u8 clr_mask, u8 set_bit, u32 *tsc, u32 *wts)
 {
-    if (*c->g_gmark <= 1u)
-        return; /* #1455: aux mid-frame stamps only when g_gmark>=2 (pstats/diag) */
+    if (*c->g_gmark < min_gm)
+        return; /* #1455: lsky at g_gmark>=1 (1 report, 0 kickoff); osh/geaa at g_gmark>=2 */
     if ((c->gm_sets[*c->g_gm_sel] & req) != req)
         return;
     if (GM_IN_DRAW(c)) {
@@ -373,7 +373,7 @@ static void GM_ATTR __attribute__((noinline)) gm_stamp_aux(
         c->end_begin_vis(slot);
 }
 
-static u32 GM_ATTR __attribute__((noinline)) gm_span_net_us(
+static inline u32 GM_ATTR gm_span_net_us(
     const struct gm_ctx *c, u32 wb_ts, u32 gm_pres, u32 t0, u32 t1)
 {
     s32 p_lo = (s32)(t0 - wb_ts);
@@ -389,7 +389,7 @@ static u32 GM_ATTR __attribute__((noinline)) gm_span_net_us(
     return gns_us_c(c, span_ns > sub_ns ? (span_ns - sub_ns) : 0u);
 }
 
-static u32 GM_ATTR __attribute__((noinline)) gm_net_cpu_us(u32 c0, u32 c1, u32 w0, u32 w1, u32 tpu)
+static inline u32 GM_ATTR gm_net_cpu_us(u32 c0, u32 c1, u32 w0, u32 w1, u32 tpu)
 {
     u32 dt = c1 - c0;
     u32 dw = w1 - w0;
@@ -451,7 +451,7 @@ void GM_ATTR lsky_gmark_c(const struct gm_ctx *c)
     if (*c->g_gmark > 1u)
         gm_sub_step(c, c->gm_sky);
 #endif
-    gm_stamp_aux(c, (1u << c->gm_sky) | (1u << GM_BSP1_IDX) | (1u << GM_FLR_IDX),
+    gm_stamp_aux(c, 1u, (1u << c->gm_sky) | (1u << GM_BSP1_IDX) | (1u << GM_FLR_IDX),
                  GM_LSKY_SLOT0 + set, &gm_lsky_iss[set], 0u, 1u,
                  &gm_lsky_tsc[set], &gm_lsky_wts[set]);
 }
@@ -467,7 +467,7 @@ void GM_ATTR lsky_gmark_now(void)
 void GM_ATTR osh_gmark_c(const struct gm_ctx *c)
 {
     u32 set = *c->g_gm_set;
-    gm_stamp_aux(c, (1u << GM_FLR_IDX) | (1u << GM_LGT_IDX),
+    gm_stamp_aux(c, 2u, (1u << GM_FLR_IDX) | (1u << GM_LGT_IDX),
                  GM_OSH_SLOT0 + set, &gm_osh_iss[set], 0u, 1u,
                  &gm_osh_tsc[set], &gm_osh_wts[set]);
 }
@@ -486,7 +486,7 @@ void GM_ATTR geaa_gmark_c(const struct gm_ctx *c, u32 is_end)
 {
     u32 set = *c->g_gm_set;
     u32 idx = is_end ? 1u : 0u;
-    gm_stamp_aux(c, (1u << GM_POST_IDX) | (1u << GM_SCOPEA_IDX),
+    gm_stamp_aux(c, 2u, (1u << GM_POST_IDX) | (1u << GM_SCOPEA_IDX),
                  (idx ? GM_GEAA1_SLOT0 : GM_GEAA0_SLOT0) + set,
                  &gm_geaa_iss[set], idx ? (u8)~2u : 0u, idx ? 2u : 1u,
                  &gm_geaa_tsc[set][idx], &gm_geaa_wts[set][idx]);
