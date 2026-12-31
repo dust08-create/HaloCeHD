@@ -38,6 +38,7 @@ NTSTATUS WriteZeroSectors(const DISK_FORMAT_IO *Io, PUCHAR Scratch, ULONGLONG Lb
 static const ULONGLONG FatxPartitionStarts[] = {0x400, 0x177400, 0x2EE400, 0x465400, 0x55F400, 0xEE8AB0};
 
 #endif
+#if !H720_BESPOKE
 // The blank-disk marker: this text, then the countdown in seconds (little-endian, 4 bytes).
 static const char BlankDiskMarker[16] = "OXOS BLANK DISK";
 #if !H720_PROBE1
@@ -260,6 +261,7 @@ ULONG DescribeDisk(ULONGLONG DiskSectors, const DISK_FORMAT_IO *Io, PUCHAR Scrat
 
 #pragma code_seg()
 #pragma const_seg()
+#endif // !H720_BESPOKE
 
 #if !H720_PROBE1
 // --- The GPT

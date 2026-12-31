@@ -41,11 +41,11 @@ static void LockEeprom() {
         KeInitializeEvent(&EepromLock, SynchronizationEvent, TRUE);
         EepromLockReady = true;
     }
-    KeWaitForSingleObject(&EepromLock, Executive, KernelMode, FALSE, nullptr);
+    core::WaitForObject(&EepromLock);
 }
 
 static void UnlockEeprom() {
-    KeSetEvent(&EepromLock, 0, FALSE);
+    core::SignalEvent(&EepromLock);
 }
 
 static NTSTATUS LoadEeprom() {
