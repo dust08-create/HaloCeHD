@@ -8,7 +8,7 @@ Feed visibility information to later draws and edge AA (`occ_publish`, `sem_vis`
 
 ## Owns
 
-All elastic culler caches (`occ_rbc`, `occ_rbc_aux`, `occ_sctri`, `occ_pcache`, `dch_t`, `occ_pbj`, plus `#1380 Wave D` `occ_rng` `4..8..28 KB` and lazy `occ_fxs` `2..4..6 KB` retiring the last `occ_cull.c` / `occ_objects.c` static `.bss` arrays and dead `EXALLOC_OCC`) bind via `#1360` `mem_bind_client()` / `mem_need()` with centralized `mem_frame_tick()` decay (`occ_pbj` tagged `MEM_FLAG_FENCE_DEFER`; `occ_pcache` feeds real `occ_pc_live` slot demand and `mem_miss()`); `dch_t` caches decal bounds for conservative frustum + occlusion culling only (`#1470` excised overlapping-decal `DEC_STACK` and sub-pixel decal drops).
+All elastic culler caches (`occ_rbc`, `occ_rbc_aux`, `occ_sctri`, `occ_pcache`, `dch_t`, `occ_pbj`, plus `#1380 Wave D` `occ_rng` `4..8..28 KB` and lazy `occ_fxs` `2..4..6 KB` retiring the last `occ_cull.c` / `occ_objects.c` static `.bss` arrays and dead `EXALLOC_OCC`) bind via `#1360` `mem_bind_client()` / `mem_need()` with centralized `mem_frame_tick()` decay (`occ_pbj` tagged `MEM_FLAG_FENCE_DEFER`; `occ_pcache` feeds real `occ_pc_live` slot demand and `mem_miss()`); `occ_rbc` (`src/occ_level.c`) and `dch_t` (`src/occ_scenery.c`, `13/26/52 KiB`) report live per-frame element demand (`occ_rbc_live_need(rbc_frame_seen)` / `occ_dch_live_need(dch_frame_seen)`, `#1378`) instead of `granted_bytes`, and `dch_t` caches decal bounds for conservative frustum + occlusion culling only (`#1470` excised overlapping-decal `DEC_STACK` and sub-pixel decal drops).
 
 The `occ*` visibility files, `cv0.c` and the two assembly glue files are listed in the module map.
 `OW=256`, `OH=144`, `zbuf` and camera/object globals are declared in `src/occ.c`.
