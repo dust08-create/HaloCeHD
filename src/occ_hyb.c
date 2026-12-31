@@ -86,7 +86,6 @@ u32 hyb_va, hyb_bva; /* depth 0+1 (144 KB cached) / slot body (64..128 KB WC < 6
 u32 hyb_force_late; /* #1206 Slice 5/7 test poke: 1 = force H_LATE zero-wait CPU fallback */
 u32 hyb_sky_off;    /* #1206 Slice A A/B escape poke: 0 = sky scissor enabled on hyb_used, 1 = disabled */
 u32 hyb_scn_off;    /* #1206 Slice B A/B escape poke: 0 = scenery in the GPU pass, 1 = CPU occ_scen_raster */
-u32 hy_hiz_fast = 1u; /* #1282 (#1261 S1): 1 = fused streaming MMX hy_z -> hiz (0 = legacy occ_zb + erode) */
 #define HY_SCN_OFF()      (hyb_scn_off)
 u32 hyb_st[H_N];
 u8  hyb_ring[64];
@@ -104,7 +103,6 @@ u32 hyb_ri;
 #define HY_RING_PUSH(v)   ((void)0)
 #define HY_FORCE_LATE()   (0u)
 #define HY_SCN_OFF()      (0u)
-#define hy_hiz_fast       1u /* #1282 (#1261 S1): always on in release/playtest */
 #define hy_us             pf_to_us   /* pf.h (all flavours) */
 #endif
 
@@ -935,7 +933,7 @@ void hyb_present(u32 res_pending)
 
 /* ---- readback: MMX/SSE1 only (Pentium III): q = (~d * F) >> 16 is pmulhuw (F <= 20866 as nearc >= 0.0625), the unsigned 16-bit min is
  * pminsw on values XOR 0x8000; the eroded rows stay in that domain until the final store. #1206 Slice D: the kernels no longer end in emms (the
- * callers issue one: hy_rowto per row, hy_collect_zb per 8-row band; nothing between them touches x87); the horizontal 3-tap min works on aligned
+ * callers issue one: hy_rowto per row, hy_collect_zb_fused per 8-row band; nothing between them touches x87); the horizontal 3-tap min works on aligned
  * qwords with shifts (no 8-byte loads that split a 32 B cache line); the F / 0x8000 constants are built once, not on every call's stack. ---- */
 /* HY_RB_BEGIN (tools/hosttest/occ_hyb_slicea_test.go compiles this block as is) */
 #define HY_TW (HY_W / 8u)                                 /* 8x8 hi-Z tiles in a row of the buffer */
@@ -1113,75 +1111,10 @@ __attribute__((unused, optimize("O2"))) static u32 hy_rowto(u32 k, u32 y, u16 *d
 	return any;
 }
 
-/* the 8 buffer rows at r (OW texels apart) -> the min (hz) and max (hx) q of each of the 32 8x8 tiles = occ_hiz_build's hiz / hizx for one tile
- * band, from rows still in L1 (unsigned min / max as pminsw / pmaxsw on q ^ 0x8000) */
-#define HY_TR(o) \
-		"movq   " #o "(%[r]), %%mm3\n\t" \
-		"movq   " #o "+8(%[r]), %%mm4\n\t" \
-		"pxor   %%mm7, %%mm3\n\t" \
-		"pxor   %%mm7, %%mm4\n\t" \
-		"pminsw %%mm3, %%mm0\n\t" \
-		"pminsw %%mm4, %%mm0\n\t" \
-		"pmaxsw %%mm3, %%mm2\n\t" \
-		"pmaxsw %%mm4, %%mm2\n\t"
-__attribute__((optimize("O2"))) static void hy_rb_tiles(const u16 *r, u16 *hz, u16 *hx)
-{
-	u32 n = HY_TW, t;
-	__asm__ volatile(
-		"movq   %[k], %%mm7\n\t"
-		"1:\n\t"
-		"movq   (%[r]), %%mm0\n\t"
-		"movq   8(%[r]), %%mm1\n\t"
-		"pxor   %%mm7, %%mm0\n\t"
-		"pxor   %%mm7, %%mm1\n\t"
-		"movq   %%mm0, %%mm2\n\t"
-		"pminsw %%mm1, %%mm0\n\t"
-		"pmaxsw %%mm1, %%mm2\n\t"
-		HY_TR(512) HY_TR(1024) HY_TR(1536) HY_TR(2048) HY_TR(2560) HY_TR(3072) HY_TR(3584)
-		"pshufw $0x4E, %%mm0, %%mm3\n\t"
-		"pshufw $0x4E, %%mm2, %%mm4\n\t"
-		"pminsw %%mm3, %%mm0\n\t"
-		"pmaxsw %%mm4, %%mm2\n\t"
-		"pshufw $0xB1, %%mm0, %%mm3\n\t"
-		"pshufw $0xB1, %%mm2, %%mm4\n\t"
-		"pminsw %%mm3, %%mm0\n\t"
-		"pmaxsw %%mm4, %%mm2\n\t"
-		"pxor   %%mm7, %%mm0\n\t"
-		"pxor   %%mm7, %%mm2\n\t"
-		"movd   %%mm0, %[t]\n\t"
-		"movw   %w[t], (%[hz])\n\t"
-		"movd   %%mm2, %[t]\n\t"
-		"movw   %w[t], (%[hx])\n\t"
-		"add    $16, %[r]\n\t"
-		"add    $2, %[hz]\n\t"
-		"add    $2, %[hx]\n\t"
-		"dec    %[n]\n\t"
-		"jnz    1b\n\t"
-		: [r] "+r"(r), [hz] "+r"(hz), [hx] "+r"(hx), [n] "+r"(n), [t] "=&r"(t)
-		: [k] "m"(hy_kx)
-		: "memory", "cc", HY_MMX);
-}
-
-/* The whole GPU depth surface k -> zb (q, eroded when HF_ERODE) + its tile hi-Z (hz = min, hx = max q per 8x8 tile; the same values occ_hiz_build
- * computes) + the written span per row (a row with any q: the full width, else untouched = empty), in 8-row bands with one emms each: the buffer is
- * read once, while the band is still in L1, instead of again in a separate 72 KB pass. */
-__attribute__((optimize("O2"))) static void hy_collect_zb(u32 k, u16 *zb, u16 *hz, u16 *hx, u8 *x0, u8 *x1)
-{
-	u32 ty, y;
-	for (ty = 0; ty < OH / 8u; ty++) {
-		for (y = ty * 8u; y < ty * 8u + 8u; y++) {
-			if (hy_rowto_ne(k, y, zb + y * OW)) { x0[y] = 0; x1[y] = (u8)(OW - 1u); }
-			else { x0[y] = 0xFFu; x1[y] = 0; }
-		}
-		hy_rb_tiles(zb + ty * 8u * OW, hz + ty * HY_TW, hx + ty * HY_TW);
-		HY_EMMS();
-	}
-}
-
 /* #1282 (#1261 S1): single-pass fused PIII MMX/SSE1 (pxor/pmulhuw/pminsw/pmaxsw/pshufw/prefetchnta, NO SSE2).
  * Streams 8 rows of cached WB LIN_D16 hy_z[k] (512 B/row) per tile band -> converts q = ((65535 - d) * hy_F) >> 16,
  * writes exact occ_zb once, and computes REAL min_q (hz) and max_q (hx) per 8x8 tile in registers.
- * Eliminates the 3-pass 3x3 erode (hr_h) and the second 72 KB occ_zb read in hy_rb_tiles while keeping 100% exact per-texel culling. */
+ * Eliminates the 3-pass 3x3 erode (hr_h) and the second 72 KB occ_zb read while keeping 100% exact per-texel culling. */
 #define HY_FR(o) \
 		"movq    " #o "(%[s]), %%mm2\n\t" \
 		"movq    " #o "+8(%[s]), %%mm3\n\t" \
@@ -1320,13 +1253,8 @@ u32 hyb_collect(void)
 	if (!hiz_min) return 0;
 	t0 = PF_R0(CULL_HYB);
 	hy_F = (u32)(0.995f * 0.02f / hy_ecam.nearc * 65536.0f);
-	if (hy_hiz_fast) {
-		/* #1282 (#1261 S1): single-pass fused PIII MMX hy_z -> occ_zb + real hiz/hizx (drops 3-pass erode & second 72 KB read) */
-		hy_collect_zb_fused(hp.k, occ_zb, hiz, hizx, zx0, zx1);
-	} else {
-		/* #1206 Slice D: depth -> occ_zb AND the tile hi-Z in one banded pass; every texel of occ_zb is rewritten, so the lazy clear is void */
-		hy_collect_zb(hp.k, occ_zb, hiz, hizx, zx0, zx1);
-	}
+	/* #1282 (#1261 S1): single-pass fused PIII MMX hy_z -> occ_zb + real hiz/hizx (drops 3-pass erode & second 72 KB read); every texel of occ_zb is rewritten, so the lazy clear is void */
+	hy_collect_zb_fused(hp.k, occ_zb, hiz, hizx, zx0, zx1);
 	occ_hiz_build_pyr(occ_zb, hiz_min, hiz_max);
 	zb_clr = occ_zb; occ_zb_dirty = 0; hiz_ok = 1;
 	hiz_v2_bind_pyr(hiz_min, hiz_max, 1u);
