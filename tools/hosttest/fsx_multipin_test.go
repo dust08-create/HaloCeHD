@@ -54,16 +54,22 @@ int main(void) {
     /* 2. Automatic client slot routing: .smm -> slot 0, .occ -> slot 1 (no clobbering!) */
     if (fz_slot_for_leaf("a30.smm") != 0u) return 10;
     if (fz_slot_for_leaf("a30.occ") != 1u) return 11;
+    if (fz_slot_for_leaf("a30.sm") != 2u) return 19; /* .sm separate from .smm */
 
     fz_pin_set(fz_slot_for_leaf("a30.smm"), "a30.smm");
     fz_pin_set(fz_slot_for_leaf("a30.occ"), "a30.occ");
     if (!fz_is_pinned("a30.smm") || !fz_is_pinned("A30.OCC")) return 12;
     if (fz_is_pinned("b30.smm") || fz_is_pinned("b30.occ")) return 13;
 
-    /* 3. Switching maps updates each client slot independently without unpinning the other */
+    /* 3. Same-map clients coexist; switching maps drops the previous map's .occ/.smm/.sm pins */
+    fz_unpin_stale("A30.smm");
+    if (!fz_is_pinned("a30.smm") || !fz_is_pinned("a30.occ")) return 20;
+    fz_pin_set(2u, "a30.sm");
+    if (!fz_is_pinned("a30.smm") || !fz_is_pinned("a30.sm")) return 21;
+    fz_unpin_stale("b30.smm");
     fz_pin_set(fz_slot_for_leaf("b30.smm"), "b30.smm");
-    if (fz_is_pinned("a30.smm")) return 14;
-    if (!fz_is_pinned("b30.smm") || !fz_is_pinned("a30.occ")) return 15;
+    if (fz_is_pinned("a30.smm") || fz_is_pinned("a30.occ") || fz_is_pinned("a30.sm")) return 14;
+    if (!fz_is_pinned("b30.smm")) return 15;
 
     /* 4. Explicit additional client slots (2..7) and out-of-range / NULL clear safety */
     fz_pin_set(2u, "zram_spill.bin");

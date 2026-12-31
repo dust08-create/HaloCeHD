@@ -335,7 +335,32 @@ static u32 fz_slot_for_leaf(const char *leaf)
 {
     u32 nl = fx_len(leaf);
     if (fz_sfx(leaf, nl, ".occ")) return 1u;
+    if (fz_sfx(leaf, nl, ".sm")) return 2u; /* #238: .sm distinct from .smm (slot 0) */
     return 0u; /* slot 0: GEAA .smm (and default fallback) */
+}
+
+/* same map stem (name before the last '.'), case-insensitive: a30.smm and a30.occ belong to one map */
+static u32 fz_stem_eq(const char *a, const char *b)
+{
+    u32 na = fx_len(a), nb = fx_len(b), i;
+    while (na && a[na - 1u] != '.') na--;
+    while (nb && b[nb - 1u] != '.') nb--;
+    if (na != nb) return 0u;
+    for (i = 0u; i < na; i++) {
+        char ca = a[i], cb = b[i];
+        if (ca >= 'A' && ca <= 'Z') ca = (char)(ca | 0x20);
+        if (cb >= 'A' && cb <= 'Z') cb = (char)(cb | 0x20);
+        if (ca != cb) return 0u;
+    }
+    return 1u;
+}
+
+/* map switch: drop every pin that belongs to another map, so the previous map's .occ cannot stay pinned forever */
+static void fz_unpin_stale(const char *leaf)
+{
+    u32 s;
+    for (s = 0u; s < FZ_NPINS; s++)
+        if (fz_pins[s][0] && !fz_stem_eq(fz_pins[s], leaf)) fz_pins[s][0] = 0;
 }
 
 static void fz_pin_set(u32 slot, const char *leaf)
@@ -520,6 +545,7 @@ static __attribute__((unused, noinline, noclone)) u32 fz_mok(const char *leaf)
 {
     u32 i;
     if (fz_loading() || fx_corrupt || !fz_init()) return 0;
+    fz_unpin_stale(leaf);
     fz_pin_set(fz_slot_for_leaf(leaf), leaf);
     i = fz_find(leaf);
     if (i != 0xFFFFFFFFu) fz_tab[i].stamp = ++fz_clock;
