@@ -40,6 +40,7 @@
  * 0x1F912E.. (no D3D state; Halo's own selector writes them the same way) and dev+0x464..0x46C when the saved pixel
  * shader is not the embedded handle (SetPixelShader(h) leaves that def pointer at whatever our pass set). */
 #define GC_STD            __attribute__((stdcall))
+#include "gpu_preempt.h"
 #pragma GCC push_options
 #pragma GCC optimize("Os")
 
@@ -268,7 +269,7 @@ void gpu_ctx_restore(const struct gpu_ctx *c)
             if (i == 54u || (pure && i < 57u) || (!c->ps_h && GC_FF_OWNED(i)) || (fog && i - 8u < 2u)) GC_RS[i] = c->rs[i];   /* shadow only */
             else {
                 u32 v = c->rs[i];
-                if (i == 57u) v = ((v - 0x0200u) <= 7u) ? v : 0x0203u; /* #1484: never forward 0 to NV097 0x0354 */
+                if (i == 57u) v = gpu_zfunc_sanitize(v); /* #1484: never forward 0 to NV097 0x0354 */
                 GC_SETRS(i, v);
             }
         }

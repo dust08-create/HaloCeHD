@@ -28,15 +28,8 @@ _Static_assert(TF_MMAX <= 4 && TF_MMAX < 8, "AA1 bump matrices: |m| <= 4 (BUG-02
 #define TF_RS_CULL        0x7Fu
 #define TF_RS_OCULL       0x8Bu
 #define TF_RS_SCULL       0x8Cu
-#define TF_CMP_LESSEQUAL  0x203u
 #define TF_CMP_GREATER    0x204u
 #define TF_CMP_ALWAYS     0x207u
-/* #1484: NV097_SET_DEPTH_FUNC (0x0354) valid range is D3DCMP_NEVER..ALWAYS (0x0200..0x0207).
- * Clamping out-of-range/zero shadow values to LESSEQUAL prevents PGRAPH ERROR int3 @ 0x0018a760. */
-static inline u32 gpu_zfunc_sanitize(u32 v)
-{
-    return ((v - 0x0200u) <= 7u) ? v : TF_CMP_LESSEQUAL;
-}
 #define TF_BL_SRCALPHA    0x302u
 #define TF_BL_INVSRCALPHA 0x303u
 #define TF_BOP_ADD        0x8006u
