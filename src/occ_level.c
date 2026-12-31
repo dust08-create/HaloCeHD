@@ -48,8 +48,18 @@ static u8 *occ_rbc_aux, *occ_ch_pool, *occ_tv_pool;
 static u32 occ_rbc_aux_b, occ_ch_cap, occ_tv_cap, ch_used, tv_used;
 static mem_handle_t occ_h_rbc, occ_h_rbc_aux;
 #define rbc occ_rbc
-static u32 rbc_ib;
-#define CH_T cht_cur                     /* governor runtime chunk size (occ_cht 8 / 16 / 32) */
+static u32 rbc_ib, rbc_frame_seen;
+/* #1378: live byte demand for occ_rbc (2x hash load factor + 4096 vte table); 0 when idle so mem_frame_tick() decays to min_bytes (92 KiB). */
+/* OCC_RBC_LIVE_NEED_BEGIN */
+static inline u32 occ_rbc_live_need(u32 seen)
+{
+    u32 b;
+    if (!seen) return 0u;
+    b = seen * 2u * (u32)sizeof(struct rbox) + (4096u * 8u);
+    return b > (152u << 10) ? (152u << 10) : b;
+}
+/* OCC_RBC_LIVE_NEED_END */
+#define CH_T cht_cur                     /* runtime chunk size (occ_cht 8 / 16 / 32) */
 u32 occ_cht = 8u, occ_chmin = 1u;         /* occ_chmin: classify a chunk only if >= 1/occ_chmin of it needs a test (0: always)
                                            * HW b30 (env cull pass / frame): 32 + always 1245 us (chunks hidden 11);
                                            * 8 + half 1191 (100); 8 + all-need-a-test 1041 us - same 1,780 hidden triangles */
@@ -71,7 +81,7 @@ static void occ_level_apply_rbc(void)
     occ_rbc = (struct rbox *)(uintptr_t)occ_h_rbc.base_addr;
     occ_vt_tab = (struct vte *)((u8 *)occ_rbc + (sizeof(struct rbox) << occ_rb_bits));
     memset(occ_rbc, 0, occ_h_rbc.granted_bytes);
-    rbc_ib = 0; ch_used = 0; tv_used = 0;
+    rbc_ib = 0; rbc_frame_seen = 0; ch_used = 0; tv_used = 0;
 }
 static void occ_level_apply_aux(void)
 {
@@ -94,7 +104,7 @@ MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 96u << 10, 384u << 10, 51
 static void occ_rbc_rebind(void *base, uint32_t granted, void *ctx)
 {
     (void)ctx;
-    if (!base || !granted) { occ_rbc = 0; occ_vt_tab = 0; rbc_ib = 0; return; }
+    if (!base || !granted) { occ_rbc = 0; occ_vt_tab = 0; rbc_ib = 0; rbc_frame_seen = 0; return; }
     occ_level_apply_rbc();
 }
 static void occ_rbc_aux_rebind(void *base, uint32_t granted, void *ctx)
@@ -112,7 +122,7 @@ static __attribute__((unused)) void occ_level_mem_release(void)
     mem_release(&occ_h_rbc);
     mem_release(&occ_h_rbc_aux);
     occ_rbc = 0; occ_vt_tab = 0; occ_rbc_aux = 0; occ_ch_pool = 0; occ_tv_pool = 0;
-    occ_rbc_aux_b = 0; occ_ch_cap = 0; occ_tv_cap = 0; ch_used = 0; tv_used = 0; rbc_ib = 0;
+    occ_rbc_aux_b = 0; occ_ch_cap = 0; occ_tv_cap = 0; ch_used = 0; tv_used = 0; rbc_ib = 0; rbc_frame_seen = 0;
 }
 static void occ_level_mem_init(void)
 {
@@ -124,10 +134,13 @@ static void occ_level_mem_init(void)
             },
             .fixed_hdr_bytes = 0u, .elem_bytes = 1u, .grow_quantum = 16u << 10, .disk_max_bytes = 0u,
             .on_rebind = occ_rbc_rebind, .ctx = 0, .client_id = 0xC105u,
-            .pf_stage = PQ_CULL_RBC_MISS, .domain = GOV_DOM_CPU_CACHE, .base_prio = 140u, .reserved = { 0, 0, 0 }
+            .pf_stage = PQ_CULL_RBC_MISS, .domain = MEM_DOM_CPU_CACHE, .base_prio = 140u, .reserved = { 0, 0, 0 }
         };
         (void)mem_bind_client(&occ_h_rbc, &d);
-    } else (void)mem_need(&occ_h_rbc, ((u32)sizeof(struct rbox) << occ_rb_bits) + (VT_N * (u32)sizeof(struct vte)));
+    } else {
+        (void)mem_need(&occ_h_rbc, occ_rbc_live_need(rbc_frame_seen));
+        rbc_frame_seen = 0u;
+    }
     if (!occ_rbc_aux) {
         static const mem_client_desc_t d = {
             .contract = {
@@ -136,7 +149,7 @@ static void occ_level_mem_init(void)
             },
             .fixed_hdr_bytes = 0u, .elem_bytes = 1u, .grow_quantum = 64u << 10, .disk_max_bytes = 512u << 10,
             .on_rebind = occ_rbc_aux_rebind, .ctx = 0, .client_id = 0xC106u,
-            .pf_stage = PQ_CULL_RBC_MISS, .domain = GOV_DOM_CPU_CACHE, .base_prio = 110u, .reserved = { 0, 0, 0 }
+            .pf_stage = PQ_CULL_RBC_MISS, .domain = MEM_DOM_CPU_CACHE, .base_prio = 110u, .reserved = { 0, 0, 0 }
         };
         (void)mem_bind_client(&occ_h_rbc_aux, &d);
     } else (void)mem_need(&occ_h_rbc_aux, ch_used + tv_used);
@@ -294,6 +307,7 @@ static struct rbox *range_box(const struct range *g)
     u32 i, nt = g->ntri > 20000 ? 20000 : g->ntri, hit, fp;
     struct rbox *e = range_slot(g, &hit, &fp), *ret = 0;
     if (!e) return 0;
+    rbc_frame_seen++;
     if (hit) return (e->ok & 1u) ? e : 0;
     u32 mt0 = PF_T0(CULL_RBC_MISS);
     occ_st.rbmiss++;
@@ -348,7 +362,7 @@ static void cull_early_impl(void)
     if (!ib || (ib & 1)) return;
     if (!rbc) return;
     if (rbc_ib != ib) { memset(rbc, 0, sizeof(struct rbox) << occ_rb_bits); rbc_ib = ib; ch_used = 0; tv_used = 0; }
-    if (occ_cht != cht_cur && (occ_cht == 8u || occ_cht == 16u || occ_cht == 32u)) { ch_reset(); cht_cur = occ_cht; }   /* governor */
+    if (occ_cht != cht_cur && (occ_cht == 8u || occ_cht == 16u || occ_cht == 32u)) { ch_reset(); cht_cur = occ_cht; }
     if (occ_log_n == 0) log_ib = ib;
     else if (ib != log_ib) return;
     /* #1206 Slice D: htab holds only the ~30-150 slots the last frame inserted: clear those (dirty list), not the whole 8 KB (evicts L2) every frame */
@@ -424,7 +438,7 @@ static void cull_early_impl(void)
             if (chb && (i & (CH_T - 1)) == 0) {            /* next chunk: classify its box */
                 const float *cb_ = chb + CH_F * (i / CH_T);
                 u32 need = CH_T, e_ = i + CH_T < n ? i + CH_T : n, k_, chm = occ_chmin;
-                if (tc && tv && chm) {                     /* governor mostly recently-visible (skipped anyway): no box test */
+                if (tc && tv && chm) {                     /* mostly recently-visible (skipped anyway): no box test */
                     for (need = 0, k_ = i; k_ < e_; k_++)  /* chm 1 (default) only asks 'all need a test': stop at a skip */
                         if ((signed char)(u8)(tv[k_] - now) <= 0) need++; else if (chm == 1u) { need = 0; break; }
                 }
@@ -438,7 +452,7 @@ static void cull_early_impl(void)
                 dcl = ccls;
             }
 chunk_done:
-            if (pf && i + OCC_PFD < n && !(tv && (signed char)(u8)(tv[i + OCC_PFD] - now) > 0)) {   /* governor prefetch */
+            if (pf && i + OCC_PFD < n && !(tv && (signed char)(u8)(tv[i + OCC_PFD] - now) > 0)) {   /* prefetch */
                 const u16 *tp = ix + 3 * OCC_PFD;
                 __builtin_prefetch(vb + (u32)tp[0] * st); __builtin_prefetch(vb + (u32)tp[1] * st); __builtin_prefetch(vb + (u32)tp[2] * st);
             }

@@ -2,10 +2,10 @@
 /* playtest.c - / design PT1: the C half of the playtest flavour (#included by occ.c with -DPLAYTEST only;
  * release and telem never compile it).
  *
- *   pt_frame      every frame, from gov_frame: frame / CPU busy / GPU time into a 1024-entry ring (3 u16 stores;
+ *   pt_frame      every frame, from pf_frame_tick: frame / CPU busy / GPU time into a 1024-entry ring (3 u16 stores;
  *                   the only per-frame work of the flavour besides two flag tests in the asm).
  *   pt_state_fmt  on a bug snapshot, a crash, a checkpoint or a map load: the game-state part of state.txt
- *                   (map, BSP, difficulty, game time, player 0 position / facing / health, camera, lever levels,
+ *                   (map, BSP, difficulty, game time, player 0 position / facing / health, camera,
  *                   the last ~10 s of frame times). The asm adds the header, mod settings, mod state and the event log.
  *
  * Every pointer read from the game goes through pt_ok (MmIsAddressValid, passed in by the asm): the formatter also
@@ -64,7 +64,6 @@ static void nl(void) { pc('\r'); pc('\n'); }
 static void pv3(u32 a) { const float *f = (const float *)a; if (!pt_ok(a, 12)) { ps("?"); return; } pf(f[0]); pc(' '); pf(f[1]); pc(' '); pf(f[2]); }
 static u32 rd32(u32 a, u32 dflt) { return pt_ok(a, 4) ? *(const u32 *)a : dflt; }
 
-static const char *const pt_lever_names[GL_N] = { "occ", "ltri", "rad", "rsv3", "dec", "res", "detail", "geaa" }   /* GL_SPEC retired */;
 static const char *const pt_diff_names[4] = { "easy", "normal", "heroic", "legendary" };
 
 /* player 0 chain: players_globals [0x2FAD20] -> handle -> players [0x2FAD28] datum -> unit handle ->
@@ -121,10 +120,6 @@ u32 pt_state_fmt(char *buf, u32 max, pt_valid_fn valid)
     if (i && pt_ok(i + 0x1Cu, 8)) { ps("\r\n  yaw="); pf(*(const float *)(i + 0x1Cu)); ps(" pitch="); pf(*(const float *)(i + 0x20u)); ps(" (radians)"); }
     nl();
     ps("camera0: pos="); pv3(0x271550u); ps(" forward="); pv3(0x271570u); nl();
-    /* adaptive-quality levers (gov.c) */
-    ps("levers:");
-    for (i = 0; i < GL_N; i++) { pc(' '); ps(pt_lever_names[i]); pc('='); pd(gov_lv[i]); }
-    ps(" allow="); px(gov_allow); ps(" res_steps="); pd(gov_res_steps); nl();
     /* frame times, newest last */
     n = pt_ft_n < PT_FT_N ? pt_ft_n : PT_FT_N;
     for (k = 0, sum = 0; k < n && sum < PT_FT_SPAN / 10u; k++) sum += pt_ft[(pt_ft_n - 1u - k) & (PT_FT_N - 1u)][0];

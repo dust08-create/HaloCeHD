@@ -122,7 +122,7 @@ static u32 cv_us16(u32 cyc, u32 k) { return cyc > 0x0FFFFFFFu ? 0xFFFFFFFFu / k 
 static void cv_hist(u32 *h, u32 v, u32 bin, u32 n) { u32 b = v / bin; h[b >= n ? n - 1u : b]++; }
 static void cv_split_frame(u32 k)
 {
-    u32 i, tot = 0, ras, *s = cv0_st, r = pf_ras_last;   /* (the frame's raster cycles, latched by pf_frame: gov_tick closes the frame before occ_publish runs this) */
+    u32 i, tot = 0, ras, *s = cv0_st, r = pf_ras_last;   /* (the frame's raster cycles, latched by pf_frame: pf_tick closes the frame before occ_publish runs this) */
     if (!occ_st.windows) { for (i = 0; i < CV_K; i++) cv0_cyc[i] = 0; return; }
     s[V_FRAMES]++;
     for (i = 1; i < CV_K; i++) { s[V_CAT + i] += cv_us16(cv0_cyc[i], k); tot += cv0_cyc[i]; }
@@ -343,7 +343,7 @@ void cv0_frame(void)
         }
         cv_cur_e = 0xFFu; cv_te = 0; cv_tcr = 0;
         cv_fn++; cv_poll(); cv_age();
-        {   u32 busy = gov_gpu_busy_last, cpu = tl_src.cpu_last ? (tl_src.cpu_last[0] + tl_src.cpu_last[1]) / k : 0;
+        {   u32 busy = pf_gpu_busy_last, cpu = tl_src.cpu_last ? (tl_src.cpu_last[0] + tl_src.cpu_last[1]) / k : 0;
             cv_cls = !busy || !cpu ? 3u : cpu * 10u > busy * 11u ? 0u : busy * 10u > cpu * 11u ? 1u : 2u; }
         cv0_st[V_GEN + CV0G_FRAMES2]++;
         cv0_st[V_GEN + CV0G_GCAL] = cv_gcal; cv0_st[V_GEN + CV0G_K] = k; cv0_st[V_GEN + CV0G_PM] = cv_pm; cv0_st[V_GEN + CV0G_CLS] = cv_cls;

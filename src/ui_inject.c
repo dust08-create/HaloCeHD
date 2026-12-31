@@ -44,8 +44,8 @@ enum { PK_SCREEN, PK_MENU, PK_HEADER, PK_HELP_DEF, PK_USTR_MAIN, PK_USTR_HELP, P
 #define K_XBOX          (K_XUSTR + 2u)
 #define K_XMODAL        (K_XUSTR + 3u)
 #define K_TOTAL         (K_XUSTR + 4u)
-_Static_assert(K_TOTAL == 219, "K_TOTAL: the new-tag count");
-_Static_assert(UI_PAGE_MAXR == 7 && UI_LIST_COUNT == 17 && UI_PAGE_COUNT == 9, "the page / list counts the numbering above is built from");
+_Static_assert(K_TOTAL == 195, "K_TOTAL: the new-tag count");
+_Static_assert(UI_PAGE_MAXR == 7 && UI_LIST_COUNT == 15 && UI_PAGE_COUNT == 8, "the page / list counts the numbering above is built from");
 
 /* the state: the scratch block and its bump pointer, the template data pointers, the data pointer and kind of every new tag, the menu tag
  * per page (the asm dispatch), the first help string per page row (6 per page) and the edit list's tag id */
@@ -73,8 +73,8 @@ static u32 mod_newtags;                      /* the copy of the tag array (983 +
 static u16 *g_sv_status_buf;                 /* mutable UTF-16 status buffer (128 wchars in g_ui_scratch) */
 static u32 g_sv_help_refs;                   /* writable address of O_SVIMP_DRV's 2 ping-pong ustr refs in g_ui_scratch */
 static struct sv_ui_state { u32 gen, last_key; u8 drv, prev, touched, ping; } *g_sv_ui;
-_Static_assert(sizeof(g_new_data) == 876, "g_new_data: 4 B per new tag");
-_Static_assert(sizeof(g_help_base) == 126 && sizeof(g_page_menu_tag) == 36, "help_base 63 words, page_menu_tag 9");
+_Static_assert(sizeof(g_new_data) == 780, "g_new_data: 4 B per new tag");
+_Static_assert(sizeof(g_help_base) == 112 && sizeof(g_page_menu_tag) == 32, "help_base 56 words, page_menu_tag 8");
 
 typedef u32 __attribute__((may_alias)) ui_w32;
 typedef u16 __attribute__((may_alias)) ui_w16;
@@ -254,7 +254,7 @@ static u32 ui_page(u32 pg)
         }
     }
     if (!(d = ui_ustr(hp, t, pk + PK_USTR_HELP))) return 0;
-    if (pg == 6u) g_sv_help_refs = d + 12u + g_help_base[pg * UI_PAGE_MAXR] * 20u;
+    if (pg == 5u) g_sv_help_refs = d + 12u + g_help_base[pg * UI_PAGE_MAXR] * 20u;
     /* help text box: clone advanced_controls_help -> this page's help ustr */
     if (!ui_text(pk + PK_HELP_DEF, g_tmpl_data[11], pk + PK_USTR_HELP, 0)) return 0;
     /* ---- per row: label + row */
@@ -312,7 +312,7 @@ static u32 ui_page(u32 pg)
             /* root and save-import pages have link rows: the engine dispatches buttons parent first (0xD0E00), so the menu's A / START save
              * events would eat A before the focused link row could open its page. Disable them (type -> unused); with no handler the menu
              * (flags 9) passes A to the focused row, and O_SVIMP_DRV updates g_sv_ui->drv live in ui_help. */
-            if (pg == 0 || pg == 6) W16(e, 4) = 0x7FFF;
+            if (pg == 0 || pg == 5) W16(e, 4) = 0x7FFF;
         }
     }
     j = W32(d, 0x48);                                              /* gdi refl (36 B entries, fn16 at 0) */

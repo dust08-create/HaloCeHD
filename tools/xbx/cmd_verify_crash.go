@@ -32,9 +32,6 @@ type CrashExt struct {
 	YawPitch     [2]float32 `json:"player_yaw_pitch"`
 	BSPIdx       uint32     `json:"bsp_idx"`
 	SceneFlags   uint32     `json:"scene_flags"`
-	GovLv        [6]uint32  `json:"gov_lv"`
-	GovAllow     uint32     `json:"gov_allow"`
-	GovResSteps  uint32     `json:"gov_res_steps"`
 	FrameTimesMS [16]uint32 `json:"ft_last"`
 }
 
@@ -73,15 +70,12 @@ func decodeCrashExt(b xbs) (e CrashExt, err error) {
 	if got, want := crc32.ChecksumIEEE(b[0x10:]), le32(b, 8); got != want {
 		bail("crash ext: crc32 0x%08x != 0x%08x", got, want)
 	}
-	e.ReportID, e.BSPIdx, e.SceneFlags, e.GovAllow, e.GovResSteps = le32(b, 0x0C), le32(b, 0x78), le32(b, 0x7C), le32(b, 0x98), le32(b, 0x9C)
+	e.ReportID, e.BSPIdx, e.SceneFlags = le32(b, 0x0C), le32(b, 0x78), le32(b, 0x7C)
 	e.MapName, e.BuildTag = xtrr(string(b[0x10:0x30]), "\x00"), xtrr(string(b[0x30:0x40]), "\x00")
 	for i := range 3 {
 		e.CamPos[i], e.CamFwd[i], e.PlayerPos[i], e.PlayerVel[i] = leF32(b, 0x40+4*i), leF32(b, 0x4C+4*i), leF32(b, 0x58+4*i), leF32(b, 0x64+4*i)
 	}
 	e.YawPitch[0], e.YawPitch[1] = leF32(b, 0x70), leF32(b, 0x74)
-	for i := range e.GovLv {
-		e.GovLv[i] = le32(b, 0x80+4*i)
-	}
 	for i := range e.FrameTimesMS {
 		e.FrameTimesMS[i] = le32(b, 0xA0+4*i)
 	}

@@ -335,9 +335,7 @@ void h7_crash_fill_live_telem(struct h7_crash_record *r, u32 uptime_ms,
 }
 
 void h7_crash_fill_ext_repro(struct h7_crash_ext *e, const char *map_name,
-                             u32 bsp_idx, u32 scene_flags,
-                             const u32 gov_lv[6], u32 gov_allow,
-                             u32 gov_res_steps)
+                             u32 bsp_idx, u32 scene_flags)
 {
     u32 i;
     if (!e)
@@ -350,12 +348,8 @@ void h7_crash_fill_ext_repro(struct h7_crash_ext *e, const char *map_name,
     }
     e->bsp_idx = bsp_idx;
     e->scene_flags = scene_flags;
-    if (gov_lv) {
-        for (i = 0u; i < 6u; i++)
-            e->gov_lv[i] = gov_lv[i];
-    }
-    e->gov_allow = gov_allow;
-    e->gov_res_steps = gov_res_steps;
+    for (i = 0u; i < 8u; i++)
+        e->rsv_080[i] = 0u;
 }
 
 void h7_crash_pkt_persist_init(void *page)

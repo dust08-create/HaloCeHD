@@ -18,50 +18,25 @@ static u32 occ_shadow(const float *e, float r)
     vt_mark(k, h != 0);
     return h;
 }
-/* governor SHADOW LOD (governor GPU lever GL_SHD, ADAPTIVE QUALITY; works with the culler off too): an object shadow
- * whose radius covers less than k[lv] of the half screen width is skipped (shd_pre: 0x6A910 not called -> no caster,
- * blur or receivers). Zoom-aware: the half-width tangent comes from Halo's frustum points, once per window (fctx.c). Level 4 = all. */
-extern u32 gov_lv[];
-extern u32 gov_shd_lv;                    /* governor (gov.c) */
-static const float shd_lod_k[5] = { 0.0f, 0.015f, 0.03f, 0.06f, 1e9f };   /* ~10 / 19 / 38 px radius at 720p */
-/* governor render-to-temp breaks the zoom (scope convolution 0x6C460 reads the back buffer, not the temp - Hardware: pistol
+/* render-to-temp breaks the zoom (scope convolution 0x6C460 reads the back buffer, not the temp - Hardware: pistol
  * 2x: ghosted last frame + offset circle). hy_rtt_begin asks this at window begin: zoomed = the half-width tangent
  * < 85% of the widest seen lately, or the scope pass had GPU work in the last sample. Debug: t / ref x 1000. */
 u32 hy_zoom_t, hy_zoom_ref, hy_zoom_n;
-extern u32 gov_ph[];
+extern u32 pf_ph[];
 u32 hy_zoomed(void)
 {
     u32 t = (u32)(fc_w.htan_scr * 1000.0f), z;
     hy_zoom_t = t;
     if (t > hy_zoom_ref) hy_zoom_ref = t;
     else if (hy_zoom_ref) hy_zoom_ref -= (hy_zoom_ref - t + 1023u) >> 10;   /* slow decay (FOV / aspect changes) */
-    z = (t && t * 100u < hy_zoom_ref * 85u) || gov_ph[23] > 300u;
+    z = (t && t * 100u < hy_zoom_ref * 85u) || pf_ph[23] > 300u;
     hy_zoom_n += z;
     return z;
 }
-static u32 shd_lod_skip(const float *e, float r)
-{
-    u32 lv = gov_shd_lv, k;
-    float f[3], tmax, d[3], z, dd;
-    if (!lv || !e) return 0;
-    if (lv >= 4u) return 1;
-    if (!(r > 0.0f && r < 1000.0f)) return 0;
-    FC_USE();
-    tmax = fc_w.htan;
-    for (k = 0; k < 3; k++) f[k] = CAM_FWD[k];
-    if (tmax == 0.0f) return 0;
-    for (k = 0; k < 3; k++) d[k] = e[0x34 / 4 + k] - CAM_POS[k];
-    z = d[0] * f[0] + d[1] * f[1] + d[2] * f[2];
-    dd = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
-    if (z < r) return 0;                              /* near / around the camera: keep */
-    /* screen fraction ~ r / (dist x tan) */
-    return r * r < shd_lod_k[lv] * shd_lod_k[lv] * tmax * tmax * dd;
-}
-u32 occ_shadow_gate(const float *e, float r)      /* shd_pre: 2 = LOD skip, 1 = hidden (culler), 0 = draw */
+u32 occ_shadow_gate(const float *e, float r)      /* shd_pre: 1 = hidden (culler), 0 = draw */
 {
     CV_SCOPE(CV_SHADOW);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
     T0D_EV(9);
-    if (shd_lod_skip(e, r)) { occ_st.shdlod++; return 2; }
     return occ_valid ? occ_shadow(e, r) : 0;
 }
 static u32 shadow0(const float *e, float r)
@@ -280,7 +255,7 @@ static void occ_objects_mem_init(void)
             },
             .fixed_hdr_bytes = 0u, .elem_bytes = 1u, .grow_quantum = 8u << 10, .disk_max_bytes = 64u << 10,
             .on_rebind = occ_pcache_rebind, .ctx = 0, .client_id = 0xC107u,
-            .pf_stage = PQ_CULL_PC_MISS, .domain = GOV_DOM_CPU_CACHE, .base_prio = 100u, .reserved = { 0, 0, 0 }
+            .pf_stage = PQ_CULL_PC_MISS, .domain = MEM_DOM_CPU_CACHE, .base_prio = 100u, .reserved = { 0, 0, 0 }
         };
         (void)mem_bind_client(&occ_h_pcache, &d);
     } else (void)mem_need(&occ_h_pcache, occ_pc_bytes);

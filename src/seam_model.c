@@ -1063,7 +1063,7 @@ SE_NI void sem_bqoffer(struct sem_part *p, const struct sem_rec *r)
  * paused frames can precompute up to one 30 Hz frame. Over-cap parts are admitted by age only (sem_aged); no first-arrival or map-grace exemption. */
 SE_NI u32 sem_bcap(void)
 {
-    u32 us = sem_paused() ? 33333u : gov_slack_us >> 1;
+    u32 us = sem_paused() ? 33333u : pf_slack_us >> 1;
     return us > 1000u ? us : 1000u;
 }
 SE_AI u32 sem_best(const struct sem_rec *r) { return (*(const u32 *)(r->part + 0x48) * sem_brate) >> 8; }
@@ -1319,12 +1319,7 @@ SE_NI void sem_slog(u32 why, const u8 *part, const u8 *shader)
 #else
 #define SEM_SLOG(w) do { } while (0)
 #endif
-/* #1093 Phase 1: the legacy GEAA adaptive shedding (the GEAA BUDGET: sb_frame / sb_obj / seam_sbl / seam_sbud / seam_sbs and
- * the governor lever GL_SEAM's GK_SB kind) is removed. GEAA records and BSP lines are no longer shed by a budget level; the
- * contrast-weighted priority stayed for the model budget order / build queue / eviction until Phase 2, and
- * the S-HYB offload hooks (seam_hyb_path / seam_hyb_pend / gov_seam_*, gov.c + seam_hyb.c) are untouched. GL_SEAM remains a
- * GK_NONE reserved slot (max 0) so GL_N == 8 and the TL_VER 5 wire layout stay intact. Phase 2 removed seam_ctr.c
- * (the frame-contrast service): sem_bpri is now purely the screen-space radius priority. */
+/* #1093: GEAA records and BSP lines are never shed by a budget level; sem_bpri is purely the screen-space radius priority. */
 /* a record's shader rule (shared by sem_record and the prefetch, seam_pf.c): 0 = recorded, *am = the build's base map (0 none,
  * ~0 transparent: not checked); 1 alpha (logged), 2 a transparent pass of a type that has none, 3 the base map's pixels not resident */
 SE_NI u32 sem_shk(const u8 *shader, u32 fl, u32 *am)
@@ -1905,7 +1900,7 @@ SE_NI void sem_pmframe(void)
  *    uploads + draws / skinned setup = node states + face pass / skinned select incl. the exact tests / skinned uploads + draws; the
  *    rest is `other`), the LONGEST SINGLE SECTION of the frame (us, kind, the part's edges, its screen radius in px, and whether D3D's
  *    push pointer wrapped inside it: a section that waits in MakeSpace for the GPU is a draw section), the push-buffer bytes and wraps
- *    of the model draws, the governor's step and slack, and the frame's DELTA of every seam_rst / seam_kst counter (nodes, parts, edges
+ *    of the model draws, frame slack, and the frame's DELTA of every seam_rst / seam_kst counter (nodes, parts, edges
  *    tested, kept, exact tests, projections, test-list hits / records, builds, streams ...);
  *  - a ring of the last 8 frames at or over SEH_SPIKE us (8 words each), to see whether the spikes share one cause.
  * Cost: telem only, ~250 instructions per frame (the two counter snapshots) + 4 per timed section. Memory: 4 * SEH_NW B of .bss
@@ -1940,7 +1935,7 @@ SE_NI void seh_end(u32 us, u32 uk, u32 tus)
     seh_f[SW_FRAME] = occ_frame_no; seh_f[SW_US] = tot; seh_f[SW_RIG] = us; seh_f[SW_SKN] = uk; seh_f[SW_REC] = pf_rec_cyc() / tus;
     seh_f[SW_BQ] /= tus; seh_f[SW_FIT] /= tus; seh_f[SW_KSET] /= tus; seh_f[SW_SEGUS] /= tus;
     seh_f[SW_RSEL] = sem_cys / tus; seh_f[SW_RDRAW] = sem_cyd / tus; seh_f[SW_KSEL] = sems_cys / tus; seh_f[SW_KDRAW] = sems_cyd / tus;
-    seh_f[SW_BUILD] = sem_buildus; seh_f[SW_NREC] = sem_frame ? sem_frame->n : 0u; seh_f[SW_STEP] = se_srcmask << 8;   /* (SW_STEP layout kept: the low byte was the budget level, now 0) */ seh_f[SW_SLACK] = gov_slack_us;
+    seh_f[SW_BUILD] = sem_buildus; seh_f[SW_NREC] = sem_frame ? sem_frame->n : 0u; seh_f[SW_STEP] = se_srcmask << 8;   /* (SW_STEP layout kept: the low byte was the budget level, now 0) */ seh_f[SW_SLACK] = pf_slack_us;
     if (tot >= SEH_SPIKE) {
         seam_hst[SEH_SPK]++; q = seam_hst + SEH_RING + 8u * (seam_hst[SEH_RW]++ & 7u);
         q[0] = seh_f[SW_FRAME]; q[1] = us; q[2] = uk; q[3] = seh_f[SW_SEGUS];

@@ -31,12 +31,10 @@ ORG 0x3B5000
 %include "asm/30_res_modes.asm"          ; PART 3  resolution modes, res_compute, site table, requests
 %include "asm/31_present_pacing.asm"     ; createdevice / present hooks, vsync, fixed frame target, vblank + throttle hooks, interpolation wraps
 %include "asm/32_res_switch.asm"         ; res_switch / res_halo_apply: the runtime display-mode switch
-%include "asm/33_dyn_res.asm"            ; dynamic resolution, TSC calibration, dyn_tick
 %include "asm/34_msaa_resolve.asm"       ; MSAA resolve for screen effects
 %include "asm/35_hybrid_480w.asm"        ; 480P WIDE hybrid, 480P ANA UI, anamorphic circles
 %include "asm/40_gpu_timing.asm"         ; GPU timing via visibility-test reports
 %include "asm/41_clear.asm"              ; colour clear over open bands only (clr_hook / clr_fix)
-%include "asm/42_gov_glue_ab.asm"        ; governor glue (gov_tick, popts), live A/B slots
 %include "asm/43_lights.asm"             ; dynamic light scissor / cone / clip hooks
 %include "asm/45_occ_glue.asm"           ; CPU occlusion culler glue: hooks into BSP / object / decal / particle draws, calls into occ.c
 %include "stock/thunks_shadows.asm"      ; L0 thunks of features/shadows (src/features/shadows.c)

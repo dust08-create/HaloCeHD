@@ -30,7 +30,6 @@
  "gpu": {"region": "GOR_SCIS (hal/scis) - no write in the ship state", "classes": ["GO_SCIS"], "d3d_calls": "none"},
  "bytes": {"permanent": 64, "map": 0, "frame": 0},
  "bytes_telem_extra": {"hal/scis scis_C": 112},
- "levers": [],
  "cost_report": {"pass": "shadows", "counters": "shd_S.st[SST_*]: blur skipped / kept, volume per-mille sum and count (receiver skip / clip / cycle slots stay 0 since #845)"},
  "runtime_switches": {"release": [], "telem": []},
  "build_defines": {"SHD_BLUR_MAX_PX": "150 window px, including padding"},

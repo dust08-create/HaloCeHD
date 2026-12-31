@@ -13,24 +13,19 @@ import (
 )
 
 // #55 pay-for: the MOD OPTIONS help text is one raw-DEFLATE blob in src/ui_opts.c (ui_help_z), inflated at menu inject by the
-// stock zlib. This list is the canonical text, in blob order (67 release strings plus H_ST3, the TELEM/PLAYTEST stats level,
+// stock zlib. This list is the canonical text, in blob order (63 release strings plus H_ST3, the TELEM/PLAYTEST stats level,
 // packed in every flavour). To change a string: edit it here, then regenerate ui_help_z and the H_* offsets in src/ui_opts.c
 // from this list (strings NUL-terminated, concatenated, raw DEFLATE level 9 with windowBits -12) and update UI_HELP_LEN.
-// This test inflates the shipped blob and asserts all 68 strings byte-for-byte at their shipped offsets.
+// This test inflates the shipped blob and asserts all 64 strings byte-for-byte at their shipped offsets.
 
 var uiHelpText = []struct{ name, text string }{
 	{"H_LK0", "Halo HD mod settings."},
 	{"H_LK1", "Resolution for the main menu, campaign and\r\nmultiplayer."},
-	{"H_LK2", "Anti-aliasing, anisotropic and mipmap filtering,\r\nand adaptive texturing."},
+	{"H_LK2", "Anti-aliasing, anisotropic and mipmap filtering."},
 	{"H_LK3", "Target frame rate and v-sync for the main menu,\r\ncampaign and multiplayer."},
-	{"H_LK4", "Adaptive quality, stats overlay, screenshot\r\nbuttons, disk speed."},
-	{"H_LK5", "Dynamic resolution for the main menu, campaign and\r\nmultiplayer, and its highest and lowest resolution."},
+	{"H_LK4", "Stats overlay, screenshot buttons, disk speed."},
 	{"H_LK6", "Copy stock Halo saves into this game folder."},
 	{"H_LK7", "OVERWRITES HALO CE HD SAVES.\r\nPress A to confirm and import from selected drive."},
-	{"H_DY0", "Fixed resolution (the RESOLUTION setting for\r\nthis mode)."},
-	{"H_DY1", "3D resolution drops toward DYN RES MIN to hold\r\nthe FRAME RATE. HUD stays sharp. Forces V-sync."},
-	{"H_DX0", "Highest 3D resolution (720p output; HUD/UI\r\nalways at 720p)."},
-	{"H_DN0", "Lowest 3D resolution it may drop to."},
 	{"H_FP0", "30 FPS target (original cap). Slow frames are\r\npaced evenly; objects drawn between game ticks."},
 	{"H_FP1", "60 FPS target: motion drawn between the 30 Hz\r\ngame ticks (no extra lag). Lower res helps."},
 	{"H_VS1", "V-sync on: frames flip on the TV refresh.\r\nNo tearing."},
@@ -58,17 +53,13 @@ var uiHelpText = []struct{ name, text string }{
 	{"H_AA7", "4x supersample, linear (very heavy GPU load).\r\nEXPERIMENTAL. Not at 480P WIDE/dynamic/1080I."},
 	{"H_AA8", "4x supersample, gaussian (softer, very heavy).\r\nEXPERIMENTAL. Not at 480P WIDE/dynamic/1080I."},
 	{"H_AA9", "GEAA (Geometric Edge AA): geometry edge lines.\r\nCuller on. Skips at 1080I."},
-	{"H_PO0", "Fixed quality. (No-visual-change optimizations\r\nalways stay on.)"},
-	{"H_PO1", "Light radius, flares and decals give a little\r\nquality first to hold the FRAME RATE."},
 	{"H_AN0", "Anisotropic filtering off (1x)."},
-	{"H_AN1", "Anisotropic 2x: sharper textures at glancing\r\nangles. Overridden by Adaptive Texturing."},
-	{"H_AN2", "Anisotropic 4x: crisp oblique detail on stages\r\n0-1. Overridden by Adaptive Texturing."},
-	{"H_AN3", "Anisotropic 8x (Xbox hardware max). Highest\r\nGPU fill cost. Overridden by Adaptive Texturing."},
-	{"H_TM0", "Stock Halo mipmap filtering (point/bilinear).\r\nOverridden when Adaptive Texturing is ON."},
-	{"H_TM1", "Bilinear filtering (point mip transitions).\r\nOverridden when Adaptive Texturing is ON."},
-	{"H_TM2", "Trilinear filtering (smooth mip transitions).\r\nOverridden when Adaptive Texturing is ON."},
-	{"H_TA0", "Manual texture filtering (uses ANISO and\r\nTEX FILTER settings above)."},
-	{"H_TA1", "Governor 10-rung ladder (8x TRI down to BIL\r\n+1.0 bias). Overrides ANISO and TEX FILTER."},
+	{"H_AN1", "Anisotropic 2x: sharper textures at glancing\r\nangles."},
+	{"H_AN2", "Anisotropic 4x: crisp oblique detail on stages\r\n0-1."},
+	{"H_AN3", "Anisotropic 8x (Xbox hardware max). Highest\r\nGPU fill cost."},
+	{"H_TM0", "Stock Halo mipmap filtering (point/bilinear)."},
+	{"H_TM1", "Bilinear filtering (point mip transitions)."},
+	{"H_TM2", "Trilinear filtering (smooth mip transitions)."},
 	{"H_ST0", "No stats overlay. This is the highest level\r\nBACK+DOWN can reach, so it shows nothing."},
 	{"H_ST1", "Highest level FPS: in game, BACK+DOWN turns\r\nthe frame rate readout on and off."},
 	{"H_ST2", "Highest level DETAILED: BACK+DOWN cycles OFF,\r\nFPS, then the full top line with CPU and GPU."},

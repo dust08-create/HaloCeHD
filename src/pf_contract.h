@@ -8,7 +8,7 @@
  * Contract source: docs/modules/backbone.md S3.3 (`profiling` is the
  * single measurement producer; ingestion narrows to pf_wait_add /
  * pf_gpu_sample, the overlay formatter takes a pf_ov_state_t snapshot
- * instead of reading governor/culler globals, and v0.2 intra-frame
+ * instead of reading culler globals directly, and v0.2 intra-frame
  * consumers read buffer lifetime/HWM samples for `memory` and pass
  * stall/dependency timings for `scheduler`).
  *
@@ -92,8 +92,8 @@ typedef struct pf_pass_stall_s {
 
 /* Overlay formatter snapshot (backbone.md S3.3): everything
  * pf_ov_build(const pf_ov_state_t *) may read, copied at a safe
- * point so the formatter never reads governor or culler globals
- * directly. headroom_us is signed: negative is over frame budget.
+ * point so the formatter never reads culler globals directly.
+ * headroom_us is signed: negative is over frame budget.
  * frame_id 0 is no frame (before the first close). */
 typedef struct pf_ov_state_s {
 	uint32_t frame_id;      /* closed frame number; 0 = none yet */
@@ -104,7 +104,7 @@ typedef struct pf_ov_state_s {
 	int32_t headroom_us;    /* budget minus frame; may be negative */
 	uint32_t visible_count; /* culler visible count at snapshot */
 	uint32_t culled_count;  /* culler culled count at snapshot */
-	uint16_t gov_level;     /* governor level at snapshot */
+	uint16_t rsv_level;     /* reserved (always 0) */
 	uint8_t flags;          /* opaque snapshot bits, not validated */
 	uint8_t reserved;       /* must be 0 */
 } pf_ov_state_t;
@@ -123,8 +123,8 @@ _Static_assert(offsetof(pf_pass_stall_t, stall_src) == 21,
 	       "pf_pass_stall_t.stall_src offset");
 _Static_assert(offsetof(pf_ov_state_t, headroom_us) == 20,
 	       "pf_ov_state_t.headroom_us offset");
-_Static_assert(offsetof(pf_ov_state_t, gov_level) == 32,
-	       "pf_ov_state_t.gov_level offset");
+_Static_assert(offsetof(pf_ov_state_t, rsv_level) == 32,
+	       "pf_ov_state_t.rsv_level offset");
 
 /* Fail-closed sample validation (backbone.md S5): non-null, a real
  * buffer, enum-free ordering invariants only -- the high-water mark
@@ -193,8 +193,7 @@ static inline int pf_ov_state_valid(const pf_ov_state_t *s)
 
 /* Step 1 (#1390): Live intra-frame elapsed cursor + exact N-1 per-pass
  * breakdown + Queue N+1 CPU submit-lead contract (88 bytes, 4-byte aligned).
- * Written solely by profiling (pf.c) and consumed by Governor v2 checkpoints
- * via pf_intra_snap() and live telemetry/xbx peek. */
+ * Written solely by profiling (pf.c) and consumed via pf_intra_snap() and live telemetry/xbx peek. */
 typedef struct {
 	uint32_t frame_id;
 	uint32_t frame_t0_tsc;

@@ -1,5 +1,5 @@
 /* occ_hyb.c - culler v2 HYBRID V1 (docs/modules/culler.md). #included by occ.c under
- * OCC_HYB (all 3 flavours: release, playtest, dev; default hyb_on = 2u governor-controlled).
+ * OCC_HYB (all 3 flavours: release, playtest, dev; default hyb_on = 2u auto GPU/CPU).
  * Nothing allocates before the first GPU-path frame (lazy L1 mem_acquire + fence-idle mem_release).
  *
  * The GPU rasterises the culler's BSP occluders (last frame's window-0 ranges, this frame's camera) into an own 256x144 LIN_D16
@@ -25,7 +25,7 @@
  * with screen area < 0, the opposite of BSP front = +1, see hy_scn_body). hyb_scn_used = the GPU depth holds the scenery: occ_scen_raster
  * then only builds the hi-Z (TELEM escape poke hyb_scn_off=1 disables it for A/B). 0 extra readback bytes, no extra memory contract.
  *
- * Pokes (TELEM): hyb_on 0 off | 1 VERIFY (DETCTR) | 2 HYBRID governor/auto (default) | 3 HYBRID forced.
+ * Pokes (TELEM): hyb_on 0 off | 1 VERIFY (DETCTR) | 2 HYBRID auto (default) | 3 HYBRID forced.
  * L1 contracts (tools/h7/data/mem_contracts.tsv):
  *   occ_hyb_depth : FIXED   144 KB (MEM_ZONE_GENERAL, cached WB, 2x 256x144 LIN_D16, owner 0xC10B)
  *   occ_hyb_push  : STEPPED 64..128 KB (MEM_ZONE_LOW_DMA, <64 MiB WC, step 64 KB, owner 0xC10C) */
@@ -75,9 +75,9 @@ typedef char hyb_layout_check[(H_NE == 2 && H_PCPU == 10 && H_LAT == 35 && H_EST
 
 enum { HC_HEAD = 1u, HC_SLOT = 2u, HC_READY = 4u, HC_LATE = 8u, HC_LOST = 0x10u, HC_USED = 0x20u, HC_VERIFY = 0x40u, HC_ELIG = 0x80u };
 
-u32 hyb_on = 2u; /* #1206 Slice A: default 2 (governor auto-select) in all flavours; TELEM pokes 0/1/2/3 */
+u32 hyb_on = 2u; /* #1206 Slice A: default 2 (auto GPU depth path) in all flavours; TELEM pokes 0/1/2/3 */
 u32 hyb_fl = HF_DSTALL | HF_ERODE | HF_SLOT | HF_SLOTALL; /* #1171 Slice 2: 16 zero-cost NOP-JUMP slots armed every eligible frame */
-u32 hyb_margin = GP_SAFE_MARGIN, hyb_gain = 100u;
+u32 hyb_margin = GP_SAFE_MARGIN;
 u32 hyb_used;    /* this window's occ_zb came from the GPU (occ_draw mode 0 skips) */
 u32 hyb_scn_used; /* ... and that GPU depth holds the scenery occluders too (occ_scen_raster only builds the hi-Z) */
 u32 hyb_va, hyb_bva; /* depth 0+1 (144 KB cached) / slot body (64..128 KB WC < 64 MiB); 0 = released */
@@ -268,7 +268,7 @@ __attribute__((target("no-sse,no-mmx"))) void hyb_snap_flush(void)
 /* ---- per-frame state ---- */
 struct hy_pend { u32 on, fno, k, e_head, e_slot, g0, verify, done, late, lat_done, code, scn_ok; };
 static struct hy_pend hp;
-static u32 hy_est_cpu, hy_est_hyb, hy_lock, hy_late_w, hy_probe, hy_last_path, hy_slot_hits, hy_sub_cyc, hy_rb_cyc;
+static u32 hy_est_cpu, hy_est_hyb, hy_lock, hy_late_w, hy_last_path, hy_slot_hits, hy_sub_cyc, hy_rb_cyc;
 static u32 hy_body_rlin[2], hy_body_inuse[2], hy_body_fence[2];
 static inline u32 hy_bk(u32 k) { return (hyb_bbytes >= 2u * HY_BODY_MIN) ? (k & 1u) : 0u; }
 static inline u32 hy_bsz_of(void) { return (hyb_bbytes >= 2u * HY_BODY_MIN) ? (hyb_bbytes >> 1) : hyb_bbytes; }
@@ -349,7 +349,7 @@ static const mem_client_desc_t hy_body_desc = {
 	},
 	.fixed_hdr_bytes = 0u, .elem_bytes = HY_BODY_MIN, .grow_quantum = HY_BODY_MIN, .disk_max_bytes = 0u,
 	.on_rebind = hy_body_rebind, .ctx = 0, .client_id = (u16)MEM_OWN_OCC_HYB_PUSH,
-	.pf_stage = (u8)PQ_CULL, .domain = GOV_DOM_DMA_STREAM, .base_prio = (u8)MEM_PRIO_DEFAULT, .reserved = { 0, 0, 0 }
+	.pf_stage = (u8)PQ_CULL, .domain = MEM_DOM_DMA_STREAM, .base_prio = (u8)MEM_PRIO_DEFAULT, .reserved = { 0, 0, 0 }
 };
 
 static u32 hy_alloc(void)
@@ -440,21 +440,11 @@ static u32 hy_elig(u32 count)
 	return 1;
 }
 
-extern u32 gov_occ_path, gov_opath_en;
-
-u32 hyb_locked(void) { return hy_lock != 0u; }
-
 static u32 hy_select(void)
 {
-	u32 p;
 	if (hyb_on == 1u || hyb_on == 3u) return 1;
 	if (hy_lock) { hy_lock--; return 0; }
-	if (hyb_on == 2u && gov_opath_en) return gov_occ_path == OCC_PATH_GPU ? 1u : 0u;
-	if (!hy_est_cpu) p = 0;
-	else if (!hy_est_hyb) p = 1;
-	else p = hy_est_cpu > hy_est_hyb + hyb_gain;
-	if (++hy_probe >= 32u) { hy_probe = 0; p ^= 1u; }
-	return p;
+	return hyb_on == 2u ? 1u : 0u;
 }
 
 static u32 hy_state(u32 k, float fr, u32 do_clear)
@@ -795,7 +785,6 @@ void hyb_e(u32 count, u32 gcal)
 {
 	CV_SCOPE(CV_HYB);
 	u32 t0 = PF_R0(CULL_HYB), k = occ_frame_no & 1u, path = 0, e = 0, pt = 0;
-	if (hyb_on != 2u || !gov_opath_en) gov_occ_path = OCC_PATH_CPU;
 	if (gcal) hy_gcal = gcal;
 	hp.on = 0; hp.code = 0; hp.done = 0; hp.late = 0; hp.e_head = 0; hp.e_slot = 0; hp.lat_done = 0; hp.scn_ok = 0;
 	hy_e_fno = occ_frame_no;
@@ -882,7 +871,6 @@ void hyb_e(u32 count, u32 gcal)
 	if (hp.verify) hy_code(HC_VERIFY);
 #endif
 	hy_ds_frame = occ_frame_no;
-	gov_occ_path = OCC_PATH_GPU;
 	hy_sub_cyc = PF_CLOSE(CULL_HYB, t0);
 	HY_ST_ADD(H_SUB_US, hy_us(hy_sub_cyc));
 }
@@ -1434,8 +1422,7 @@ void hyb_frame(void)
 	 * so the moment we are off the GPU path hy_try_release() (which itself waits for hy_z_fence[0..1], hy_body_inuse and
 	 * hy_z_rlin_valid to idle) hands the buffers back. A single late-fence fallback frame (hp.on, GPU path) stays pinned. */
 	if (hyb_va || hyb_bva) {
-		want_rel = (hyb_on == 2u && gov_opath_en && gov_occ_path == OCC_PATH_CPU)
-		        || hy_lock
+		want_rel = hy_lock
 		        || (!hp.on && hy_last_path == 0u)
 		        || (hyb_on != 3u && mem_pressure_active())
 		        || (hyb_bva && mem_pending_shrink(&hy_body_h))

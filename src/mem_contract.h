@@ -44,7 +44,7 @@ typedef enum mem_status_e {
 } mem_status_t;
 
 /* OOM precedence policy for a request (backbone.md S4.2: memory always
- * wins; the governor sheds elastic buffers/levers before any retry). */
+ * wins; the memory manager reclaims elastic buffers before any retry). */
 typedef enum mem_oom_policy_e {
 	MEM_OOM_SHED_ELASTIC = 0, /* shed elastic grants first, then retry */
 	MEM_OOM_DEGRADE = 1,      /* accept a degraded grant down to min_bytes */
@@ -82,7 +82,7 @@ typedef struct mem_handle_s {
 	uint16_t reserved;     /* must be 0 */
 } mem_handle_t;
 
-/* Read-only manager view for governor/profiling (backbone.md S3.2). */
+/* Read-only manager view for profiling (backbone.md S3.2). */
 typedef struct mem_stats_s {
 	uint32_t capacity_bytes;  /* bytes under management */
 	uint32_t used_bytes;      /* bytes currently granted */

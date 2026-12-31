@@ -1,5 +1,5 @@
 // Included by dev builds (TELEM).
-/* prof.c - governor SAMPLING PROFILER (debug builds; included from telem.c's TELEM section).
+/* prof.c - SAMPLING PROFILER (debug builds; included from telem.c's TELEM section).
  * The kernel clock interrupt (IDT vector prof_vec, 0x30 = PIC IRQ0 on the Xbox, 1 kHz) is pointed at prof_isr, which
  * stores the interrupted EIP into a ring (prof_buf, ExAllocatePool) while prof_on, then jumps to the original ISR
  * (stack untouched). The PC drains the ring with the bulk 'dump' and attributes addresses to functions.
