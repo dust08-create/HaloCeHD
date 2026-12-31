@@ -254,8 +254,7 @@ static uint32_t mm_inflate_free(void)
         for (int i = 0; i < (int)OXOS_MM_MAX_CLIENTS; i++) {
             mm_slot_t *s = &g_slots[i];
             if (!s->active || s->granted_b >= s->c.ceil_b) continue;
-            uint32_t need = s->c.live_need ? s->c.live_need(s->c.ctx)
-                          : (s->live_need_b ? s->live_need_b : s->c.ceil_b);
+            uint32_t need = s->c.live_need ? s->c.live_need(s->c.ctx) : s->live_need_b;
             if (need > s->c.ceil_b) need = s->c.ceil_b;
             if (need <= s->granted_b) continue;
             uint32_t sc = mm_keep_score(s) + 1u;
@@ -325,6 +324,7 @@ static uint32_t mm_need(uint32_t h, uint32_t live_b)
             if (target > s->c.ceil_b) target = s->c.ceil_b;
         }
     }
+    if (target == s->granted_b && target == s->live_need_b) return s->granted_b;
     s->live_need_b = target;
     if (target > s->granted_b) {
         uint32_t need_more = target - s->granted_b;
