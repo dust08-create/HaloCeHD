@@ -10,6 +10,20 @@ namespace xk::diagnostics {
 // --- Start-up marks (boot_marks.cpp). Until the title starts, every log point leaves its address in CMOS 0x70-0x76
 // ('P', address, count) through XK_MARK / XK_SERIAL (below); a start-up that stalls for 3 s gets a watchdog record ('W', 0x77-0x7D) from the clock interrupt.
 
+#if H720_BESPOKE && !H720_WATCHDOG
+inline void BootMark(const char *) {}
+inline void BootMarkCallback(const char *) {}
+inline ULONG LastBootStep() { return 0; }
+inline void BootMarkWatchdog(ULONG, UCHAR, bool) {}
+inline void BootMarksDone() {}
+inline void TakePreviousBootMarks() {}
+inline void ReportPreviousBootMarks() {}
+inline void BootStep(ULONG) {}
+inline void BootMarksResume() {}
+inline void SaveExceptionLastWords(ULONG, ULONG) {}
+inline void SaveBugCheckLastWords(ULONG, ULONG, ULONG) {}
+inline void ReportLastWords() {}
+#else
 void BootMark(const char *Format);
 void BootMarkCallback(const char *Routine); // a shutdown callback's address: counts while the shutdown accepts only step marks
 ULONG LastBootStep();                       // the last named step + 1 (0 = none)
@@ -20,6 +34,7 @@ void BootMarksDone();                         // the title is starting: the mark
 void TakePreviousBootMarks();
 void ReportPreviousBootMarks(); // serial builds: where the previous boot's start-up stopped
 extern volatile BOOLEAN BootMarksOn;
+#endif
 
 // --- The hang block (boot_marks.cpp): what the previous starts left in CMOS, copied into the persisted section so the PC can read it with `xbx peek` (probe
 // 4, #792). Little endian, offsets in the comments. The PC writes nothing but the two switch bytes.
@@ -132,6 +147,7 @@ enum : ULONG {
     STEP_DISK_IDENTIFY_DONE, // 42 the 256 words are read
     STEP_COUNT
 };
+#if !H720_BESPOKE || H720_WATCHDOG
 void BootStep(ULONG Step);   // BootMark(&H720StepMarks[Step])
 void BootMarksResume();      // HalReturnToFirmware(2): the marks start again for the shutdown and the next start (not over a last-words record)
 
@@ -142,6 +158,7 @@ void SaveExceptionLastWords(ULONG Vector, ULONG Eip);
 // A bug check: 'B', the code, a parameter and the caller (and, in CMOS 0x7D, the last named step + 1).
 void SaveBugCheckLastWords(ULONG Code, ULONG P1, ULONG Caller);
 void ReportLastWords(); // serial builds: the previous boot's record, then the marks go on again
+#endif
 
 // --- Watchdog #763 Slice 1: L0 Recovery Block (XK_PERSIST, export 448 oxos_wd_rb) and L1 exception / bugcheck handoff.
 // Kernel builds with H720_WATCHDOG=1 only (dev/playtest; omitted from release per #763 / D-arch-305 update 2026-12-19).
@@ -231,7 +248,15 @@ void CreateOXOSFolders();
 #define XK_MARK(Label) ::xk::diagnostics::BootMark(Label)
 // A line of the kernel's own in the debug log (LogLine).
 #define XK_SERIAL(...) ::xk::diagnostics::LogLine(__VA_ARGS__)
+// The same from code that only runs once a title has started (toasts, the power-off sequence): the marks have stopped by then, so it leaves none, and a
+// release build has nothing in its place (a mark's call is about 11 bytes of resident memory).
+#define XK_SERIAL_NO_MARK(...) ::xk::diagnostics::LogLine(__VA_ARGS__)
+#elif H720_BESPOKE && !H720_WATCHDOG
+#define XK_MARK(Label) ((void)0)
+#define XK_SERIAL(Format, ...) ((void)0)
+#define XK_SERIAL_NO_MARK(Format, ...) ((void)0)
 #else
 #define XK_MARK(Label) ::xk::diagnostics::BootMark(XK_MARK_ID())
 #define XK_SERIAL(Format, ...) ::xk::diagnostics::BootMark(XK_MARK_ID())
+#define XK_SERIAL_NO_MARK(Format, ...) ((void)0)
 #endif
