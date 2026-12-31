@@ -113,7 +113,7 @@ func scanCLILoops(path, text string) sxStrs {
 		if !inCLI {
 			continue
 		}
-		if !isAsm && raw == "}" && cliAllowed {
+		if !isAsm && S.TrimRight(raw, "\r") == "}" && cliAllowed {
 			inCLI = false
 			continue
 		}
