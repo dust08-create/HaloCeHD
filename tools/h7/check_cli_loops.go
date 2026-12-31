@@ -6,18 +6,31 @@ import (
 )
 
 var (
-	reCLI        = sxRe(`\bcli\b`)
-	reCLIEnd     = sxRe(`\b(sti|popfd|popfl|iretd|iret|hlt)\b`)
+	reCLI        = sxRe(`\bcli\b|\bsave_flags_cli\s*\(|\bK[ef]RaiseIrql\s*\(\s*(?:HIGH_LEVEL|CLOCK_LEVEL|PROFILE_LEVEL|POWER_LEVEL|2[6-9]|3[01])\b`)
+	reCLIEnd     = sxRe(`\b(sti|popfd|popfl|iretd|iret|hlt|restore_flags|K[ef]LowerIrql)\b`)
 	reAsmLbl     = sxRe(`^\s*([A-Za-z_.][A-Za-z0-9_.$]*)\s*:`)
 	reAsmBr      = sxRe(`\b(j[a-z]{1,3}|loop[a-z]{0,2})\s+([A-Za-z_.][A-Za-z0-9_.$]*)`)
 	reAsmCall    = sxRe(`\bcall\b`)
+	reInlineCall = sxRe(`"[^"]*(?:\\t|[\s;"])call\s+[A-Za-z_.$]`)
+	reInlineBr   = sxRe(`"[^"]*(?:\\t|[\s;"])(?:jmp|j[a-z]{1,2}|loop[a-z]{0,2})\s+(?:[A-Za-z_.$][A-Za-z0-9_.$]*|\d+[bf])`)
 	reAsmCounter = sxRe(`\b(mov\s+e?cx\s*,\s*(?:0x[0-9a-fA-F]+|\d+))\b`)
 	reCLoop      = sxRe(`\b(for|while)\s*\(`)
 	reCInf       = sxRe(`\bwhile\s*\(\s*(?:1|true)\s*\)|\bfor\s*\(\s*;\s*;\s*\)`)
+	reCCall      = sxRe(`\b([A-Za-z_][A-Za-z0-9_]*)\s*\(`)
 	reCMaskHex   = sxRe(`[&|]\s*0x[0-9a-fA-F]+\b`)
 	reCBound     = sxRe(`(--|-\s*1|<|<=|sizeof)`)
-	reLiveMMIO   = sxRe(`(?i)0x(?:FD400[0-9a-f]{3}|FD0032[0-9a-f]{2}|FEF00[0-9a-f]{3})[ul]*\b`)
+	reLiveMMIO   = sxRe(`(?i)0x(?:FD400[0-9a-f]{3}|FD0032[0-9a-f]{2}|FEF00[0-9a-f]{3}|FE80[0-9a-f]{4}|C00[0-9a-f])[ul]*\b`)
 )
+
+// cliSafeCalls lists C keywords and tiny non-looping hardware primitives permitted inside a cli window.
+var cliSafeCalls = map[string]bool{
+	"if": true, "for": true, "while": true, "switch": true, "return": true, "sizeof": true, "typeof": true,
+	"__asm__": true, "asm": true, "volatile": true, "cli": true, "sti": true, "save_flags_cli": true,
+	"restore_flags": true, "inb": true, "inw": true, "inl": true, "outb": true, "outw": true, "outl": true,
+	"kio_in8": true, "kio_in16": true, "kio_in32": true, "kio_out8": true, "kio_out16": true, "kio_out32": true,
+	"read_cr0": true, "write_cr0": true, "read_cr2": true, "read_cr3": true, "rdmsr": true, "wrmsr": true,
+	"post": true, "KeLowerIrql": true, "KfLowerIrql": true,
+}
 
 // cliLoopAllow lists pre-existing known-safe cli and cli-call sites (shrink-only).
 var cliLoopAllow = map[string]bool{
@@ -138,11 +151,24 @@ func scanCLILoops(path, text string) sxStrs {
 				out = append(out, xsp("%s:%d: backward branch %s %s inside cli window (cli at line %d)", path, ln, m[1], m[2], cliLine))
 			}
 		} else {
+			if reInlineCall.MatchString(l) {
+				out = append(out, xsp("%s:%d: inline-asm call inside cli window (cli at line %d)", path, ln, cliLine))
+			}
+			if reInlineBr.MatchString(l) {
+				out = append(out, xsp("%s:%d: inline-asm branch inside cli window (cli at line %d)", path, ln, cliLine))
+			}
 			c := reCMaskHex.ReplaceAllString(l, "")
 			if reCInf.MatchString(c) {
 				out = append(out, xsp("%s:%d: unbounded loop inside cli window (cli at line %d)", path, ln, cliLine))
 			} else if reCLoop.MatchString(c) && !reCBound.MatchString(c) {
 				out = append(out, xsp("%s:%d: potentially unbounded loop inside cli window (cli at line %d)", path, ln, cliLine))
+			} else {
+				for _, m := range reCCall.FindAllStringSubmatch(c, -1) {
+					if fn := m[1]; !cliSafeCalls[fn] && !hp(fn, "__builtin_") {
+						out = append(out, xsp("%s:%d: C call %s() inside cli window (cli at line %d; annotate cli-bounded: if verified leaf)", path, ln, fn, cliLine))
+						break
+					}
+				}
 			}
 		}
 	}
