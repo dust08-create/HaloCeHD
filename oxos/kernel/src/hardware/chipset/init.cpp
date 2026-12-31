@@ -22,6 +22,10 @@ void Pulse() {
     KeStallExecutionProcessor(5);
 }
 
+#if H720_WATCHDOG
+XK_PERSIST ULONG H720ApicMsr[2]; // #1476: IA32_APIC_BASE (MSR 0x1B) low/high snapshot before DisableLocalApic
+#endif
+
 static void DisableLocalApic() {
     constexpr ULONG IA32_APIC_BASE = 0x1B;
     constexpr ULONGLONG APIC_GLOBAL_ENABLE = 1ull << 11;
@@ -29,6 +33,13 @@ static void DisableLocalApic() {
 }
 
 void InitHalPhase0(bool coldBoot) {
+#if H720_WATCHDOG && !defined(XK_HOST_TEST)
+    {
+        ULONGLONG apic = rdmsr(0x1B);
+        H720ApicMsr[0] = (ULONG)apic;
+        H720ApicMsr[1] = (ULONG)(apic >> 32);
+    }
+#endif
     if (!coldBoot) {
         // Quick reboot: the interrupt controller is reprogrammed, and the video overlay the last title may have left running is stopped.
         Pulse();

@@ -239,3 +239,29 @@ func TestDecodeCrashDumpCrumbCapAndEmpty(t *testing.T) {
 		t.Fatalf("empty text has crumb/stack lines:\n%s", txt)
 	}
 }
+
+func TestDecodeCrashDumpEipBytes(t *testing.T) {
+	// Partial cross-page capture (4 bytes)
+	b := crashRecord()
+	copy(b[0x2DC:0x2E0], []byte{0x8b, 0x15, 0xac, 0xc6})
+	b[0x2EC] = 4
+	fixCrashCRC(b)
+	d, err := decodeCrashDump(b)
+	if err != nil || len(d.EipBytes) != 4 || d.EipBytes[0] != 0x8b || d.EipBytes[3] != 0xc6 {
+		t.Fatalf("partial eip_bytes: %x err %v", d.EipBytes, err)
+	}
+	if txt := d.text(); !strings.Contains(txt, "eip_bytes[4] 8b 15 ac c6\n") {
+		t.Fatalf("missing eip_bytes line:\n%s", txt)
+	}
+	// Oversized length clamps cleanly to 16 bytes.
+	b = crashRecord()
+	for i := range 16 {
+		b[0x2DC+i] = byte(0xA0 + i)
+	}
+	b[0x2EC] = 99
+	fixCrashCRC(b)
+	d, err = decodeCrashDump(b)
+	if err != nil || len(d.EipBytes) != 16 || d.EipBytes[15] != 0xAF {
+		t.Fatalf("clamped eip_bytes: %x err %v", d.EipBytes, err)
+	}
+}
