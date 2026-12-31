@@ -6,13 +6,13 @@ import (
 )
 
 var (
-	reCLI        = sxRe(`\bcli\b|\bK[ef]RaiseIrql\s*\(\s*(?:HIGH_LEVEL|CLOCK_LEVEL|PROFILE_LEVEL|POWER_LEVEL|2[6-9]|3[01])\b`)
+	reCLI        = sxRe(`\bcli\b|\bsave_flags_cli\s*\(|\bK[ef]RaiseIrql\s*\(\s*(?:HIGH_LEVEL|CLOCK_LEVEL|PROFILE_LEVEL|POWER_LEVEL|2[6-9]|3[01])\b`)
 	reCLIEnd     = sxRe(`\b(sti|popfd|popfl|iretd|iret|hlt|restore_flags|K[ef]LowerIrql)\b`)
 	reAsmLbl     = sxRe(`^\s*([A-Za-z_.][A-Za-z0-9_.$]*)\s*:`)
 	reAsmBr      = sxRe(`\b(j[a-z]{1,3}|loop[a-z]{0,2})\s+([A-Za-z_.][A-Za-z0-9_.$]*)`)
 	reAsmCall    = sxRe(`\bcall\b`)
 	reInlineCall = sxRe(`"[^"]*(?:\\t|[\s;"])call\s+[A-Za-z_.$]`)
-	reInlineBr   = sxRe(`"[^"]*(?:\\t|[\s;"])(?:jmp|j[a-z]{1,2}|loop[a-z]{0,2})\s+(?:\.|\$|\d+[bf])`)
+	reInlineBr   = sxRe(`"[^"]*(?:\\t|[\s;"])(?:jmp|j[a-z]{1,2}|loop[a-z]{0,2})\s+(?:[A-Za-z_.$][A-Za-z0-9_.$]*|\d+[bf])`)
 	reAsmCounter = sxRe(`\b(mov\s+e?cx\s*,\s*(?:0x[0-9a-fA-F]+|\d+))\b`)
 	reCLoop      = sxRe(`\b(for|while)\s*\(`)
 	reCInf       = sxRe(`\bwhile\s*\(\s*(?:1|true)\s*\)|\bfor\s*\(\s*;\s*;\s*\)`)

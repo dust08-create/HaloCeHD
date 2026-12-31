@@ -120,6 +120,12 @@ func TestScanCLILoops(t *testing.T) {
 	if got := scanCLILoops("src/dev/br_test.c", "__asm__(\"cli\\n\"\n\"\\tjmp .loop\\n\"\n\"sti\\n\");\n"); len(got) != 1 {
 		t.Fatalf("expected inline-asm branch under cli to be flagged, got %v", got)
 	}
+	if got := scanCLILoops("src/dev/br_named.c", "__asm__(\"cli\\n\"\n\"\\tjmp retry\\n\"\n\"sti\\n\");\n"); len(got) != 1 {
+		t.Fatalf("expected inline-asm named branch under cli to be flagged, got %v", got)
+	}
+	if got := scanCLILoops("oxos/kernel/src/smb_test.cpp", "ULONG f = save_flags_cli();\nwhile (1) {}\nrestore_flags(f);\n"); len(got) != 1 {
+		t.Fatalf("expected save_flags_cli() loop to be flagged, got %v", got)
+	}
 	// #1500 Hole B: C helper call inside cli window
 	if got := scanCLILoops("src/t.c", "cli();\nhelper_loop();\nsti();\n"); len(got) != 1 {
 		t.Fatalf("expected C helper call inside cli to be flagged, got %v", got)
