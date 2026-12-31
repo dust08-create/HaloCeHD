@@ -21,9 +21,9 @@
 #define UI_PAGE_COUNT   8u              /* PAGE_COUNT */
 #define UI_PAGE_MAXR    7u              /* PAGE_MAXR */
 #if defined(TELEM) || defined(PLAYTEST)
-#define UI_OPT_COUNT    24u             /* total rows in mod_options (+1 PLAYTEST|TELEM 64MB SIM row; first 22 = MOD_OPT_COUNT ini-persisted) */
+#define UI_OPT_COUNT    27u             /* total rows in mod_options (+1 PLAYTEST|TELEM 64MB SIM row; first 25 = MOD_OPT_COUNT ini-persisted) */
 #else
-#define UI_OPT_COUNT    23u             /* total rows in mod_options (first 22 = MOD_OPT_COUNT in 20_menu.asm are ini-persisted) */
+#define UI_OPT_COUNT    26u             /* total rows in mod_options (first 25 = MOD_OPT_COUNT in 20_menu.asm are ini-persisted) */
 #endif
 /* GCC pads every array of 32 B or more to 32 B on x86 unless an alignment is stated: the strings and tables ask for what the asm had
  * (every string carries UI_A2 - without it each >= 32 B help string is 32-aligned and the padding is cave bytes) */
@@ -271,6 +271,9 @@ static const char s_lbl_shot[] UI_A2 = "SCREENSHOT KEYS:";
 static const char s_lbl_vsync_menu[] UI_A2 = "VSYNC (MENU):";
 static const char s_lbl_fps_menu[] UI_A2 = "FRAME RATE (MENU):";
 static const char s_lbl_aniso[] UI_A2 = "ANISO:";
+static const char s_lbl_aniso_menu[] UI_A2 = "ANISO (MENU):";
+static const char s_lbl_aniso_sp[] UI_A2 = "ANISO (SP):";
+static const char s_lbl_aniso_mp[] UI_A2 = "ANISO (MP):";
 static const char s_lbl_tfilt[] UI_A2 = "TEX FILTER:";
 static const char s_lbl_fps_sp[] UI_A2 = "FRAME RATE (SP):";
 static const char s_lbl_fps_mp[] UI_A2 = "FRAME RATE (MP):";
@@ -341,7 +344,10 @@ u8 set_vsync_mp;
 u8 set_fps_menu;                        /* 30 (per map type) */
 u8 set_fps_sp;
 u8 set_fps_mp;
-u8 set_aniso;                           /* #1217: ANISO 0=OFF, 1=2X, 2=4X, 3=8X */
+u8 set_aniso;                           /* EFFECTIVE (#1478: populated by ui_map_pick; legacy ini fallback) */
+u8 set_aniso_menu;                      /* #1478: ANISO (MENU) 0=OFF, 1=2X, 2=4X, 3=8X */
+u8 set_aniso_sp;                        /* #1478: ANISO (SP) */
+u8 set_aniso_mp;                        /* #1478: ANISO (MP) */
 u8 set_tfilt;                           /* #1374: retired from menu (global BIL removed; ini slot kept for ABI) */
 u8 set_pstats;                          /* PERF STATS overlay (GPU timing) */
 u8 set_occ = 1;                         /* #1217: internal always-on culler byte (removed from MOD OPTIONS menu) */
@@ -412,7 +418,10 @@ const struct ui_opt mod_options[UI_OPT_COUNT] UI_A4 = {
     UI_OPT(s_lbl_fps_menu,   5, set_fps_menu,   help_fps,      "fps_menu"),
     UI_OPT(s_lbl_fps_sp,     5, set_fps_sp,     help_fps,      "fps_sp"),
     UI_OPT(s_lbl_fps_mp,     5, set_fps_mp,     help_fps,      "fps_mp"),
-    UI_OPT(s_lbl_aniso,      3, set_aniso,      help_aniso,    "aniso"),
+    UI_OPT(s_lbl_aniso,      3, set_aniso,      help_aniso,    "aniso"),       /* legacy ini fallback (hidden) */
+    UI_OPT(s_lbl_aniso_menu, 3, set_aniso_menu, help_aniso,    "aniso_menu"),
+    UI_OPT(s_lbl_aniso_sp,   3, set_aniso_sp,   help_aniso,    "aniso_sp"),
+    UI_OPT(s_lbl_aniso_mp,   3, set_aniso_mp,   help_aniso,    "aniso_mp"),
     UI_OPT(s_lbl_tfilt,      6, set_tfilt,      help_tfilt,    "tfilt"),
     UI_OPT(s_lbl_disk,       9, set_disk,       help_disk,     "disk_speed"),    /* appended (#786): DISK SPEED, on the ADVANCED page */
     UI_OPT(s_lbl_disk,       1, set_disk_try,   help_disk,     "disk_try"),      /* #786: on no page (no row, no spinner): it only gives the "trying" mark its ini line; 0 / 1 = OFF / ON of list 1 */
@@ -444,13 +453,13 @@ static const struct ui_act mod_acts[3] UI_A4 = {
  * ------------------------------------------------------------------------- */
 enum {
     O_RES_MENU, O_RES_SP, O_RES_MP, O_MSAA_MENU, O_MSAA_SP, O_MSAA_MP, O_STATS, O_SHOT, O_VSYNC_MENU, O_VSYNC_SP, O_VSYNC_MP,
-    O_FPS_MENU, O_FPS_SP, O_FPS_MP, O_ANISO, O_TFILT,
+    O_FPS_MENU, O_FPS_SP, O_FPS_MP, O_ANISO, O_ANISO_MENU, O_ANISO_SP, O_ANISO_MP, O_TFILT,
     O_DISK, O_DISK_TRY, O_FAN_FLOOR, O_TEMP_CPU, O_TEMP_BOARD, O_TEMP_HDD, O_SVIMP_DRV
 #if defined(TELEM) || defined(PLAYTEST)
     , O_SIM64
 #endif
 };
-_Static_assert(O_TEMP_HDD + 1u == 22u && O_SVIMP_DRV == 22u, "first 22 rows = MOD_OPT_COUNT (20_menu.asm ini-persisted)");
+_Static_assert(O_TEMP_HDD + 1u == 25u && O_SVIMP_DRV == 25u, "first 25 rows = MOD_OPT_COUNT (20_menu.asm ini-persisted)");
 /* the root page: six rows that open the sub pages (links only: ui_menu.c asserts it, the live-apply of a root row is gone) */
 #define UI_ROOT_ROWS    UI_LINK(1), UI_LINK(2), UI_LINK(3), UI_LINK(4), UI_LINK(5), UI_LINK(7)
 #define UI_ROOT_N       6u
@@ -460,7 +469,7 @@ _Static_assert(sizeof(struct ui_page) == 40 && UI_PAGE_MAXR == 7, "mod_pages row
 const struct ui_page mod_pages[UI_PAGE_COUNT] UI_A4 = {
     { s_item, H_LK0, UI_ROOT_N, { UI_ROOT_ROWS } },
     { s_pg_res, H_LK1, 3, { O_RES_MENU, O_RES_SP, O_RES_MP, 0, 0, 0, 0 } },
-    { s_pg_aa, H_LK2, 4, { O_MSAA_MENU, O_MSAA_SP, O_MSAA_MP, O_ANISO, 0, 0, 0 } },
+    { s_pg_aa, H_LK2, 6, { O_MSAA_MENU, O_MSAA_SP, O_MSAA_MP, O_ANISO_MENU, O_ANISO_SP, O_ANISO_MP, 0 } },
     { s_pg_fps, H_LK3, 6, { O_FPS_MENU, O_FPS_SP, O_FPS_MP, O_VSYNC_MENU, O_VSYNC_SP, O_VSYNC_MP, 0 } },
 #if defined(TELEM) || defined(PLAYTEST)
     { s_pg_adv, H_LK4, 4, { O_STATS, O_SHOT, O_DISK, O_SIM64, 0, 0, 0 } },
@@ -517,11 +526,12 @@ const char n_newtag[] UI_A2 = "ui\\mod720\\mod_options";                 /* the 
  * picks the map type's setting of each per-map option, SP / MP / MENU (STK_MAP_TYPE 1 = MP, 2 = MENU, anything else = SP, as the asm did), writes
  * the effective bytes set_vsync and set_fps, and returns res | msaa << 8 for the
  * asm to range-check and request. Integer-only, runs once per map change. SIMD: rejected: scalar table lookup, runs once per map change. ---- */
-static u8 *const map_pick[4][3] UI_A4 = {   /* {SP, MP, MENU} per option */
+static u8 *const map_pick[5][3] UI_A4 = {   /* {SP, MP, MENU} per option */
     { &set_res_sp,   &set_res_mp,   &set_res_menu },
     { &set_msaa_sp,  &set_msaa_mp,  &set_msaa_menu },
     { &set_vsync_sp, &set_vsync_mp, &set_vsync_menu },
     { &set_fps_sp,   &set_fps_mp,   &set_fps_menu },
+    { &set_aniso_sp, &set_aniso_mp, &set_aniso_menu },
 };
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")
@@ -532,8 +542,12 @@ u32 ui_map_pick(void)
     u32 i = t == 1u ? 1u : t == 2u ? 2u : 0u;
     static const u8 res_l2m[4] = { 2u, 3u, 4u, 7u };
     u32 res = res_l2m[*map_pick[0][i] & 3u];   /* list_res 0..3 -> res_modes[] 2=480P WIDE, 3=720P, 4=1080I, 7=1080I FIELD */
+    if (set_aniso && !(set_aniso_sp | set_aniso_mp | set_aniso_menu)) {
+        set_aniso_sp = set_aniso_mp = set_aniso_menu = set_aniso; /* #1478: migrate legacy halo_hd.ini `aniso=` */
+    }
     set_vsync = *map_pick[2][i];
     set_fps = (res == 7u) ? 1u : *map_pick[3][i]; /* #1189: 1080I FIELD locks 60 FPS */
+    set_aniso = *map_pick[4][i];
     return res | (u32)*map_pick[1][i] << 8;
 }
 #pragma GCC pop_options

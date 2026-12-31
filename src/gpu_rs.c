@@ -133,6 +133,12 @@ void tfl_sync_rung(u8 rung)
     g_tfl_need_settex = (u8)((g_tfl_cur.s0 > 1u) | (g_tfl_s1_delta[tfl_res_bucket(g_res_cur)][g_tfl_cur.bias_idx] != 0u));
 }
 
+/* Resolve and sync SP/MP/Menu ANISO setting (0..3 -> rungs 3..0) on map/menu transition (#1478). */
+void tfl_sync_for_map(u8 sp, u8 mp, u8 menu, u32 map_type)
+{
+    tfl_sync_rung((u8)(3u - (tfl_pick_for_map(sp, mp, menu, map_type) & 3u)));
+}
+
 /* Calibrated texture-filtering cost factor (Q8) for pf.c PQ_TFILT_GPU readout. */
 u32 tfl_cur_q8(void)
 {
