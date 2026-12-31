@@ -44,7 +44,7 @@ void DeliverSoftwareInterrupts() {
             KiPcr.Irql = APC_LEVEL;
             sti();
             DeliverApc();
-            cli();
+            cli(); // cli-bounded: caller KfLowerIrql/KiInterruptDispatch restores IF
             KiPcr.Irql = current;
             continue;
         }
@@ -311,7 +311,7 @@ extern "C" void KiDispatchHardwareInterrupt(ULONG irq) {
 #endif
         CallTitleRoutine((PVOID)obj->ServiceRoutine, obj, obj->ServiceContext);
     }
-    cli();
+    cli(); // cli-bounded: IRQ trap-exit cli; entry.S restores EFlags.IF via iretd
 #if H720_WATCHDOG
     if (irq == 0)
         InClockIsr = false;

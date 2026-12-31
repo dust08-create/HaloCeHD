@@ -314,7 +314,7 @@ extern "C" void KiDispatchTrap(KTRAP_FRAME_XK *Frame) {
         WD_SAVE_TRAP_FRAME(Frame); LastExceptionEsp = context.Esp;
         KiUnhandled(&record, vector, Frame->ErrorCode);
     }
-    cli();
+    cli(); // cli-bounded: trap-exit cli; entry.S restores EFlags.IF via iretd
     if (context.Esp != (ULONG)(&Frame->EFlags + 1))
         KiContinueContext(&context);
     Frame->Edi = context.Edi;

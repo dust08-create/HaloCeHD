@@ -103,7 +103,7 @@ func scanCLILoops(path, text string) sxStrs {
 			out = append(out, xsp("%s:%d: unallowlisted live NV2A/NIC MMIO access (use RAM notifier or annotate mmio-safe:)", path, ln))
 		}
 		if reCLI.MatchString(l) {
-			if cliLoopAllow[key] {
+			if cliLoopAllow[key] || bounded {
 				inCLI = false
 				continue
 			}
@@ -111,6 +111,10 @@ func scanCLILoops(path, text string) sxStrs {
 			continue
 		}
 		if !inCLI {
+			continue
+		}
+		if !isAsm && raw == "}" && cliAllowed {
+			inCLI = false
 			continue
 		}
 		if reCLIEnd.MatchString(l) {
