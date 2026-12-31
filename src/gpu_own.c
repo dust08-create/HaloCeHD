@@ -503,7 +503,7 @@ GO_GR static void gown_meth(u32 region, u32 m, u32 v, u32 a)
         if (!v || (v & ~0xF3u)) gown_ckf(GOK_MTHD, r, m, v, 1, a);                                                /* colour / Z / stencil bits only */
         if ((gs_rect[0] & 0xFFFFu) > (gs_rect[0] >> 16)) gown_ckf(GOK_MTHD, r, m, gs_rect[0], 2, a);            /* min <= max */
         if ((gs_rect[1] & 0xFFFFu) > (gs_rect[1] >> 16)) gown_ckf(GOK_MTHD, r, m, gs_rect[1], 2, a);
-        if ((v & 3u) && (gs_seen & 0x40u) && gs_surf[2] >= 0x04000000u) gown_ckf(GOK_MTHD, r, m, gs_surf[2], 3, a); /* #1492: DMA_ZETA covers 64 MiB */
+        if ((v & 3u) && (gs_seen & 0x40u) && gs_surf[2] >= 0x08000000u) gown_ckf(GOK_MTHD, r, m, gs_surf[2], 3, a); /* #1492: DMA_ZETA covers 128 MiB on 128 MB Xbox (Halo 720p Z lives at ~0x077EC000) */
         if ((gs_seen & 15u) == 15u) {                                 /* rect max (inclusive) vs clip x + w / y + h */
             u32 cx = (gs_clip[0] & 0xFFFFu) + (gs_clip[0] >> 16), cy = (gs_clip[1] & 0xFFFFu) + (gs_clip[1] >> 16);
             if ((gs_rect[0] >> 16) >= cx || (gs_rect[1] >> 16) >= cy) gown_ckf(GOK_CLEAR, r, m, gs_rect[0], gs_clip[0], a);

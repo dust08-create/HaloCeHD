@@ -216,8 +216,8 @@ func TestGownNV097ValidatorRejectsIllegalWords(t *testing.T) {
 		tc{name: "rect_h_inverted", pre: inv(639<<16|640, 719<<16), bad: meth(0x1D94, 0xF3), wantM: 0x1D94, wantX: 2, wantV: 639<<16 | 640},
 		tc{name: "rect_v_inverted", pre: inv(1279<<16, 359<<16|360), bad: meth(0x1D94, 0xF3), wantM: 0x1D94, wantX: 2, wantV: 359<<16 | 360},
 	)
-	// #1492: ZETA offset >= 64 MiB under any Z / stencil clear
-	for _, z := range []uint32{0x04000000, 0x04000004, 0x05000000, 0xFFFFFFFC} {
+	// #1492: ZETA offset >= 128 MiB (0x08000000) under any Z / stencil clear (Halo 720p Z lives at ~0x077EC000 on 128 MB Xbox)
+	for _, z := range []uint32{0x08000000, 0x08000004, 0x0A000000, 0xFFFFFFFC} {
 		for _, mask := range []uint32{0x01, 0x02, 0x03, 0xF3} {
 			zz := []string{meth(0x200, 1280<<16), meth(0x204, 720<<16), meth(0x214, z), meth(0x1D98, 1279<<16), meth(0x1D9C, 719<<16)}
 			cases = append(cases, tc{name: fmt.Sprintf("zeta_%x_mask_%x", z, mask), pre: zz, bad: meth(0x1D94, mask), wantM: 0x1D94, wantX: 3, wantV: z})
