@@ -3,7 +3,7 @@
  *
  * Design:
  *  - Continuous LOW_DMA (<64 MiB WC) memory contract `refl_rt` (MEM_PROFILE_CONTINUOUS,
- *    MEM_FLAG_FENCE_DEFER, 0 B floor -> 256 KiB target -> 5,632 KiB max; priority 96 below
+ *    MEM_FLAG_FENCE_DEFER, 0 B floor -> 512 KiB target -> 1,536 KiB max; priority 96 below
  *    fb_pool and culler clients; zero static BSS arrays).
  *  - Single contiguous allocation holds Color_refl (D3DFMT_LIN_R5G6B5, 2 Bpp, 64 B pitch) +
  *    4 KiB page-aligned Z_refl (D3DFMT_LIN_D24S8 4 Bpp Z24-only default, or D3DFMT_LIN_D16

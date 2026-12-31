@@ -481,3 +481,29 @@ int main(void) {
 }
 `)
 }
+
+func TestReflDefaultOnAndLowDmaCap(t *testing.T) {
+	srcBytes, err := os.ReadFile(filepath.Join("..", "..", "src", "gpu_refl.c"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(srcBytes)
+	for _, want := range []string{
+		"#define REFL_TARGET_BYTES        (512u  << 10)",
+		"#define REFL_MAX_BYTES           (1536u << 10)",
+		"u8 refl_own          = 1u;",
+		"if (need_b > REFL_MAX_BYTES) need_b = REFL_MAX_BYTES;",
+		"if (mem_need(&refl_h, need_kb) > (u32)MEM_ST_DEGRADED)",
+	} {
+		if !strings.Contains(src, want) {
+			t.Fatalf("src/gpu_refl.c missing #1004 invariant %q", want)
+		}
+	}
+	tsvBytes, err := os.ReadFile(filepath.Join("..", "..", "tools", "h7", "data", "mem_contracts.tsv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(tsvBytes), "refl_rt\tsrc/gpu_refl.c\tCONTINUOUS\t0\t512\t1536\tNONE\t0\t") {
+		t.Fatalf("mem_contracts.tsv refl_rt row must match 0/512/1536 KiB")
+	}
+}
