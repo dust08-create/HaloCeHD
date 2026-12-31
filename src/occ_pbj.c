@@ -184,6 +184,11 @@ PBJ_GR static u32 pbj_new(u32 dw)
  * goes stock until the GPU has passed the Put of the request (no copy can still be in use), then the pool and the table are
  * reset: recorded push content is never replayed across a surface / mode change. */
 PBJ_GR u32 gown_pbj_race(u32 va, u32 end);
+#ifdef TELEM
+PBJ_GR void gown_flush_frame(void);
+#else
+static inline void gown_flush_frame(void) {}
+#endif
 PBJ_GR void pbj_gen_flush(void)
 {
     const u32 *dev = PBJ_DEV;
@@ -193,6 +198,7 @@ PBJ_GR void pbj_gen_flush(void)
 }
 PBJ_GR __attribute__((unused)) static void pbj_mem_release(void)
 {
+    gown_flush_frame();
     mem_release(&pbj_h_pool);
     mem_release(&pbj_h_meta);
     pbc_pool = 0; pbc_pool_sz = 0; pbc_t = 0; pbj_c = 0; pbj_alloc_failed = 0; pbj_shrink_pend = 0;
@@ -203,6 +209,7 @@ static void pbj_pool_rebind(void *base, uint32_t granted, void *ctx)
 {
     (void)ctx;
     if (!base || !granted) {
+        gown_flush_frame();
         pbc_pool = 0; pbc_pool_sz = 0; pbc_t = 0; pbj_c = 0; pbj_alloc_failed = 0; pbj_shrink_pend = 0;
         if (pbj_h_meta.id) mem_release(&pbj_h_meta);
         return;
