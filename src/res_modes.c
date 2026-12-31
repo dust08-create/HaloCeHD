@@ -244,7 +244,7 @@ RM_NO_SSE void rm_compute_c(const struct rm_ctx *c, u32 mode_idx) {
     c->viewport_sniper[2]         = uiw;
     c->viewport_sniper[3]         = H;
     c->viewport_sniper_numbers[0] = (u32)xoff;
-    c->viewport_sniper_numbers[1] = (H * 2u + 240u) / 480u;
+    c->viewport_sniper_numbers[1] = 0u;
     c->viewport_sniper_numbers[2] = uiw;
     c->viewport_sniper_numbers[3] = H;
 

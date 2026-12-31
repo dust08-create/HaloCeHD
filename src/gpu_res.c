@@ -181,9 +181,11 @@ void zoom_apply_mask_rows(float *rows, const u8 mask[4], float xc, float yc, flo
  * Without resetting 0x2FEBC4, q_calculate_screen_position (0x0E07A0) reads 720p's (96,54) safe
  * margins inside 640x480 bounds, shifting ticks/numbers right by +72px and down by +27px. */
 static u32 g_zhud_saved[6];
+static u32 g_zhud_depth; /* reentrancy: only the outermost push/pop saves/restores */
 
 void zoom_hud_push(void)
 {
+    if (g_zhud_depth++ != 0u) return;
     volatile u32 *sb = (volatile u32 *)0x2FC6F4u;
     volatile u32 *wr = (volatile u32 *)0x2FEBBCu;
     g_zhud_saved[0] = sb[0]; g_zhud_saved[1] = sb[1];
@@ -196,6 +198,7 @@ void zoom_hud_push(void)
 
 void zoom_hud_pop(void)
 {
+    if (g_zhud_depth == 0u || --g_zhud_depth != 0u) return;
     volatile u32 *sb = (volatile u32 *)0x2FC6F4u;
     volatile u32 *wr = (volatile u32 *)0x2FEBBCu;
     sb[0] = g_zhud_saved[0]; sb[1] = g_zhud_saved[1];

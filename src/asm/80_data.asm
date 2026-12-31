@@ -36,6 +36,10 @@ meter_saved_bounds_1:       dd 0
 meter_return_addr:          dd 0
 meter_return_value:         dd 0
 
+; Sniper e20a0 (inner ticks / distance+elevation numbers) wrapper state (#35)
+e20a0_return_addr:          dd 0
+e20a0_return_value:         dd 0
+
 ; Loading screen saved state (v139)
 loading_wrapper_ret:        dd 0
 loading_saved_bounds_0:     dd 0

@@ -737,7 +737,7 @@ meter_wrapper:
     pop     ecx
 
     ; Set sniper numbers viewport (scaled 4:3 pillarbox)
-    push    viewport_sniper_numbers
+    push    viewport_sniper
     mov     eax, D3D_SetViewport
     call    eax
 
@@ -767,6 +767,51 @@ meter_wrapper:
 .meter_original:
     ; Not sniper scope - tail call to original render
     mov     eax, HUD_BITMAP_RENDER
+    jmp     eax
+
+; #35: q_render_hud_element_e20a0 (0xE20A0, ESI=element, 7 stack args, ret 0x1C) is called from
+; q_render_hud_elements (0xDCC40) at 0xDD2EA, 0xDD52E, 0xDD97B (sniper inner ticks and
+; distance/elevation numbers).  Wrap it with the same 640x480 bounds + viewport_sniper as the
+; outer ticks while a scope mask is bound.  zoom_hud_push/pop are reentrant.
+%define HUD_ELEM_E20A0      0x000E20A0
+sniper_e20a0_wrapper:
+    cmp     byte [g_hd], 0                ; stock pass-through in non-HD modes
+    je      .e20a0_original
+    cmp     dword [OCC_g_zoom_mask], 0    ; only while a scope mask is active
+    je      .e20a0_original
+
+    pop     eax
+    mov     [e20a0_return_addr], eax
+
+    push    ecx
+    push    edx
+    call    OCC_zoom_hud_push
+    pop     edx
+    pop     ecx
+
+    push    viewport_sniper
+    mov     eax, D3D_SetViewport
+    call    eax
+
+    mov     eax, HUD_ELEM_E20A0           ; callee pops its 0x1C bytes of args
+    call    eax
+    mov     [e20a0_return_value], eax
+
+    push    ecx
+    push    edx
+    call    OCC_zoom_hud_pop
+    pop     edx
+    pop     ecx
+
+    push    dword [hud_vp_restore]
+    mov     eax, D3D_SetViewport
+    call    eax
+
+    mov     eax, [e20a0_return_value]
+    jmp     [e20a0_return_addr]
+
+.e20a0_original:
+    mov     eax, HUD_ELEM_E20A0
     jmp     eax
 
 
