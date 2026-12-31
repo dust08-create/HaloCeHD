@@ -7,8 +7,7 @@ import "strings"
 // profiling module (src/pf.h, src/pf.c, src/pf_q.h) is listed in tools/h7/data/meter_exceptions.tsv
 // (`path<TAB>class<TAB>sites`, class asm-only, c or clock). D-proc-124: the Rust twin only warned; here a file not
 // on the list, a file with more sites than its line says, a line with no site left and a line that does not parse
-// are all findings. The list only shrinks. Not ported: the literal-733 note (information, never a failure) and the
-// lever rule over lr_tab (slice S8, `lever`).
+// are all findings. The list only shrinks. Not ported: the literal-733 note (information, never a failure).
 
 const meterExceptions = "tools/h7/data/meter_exceptions.tsv"
 

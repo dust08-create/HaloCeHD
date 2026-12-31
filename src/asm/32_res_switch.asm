@@ -18,7 +18,7 @@ res_gpu_idle:
     ret
 
 ; res_halo_apply: Halo window/title-safe globals, screen/depth/RT7 descriptors,
-; quarter-size texture (unless g_halo_noq) and the resolution site table.
+; quarter-size texture and the resolution site table.
 res_halo_apply:
     pushad
     push    res_sw_ctx
@@ -142,75 +142,67 @@ res_sw_res_compute:
 ALIGN 4
 res_sw_ctx:
     dd D3D_DEV                            ; 0x000
-    dd DYN_MODE                           ; 0x004
-    dd RES_FALLBACK_MODE                  ; 0x008
-    dd g_res_switch_mode                  ; 0x00C
-    dd g_cur_dynmax                       ; 0x010
-    dd OCC_g_cur_dynH                     ; 0x014
-    dd g_res_depth_desc                   ; 0x018
-    dd g_res_did_reset                    ; 0x01C
-    dd g_force_reset                      ; 0x020
-    dd OCC_g_halo_noq                     ; 0x024
-    dd g_res_cur                          ; 0x028
-    dd g_res_ms                           ; 0x02C
-    dd g_cur_ms                           ; 0x030
-    dd g_res_bbcount                      ; 0x034
-    dd g_cur_bbcount                      ; 0x038
-    dd OCC_g_dyn_maxH                     ; 0x03C
-    dd OCC_g_dyn_H                        ; 0x040
-    dd OCC_arena_on                       ; 0x044
-    dd OCC_arena_app                      ; 0x048
-    dd g_res_physW                        ; 0x04C
-    dd g_cur_physW                        ; 0x050
-    dd g_res_physH                        ; 0x054
-    dd g_cur_physH                        ; 0x058
-    dd g_res_flags                        ; 0x05C
-    dd g_cur_flags                        ; 0x060
-    dd g_boot_pp                          ; 0x064
-    dd g_pp                               ; 0x068
-    dd g_res_tmp                          ; 0x06C
-    dd g_res_last_hr                      ; 0x070
-    dd g_res_fallbacks                    ; 0x074
-    dd g_req_msaa                         ; 0x078
-    dd g_ir                               ; 0x07C
-    dd g_hy_va                            ; 0x080
-    dd g_res_switches                     ; 0x084
-    dd g_res_pending                      ; 0x088
-    dd g_res_W                            ; 0x08C
-    dd g_res_H                            ; 0x090
-    dd g_res_pitchW                       ; 0x094
-    dd g_resolve_va                       ; 0x098
-    dd g_resolve_surf                     ; 0x09C
-    dd res_sw_res_compute                 ; 0x0A0
-    dd OCC_gown_res_begin                 ; 0x0A4
-    dd OCC_gown_res_end                   ; 0x0A8
-    dd res_sw_is_flip_pending             ; 0x0AC
-    dd D3D_BLOCKVBLANK                    ; 0x0B0
-    dd hybrid_free                        ; 0x0B4
-    dd resolve_free                       ; 0x0B8
-    dd gsurf_mode_switch_free             ; 0x0BC
-    dd tile1080_apply                     ; 0x0C0
-    dd res_sw_free_fb                     ; 0x0C4
-    dd res_sw_init_fb                     ; 0x0C8
-    dd res_sw_surfhelp                    ; 0x0CC
-    dd res_sw_set_video_mode              ; 0x0D0
-    dd res_sw_set_rt                      ; 0x0D4
-    dd res_sw_clear_bb                    ; 0x0D8
-    dd OCC_dyn_clear_front_c              ; 0x0DC
-    dd resolve_alloc                      ; 0x0E0
-    dd hybrid_alloc                       ; 0x0E4
-    dd aa1x_alloc                         ; 0x0E8
-    dd res_sw_kickoff                     ; 0x0EC
-    dd D3D_WAITSTEP                       ; 0x0F0
-    dd res_sw_site_desc                   ; 0x0F4
-    dd OCC_arena_switch                   ; 0x0F8
-    dd res_sw_release                     ; 0x0FC
-    dd res_sw_create_tex                  ; 0x100
-    dd res_sw_get_surf_level              ; 0x104
-    dd res_sw_apply_sites_wp              ; 0x108
+    dd RES_FALLBACK_MODE                  ; 0x004
+    dd g_res_switch_mode                  ; 0x008
+    dd g_res_depth_desc                   ; 0x00C
+    dd g_res_did_reset                    ; 0x010
+    dd g_force_reset                      ; 0x014
+    dd g_res_cur                          ; 0x018
+    dd g_res_ms                           ; 0x01C
+    dd g_cur_ms                           ; 0x020
+    dd g_res_bbcount                      ; 0x024
+    dd g_cur_bbcount                      ; 0x028
+    dd OCC_arena_on                       ; 0x02C
+    dd OCC_arena_app                      ; 0x030
+    dd g_res_physW                        ; 0x034
+    dd g_cur_physW                        ; 0x038
+    dd g_res_physH                        ; 0x03C
+    dd g_cur_physH                        ; 0x040
+    dd g_res_flags                        ; 0x044
+    dd g_cur_flags                        ; 0x048
+    dd g_boot_pp                          ; 0x04C
+    dd g_pp                               ; 0x050
+    dd g_res_tmp                          ; 0x054
+    dd g_res_last_hr                      ; 0x058
+    dd g_res_fallbacks                    ; 0x05C
+    dd g_req_msaa                         ; 0x060
+    dd g_ir                               ; 0x064
+    dd g_hy_va                            ; 0x068
+    dd g_res_switches                     ; 0x06C
+    dd g_res_pending                      ; 0x070
+    dd g_res_W                            ; 0x074
+    dd g_res_H                            ; 0x078
+    dd g_res_pitchW                       ; 0x07C
+    dd g_resolve_va                       ; 0x080
+    dd g_resolve_surf                     ; 0x084
+    dd res_sw_res_compute                 ; 0x088
+    dd OCC_gown_res_begin                 ; 0x08C
+    dd OCC_gown_res_end                   ; 0x090
+    dd res_sw_is_flip_pending             ; 0x094
+    dd D3D_BLOCKVBLANK                    ; 0x098
+    dd hybrid_free                        ; 0x09C
+    dd resolve_free                       ; 0x0A0
+    dd gsurf_mode_switch_free             ; 0x0A4
+    dd tile1080_apply                     ; 0x0A8
+    dd res_sw_free_fb                     ; 0x0AC
+    dd res_sw_init_fb                     ; 0x0B0
+    dd res_sw_surfhelp                    ; 0x0B4
+    dd res_sw_set_video_mode              ; 0x0B8
+    dd res_sw_set_rt                      ; 0x0BC
+    dd res_sw_clear_bb                    ; 0x0C0
+    dd resolve_alloc                      ; 0x0C4
+    dd hybrid_alloc                       ; 0x0C8
+    dd aa1x_alloc                         ; 0x0CC
+    dd res_sw_kickoff                     ; 0x0D0
+    dd D3D_WAITSTEP                       ; 0x0D4
+    dd res_sw_site_desc                   ; 0x0D8
+    dd OCC_arena_switch                   ; 0x0DC
+    dd res_sw_release                     ; 0x0E0
+    dd res_sw_create_tex                  ; 0x0E4
+    dd res_sw_get_surf_level              ; 0x0E8
+    dd res_sw_apply_sites_wp              ; 0x0EC
 
 g_res_switch_mode: dd 0
-g_cur_dynmax:      dd 0
 g_res_depth_desc:  dd 0
 g_res_did_reset:   dd 0
 g_force_reset:     dd 0

@@ -127,7 +127,7 @@ static void s291_frame(void)
     if (s291_rs != 1) return;
     now = rdtsc32();
     if (s291_first) { s291_first = 0; s9_zero(); s9_last = now; return; }
-    s291_x[S9X_GOVCPU] = gov_last_cpu; s291_x[S9X_GOVGPU] = gov_last_gpu; s291_x[S9X_GOVTGT] = gov_last_target;
+    s291_x[S9X_PFCPU] = pf_cpu_us; s291_x[S9X_PFGPU] = pf_gpu_us; s291_x[S9X_PFTGT] = pf_cap;
     r = s291_buf + s291_nf * S9_REC;
     r[0] = telem_presents; r[1] = now - s9_last;
     for (i = 0; i < S9_N; i++) { r[2u + i] = s291_n[i]; r[2u + S9_N + i] = s291_c[i]; }

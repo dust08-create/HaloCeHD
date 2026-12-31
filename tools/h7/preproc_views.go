@@ -198,17 +198,9 @@ type allocViewDef struct {
 	Dev     bool
 }
 
-// allocViewDefs: every flavour of the recipe, plain and with the variants on (owner-test, dbg-stats, the rating
-// build's first lever). A flavour is a dev flavour when it is not the first row of flavours.tsv (the release).
+// allocViewDefs: every flavour of the recipe, plain and with the variants on (owner-test, dbg-stats).
+// A flavour is a dev flavour when it is not the first row of flavours.tsv (the release).
 func allocViewDefs(r *Recipe) ([]allocViewDef, error) {
-	getenv := func(k string) string {
-		for _, v := range r.Variants {
-			if v.Env == k && len(v.Values) > 0 {
-				return v.Values[0]
-			}
-		}
-		return ""
-	}
 	var out []allocViewDef
 	for i, f := range r.Flavours {
 		for _, on := range []bool{false, true} {
@@ -217,11 +209,11 @@ func allocViewDefs(r *Recipe) ([]allocViewDef, error) {
 			if err != nil {
 				return nil, err
 			}
-			d := allocViewDef{Name: f.Name, Flavour: f.Name, Defines: r.cDefines(fl, set, getenv), ASM: map[string]bool{}, Dev: i > 0}
+			d := allocViewDef{Name: f.Name, Flavour: f.Name, Defines: r.cDefines(fl, set), ASM: map[string]bool{}, Dev: i > 0}
 			if on {
 				d.Name += "+variants"
 			}
-			for _, l := range strings.Split(r.asmDefines(fl, set, getenv), "\n") {
+			for _, l := range strings.Split(r.asmDefines(fl, set), "\n") {
 				if g := strings.Fields(l); len(g) >= 2 && g[0] == "%define" {
 					d.ASM[g[1]] = true
 				}

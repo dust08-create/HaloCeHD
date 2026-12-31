@@ -228,14 +228,12 @@ static void rl_register_game_ctx(void)
     ctx = (wd_game_ctx_t *)(pk + WD_GAME_CTX_OFF);
     ctx->magic = 0u;
     __asm__ volatile("" ::: "memory");
+    for (i = 0u; i < (u32)(sizeof(*ctx) / 4u); i++) ((u32 *)ctx)[i] = 0u;
     ctx->version = WD_GAME_CTX_VER;
     ctx->crumbs_va = (wd_u32)(u32)&g_h7_crumbs[0];
     ctx->crumb_head_va = (wd_u32)(u32)&g_h7_crumb_head;
     ctx->dv_mem_va = (wd_u32)(u32)&dv_mem;
     ctx->frame_va = (wd_u32)(u32)&telem_presents;
-    ctx->gov_lv_va = (wd_u32)(u32)&gov_lv[0];
-    ctx->gov_allow_va = (wd_u32)(u32)&gov_allow;
-    ctx->gov_res_va = (wd_u32)(u32)&gov_res_steps;
 #ifdef PLAYTEST
     ctx->pt_ft_va = (wd_u32)(u32)&pt_ft[0][0];
     ctx->pt_ft_n_va = (wd_u32)(u32)&pt_ft_n;
@@ -254,7 +252,6 @@ static void rl_register_game_ctx(void)
 static void rl_pkt_seal_and_handoff(u8 *pg, u32 cause, u32 stage)
 {
     u32 i;
-    u32 glv[6];
     char map_buf[32];
     const char *map_p = "ui";
     u8 *pb = (u8 *)&g_h7_crash_packet;
@@ -273,9 +270,8 @@ static void rl_pkt_seal_and_handoff(u8 *pg, u32 cause, u32 stage)
         map_buf[k] = 0;
         if (k) map_p = map_buf;
     }
-    for (i = 0u; i < 6u; i++) glv[i] = (u32)gov_lv[i];
     h7_crash_fill_live_telem(&g_h7_crash_packet.rec, rl_now_ms(), rl_build_tag(), dv_mem, 0u, 0u);
-    h7_crash_fill_ext_repro(&g_h7_crash_packet.ext, map_p, stage, rl_mask_in, glv, gov_allow, gov_res_steps);
+    h7_crash_fill_ext_repro(&g_h7_crash_packet.ext, map_p, stage, rl_mask_in);
     h7_crash_packet_seal(&g_h7_crash_packet);
     { void *dst = rl_pkt_carrier(pg); if (dst) h7_crash_pkt_handoff_write(dst, &g_h7_crash_packet); }
     if (r) h7_crash_rb_set_pending(r, live_fails, (cause & 0xFFFFu) | ((stage & 0xFFFFu) << 16));
@@ -309,7 +305,7 @@ void rl_boot(void)
             if (!pp || pp->reserved != syn_id) {
                 if (pp) pp->reserved = syn_id;
                 h7_crash_fill_live_telem(&g_h7_crash_packet.rec, rl_now_ms(), rl_build_tag(), dv_mem, 0u, 0u);
-                h7_crash_fill_ext_repro(&g_h7_crash_packet.ext, "ui", (u32)wdrb->stage, wdrb->flags, 0, 0u, 0u);
+                h7_crash_fill_ext_repro(&g_h7_crash_packet.ext, "ui", (u32)wdrb->stage, wdrb->flags);
                 h7_crash_packet_seal(&g_h7_crash_packet);
                 { volatile u32 *r = rl_rb_cell();
                   if (r) h7_crash_rb_set_pending(r, (u32)wdrb->fails,

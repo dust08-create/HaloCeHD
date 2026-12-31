@@ -36,6 +36,13 @@ var (
 	no64KCrossing = map[string]uint64{"hardware::ide::PrdTable": 33 * 8}
 
 	reBootSection = regexp.MustCompile(`^\s*([0-9a-f]{4}):[0-9a-f]{8} [0-9a-f]{8}H (\.xka|\.xkb)\S*`)
+	reXkfSection  = regexp.MustCompile(`^\s*([0-9a-f]{4}):[0-9a-f]{8} [0-9a-f]{8}H (\.xkf_(?:dvd|exf|vdv))\S*`)
+	// xkfAllow lists the resident/peer objects permitted to reference symbols inside each conditional .xkf_* section (guarded by XkfHas*).
+	xkfAllow = map[string][]string{
+		".xkf_exf": {"volume_exfat.obj", "directory_exfat.obj", "mount.obj", "volume.obj", "dispatch.obj", "init.obj"},
+		".xkf_vdv": {"virtual_disc.obj", "init.obj"},
+		".xkf_dvd": {"dvd_drive.obj", "xdvdfs.obj", "mount.obj", "virtual_disc.obj", "init.obj"},
+	}
 	reMapSymbol   = regexp.MustCompile(`^\s*([0-9a-f]{4}):[0-9a-f]{8}\s+(\S+)\s+[0-9a-f]{16}\s+(?:\S+\s+)*?(\S+\.obj)\s*$`)
 	reMapAddr     = regexp.MustCompile(`^\s*[0-9a-f]{4}:[0-9a-f]{8}\s+(\S+)\s+([0-9a-f]{16})\s`)
 	reQualified   = regexp.MustCompile(`^\?([A-Za-z0-9_]+)@((?:[A-Za-z0-9_]+@)+)@`)
@@ -129,6 +136,82 @@ func bootOnlyUsers(c *layoutConfig, lines []string) (int, []string, error) {
 		}
 	}
 	return len(bootSyms), bad, nil
+}
+
+// xkfErrors enforces 4 KB page alignment, zero page-aliasing, and guarded caller rules for .xkf_dvd/.xkf_exf/.xkf_vdv (#1413).
+func xkfErrors(c *layoutConfig, p *pe, lines []string) ([]string, uint32, error) {
+	base := p.imageBase()
+	type rng struct {
+		name   string
+		lo, hi uint64
+	}
+	var xkfs, others []rng
+	var xkfPages uint32
+	var errs []string
+	for _, s := range p.sections {
+		lo, hi := uint64(base)+uint64(s.va), uint64(base)+uint64(s.va)+uint64(s.vsize)
+		if _, ok := xkfAllow[s.name]; ok {
+			if s.va&0xFFF != 0 || s.vsize == 0 || s.vsize&0xFFF != 0 {
+				errs = append(errs, fmt.Sprintf("%s [%#x..%#x) is not 4 KB page-aligned", s.name, lo, hi))
+			}
+			xkfs = append(xkfs, rng{s.name, lo, hi})
+			xkfPages += (s.vsize + 0xFFF) >> 12
+		} else if s.vsize != 0 {
+			others = append(others, rng{s.name, lo &^ 0xFFF, (hi + 0xFFF) &^ 0xFFF})
+		}
+	}
+	for i, a := range xkfs {
+		for _, b := range xkfs[i+1:] {
+			if a.lo < b.hi && b.lo < a.hi {
+				errs = append(errs, fmt.Sprintf("%s overlaps %s on a 4 KB page", a.name, b.name))
+			}
+		}
+		for _, o := range others {
+			if a.lo < o.hi && o.lo < a.hi {
+				errs = append(errs, fmt.Sprintf("%s shares a 4 KB page with %s", a.name, o.name))
+			}
+		}
+	}
+	secGrp := map[string]string{}
+	xkfSyms := map[string]string{}
+	xkfBounds := map[string]uint64{}
+	for _, line := range lines {
+		if m := reXkfSection.FindStringSubmatch(line); m != nil {
+			secGrp[m[1]] = m[2]
+		} else if m := reMapSymbol.FindStringSubmatch(line); m != nil && secGrp[m[1]] != "" {
+			xkfSyms[m[2]] = secGrp[m[1]]
+		}
+		if m := reMapAddr.FindStringSubmatch(line); m != nil && strings.HasPrefix(m[1], "_xkf_") {
+			if v, err := strconv.ParseUint(m[2], 16, 64); err == nil {
+				xkfBounds[m[1]] = v
+			}
+		}
+	}
+	for _, pair := range [][2]string{{"_xkf_dvd_start", "_xkf_dvd_end"}, {"_xkf_exfat_start", "_xkf_exfat_end"}, {"_xkf_vdvd_start", "_xkf_vdvd_end"}} {
+		lo, ok1 := xkfBounds[pair[0]]
+		hi, ok2 := xkfBounds[pair[1]]
+		if (ok1 || ok2) && (!ok1 || !ok2 || lo&0xFFF != 0 || hi&0xFFF != 0 || hi <= lo) {
+			errs = append(errs, fmt.Sprintf("%s..%s [%#x..%#x) is not 4 KB page-aligned", pair[0], pair[1], lo, hi))
+		}
+	}
+	if len(c.Objects) > 0 && len(xkfSyms) > 0 {
+		cmd := exec.Command(c.Nm, append([]string{"-A"}, c.Objects...)...)
+		cmd.Dir = c.Dir
+		out, err := cmd.Output()
+		if err != nil {
+			return nil, 0, fmt.Errorf("%s -A: %w", c.Nm, err)
+		}
+		for _, line := range strings.Split(strings.ReplaceAll(string(out), "\r", ""), "\n") {
+			if m := reNmLine.FindStringSubmatch(line); m != nil && m[2] == "U" {
+				if grp := xkfSyms[m[3]]; grp != "" {
+					if b := path.Base(strings.ReplaceAll(m[1], "\\", "/")); !slices.Contains(xkfAllow[grp], b) {
+						errs = append(errs, fmt.Sprintf("  %s (%s) referenced outside guarded wrappers by %s", m[3], grp, m[1]))
+					}
+				}
+			}
+		}
+	}
+	return errs, xkfPages, nil
 }
 
 // crossingErrors lists the tables of no64KCrossing that cross a 64 KB boundary, or are not in the map.
@@ -276,6 +359,11 @@ func checkLayout(c *layoutConfig) (string, error) {
 	}
 	errs = append(errs, callErrs...)
 	errs = append(errs, crossingErrors(lines)...)
+	xkfErrs, xkfPages, err := xkfErrors(c, p, lines)
+	if err != nil {
+		return "", err
+	}
+	errs = append(errs, xkfErrs...)
 	if len(errs) > 0 {
 		return "", errors.New("kernel layout check failed:\n" + strings.Join(errs, "\n"))
 	}
@@ -289,8 +377,8 @@ func checkLayout(c *layoutConfig) (string, error) {
 			break
 		}
 	}
-	return fmt.Sprintf("kernel layout: %d boot-only symbols, none used by kept code; .data initialiser %#x of %#x bytes; title-start call at %#x; DMA tables inside 64 KB regions\n"+
-		"kept image: ends at %#x, %d pages, %d bytes spare in the last page (one more page costs a title a page)", count, init, c.DataCopy, calls[0], end, pages, spare), nil
+	return fmt.Sprintf("kernel layout: %d boot-only symbols, none used by kept code; %d reclaimable .xkf_* pages; .data initialiser %#x of %#x bytes; title-start call at %#x; DMA tables inside 64 KB regions\n"+
+		"kept image: ends at %#x, %d pages, %d bytes spare in the last page (one more page costs a title a page)", count, xkfPages, init, c.DataCopy, calls[0], end, pages, spare), nil
 }
 
 var (

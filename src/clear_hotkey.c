@@ -1,24 +1,24 @@
 /* clear_hotkey.c - pure freestanding C replacement of retired src/asm/41_clear.asm (#55 Wave 1).
  * Integer-only (general-regs-only: no SSE/MMX/x87, no libgcc 64-bit div).
- * Owns clr_hook (0x07E9AB), popts_hotkey, g_cap_blk[4] (g_cap_state/mask/frames/timeout),
+ * Owns clr_hook (0x07E9AB), ab_hotkey, g_cap_blk[4] (g_cap_state/mask/frames/timeout),
  * g_shot_prev, and shot_opt_saved_c. Included from src/occ.c after src/gpu_own.c. */
-extern unsigned int g_clr_n, g_clr_skip, g_ini_dirty;
-extern unsigned char g_wb_flag;
+extern unsigned int g_ini_dirty;
+extern unsigned int gown_clr_hook(unsigned int clear_color);
 extern unsigned char set_shot;
 extern void *ab_slots[4];
-extern unsigned int gown_clr_hook(unsigned int clear_color);
-extern void gov_glue_stats_tier(void);
+extern void pf_stats_tier(void);
 extern void occ_on_tick(void);
 extern void pf_ov_cycle(void);
 extern int __attribute__((fastcall)) occ_call_xsave(void *fn);
+unsigned char g_wb_flag;
+unsigned int g_clr_n, g_clr_skip, g_clr_last_n, g_clr_last_s;
+unsigned int g_cap_blk[4];   /* contiguous: [0] g_cap_state, [1] g_cap_mask, [2] g_cap_frames, [3] g_cap_timeout */
+unsigned char g_shot_prev;
 #ifdef TELEM
 extern unsigned int cm_req;
 #endif
-unsigned int g_cap_blk[4];   /* contiguous: [0] g_cap_state, [1] g_cap_mask, [2] g_cap_frames, [3] g_cap_timeout */
-unsigned char g_shot_prev;
 #if defined(PLAYTEST) && !defined(OWNERTEST)
 extern unsigned char g_late_sky;
-extern unsigned char g_gov_en;
 extern unsigned int  tb_on;
 unsigned short ab_osd_text[80];
 unsigned int   ab_osd_timer;
@@ -27,15 +27,13 @@ unsigned char  ab_pt_idx;
 typedef struct {
     const char *label;
     unsigned char late_sky;
-    unsigned char gov_en;
     unsigned char tb;
 } ab_pt_preset_t;
 
 static const ab_pt_preset_t ab_pt_presets[] = {
-    { "1/4 DEFAULT (LATE SKY + TRIPLE BUF)", 1u, 1u, 1u },
-    { "2/4 LATE SKY OFF (STOCK SKY)",        0u, 1u, 1u },
-    { "3/4 TRIPLE BUFFER OFF (DOUBLE BUF)",  1u, 1u, 0u },
-    { "4/4 GOVERNOR OFF",                    1u, 0u, 1u },
+    { "1/3 DEFAULT (LATE SKY + TRIPLE BUF)", 1u, 1u },
+    { "2/3 LATE SKY OFF (STOCK SKY)",        0u, 1u },
+    { "3/3 TRIPLE BUFFER OFF (DOUBLE BUF)",  1u, 0u },
 };
 #define AB_PT_COUNT ((unsigned int)(sizeof(ab_pt_presets) / sizeof(ab_pt_presets[0])))
 #endif
@@ -67,13 +65,12 @@ static void ab_pt_step(int delta)
     unsigned int idx = ((unsigned int)ab_pt_idx + (delta > 0 ? 1u : (n - 1u))) % n;
     ab_pt_idx  = (unsigned char)idx;
     g_late_sky = ab_pt_presets[idx].late_sky;
-    g_gov_en   = ab_pt_presets[idx].gov_en;
     tb_on      = (unsigned int)ab_pt_presets[idx].tb;
     ab_osd_set(ab_pt_presets[idx].label);
     ab_osd_timer = (idx == 0u) ? 180u : 0xFFFFFFFFu;
 }
 
-static void ab_osd_tick(void)
+static static void ab_osd_tick(void)
 {
     if (ab_osd_timer && ab_osd_timer != 0xFFFFFFFFu) {
         ab_osd_timer--;
@@ -95,7 +92,7 @@ unsigned int clr_hook_c(unsigned int clear_color)
 
 /* Return: 0 = no combo (continue pad loop), 1 = handled (exit), 2 = cycle stats overlay + exit. */
 /* CH_LOGIC_BEGIN (tools/hosttest/h55_wave1_test.go compiles this block as is) */
-static unsigned int popts_hotkey_pad(unsigned int held, unsigned int fresh, unsigned char **ab_slots)
+static unsigned int ab_hotkey_pad(unsigned int held, unsigned int fresh, unsigned char **ab_slots)
 {
     if ((held & 0x2800u) == 0x2800u && (fresh & 0x2800u)) {
 #if defined(PLAYTEST) && !defined(OWNERTEST)

@@ -472,9 +472,8 @@ RM_NO_SSE void rm_aa_copy_scale_c(const struct rm_ctx *c, u32 push, u32 ret_eax)
 const struct rm_ctx *g_rm_ctx;
 
 extern u32 ui_map_pick(void);
-extern u32 dyn_request_c(u32 mode);
 
-/* #55 Wave 1: pure C res_request_for_map (replaces 30_res_modes.asm res_request_for_map + 33_dyn_res.asm dyn_request). */
+/* #55 Wave 1: pure C res_request_for_map (replaces 30_res_modes.asm res_request_for_map). */
 RM_NO_SSE void res_request_for_map_c(void) {
     u32 mode, caps;
     if (g_loading_override) {
@@ -482,7 +481,6 @@ RM_NO_SSE void res_request_for_map_c(void) {
         return;
     }
     mode = rm_pick_mode_c(g_rm_ctx, ui_map_pick());
-    mode = dyn_request_c(mode);
     caps = ((u32 (__attribute__((stdcall)) *)(void))0x00189F80u)();
     rm_finish_req_c(g_rm_ctx, mode, caps);
 }

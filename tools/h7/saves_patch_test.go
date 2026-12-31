@@ -20,7 +20,7 @@ func TestPatchSavesOnlyWhereTheSwitchIsOn(t *testing.T) {
 		return x
 	}
 	for _, f := range r.Flavours {
-		sp := &spec{r: r, defines: r.cDefines(&f, map[string]bool{}, func(string) string { return "" })}
+		sp := &spec{r: r, defines: r.cDefines(&f, map[string]bool{})}
 		x := stock()
 		if err := sp.patchSaves(x); err != nil {
 			t.Fatalf("%s: %v", f.Name, err)

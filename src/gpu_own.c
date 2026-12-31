@@ -296,7 +296,15 @@ static inline u32 gown_clr_should_defer(u32 bink_handle, u32 map_type, u32 occ_o
 }
 /* GOWN_CLR_END */
 u32 gown_clr_pend;                                               /* set while a colour clear is owed to this window (clr_fix reads it) */
-static u32 gown_clr_color;
+u32 gown_clr_farz_pend;                                          /* #1406: deferred from gm_sky_wrap to post-opaque late_sky_draw */
+u32 gown_clr_color;
+#ifdef TELEM
+u32 g_clr_mode = 3u;                                             /* #1406 A/B: 0=pre-opaque Clear, 1=post-opaque tile far-Z, 2=oversized far-Z tri, 3=analytical sky-enclosure skip + far-Z fallback */
+#else
+#define g_clr_mode 3u
+#endif
+extern u8 g_late_sky_drawn;
+extern u8 g_sky_enclosed;
 GO_GR u32 gown_clr_hook(u32 color)
 {
     u32 defer = gown_clr_should_defer(*(volatile const u32 *)0x2E3198u,
@@ -305,39 +313,45 @@ GO_GR u32 gown_clr_hook(u32 color)
                                       (u32)*(volatile const u8 *)STK_CAM_MIRROR);
     gown_clr_color = color;
     gown_clr_pend = defer;
+    gown_clr_farz_pend = 0u;
     return 0xF3u - (defer * 0xF0u);
 }
 static s32 gown_rc[16 * 4] __attribute__((aligned(4)));
-u32 gown_clrfix(void)
+static s32 gown_clr_collect_rects(s32 *rc, u32 use_tiles)
 {
     s32 n = -1;
-    if (!gown_clr_pend) return 0;
-    gown_clr_pend = 0;
-    if (occ_valid) {
+    if (use_tiles && occ_valid) {
         const s32 *tc;                                           /* the window's cached tiles (occ_clear_tiles): copied, the clamp edits */
         n = occ_clear_tiles(&tc);
-        if (n > 0) __builtin_memcpy(gown_rc, tc, (u32)n * 16u);
+        if (n > 0) __builtin_memcpy(rc, tc, (u32)n * 16u);
     }
     if (n < 0) {
         /* A D3D full clear means the viewport, which can still exceed the current depth attachment. */
-        gown_rc[0] = gown_rc[1] = 0; gown_rc[2] = gown_rc[3] = 65536; n = 1;
+        rc[0] = rc[1] = 0; rc[2] = rc[3] = 65536; n = 1;
     }
-    n = gown_clamp_rects(gown_rc, n);
+    return gown_clamp_rects(rc, n);
+}
+u32 gown_clrfix(void)
+{
+    s32 n;
+    if (!gown_clr_pend) return 0;
+    gown_clr_pend = 0;
+    /* #1406: defer color clear past opaque OBJ+BSP1 whenever no early skybox ran
+     * (either indoor !sky_on, or outdoor skybox was deferred to late_sky_draw).
+     * When g_clr_mode == 3 and the active skybox is analytically proven 4-pi enclosed,
+     * skip the color clear completely (0.00 ms GPU). */
+    if (g_clr_mode != 0u && (!*(volatile const u8 *)0x2FEDC9u || g_late_sky_drawn != 0u)) {
+        if (g_clr_mode == 3u && g_late_sky_drawn != 0u && g_sky_enclosed != 0u) return 0;
+        gown_clr_farz_pend = 1u;
+        return 0;
+    }
+    n = gown_clr_collect_rects(gown_rc, 1u);
     if (!n) return 0;
     gown_begin(GOR_CLRFIX);
     if (GC_D(0x40C)) gown_clear_real((u32)n, gown_rc, 0xF0u, gown_clr_color, 0x3F800000u, 0);   /* the rects are clamped above: one retail Clear for all of them (gown_clear would issue one per rect with a depth buffer) */
     gown_end(GOR_CLRFIX, GO_KEEPRT);
     gown_clrfix_n++;
     return 1;
-}
-
-/* #55 Wave 1: replaces src/asm/41_clear.asm clr_fix (called from gm_sky_wrap in 40_gpu_timing.asm).
- * Fast-path returns with zero XMM touch when no colour clear is owed; otherwise brackets gown_clrfix()
- * with XMM save/restore via occ_call_xsave. */
-extern s32 __attribute__((fastcall)) occ_call_xsave(void *fn);
-GO_GR void clr_fix(void)
-{
-    if (gown_clr_pend) occ_call_xsave((void *)gown_clrfix);
 }
 
 #ifdef DETCTR

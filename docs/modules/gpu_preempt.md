@@ -3,7 +3,7 @@
 Reusable NV2A mid-frame software GPU preemption / interrupt scheduler (`src/gpu_preempt.h`, `src/gpu_preempt.c`, `#1171`).
 
 ## Purpose
-Allows any latency-sensitive GPU pass (occlusion depth raster, async visibility queries, future GPU skinning / transform prep, governor probes) to inject work directly ahead of NV2A's live `PFIFO_DMA_GET` pointer inside an in-flight frame — eliminating full-frame tail latency and CPU↔GPU stalls without touching D3D8 state shadows.
+Allows any latency-sensitive GPU pass (occlusion depth raster, async visibility queries, future GPU skinning / transform prep) to inject work directly ahead of NV2A's live `PFIFO_DMA_GET` pointer inside an in-flight frame — eliminating full-frame tail latency and CPU↔GPU stalls without touching D3D8 state shadows.
 
 ## Design
 - **128 bit-packed slots (`GP_MAX_SLOTS = 128`, `32 B` each = `4,096 B`)** + **8-entry rotating frame/window-deduplicated surface/viewport/view-matrix snapshot table (`1,024 B`)** + **`GP_MAX_ACTIVE = 4` active body regions (`48 B`)** = **`5,168 B` (~5.1 KB) total BSS** (0 L1 contracts; holds 2 full in-flight frames `N-1` + `N` at ~56 slots/frame plus planar-reflection/split-screen windows simultaneously).

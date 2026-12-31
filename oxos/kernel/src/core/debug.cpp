@@ -10,6 +10,37 @@ XBAPI BOOLEAN KdDebuggerEnabled, KdDebuggerNotPresent;
 XBAPI BOOLEAN KdDebuggerEnabled = FALSE;
 XBAPI BOOLEAN KdDebuggerNotPresent = TRUE;
 
+#if H720_BESPOKE && !H720_WATCHDOG
+void PrintDebugString(const char *, ULONG) {}
+
+XBAPI ULONG __cdecl DbgPrint(const char *, ...) {
+    return STATUS_SUCCESS;
+}
+
+XBAPI ULONG NTAPI DbgPrompt(const char *, char *Response, ULONG MaximumResponseLength) {
+    if (MaximumResponseLength)
+        Response[0] = 0;
+    return 0;
+}
+
+XBAPI void NTAPI DbgBreakPoint() {
+    if (KdDebuggerEnabled)
+        __asm__ volatile("int3");
+}
+
+XBAPI void NTAPI DbgBreakPointWithStatus(ULONG Status) {
+    if (KdDebuggerEnabled)
+        __asm__ volatile("int3" ::"a"(Status));
+}
+
+XBAPI void NTAPI RtlAssert(PVOID, PVOID, ULONG, const char *) {
+    DbgBreakPoint();
+}
+
+XBAPI void NTAPI RtlRip(const char *, const char *, const char *) {
+    DbgBreakPoint();
+}
+#else
 // Debug service 1 (int 0x2D, print): the counted string a title's OutputDebugString / DbgPrint passes (spec/stock/14); copied as it is ("%.*s": no formatting,
 // no closing NUL needed).
 void PrintDebugString(const char *Text, ULONG Length) {
@@ -52,5 +83,6 @@ XBAPI void NTAPI RtlRip(const char *ApiName, const char *Expression, const char 
              Message ? Message : "");
     DbgBreakPoint();
 }
+#endif
 
 } // namespace xk::core

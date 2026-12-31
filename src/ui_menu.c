@@ -31,7 +31,6 @@ u32 sv_ui_busy(void);
 void sv_relaunch_self(void);
 
 #define UI_RES_MODES    5u              /* RES_MODE_COUNT (30_res_modes.asm, checked by a nasm %error there) */
-#define UI_DYN_MODE     6u              /* DYN_MODE (00_header.asm): the DYNAMIC RESOLUTION row of res_modes */
 #define UI_AA_N         10u             /* MS_IDX_COUNT (30_res_modes.asm): the AA entries */
 #define UI_AA_SEAM      9u              /* SEAM_IDX: post-AA GEAA, valid in every mode */
 #define UI_AA_ROWS      3u              /* the three ANTI-ALIASING rows (MENU / SP / MP) */
@@ -45,21 +44,20 @@ _Static_assert(UI_RES_MODES == 5 && RES_BOOT_MODE == 3, "RES_MODE_COUNT / RES_BO
  * (root_live_apply) never ran and is gone. Anything but links in the root page's rows must bring it back. */
 _Static_assert(UI_ROOT_ALL_LINKS, "root page rows are all links: root_live_apply (deleted, #413) would be needed");
 
-/* per AA row: the RESOLUTION, DYNAMIC RES, MSAA and FPS settings of that map type (MENU / SP / MP) */
+/* per AA row: the RESOLUTION, MSAA and FPS settings of that map type (MENU / SP / MP) */
 static u8 *const aa_row_res[UI_AA_ROWS]  = { &set_res_menu, &set_res_sp, &set_res_mp };
-static u8 *const aa_row_dyn[UI_AA_ROWS]  = { &set_dyn_menu, &set_dyn_sp, &set_dyn_mp };
 static u8 *const aa_row_msaa[UI_AA_ROWS] = { &set_msaa_menu, &set_msaa_sp, &set_msaa_mp };
 static u8 *const aa_row_fps[UI_AA_ROWS]  = { &set_fps_menu, &set_fps_sp, &set_fps_mp };
 _Static_assert(O_FPS_SP == O_FPS_MENU + 1 && O_FPS_MP == O_FPS_MENU + 2, "O_FPS_* order");
 
-/* #1350/#1381/#1189: clamp mode-locked dependent options whenever resolution/dynres changes or a page opens/saves.
- * At 1080i / 1080i field (list_res >= 2, dynres off): MSAA forces OFF (0) unless GEAA (9);
- * at 1080i field (list_res == 3, dynres off): FPS forces 60 (1), locking out 30 FPS. */
+/* #1350/#1381/#1189: clamp mode-locked dependent options whenever resolution changes or a page opens/saves.
+ * At 1080i / 1080i field (list_res >= 2): MSAA forces OFF (0) unless GEAA (9);
+ * at 1080i field (list_res == 3): FPS forces 60 (1), locking out 30 FPS. */
 static void ui_clamp_res_deps(void)
 {
     u32 i;
     for (i = 0; i < UI_AA_ROWS; i++) {
-        if (*aa_row_res[i] >= 2u && !*aa_row_dyn[i]) {
+        if (*aa_row_res[i] >= 2u) {
             if (*aa_row_msaa[i] != 0u && *aa_row_msaa[i] != UI_AA_SEAM) *aa_row_msaa[i] = 0u;
             if (*aa_row_res[i] == 3u) *aa_row_fps[i] = 1u;
         }
@@ -127,7 +125,7 @@ u32 GC_FAST ui_opts_init(u32 w, u32 dummy_edx, u32 arg)
     pg = ui_page_of(w);
     if (pg >= 0) {
         ui_clamp_res_deps();
-        if (pg == 6) {
+        if (pg == 5) {
             struct sv_ui_info info;
             sv_ui_scan_req();
             sv_ui_snap(&info);
@@ -147,7 +145,7 @@ u32 GC_FAST ui_opts_init(u32 w, u32 dummy_edx, u32 arg)
 static u32 ui_opts_save(u32 w)
 {
     s32 pg = ui_page_of(w);
-    if (pg == 7) {                                   /* CONFIRM IMPORT page: Row 0 = CONFIRM IMPORT, Row 1 = CANCEL */
+    if (pg == 6) {                                   /* CONFIRM IMPORT page: Row 0 = CONFIRM IMPORT, Row 1 = CANCEL */
         u32 foc = W32(w, 0x38);
         if (foc && foc == W32(w, 0x34) && g_sv_ui && g_sv_ui->drv < SVS_NPART) sv_ui_import_req(g_sv_ui->drv);
         return 0;
@@ -156,7 +154,7 @@ static u32 ui_opts_save(u32 w)
         u32 ok = ui_opts_walk(w, pg, 1);
         if (ok) {
             ui_clamp_res_deps();
-            if (pg == 8) kern_thermal_apply();
+            if (pg == 7) kern_thermal_apply();
         }
         return ok;
     }
@@ -186,7 +184,6 @@ static __attribute__((noinline)) void ui_aa_skip(u32 r, u32 sp, const u32 *rm, c
     if (a >= UI_AA_ROWS) return;                    /* (a row below the first AA row wraps to a huge number) */
     res = ui_res_l2m[*aa_row_res[a] & 3u];          /* list_res 0..3 -> res_modes 2,3,4,7 (1080I FIELD) */
     eff = rm[res * UI_RM_STRIDE + UI_RM_EFF];
-    if (*aa_row_dyn[a]) eff = UI_DYN_MODE;         /* (every row has one, #514) */   /* DYNAMIC RESOLUTION on for this map type -> mode 6 */
     cur = W16(sp, 0x3C);                            /* value now */
     if (cur >= UI_AA_N) return;
     prev = aa_prev[a];                              /* value last frame (0xFF = first focus since the page opened) */
@@ -212,17 +209,11 @@ done:
     W16(sp, 0x3C) = (u16)cur;
 }
 
-/* #1374: ANISO & TEX FILTER lock to OFF(0) whenever ADAPTIVE QUALITY (set_popts) is ON. */
-static __attribute__((noinline)) void ui_tfilt_skip(u32 r, u32 sp)
-{
-    if (r == O_ANISO && set_popts) W16(sp, 0x3C) = 0;
-}
-
-/* #1189: FPS locks to 60 (1) whenever that map type's resolution is 1080I FIELD (list_res 3, dynres off). */
+/* #1189: FPS locks to 60 (1) whenever that map type's resolution is 1080I FIELD (list_res 3). */
 static __attribute__((noinline)) void ui_fps_skip(u32 r, u32 sp)
 {
     u32 a = r - O_FPS_MENU;
-    if (a < UI_AA_ROWS && *aa_row_res[a] == 3u && !*aa_row_dyn[a]) W16(sp, 0x3C) = 1u;
+    if (a < UI_AA_ROWS && *aa_row_res[a] == 3u) W16(sp, 0x3C) = 1u;
 }
 
 /* gdi fn 2 on the profile edit list: description text index = the focused item, pic index = edit_pic_map[focused] */
@@ -263,7 +254,7 @@ static void ui_help(u32 w, const u32 *rm, const u8 *ss)
     }
     help = g_help_base[pg * UI_PAGE_MAXR + idx];
     sp = ui_row_spinner(row);
-    if (pg == 6 && g_sv_ui && g_sv_status_buf && g_sv_help_refs) {
+    if (pg == 5 && g_sv_ui && g_sv_status_buf && g_sv_help_refs) {
         struct sv_ui_info info;
         u32 cur = g_sv_ui->drv, key;
         sv_ui_snap(&info);
@@ -295,7 +286,6 @@ static void ui_help(u32 w, const u32 *rm, const u8 *ss)
             help += ud_help_off(v);
         } else {
             ui_aa_skip(r, sp, rm, ss);              /* AA rows skip entries the mode can't use (a link / action row is no AA row: it returns) */
-            ui_tfilt_skip(r, sp);                   /* #1374: ANISO/TEX FILTER lock out when ADAPTIVE QUALITY is ON */
             ui_fps_skip(r, sp);                     /* #1189: FPS locks to 60 in 1080I FIELD */
             help += W16(sp, 0x3C);
         }

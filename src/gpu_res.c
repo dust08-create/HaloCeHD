@@ -93,7 +93,7 @@ void GC_FAST at_hook_c(u32 restore_only)
     volatile const u32 *rs = AT_RS_BASE;
     u32 v0, v1, v2, dst;
     u8 forced = 1;
-    if (!restore_only && (g_popts_eff & 0x08u) /* POPT_AT */
+    if (!restore_only
         && rs[1] != 0u                         /* blending on */
         && rs[4] == 0x302u                     /* SRCBLEND == SRC_ALPHA */
         && ((dst = rs[5]) == 0x303u || dst == 1u)   /* DSTBLEND == ONE_MINUS_SRC_ALPHA / ONE */
@@ -131,10 +131,6 @@ void GC_FAST zoom_scale_c(float *rows)
     float kx = g_ana_ik, ky = 1.0f, xc, yc;
     volatile const s16 *b = (volatile const s16 *)0x2FC6F4;   /* y0, x0, y1, x1 */
     u32 s;
-    if (g_res_cur == 6u) {                                    /* DYN_MODE */
-        kx = g_ana_ik * ((float)g_res_physW / (float)g_res_W);
-        ky = (float)g_res_physH / (float)g_res_H;
-    }
     if (fbits_m(&kx) == 0x3F800000u && fbits_m(&ky) == 0x3F800000u) return;
     xc = (float)((s32)b[1] + (s32)b[3]) * 0.5f;
     yc = (float)((s32)b[0] + (s32)b[2]) * 0.5f;

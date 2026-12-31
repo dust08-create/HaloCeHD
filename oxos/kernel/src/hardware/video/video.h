@@ -5,16 +5,17 @@
 #include <core/core.h>
 #include <runtime/types.h>
 
-// The AV exports (video.cpp) and the SMC's AV pack code read at boot (7 = none).
+// The AV exports (video.cpp) and the SMC's AV pack code read at the cold boot (7 = none): a 32-bit variable, as titles read it.
 XBAPI ULONG NTAPI AvSetDisplayMode(PVOID RegisterBase, ULONG Step, ULONG Mode, ULONG Format, ULONG Pitch, ULONG FrameBuffer);
 XBAPI void NTAPI AvSendTVEncoderOption(PVOID RegisterBase, ULONG Option, ULONG Param, PULONG Result);
 XBAPI PVOID NTAPI AvGetSavedDataAddress();
-XBAPI UCHAR HalBootSMCVideoMode;
+XBAPI ULONG HalBootSMCVideoMode;
 
 namespace xk::hardware::video {
 
-// The encoder and the boot display (video.cpp).
+// The encoder and the boot display (video.cpp). InitVideo: at a cold boot only (boot-only code).
 void InitVideo();
+void ResetQuickRebootVideo();
 ULONG BootModeWord();
 void PrepareBootDisplay();
 // Kernel From Disk (spec/oxos_internal/54 §4): the display state of the last full mode change, handed from the flashed kernel to the disk kernel, so the disk
@@ -41,7 +42,8 @@ extern volatile ULONG ScreenWidth;       // the frame's width as the CRTC scans 
 extern volatile bool ScreenInterlaced;   // the CRTC scans out fields (CR39 not 0xFF: 1080i), from the last mode set (video.cpp)
 extern volatile ULONG EncoderProgrammed; // diagnostics: the last mode word whose encoder registers were written
 extern volatile ULONG EncoderMismatches; // diagnostics: registers that read back differently after that mode set
-extern volatile ULONG XcShadow[0x100];   // the Xcalibur's registers as last written
+constexpr ULONG XC_SHADOW_REGISTERS = 0x90; // the Xcalibur registers the kernel writes end at 0x81 (video_modes.inc AvpXcWrites)
+extern volatile ULONG XcShadow[XC_SHADOW_REGISTERS]; // the Xcalibur's registers as last written
 
 // The NV2A graphics engine (nv2a.cpp): cold boot, after the GPU reset.
 void InitGraphicsEngine();

@@ -413,9 +413,7 @@ void shb_rdraw(void) { shb_rdn++; shb_st[SHB_RDN]++; }
 /* OWNER SWITCH (INVARIANT 9, D-proc-26; pattern of the 16-bit A/B switch on task/210-16bit-ab). OWNER-TEST BUILDS ONLY (review t215 F6: h7 build
  * --owner-test, h7 build --owner-test; normal playtest / dev builds keep their pad combos and have none of this;
  * release cannot be built with it). Active at boot (shb_pad 1; poke 0 gives the slots back). It takes over the two live A/B pad slots
- * of 42_gov_glue_ab.asm (ab_slots): playtest = BACK+RIGHT (unused there) and BACK+LEFT (the governor on / off toggle g_gov_en: displaced
- * while the switch is on); telem = BACK+RIGHT (the SEAM contrast mode cycle, task 068) and BACK+LEFT (the SEAM contrast outline
- * debug). BACK + D-pad RIGHT / LEFT toggles STOCK -> BATCH (16-bit R5G6B5).
+ * of present_pacing.c (ab_slots): BACK+RIGHT and BACK+LEFT. BACK + D-pad RIGHT / LEFT toggles STOCK -> BATCH (16-bit R5G6B5).
  * A batch mode needs the arena: choosing one with the arena off sets arena_on = 1 and asks
  * for a same-mode switch (present_hook writes g_res_pending = g_res_cur; applied after the next Present, GPU idle, as 211's console
  * knob switch). The pad writes shb_on only when a combo is PRESSED (a job's pokes are not overridden). Label shb_ltext (utf16), drawn
@@ -450,15 +448,6 @@ DEV_GR u32 shb_tick(u32 *abs)
         shb_padon = 0; shb_ltext[0] = 0;
     }
     if (!shb_padon) return 0;
-#ifdef RATE_LEV
-    {   /* #330 rating build (src/playtest/pt_rate.c): BACK + RIGHT = the rated lever one step down, BACK + LEFT = one up; the label is "RATE <lever> step n/max" */
-        static u32 last = 0xFFFFFFFFu;
-        if (!shb_rb) { shb_rb = 1; rate_move(1); }
-        if (!shb_lb) { shb_lb = 1; rate_move(-1); }
-        if (rate_key() != last) { last = rate_key(); rate_label(shb_ltext); }
-        return 0;
-    }
-#endif
     m = shb_on == 1u;
     if (!shb_rb || !shb_lb) {
         shb_rb = shb_lb = 1;

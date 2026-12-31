@@ -172,14 +172,12 @@ static void pt_wd_flush_and_register(void)
     ctx = (wd_game_ctx_t *)(pk + WD_GAME_CTX_OFF);
     ctx->magic = 0u;
     __asm__ volatile("" ::: "memory");
+    for (i = 0u; i < (u32)(sizeof(*ctx) / 4u); i++) ((u32 *)ctx)[i] = 0u;
     ctx->version = WD_GAME_CTX_VER;
     ctx->crumbs_va = (wd_u32)(u32)&g_h7_crumbs[0];
     ctx->crumb_head_va = (wd_u32)(u32)&g_h7_crumb_head;
     ctx->dv_mem_va = 0u;
     ctx->frame_va = (wd_u32)(u32)&pt_ft_n;
-    ctx->gov_lv_va = (wd_u32)(u32)&gov_lv[0];
-    ctx->gov_allow_va = (wd_u32)(u32)&gov_allow;
-    ctx->gov_res_va = (wd_u32)(u32)&gov_res_steps;
     ctx->pt_ft_va = (wd_u32)(u32)&pt_ft[0][0];
     ctx->pt_ft_n_va = (wd_u32)(u32)&pt_ft_n;
     ctx->map_va = 0x2DE9E4u;

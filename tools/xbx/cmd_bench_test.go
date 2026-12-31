@@ -853,8 +853,8 @@ func TestBenchLikeForLikeAndPerfGate(t *testing.T) {
 	if _, _, err := parseExpectRes("bad"); err == nil {
 		t.Fatal("parseExpectRes(bad) must fail")
 	}
-	env720 := &BenchEnv{ResW: u32(1280), ResH: u32(720), MS: u32(0), FPS: u32(60), GovEn: u32(1)}
-	env480 := &BenchEnv{ResW: u32(854), ResH: u32(480), MS: u32(0), FPS: u32(60), GovEn: u32(1)}
+	env720 := &BenchEnv{ResW: u32(1280), ResH: u32(720), MS: u32(0), FPS: u32(60)}
+	env480 := &BenchEnv{ResW: u32(854), ResH: u32(480), MS: u32(0), FPS: u32(60)}
 	if err := checkBenchRes(env720, 1280, 720); err != nil {
 		t.Fatalf("720p failed: %v", err)
 	}
@@ -908,8 +908,8 @@ func TestBenchLikeForLikeAndPerfGate(t *testing.T) {
 		t.Fatalf("bad A/B unpack: %+v %v", got, err)
 	}
 	// 6. #1103: one-sided missing BenchEnv slot fails closed; GPU regression & one-sided missing gpu_ms fail closed.
-	envMissingGov := &BenchEnv{ResW: u32(1280), ResH: u32(720), MS: u32(0), FPS: u32(60)}
-	if ok, note := applyBenchCompare(base, mk(envMissingGov, base.Scenes...), M{}, false); ok || !strings.Contains(note, "missing on one side") {
+	envMissingFPS := &BenchEnv{ResW: u32(1280), ResH: u32(720), MS: u32(0)}
+	if ok, note := applyBenchCompare(base, mk(envMissingFPS, base.Scenes...), M{}, false); ok || !strings.Contains(note, "missing on one side") {
 		t.Fatalf("one-sided missing env slot must fail: ok=%v note=%q", ok, note)
 	}
 	scG := func(med, gpu float64) BenchScene {

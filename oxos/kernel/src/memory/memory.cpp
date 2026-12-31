@@ -77,9 +77,11 @@ XBAPI void NTAPI MmFreeContiguousMemory(PVOID BaseAddress) {
         // An allocation with no end mark (or a base that is none) must not run on into the page tables or the GPU's memory: freeing a page table links its
         // entry, which unmaps the page it holds (#792, bug check 0x1E in InsertFreePage). Counted for the PC (H720Hang).
         if (IsKernelOwnedPage(pfn)) {
+#if !H720_BESPOKE || H720_WATCHDOG
             diagnostics::H720Hang.FreeGuardHits++;
             if (!diagnostics::H720Hang.FreeGuardInfo)
                 diagnostics::H720Hang.FreeGuardInfo = first | (pfn << 16);
+#endif
             break;
         }
         FreeContiguousPage(pfn);

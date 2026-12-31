@@ -33,7 +33,7 @@ hybrid_free:
     popad
     ret
 
-; gm_wb (40_gpu_timing.asm): governor RENDER TO TEMP. Out when no temp (720P, MSAA, split, ..): the fast path costs one compare. C (hy_rtt_begin) asks
+; gm_wb (40_gpu_timing.asm): RENDER TO TEMP. Out when no temp (720P, MSAA, split, ..): the fast path costs one compare. C (hy_rtt_begin) asks
 ; hy_zoomed, which is SSE: XMM saved around it; the stub keeps every register.
 hy_rtt_begin:
     cmp     dword [g_hy_va], 0

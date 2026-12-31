@@ -194,9 +194,9 @@ gpu_idle:
 ; ---------------------------------------------------------------------------
 dbg_present_tick:
     pushad
-    call    OCC_gov_tick                  ; frame-rate governor / CPU budget
+    call    pf_tick                       ; per-frame profiler / window close / manual AF sync
     call    occ_pub                       ;
-    call    OCC_popts_hotkey              ; menu ADAPTIVE QUALITY / OCCLUSION apply + BACK combos (no BACK+UP)
+    call    OCC_ab_hotkey                     ; OCCLUSION apply + BACK combos (no BACK+UP)
     DEV_BEGIN dev_present
 %ifdef PLAYTEST
     call    pt_tick                       ; bug snapshot in progress (core.bin copy)
@@ -225,15 +225,6 @@ dbg_present_tick:
     inc     ecx
     jmp     .pad
 .shot:
-    cmp     dword [OCC_g_dyn_test], 0     ; A/B pair across levels
-    je      .plain
-    cmp     dword [g_res_cur], 6          ; DYN_MODE
-    jne     .plain
-    cmp     dword [OCC_g_dyn_tcount], 0   ; previous pair still pending
-    jne     .nopad
-    call    OCC_dyn_test_shot_c
-    jmp     .nopad
-.plain:
 %ifdef PLAYTEST
     call    pt_snapshot                   ; the screenshot action is the bug snapshot
 %else
@@ -900,12 +891,6 @@ ini_save:
     movzx   eax, word [g_shot_custom]
     call    ini_kv
     ; cpu_slow is boot-only; drop even an explicit line on save.
-    mov     esi, k_dyn_test               ; ini-only dynamic-res A/B test
-    mov     eax, [OCC_g_dyn_test]
-    call    ini_kv
-    mov     esi, k_perf_opts              ; ini-only PERF OPTS disable mask
-    movzx   eax, byte [OCC_g_popts_dis]
-    call    ini_kv
     mov     esi, k_shot_max               ; ini-only screenshot count limit (kept across saves)
     mov     eax, [OCC_ss_shot_max]
     call    ini_kv
@@ -1051,41 +1036,6 @@ ini_extra_load:
     mov     [g_slow_pm], eax
 .not:pop    esi
 %endif
-    ; dyn_test=<0/1> (ini only)
-    push    esi
-    mov     edi, k_dyn_test
-    call    ini_key
-    jnc     .no3
-    movzx   eax, byte [esi]
-    sub     eax, '0'
-    cmp     eax, 9
-    ja      .no3
-    mov     [OCC_g_dyn_test], eax
-.no3:pop    esi
-    ; perf_disable=<mask 0..63> (ini only, ): PERF OPTS bits to keep OFF
-    ; (a disable mask, so options added later default ON; wrote
-    ; perf_opts=<enable mask> which is now ignored)
-    push    esi
-    mov     edi, k_perf_opts
-    call    ini_key
-    jnc     .no4
-    movzx   eax, byte [esi]
-    sub     eax, '0'
-    cmp     eax, 9
-    ja      .no4
-    movzx   edx, byte [esi + 1]               ; optional 2nd digit (0..31)
-    sub     edx, '0'
-    cmp     edx, 9
-    ja      .d1
-    imul    eax, eax, 10
-    add     eax, edx
-.d1:mov     [OCC_g_popts_dis], al
-    mov     ah, 0xFE                          ; POPT_ALL
-    not     al
-    and     al, ah
-    mov     [OCC_g_popts_mask], al
-    call    OCC_gov_glue_popts
-.no4:pop    esi
     ; shot_max=<1..9999> (ini only, ): screenshots kept in D:\screenshots (default 250)
     mov     edi, k_shot_max
     call    ini_num_key
@@ -1175,8 +1125,6 @@ k_bug_max:     db 'bug_max', 0
 k_geaa_debug:  db 'geaa_debug', 0
 %endif
 k_shot_custom: db 'screenshot_custom', 0
-k_dyn_test:    db 'dyn_test', 0
-k_perf_opts:   db 'perf_disable', 0
 
 ; str_copy: ESI -> EDI (no terminator copied), EDI advanced
 str_copy:

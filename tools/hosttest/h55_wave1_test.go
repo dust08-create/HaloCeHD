@@ -8,15 +8,13 @@ import (
 	"testing"
 )
 
-// TestH55Wave1RetiredNASMAbsent verifies that the 4 Wave 1 NASM files are deleted
+// TestH55Wave1RetiredNASMAbsent verifies that the 2 Wave 1 NASM files are deleted
 // from src/asm/, removed from src/halo720.asm and docs/modules/modules.json, and
 // replaced by direct OCC_* C targets in src/recipe/image.tsv.
 func TestH55Wave1RetiredNASMAbsent(t *testing.T) {
 	root := filepath.Join("..", "..")
 	retired := []string{
 		"src/asm/41_clear.asm",
-		"src/asm/42_gov_glue_ab.asm",
-		"src/asm/33_dyn_res.asm",
 		"src/asm/20_menu.asm",
 	}
 	for _, rel := range retired {
@@ -31,7 +29,7 @@ func TestH55Wave1RetiredNASMAbsent(t *testing.T) {
 			t.Fatalf("read %s: %v", rel, err)
 		}
 		s := string(b)
-		for _, tok := range []string{"41_clear.asm", "42_gov_glue_ab.asm", "33_dyn_res.asm", "20_menu.asm"} {
+		for _, tok := range []string{"41_clear.asm", "20_menu.asm"} {
 			if strings.Contains(s, tok) {
 				t.Fatalf("%s still references retired %s", rel, tok)
 			}
@@ -58,7 +56,7 @@ func TestH55Wave1RetiredNASMAbsent(t *testing.T) {
 }
 
 // TestH55Wave1ClearHotkeyAndShotCapture runs the real production C blocks from
-// src/clear_hotkey.c (pad_held_mask_buf, popts_hotkey_pad, shot_opt_saved_c)
+// src/clear_hotkey.c (pad_held_mask_buf, ab_hotkey_pad, shot_opt_saved_c)
 // and verifies clr_hook's 0x48(%esp) stack-frame contract and register preservation.
 func TestH55Wave1ClearHotkeyAndShotCapture(t *testing.T) {
 	if _, err := exec.LookPath("gcc"); err != nil {
@@ -120,24 +118,24 @@ int main(void) {
     if (held != ((1u << 0) | (1u << 9) | (1u << 13) | (1u << 15))) fail("pad held", held, 0xA201u);
     if (fresh != ((1u << 9) | (1u << 15))) fail("pad fresh", fresh, 0x8200u);
 
-    /* 2. popts_hotkey_pad: BACK+DOWN (0x2200) -> 2 (cycle stats overlay) */
+    /* 2. ab_hotkey_pad: BACK+DOWN (0x2200) -> 2 (cycle stats overlay) */
     unsigned char slot0 = 0, slot2 = 1;
     unsigned char *ab[4] = { &slot0, NULL, &slot2, NULL };
-    unsigned int r = popts_hotkey_pad(0x2200u, 0x0200u, ab);
+    unsigned int r = ab_hotkey_pad(0x2200u, 0x0200u, ab);
     if (r != 2u) fail("BACK+DOWN", r, 2u);
 
     /* BACK+RIGHT (0x2800) toggles slot0 and dirties ini */
     g_ini_dirty = 0;
-    r = popts_hotkey_pad(0x2800u, 0x0800u, ab);
+    r = ab_hotkey_pad(0x2800u, 0x0800u, ab);
     if (r != 1u || slot0 != 1u || g_ini_dirty != 1u) fail("BACK+RIGHT", r, 1u);
 
     /* BACK+LEFT (0x2400) toggles slot2 and dirties ini */
     g_ini_dirty = 0;
-    r = popts_hotkey_pad(0x2400u, 0x0400u, ab);
+    r = ab_hotkey_pad(0x2400u, 0x0400u, ab);
     if (r != 1u || slot2 != 0u || g_ini_dirty != 1u) fail("BACK+LEFT", r, 1u);
 
     /* Held without fresh press does nothing */
-    r = popts_hotkey_pad(0x2800u, 0u, ab);
+    r = ab_hotkey_pad(0x2800u, 0u, ab);
     if (r != 0u) fail("no fresh", r, 0u);
 
     /* 3. shot_opt_saved_c: transition into CUSTOM(3) arms capture state {1,0,0,600} */
