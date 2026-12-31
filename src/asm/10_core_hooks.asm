@@ -679,7 +679,11 @@ element_wrapper:
     mov     [element_return_addr], eax
 
     ; #35: Save bounds + window/safe rects (0x2FC6F4, 0x2FEBBC/C4) and set exact 640x480
+    push    ecx
+    push    edx
     call    OCC_zoom_hud_push
+    pop     edx
+    pop     ecx
 
     ; Set pillarbox viewport (xoff, 0, uiw, H)
     push    viewport_sniper
@@ -694,7 +698,11 @@ element_wrapper:
     mov     [element_return_value], eax
 
     ; Restore bounds + window/safe rects
+    push    ecx
+    push    edx
     call    OCC_zoom_hud_pop
+    pop     edx
+    pop     ecx
 
     ; Restore viewport (the HUD pass may be running in a squeezed viewport)
     push    dword [hud_vp_restore]
@@ -731,7 +739,11 @@ meter_wrapper:
     mov     [meter_return_addr], eax
 
     ; #35: Save bounds + window/safe rects (0x2FC6F4, 0x2FEBBC/C4) and set exact 640x480
+    push    ecx
+    push    edx
     call    OCC_zoom_hud_push
+    pop     edx
+    pop     ecx
 
     ; Set sniper numbers viewport (scaled 4:3 pillarbox)
     push    viewport_sniper_numbers
@@ -746,7 +758,11 @@ meter_wrapper:
     mov     [meter_return_value], eax
 
     ; Restore bounds + window/safe rects
+    push    ecx
+    push    edx
     call    OCC_zoom_hud_pop
+    pop     edx
+    pop     ecx
 
     ; Restore viewport (the HUD pass may be running in a squeezed viewport)
     push    dword [hud_vp_restore]
