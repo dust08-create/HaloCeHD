@@ -356,17 +356,17 @@ int main(void) {
         }
     }
 
-    /* Ramp to steady-state 60 Hz lock (g_f540_lock60 == 12) with alternating mirror + main window passes per VBlank */
+    /* Ramp to steady-state 60 Hz lock (g_f540_lock60 == 46 / F540_LOCK_MAX) with alternating mirror + main window passes per VBlank */
     u32 vbl = 500u;
-    gm_wb_f540_step(0u, vbl, 0u, 0u); /* seed prev on main window */
-    for (int f = 0; f < 14; f++) {
+    gm_wb_f540_step(0u, vbl, 0u, 0u, 0u); /* seed prev on main window */
+    for (int f = 0; f < 48; f++) {
         vbl += 1u;
         /* Mirror pass (win_kind == 1) runs FIRST on this VBlank: must NOT step f540_vbl_step or drop lock60 */
-        gm_wb_f540_step(1u, vbl, 0u, 0u);
+        gm_wb_f540_step(1u, vbl, 0u, 0u, 0u);
         /* Main window (win_kind == 0) runs SECOND on same VBlank: sees dvbl == 1 and stays locked */
-        gm_wb_f540_step(0u, vbl, 0u, 0u);
+        gm_wb_f540_step(0u, vbl, 0u, 0u, 0u);
     }
-    if (g_f540_lock60 != 12u) {
+    if (g_f540_lock60 != 46u) {
         printf("FAIL mirror pass broke 60Hz lock: lock60=%u\n", (unsigned)g_f540_lock60);
         return 2;
     }
@@ -388,9 +388,9 @@ int main(void) {
     float shifted[2][16];
     for (int step = 0; step < 2; step++) {
         vbl += 1u;
-        gm_wb_f540_step(1u, vbl, 0u, 0u);
-        gm_wb_f540_step(0u, vbl, 0u, 0u);
-        if (g_f540_lock60 != 12u) return 4;
+        gm_wb_f540_step(1u, vbl, 0u, 0u, 0u);
+        gm_wb_f540_step(0u, vbl, 0u, 0u, 0u);
+        if (g_f540_lock60 != 46u) return 4;
         u32 p = (u32)g_f540_parity;
         memcpy(shifted[p], base_rows, sizeof(base_rows));
         drive_vsm_rows(shifted[p], 0x00000000u, 7u, 0u);
@@ -417,8 +417,8 @@ int main(void) {
     }
 
     /* 3. Non-1080I mode (res_cur == 3) or loading screen (loading_seen == 1) never shifts */
-    if (vsm_f540_should_shift(0u, 3u, 12u, 0u) != 0u) return 8;
-    if (vsm_f540_should_shift(0u, 7u, 12u, 1u) != 0u) return 9;
+    if (vsm_f540_should_shift(0u, 3u, 46u, 0u) != 0u) return 8;
+    if (vsm_f540_should_shift(0u, 7u, 46u, 1u) != 0u) return 9;
 
     printf("PASS Test1080IFieldYShiftParity\n");
     return 0;
