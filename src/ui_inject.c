@@ -336,14 +336,19 @@ static u32 ui_page(u32 pg)
     return 1;
 }
 
-/* CR0.WP off + cli (crash_rel.c pattern); the hook's popfd restores IF */
-static inline u32 ui_wp_off(void)
+/* CR0.WP off + cli with self-contained EFLAGS save/restore (#1476; never rely on caller popfd). */
+static inline u32 ui_wp_off(u32 *saved_fl)
 {
-    u32 c, t;
-    __asm__ volatile("cli\n\tmovl %%cr0, %0\n\tmovl %0, %1\n\tandl $0xFFFEFFFF, %1\n\tmovl %1, %%cr0" : "=&r"(c), "=&r"(t) :: "memory");
+    u32 c, t, fl;
+    __asm__ volatile("pushfl\n\tpopl %2\n\tcli\n\tmovl %%cr0, %0\n\tmovl %0, %1\n\tandl $0xFFFEFFFF, %1\n\tmovl %1, %%cr0"
+                     : "=&r"(c), "=&r"(t), "=&r"(fl) :: "memory");
+    *saved_fl = fl;
     return c;
 }
-static inline void ui_wp_on(u32 c) { __asm__ volatile("movl %0, %%cr0" :: "r"(c) : "memory"); }
+static inline void ui_wp_on(u32 c, u32 saved_fl)
+{
+    __asm__ volatile("movl %0, %%cr0\n\tpushl %1\n\tpopfl" :: "r"(c), "r"(saved_fl) : "memory", "cc");
+}
 
 /* The write phase. 0 = out of scratch (the caller restores CR0 and leaves the tag array as it was). */
 static u32 ui_build(u32 orig)
@@ -509,9 +514,12 @@ void ui_inject(void)
         }
         g_tmpl_data[i] = W32(e, 0x14);
     }
-    c = ui_wp_off();                                /* writes to tag memory follow */
-    ui_build(orig);
-    ui_wp_on(c);
+    {
+        u32 fl;
+        c = ui_wp_off(&fl);                         /* writes to tag memory follow */
+        ui_build(orig);
+        ui_wp_on(c, fl);
+    }
 }
 
 /* Boot (kernel_init, after the kernel exports resolve): the scratch block for the injection. Keep clear of Halo's fixed tag region (phys
