@@ -470,8 +470,8 @@ SE_NI void se_zero32(u32 *d, u32 n) { __asm__ volatile("rep stosl" : "+D"(d), "+
 #define SE_MM_GPU_MAX_B   (2048u << 10)
 #define SE_MM_SCR_TGT_B   (64u << 10)
 #define SE_MM_SCR_MAX_B   (2048u << 10)
-#define SE_MM_MAX_EXT     16u
-#define SE_MM_MAX_BLK     64u
+#define SE_MM_MAX_EXT     24u
+#define SE_MM_MAX_BLK     96u
 
 struct se_mm_ext { mem_handle_t h; u16 live_cnt; u8 wc, used; };
 struct se_mm_blk { u32 va, size; u8 ext, used, rsv0, rsv1; };
@@ -560,7 +560,7 @@ SE_NI u32 se_mm_alloc(u32 n, u32 prot)
     for (ei = 0u; ei < SE_MM_MAX_EXT && se_mm_exts[ei].used; ei++) {}
     bi = se_mm_blk_slot();
     if (ei >= SE_MM_MAX_EXT || bi >= SE_MM_MAX_BLK) return 0u;
-    min_e = 64u << 10;
+    min_e = wc ? (128u << 10) : (256u << 10);
     ext_sz = n < min_e ? min_e : n;
     cap = wc ? SE_MM_GPU_MAX_B : SE_MM_CPU_MAX_B;
     if (seam_mm_bytes[wc] + ext_sz > cap) {
@@ -589,7 +589,13 @@ SE_NI u32 se_mm_alloc(u32 n, u32 prot)
         if (mem_acquire(&c, &se_mm_exts[ei].h) > (u32)MEM_ST_DEGRADED ||
             se_mm_exts[ei].h.granted_bytes < n || !se_mm_exts[ei].h.base_addr) {
             if (se_mm_exts[ei].h.id) mem_release(&se_mm_exts[ei].h);
-            return 0u;
+            if (ext_sz == n) return 0u;
+            c.req.target_bytes = n;
+            if (mem_acquire(&c, &se_mm_exts[ei].h) > (u32)MEM_ST_DEGRADED ||
+                se_mm_exts[ei].h.granted_bytes < n || !se_mm_exts[ei].h.base_addr) {
+                if (se_mm_exts[ei].h.id) mem_release(&se_mm_exts[ei].h);
+                return 0u;
+            }
         }
     }
     (void)mem_elastic_bind(&se_mm_exts[ei].h, wc ? SE_MM_CID_GPU : SE_MM_CID_CPU, (u8)PQ_SEAM, wc ? 70u : 60u);

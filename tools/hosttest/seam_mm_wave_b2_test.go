@@ -110,7 +110,7 @@ int main(void)
     chk("cpu_a_nonnull", a != 0u && (a & 0xFFFu) == 0u);
     chk("cpu_b_nonnull", b != 0u && (b & 0xFFFu) == 0u);
     chk("cpu_ext_disk_backed", mem_is_disk_backed(&se_mm_exts[0].h) == 1u);
-    eq("cpu_packed_one_ext", seam_mm_bytes[0], 128u << 10);
+    eq("cpu_packed_one_ext", seam_mm_bytes[0], 256u << 10);
     memset((void *)(uintptr_t)a, 0xA5, 48u << 10);
     memset((void *)(uintptr_t)b, 0x5A, 64u << 10);
 
@@ -118,7 +118,7 @@ int main(void)
     se_mm_free(a);
     c = se_mm_alloc(32u << 10, 4u);
     eq("cpu_best_fit_reuse", c, a);
-    eq("cpu_still_one_ext", seam_mm_bytes[0], 128u << 10);
+    eq("cpu_still_one_ext", seam_mm_bytes[0], 256u << 10);
 
     /* 3. GPU LOW_DMA WC alloc (prot 0x404) lands in LOW_DMA zone (< host_pool_va + GEN + LOW, >= GEN) */
     g1 = se_mm_alloc(32u << 10, 0x404u);
@@ -134,6 +134,7 @@ int main(void)
     if (sl) {
         eq("cpu_continuous", sl->profile, (u32)MEM_PROFILE_CONTINUOUS);
         eq("cpu_step_zero", sl->step_b, 0u);
+        if (!(sl->flags & MEM_FL_SHRINK)) mem_shrink_pend++;
         sl->flags |= MEM_FL_SHRINK;
         sl->want_size = 32u << 10;
     }
@@ -143,6 +144,7 @@ int main(void)
 
     /* 4b. #1380 zero-veto: pending shrink on pinned extent (tail block in use) signals unacked (bit 1 -> 3) so seam_frame_begin() forcibly sheds to 0 B floor (no mem_settle_shrink). */
     if (sl) {
+        if (!(sl->flags & MEM_FL_SHRINK)) mem_shrink_pend++;
         sl->flags |= MEM_FL_SHRINK;
         sl->want_size = 0u;
     }

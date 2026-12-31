@@ -127,7 +127,7 @@ static u32              mem_free_now, mem_free_win_min;
 static u32              mem_ga_ref_prev, mem_ga_deg_prev;
 uint32_t                mem_frame_leaks; /* #1206 Slice 5: frame-arena handles swept by safety net (0 = clean requester releases) */
 u32                     g_ram_mb = 128u, g_ram64 = 0u; /* #1367: physical RAM detection via MmQueryStatistics */
-static u8               mem_swept, mem_frame_chunk = 0xFFu, mem_low_wb_chunk = 0xFFu, mem_press_latch, mem_frame_live;
+static u8               mem_swept, mem_frame_chunk = 0xFFu, mem_low_wb_chunk = 0xFFu, mem_press_latch, mem_frame_live, mem_shrink_pend;
 #if !defined(H7_MEMORY_HOSTTEST) || defined(H7_MEMORY_HOSTTEST_SIM64)
 void mem_sound_tick(u32 avail_pg);
 void mem_tex_tick(u32 avail_pg);
@@ -795,6 +795,7 @@ uint32_t mem_is_disk_backed(const mem_handle_t *h)
 
 uint32_t mem_pending_shrink(const mem_handle_t *h)
 {
+    if (!mem_shrink_pend) return 0u;
     struct mem_slot *sl = h ? mem_slot_find(h->id) : 0;
     if (!sl || !(sl->flags & MEM_FL_SHRINK)) return 0u;
     return sl->want_size ? sl->want_size : 1u;
@@ -901,6 +902,7 @@ static u32 mem_steal(u8 zone_mask, u32 need_bytes, u8 max_prio, u32 caller_id, u
                 }
             }
             v->want_size = target;
+            if (!(v->flags & MEM_FL_SHRINK)) mem_shrink_pend++;
             v->flags |= MEM_FL_SHRINK;
             v->dwell_until = mem_frame_seq + MEM_STEAL_DWELL_FRAMES;
             queued += v->size - target;
@@ -983,6 +985,7 @@ uint32_t mem_ack_shrink(mem_handle_t *h, uint16_t retire_slot)
     } else {
         if (!mem_shrink_tail_now(sl, sp, want)) return (uint32_t)MEM_ST_BLOCKED;
     }
+    if ((sl->flags & MEM_FL_SHRINK) && mem_shrink_pend) mem_shrink_pend--;
     sl->flags &= (u8)~MEM_FL_SHRINK;
     sl->want_size = 0;
     mem_st_own.degraded_count++;
@@ -1065,7 +1068,8 @@ static uint32_t mem_resize(mem_handle_t *h, uint32_t new_target_bytes)
     if (want < sl->size) {
         if (!mem_shrink_tail_now(sl, sp, want)) return (uint32_t)MEM_ST_DEGRADED;
         h->base_addr = sl->base;
-        sl->flags &= (u8)~MEM_FL_SHRINK; sl->want_size = 0;
+        if ((sl->flags & MEM_FL_SHRINK) && mem_shrink_pend) mem_shrink_pend--;
+    sl->flags &= (u8)~MEM_FL_SHRINK; sl->want_size = 0;
     } else {
         u32 add = want - sl->size, end = sl->base + sl->size;
 #ifdef MEM_SIM64_EN
@@ -1154,7 +1158,8 @@ struct mem_need_fc {
     struct mem_slot *sl;
     struct mem_elast_ent *el;
 };
-static struct mem_need_fc mem_nfc[16];
+#define MEM_NFC_MASK 63u
+static struct mem_need_fc mem_nfc[64];
 
 void mem_release(mem_handle_t *h)
 {
@@ -1162,10 +1167,11 @@ void mem_release(mem_handle_t *h)
     mem_rebind_fn cb = 0;
     void *c = 0;
     if (!h || !h->id) return;
-    mem_nfc[h->id & 15u].id = 0u;
+    mem_nfc[h->id & MEM_NFC_MASK].id = 0u;
     for (i = 0; i < MEM_MAX_SLOTS; i++) {
         u32 freed_b;
         if (mem_sl[i].id != h->id) continue;
+        if ((mem_sl[i].flags & MEM_FL_SHRINK) && mem_shrink_pend) mem_shrink_pend--;
         freed_b = mem_sl[i].size;
         if (mem_sl[i].profile != (u8)MEM_PROFILE_ARENA) {
             struct mem_span *sp = mem_span_find(mem_sl[i].chunk, mem_sl[i].base, 1u);
@@ -1235,17 +1241,17 @@ static uint32_t mem_hwm_tick(mem_handle_t *h, uint32_t used_bytes, uint16_t deca
 
 static void mem_ioc_decay_all(void)
 {
-    u32 i;
+    u32 i, press = mem_pressure_active();
     for (i = 0u; i < MEM_MAX_SLOTS; i++) {
         struct mem_elast_ent *el = &mem_el[i];
         if (!mem_sl[i].id || !el->bound || !el->hptr) continue;
         if (!(mem_sl[i].flags & MEM_FL_FENCE_DEFER)) {
             u32 floor_u = el->frame_used;
-            if (!(mem_sl[i].flags & MEM_FL_USAGE_FLOOR) && !mem_pressure_active() && el->target_b > floor_u)
+            if (!(mem_sl[i].flags & MEM_FL_USAGE_FLOOR) && !press && el->target_b > floor_u)
                 floor_u = el->target_b;
-            if (mem_pending_shrink(el->hptr) && mem_ack_shrink(el->hptr, (u16)MEM_REPORT_NONE) <= (u32)MEM_ST_DEGRADED) {
+            if ((mem_sl[i].flags & MEM_FL_SHRINK) && mem_ack_shrink(el->hptr, (u16)MEM_REPORT_NONE) <= (u32)MEM_ST_DEGRADED) {
                 if (el->on_rebind) el->on_rebind((void *)(uintptr_t)el->hptr->base_addr, el->hptr->granted_bytes, el->ctx);
-            } else if (!(mem_sl[i].flags & MEM_FL_USAGE_FLOOR) && !mem_pressure_active()
+            } else if (!(mem_sl[i].flags & MEM_FL_USAGE_FLOOR) && !press
                        && el->target_b > mem_sl[i].size
                        && (s32)(mem_frame_seq - mem_sl[i].dwell_until) >= 0) {
                 /* #1380 IoC bidirectional recovery: once pressure clears, regrow shrunk caches back toward target_b. */
@@ -1734,7 +1740,7 @@ uint32_t mem_bind_client(mem_handle_t *h, const mem_client_desc_t *d)
         el->domain = d->domain; el->frame_used = d->fixed_hdr_bytes;
     }
     if (d->on_rebind) d->on_rebind((void *)(uintptr_t)h->base_addr, h->granted_bytes, d->ctx);
-    if (h && h->id) mem_nfc[h->id & 15u].id = 0u;
+    if (h && h->id) mem_nfc[h->id & MEM_NFC_MASK].id = 0u;
     return st;
 }
 
@@ -1745,18 +1751,22 @@ void *mem_need(mem_handle_t *h, uint32_t need_elems)
     struct mem_elast_ent *el;
     u32 need_b, prev_b, prev_va;
     if (!h || !h->id) return 0;
-    fc = &mem_nfc[h->id & 15u];
+    fc = &mem_nfc[h->id & MEM_NFC_MASK];
     if (fc->id == h->id && fc->sl->id == h->id &&
         fc->granted_b == h->granted_bytes && fc->base_addr == h->base_addr &&
-        fc->sl->size == h->granted_bytes && need_elems <= fc->last_elems &&
-        fc->last_need_b <= fc->sl->size && fc->el->frame_used >= fc->last_need_b) {
-        return (void *)(uintptr_t)h->base_addr;
+        fc->sl->size == h->granted_bytes) {
+        sl = fc->sl;
+        el = fc->el;
+        need_b = el->fixed_hdr_b + need_elems * el->elem_b;
+        if (need_b > el->frame_used) el->frame_used = need_b;
+        if (need_b <= sl->size) return (void *)(uintptr_t)h->base_addr;
+    } else {
+        sl = mem_slot_find(h->id);
+        if (!sl) return 0;
+        el = &mem_el[sl - mem_sl];
+        need_b = el->fixed_hdr_b + need_elems * el->elem_b;
+        if (need_b > el->frame_used) el->frame_used = need_b;
     }
-    sl = mem_slot_find(h->id);
-    if (!sl) return 0;
-    el = &mem_el[sl - mem_sl];
-    need_b = el->fixed_hdr_b + need_elems * el->elem_b;
-    if (need_b > el->frame_used) el->frame_used = need_b;
     if (need_b > sl->size) {
         u32 req_b = el->grow_q ? mem_up(need_b, el->grow_q) : need_b;
         if (req_b > sl->max_b && need_b <= sl->max_b) req_b = sl->max_b;
@@ -1793,7 +1803,7 @@ uint32_t mem_step_grow(mem_handle_t *h, uint32_t delta_bytes, uint32_t owner_id,
     el = &mem_el[sl - mem_sl];
     if (st == (u32)MEM_ST_GRANTED && el->on_rebind)
         el->on_rebind((void *)(uintptr_t)h->base_addr, h->granted_bytes, el->ctx);
-    mem_nfc[h->id & 15u].id = 0u;
+    mem_nfc[h->id & MEM_NFC_MASK].id = 0u;
     return st;
 }
 
@@ -1828,7 +1838,7 @@ uint32_t mem_ensure(mem_handle_t *h, uint32_t need_bytes)
     }
     if (tgt > sl->max_b) tgt = sl->max_b;
     st = mem_resize(h, tgt);
-    mem_nfc[h->id & 15u].id = 0u;
+    mem_nfc[h->id & MEM_NFC_MASK].id = 0u;
     if (st == (uint32_t)MEM_ST_GRANTED) {
         if (el->grows < 0xFFFFu) el->grows++;
         el->hwm_low = 0u;
@@ -1862,7 +1872,7 @@ static uint32_t mem_hwm_tick(mem_handle_t *h, uint32_t used_bytes, uint16_t deca
             tgt = mem_up(used_bytes, MEM_DEF_ALIGN);
             if (tgt < sl->min_b) tgt = sl->min_b;
             if (sl->size > tgt && mem_resize(h, tgt) == (uint32_t)MEM_ST_GRANTED) {
-                mem_nfc[h->id & 15u].id = 0u;
+                mem_nfc[h->id & MEM_NFC_MASK].id = 0u;
                 el->peak_b = used_bytes;
                 return 1u;
             }
@@ -2192,7 +2202,7 @@ static void mem_drill_run(void)
             (void)mem_step_grow(&h_im, 4096u, 0xD5u, 140u);
             mem_inj_mode = 0u;
             slim = mem_slot_find(h_im.id);
-            if (slim) { slim->dwell_until = mem_frame_seq; slim->flags |= MEM_FL_SHRINK; slim->want_size = 4096u; }
+            if (slim) { slim->dwell_until = mem_frame_seq; if (!(slim->flags & MEM_FL_SHRINK)) mem_shrink_pend++; slim->flags |= MEM_FL_SHRINK; slim->want_size = 4096u; }
         }
         d_ioc.contract.req.min_bytes = 2048u; d_ioc.contract.req.target_bytes = 4096u; d_ioc.contract.req.max_bytes = 8192u;
         d_ioc.contract.req.flags = 0u; d_ioc.contract.req.lifetime = (u8)MEM_LIFE_FRAME;
