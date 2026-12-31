@@ -296,10 +296,21 @@ MEM_CLIENT_CHECK(MEM_PROFILE_FIXED, MEM_LIFE_MAP, 2u * HY_BYTES, 2u * HY_BYTES, 
 MEM_CLIENT_CHECK(MEM_PROFILE_STEPPED, MEM_LIFE_MAP, HY_BODY_MIN, HY_BODY, HY_BODY,
 		 HY_BODY_MIN, MEM_PRIO_DEFAULT | MEM_FLAG_FENCE_DEFER, 0u, PQ_CULL);
 
+/* HY_DEPTH_GUARD_BEGIN (tools/hosttest/limit_zeta_1492_test.go compiles this block as is) */
+/* #1492: NV2A DMA_ZETA spans only 64 MiB; a ZETA offset + clear extent past 0x04000000 raises
+ * NV_PGRAPH_NSOURCE_LIMIT_ZETA (edx=0x20) on 0x1D94 CLEAR_SURFACE. Branchless fail-closed check. */
+static inline u32 hy_depth_va_ok(u32 va, u32 granted, u32 need)
+{
+	u32 pa = va & 0x0FFFFFFFu;
+	return (u32)(va != 0u) & (u32)(granted >= need) & (u32)(pa <= 0x04000000u)
+	     & (u32)(need <= 0x04000000u - pa);
+}
+/* HY_DEPTH_GUARD_END */
+
 static void hy_depth_rebind(void *base, uint32_t granted, void *ctx)
 {
 	u32 k; (void)ctx;
-	hyb_va = (base && granted >= 2u * HY_BYTES) ? (u32)(uintptr_t)base : 0u;
+	hyb_va = hy_depth_va_ok((u32)(uintptr_t)base, granted, 2u * HY_BYTES) ? (u32)(uintptr_t)base : 0u;
 	if (hyb_va) {
 		for (k = 0u; k < 2u; k++) gsurf_depth16(&hy_z[k], hyb_va + k * HY_BYTES, HY_W, HY_H);
 		for (k = 0u; k < 2u; k++) { hy_vbh[k].common = 0x100u; hy_vbh[k].lock = 0u; }
