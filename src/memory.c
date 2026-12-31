@@ -1138,12 +1138,20 @@ static uint32_t mem_resize(mem_handle_t *h, uint32_t new_target_bytes)
     return (uint32_t)MEM_ST_GRANTED;
 }
 
+struct mem_need_fc {
+    u32 id, granted_b, base_addr, last_elems, last_need_b;
+    struct mem_slot *sl;
+    struct mem_elast_ent *el;
+};
+static struct mem_need_fc mem_nfc[16];
+
 void mem_release(mem_handle_t *h)
 {
     u32 i;
     mem_rebind_fn cb = 0;
     void *c = 0;
     if (!h || !h->id) return;
+    mem_nfc[h->id & 15u].id = 0u;
     for (i = 0; i < MEM_MAX_SLOTS; i++) {
         u32 freed_b;
         if (mem_sl[i].id != h->id) continue;
@@ -1709,14 +1717,25 @@ uint32_t mem_bind_client(mem_handle_t *h, const mem_client_desc_t *d)
         el->domain = d->domain; el->frame_used = d->fixed_hdr_bytes;
     }
     if (d->on_rebind) d->on_rebind((void *)(uintptr_t)h->base_addr, h->granted_bytes, d->ctx);
+    if (h && h->id) mem_nfc[h->id & 15u].id = 0u;
     return st;
 }
 
 void *mem_need(mem_handle_t *h, uint32_t need_elems)
 {
-    struct mem_slot *sl = (h && h->id) ? mem_slot_find(h->id) : 0;
+    struct mem_need_fc *fc;
+    struct mem_slot *sl;
     struct mem_elast_ent *el;
     u32 need_b, prev_b, prev_va;
+    if (!h || !h->id) return 0;
+    fc = &mem_nfc[h->id & 15u];
+    if (fc->id == h->id && fc->sl->id == h->id &&
+        fc->granted_b == h->granted_bytes && fc->base_addr == h->base_addr &&
+        fc->sl->size == h->granted_bytes && need_elems <= fc->last_elems &&
+        fc->last_need_b <= fc->sl->size && fc->el->frame_used >= fc->last_need_b) {
+        return (void *)(uintptr_t)h->base_addr;
+    }
+    sl = mem_slot_find(h->id);
     if (!sl) return 0;
     el = &mem_el[sl - mem_sl];
     need_b = el->fixed_hdr_b + need_elems * el->elem_b;
@@ -1728,6 +1747,12 @@ void *mem_need(mem_handle_t *h, uint32_t need_elems)
         if (mem_ensure(h, req_b) > (u32)MEM_ST_DEGRADED) return 0;
         if (el->on_rebind && (h->granted_bytes != prev_b || h->base_addr != prev_va))
             el->on_rebind((void *)(uintptr_t)h->base_addr, h->granted_bytes, el->ctx);
+    }
+    if (need_b <= sl->size) {
+        fc->id = h->id; fc->granted_b = h->granted_bytes; fc->base_addr = h->base_addr;
+        fc->last_elems = need_elems; fc->last_need_b = need_b; fc->sl = sl; fc->el = el;
+    } else {
+        fc->id = 0u;
     }
     return (void *)(uintptr_t)h->base_addr;
 }
@@ -1750,6 +1775,7 @@ uint32_t mem_step_grow(mem_handle_t *h, uint32_t delta_bytes, uint32_t owner_id,
     el = &mem_el[sl - mem_sl];
     if (st == (u32)MEM_ST_GRANTED && el->on_rebind)
         el->on_rebind((void *)(uintptr_t)h->base_addr, h->granted_bytes, el->ctx);
+    mem_nfc[h->id & 15u].id = 0u;
     return st;
 }
 
@@ -1784,6 +1810,7 @@ uint32_t mem_ensure(mem_handle_t *h, uint32_t need_bytes)
     }
     if (tgt > sl->max_b) tgt = sl->max_b;
     st = mem_resize(h, tgt);
+    mem_nfc[h->id & 15u].id = 0u;
     if (st == (uint32_t)MEM_ST_GRANTED) {
         if (el->grows < 0xFFFFu) el->grows++;
         el->hwm_low = 0u;
@@ -1817,6 +1844,7 @@ static uint32_t mem_hwm_tick(mem_handle_t *h, uint32_t used_bytes, uint16_t deca
             tgt = mem_up(used_bytes, MEM_DEF_ALIGN);
             if (tgt < sl->min_b) tgt = sl->min_b;
             if (sl->size > tgt && mem_resize(h, tgt) == (uint32_t)MEM_ST_GRANTED) {
+                mem_nfc[h->id & 15u].id = 0u;
                 el->peak_b = used_bytes;
                 return 1u;
             }

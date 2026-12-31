@@ -377,3 +377,80 @@ func TestOXOSMMv2FullSuite(t *testing.T) {
 		t.Fatalf("mm_v2_driver failed (%v):\n%s", err, out)
 	}
 }
+
+const mmV2ZeroNeedDriverC = `
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#define H7_MM_HOSTTEST 1
+#include "oxos_mm_v2.h"
+#include "oxos_mm_v2_core.c"
+
+typedef struct { uint32_t granted, grows; } zneed_cli_t;
+static uint32_t zneed_grow(void *base, uint32_t new_b, void *ctx) {
+    (void)base;
+    zneed_cli_t *c = (zneed_cli_t *)ctx;
+    c->granted = new_b;
+    c->grows++;
+    return new_b;
+}
+
+int main(void) {
+    static uint8_t tlsf_pool[64u << 10];
+    const oxos_mm_v2_api_t *api = oxos_mm_v2_ops();
+    assert(api != NULL);
+    oxos_mm_v2_init(tlsf_pool, sizeof(tlsf_pool), 128u << 20);
+
+    zneed_cli_t cli = {0u, 0u};
+    oxos_mm_contract_t c;
+    memset(&c, 0, sizeof(c));
+    c.cls = (uint8_t)MM_CLS_ELASTIC;
+    c.base_prio = 80u;
+    c.floor_b = 0u;
+    c.ceil_b = 4u << 20;
+    c.step_b = 4096u;
+    c.live_need = NULL;
+    c.grow = zneed_grow;
+    c.ctx = &cli;
+
+    uint32_t h = 0u;
+    assert(api->bind(&h, &c, 0u) == 1u && h != 0u);
+    assert(mm_inflate_free() == 0u);
+    assert(g_slots[h - 1u].granted_b == 0u && cli.grows == 0u);
+
+    uint32_t want = 256u << 10;
+    assert(api->need(h, want) == want);
+    assert(mm_inflate_free() == 0u);
+    assert(g_slots[h - 1u].granted_b == want);
+
+    uint32_t g0 = cli.grows;
+    assert(api->need(h, want) == want && cli.grows == g0);
+
+    api->unbind(h);
+    puts("PASS TestMmInflateRespectsZeroLiveNeed");
+    return 0;
+}
+`
+
+func TestMmInflateRespectsZeroLiveNeed(t *testing.T) {
+	root := filepath.Join("..", "..")
+	tmp := t.TempDir()
+	src := filepath.Join(tmp, "zneed_test.c")
+	bin := filepath.Join(tmp, "zneed_test")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
+	if err := os.WriteFile(src, []byte(mmV2ZeroNeedDriverC), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	inc := filepath.Join(root, "oxos", "kernel", "modules", "mm_v2")
+	cmd := exec.Command("gcc", "-O2", "-msse", "-mno-sse2", "-Wall", "-Wextra", "-Werror", "-I", inc, src, "-o", bin)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("gcc failed: %v\n%s", err, out)
+	}
+	if out, err := exec.Command(bin).CombinedOutput(); err != nil || !strings.Contains(string(out), "PASS") {
+		t.Fatalf("test failed: %v\n%s", err, out)
+	}
+}
