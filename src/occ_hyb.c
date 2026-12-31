@@ -308,6 +308,7 @@ static void hy_depth_rebind(void *base, uint32_t granted, void *ctx)
 		for (k = 0u; k < 2u; k++) gsurf_depth16(&hy_z[k], hyb_va + k * HY_BYTES, HY_W, HY_H);
 		for (k = 0u; k < 2u; k++) { hy_vbh[k].common = 0x100u; hy_vbh[k].lock = 0u; }
 	} else {
+		gown_flush_frame();
 		gp_reset_slots();
 		hy_slot_e = 0u; hy_slot_mask = 0u;
 		hy_z_fence[0] = 0u; hy_z_fence[1] = 0u; hy_z_rlin_valid = 0u;
@@ -321,6 +322,7 @@ static void hy_body_rebind(void *base, uint32_t granted, void *ctx)
 	hyb_bva = (base && granted >= HY_BODY_MIN) ? (u32)(uintptr_t)base : 0u;
 	hyb_bbytes = hyb_bva ? granted : 0u;
 	if (!hyb_bva) {
+		gown_flush_frame();
 		gp_rgn_clear_all();
 		hy_body_inuse[0] = 0u; hy_body_inuse[1] = 0u;
 	}
@@ -403,12 +405,14 @@ static void hy_try_release(u32 release_depth)
 {
 	hy_poll_idle();
 	if (hyb_bva && !hy_body_inuse[0] && !hy_body_inuse[1]) {
+		gown_flush_frame();
 		gp_rgn_clear_all();
 		hyb_bva = 0u;
 		hyb_bbytes = 0u;
 		mem_release(&hy_body_h);
 	}
 	if (release_depth && hyb_va && !hy_body_inuse[0] && !hy_body_inuse[1] && !hy_z_rlin_valid && !hy_z_fence[0] && !hy_z_fence[1]) {
+		gown_flush_frame();
 		gp_reset_slots();
 		hy_slot_e = 0u;
 		hy_slot_mask = 0u;

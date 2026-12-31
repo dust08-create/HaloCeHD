@@ -607,6 +607,14 @@ GO_GR void gown_frame(void)
     gown_fput = put;
 }
 
+/* #1376 (P335): flush pending GOR_FRAME scan before replay/preempt pool teardown or shrink (0 B release). */
+GO_GR void gown_flush_frame(void)
+{ DEV_SCOPE();
+    u32 put = GC_D(0);
+    if (gown_chk >= 2u && gown_fput && gown_fput != put) { gs_open = 0; gs_seen = 0; gown_scan(GOR_FRAME, gown_fput, put); }
+    gown_fput = put;
+}
+
 /* index-cache race check (occ_pbj.c, CHECK only): 1 = the GPU is inside [va, end) right now (do not re-patch that copy) */
 GO_GR u32 gown_pbj_race(u32 va, u32 end)
 {
