@@ -2351,8 +2351,10 @@ void seam_mm_map_end(void)
 {
     u32 i;
     if (se_w.h) se_wend(0);
-    while (sem_abusy()) sem_apoll();
     se_model_release_all();
+    /* Clear any st==1 in-flight async .smm reads (st==2 already cleared by sem_reset above) with bounded poll. */
+    for (i = 0u; i < 65536u && sem_abusy(); i++) sem_apoll();
+    if (sem_abuf && !sem_abusy()) { se_mm_free(sem_abuf); sem_abuf = 0u; }
     if (se_cur.st) se_free(&se_cur);
     if (se_old.st) se_free(&se_old);
     if (se_glob) { se_mm_free(se_glob); se_glob = 0u; se_rok = 0u; }
