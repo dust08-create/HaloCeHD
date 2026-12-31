@@ -27,8 +27,7 @@ type gcRule struct {
 var gcRename = xrn
 
 // hasKeepDir says whether a folder holds a keep/ folder anywhere inside (a pinned file is there).
-func hasKeepDir(p string) bool {
-	found := false
+func hasKeepDir(p string) (found bool) {
 	filepath.WalkDir(p, func(q string, d os.DirEntry, err error) error {
 		if err == nil && d.IsDir() && q != p && xeq(d.Name(), "keep") {
 			found = true
@@ -36,23 +35,20 @@ func hasKeepDir(p string) bool {
 		}
 		return nil
 	})
-	return found
+	return
 }
 
 var symExts = xss{".nm", ".map"}
 
 func keepBuildSyms(dir string, u gcUnit) error {
 	for _, ext := range symExts {
-		i := slices.IndexFunc(u.Paths, func(p string) bool { return xfb(p) == u.Name+ext })
-		dst := pjoin(dir, u.Name, u.Name+ext)
-		if i < 0 || exists(dst) {
-			continue
-		}
-		if err := copyFile(u.Paths[i], dst); err != nil {
-			return err
-		}
-		if fi, err := xst(u.Paths[i]); err == nil {
-			os.Chtimes(dst, fi.ModTime(), fi.ModTime())
+		if i, dst := slices.IndexFunc(u.Paths, func(p string) bool { return xfb(p) == u.Name+ext }), pjoin(dir, u.Name, u.Name+ext); i >= 0 && !exists(dst) {
+			if err := copyFile(u.Paths[i], dst); err != nil {
+				return err
+			}
+			if fi, err := xst(u.Paths[i]); err == nil {
+				os.Chtimes(dst, fi.ModTime(), fi.ModTime())
+			}
 		}
 	}
 	return nil
@@ -112,26 +108,22 @@ func gcEnabled() bool { return xenv("XBX_GC") != "off" }
 
 // loadGCRules reads data/gc.tsv and resolves each folder. A folder that cannot be resolved or
 // does not exist yet is left out (nothing to clean).
-func loadGCRules() (_r0 []gcRule, err error) {
+func loadGCRules() (out []gcRule, err error) {
 	defer catch(&err)
-	rows := try(loadDataTSV("gc.tsv"))
-	var out []gcRule
-	for _, r := range rows {
+	for _, r := range try(loadDataTSV("gc.tsv")) {
 		rule := try(parseGCRow(r))
-		dir, err := gcResolve(rule.Folder)
-		if err != nil {
-			continue
+		if dir, err := gcResolve(rule.Folder); err == nil {
+			rule.Dir = dir
+			out = append(out, rule)
 		}
-		rule.Dir = dir
-		out = append(out, rule)
 	}
-	return out, nil
+	return
 }
 
 func parseGCRow(r xmss) (gcRule, error) {
 	g := gcRule{Kind: r["kind"], Folder: r["folder"], Mode: r["mode"], Pattern: r["pattern"]}
 	var nums [3]int64
-	for i, col := range [3]string{"max_mb", "max_age_days", "keep_newest"} {
+	for i, col := range xfields("max_mb max_age_days keep_newest") {
 		if v := xtrim(r[col]); v != "" && v != "-" {
 			n, err := xpi(v, 10, 64)
 			if err != nil || n < 0 {
@@ -160,13 +152,11 @@ func gcResolve(folder string) (_r0 string, err error) {
 	defer catch(&err)
 	// shots: and builds: are always the project's own gitignored folders. XBX_SHOTS / XBX_BUILDS
 	// are not followed: a folder someone pointed them at (maybe inside git) is never cleaned.
-	switch {
-	case folder == "shots:", folder == "builds:":
-		r := try(projectRoot())
-		return pjoin(r, "HaloCeHD", xtsuf(xrall(folder, "shots:", "screenshots"), ":")), nil
-	case xpre(folder, "agent:"):
-		a := try(agentDir())
-		return pjoin(a, filepath.FromSlash(xtpre(folder, "agent:"))), nil
+	if folder == "shots:" || folder == "builds:" {
+		return pjoin(try(projectRoot()), "HaloCeHD", xtsuf(xrall(folder, "shots:", "screenshots"), ":")), nil
+	}
+	if xpre(folder, "agent:") {
+		return pjoin(try(agentDir()), filepath.FromSlash(xtpre(folder, "agent:"))), nil
 	}
 	return "", xef("data/gc.tsv: folder %q: want shots:, builds: or agent:SUB", folder)
 }
@@ -189,18 +179,14 @@ func isUnder(root, p string) bool {
 }
 
 func gcSafe(roots xss, dir, path string) bool {
-	if !isUnder(dir, path) || !slices.ContainsFunc(roots, func(r string) bool { return isUnder(r, path) }) {
+	if !isUnder(dir, path) || !slices.ContainsFunc(roots, func(r string) bool { return isUnder(r, path) }) ||
+		xhas(xfields("scenes.local.tsv owner-log.tsv seat.lock config.json"), xlow(xfb(path))) {
 		return false
 	}
 	for _, part := range xsplit(xts(xcln(path)), "/") {
-		switch xlow(part) {
-		case "keep", ".git", ".claude":
+		if xhas(xfields("keep .git .claude"), xlow(part)) {
 			return false
 		}
-	}
-	switch xlow(xfb(path)) {
-	case "scenes.local.tsv", "owner-log.tsv", "seat.lock", "config.json":
-		return false
 	}
 	return true
 }
