@@ -113,6 +113,31 @@ func TestScanCLILoops(t *testing.T) {
 	if got := scanCLILoops("src/t.c", "void f() {\ncli(); // cli-bounded: exit\n}\n"); len(got) != 0 {
 		t.Fatalf("expected cli-bounded C exit window closed at }, got %v", got)
 	}
+	// #1500 Hole A: inline-asm call & branch inside C cli window
+	if got := scanCLILoops("src/dev/cov_test.c", "__asm__(\"cli\\n\"\n\"\\tcall dv_cov_record\\n\"\n\"popfl\\n\");\n"); len(got) != 1 {
+		t.Fatalf("expected inline-asm call under cli to be flagged, got %v", got)
+	}
+	if got := scanCLILoops("src/dev/br_test.c", "__asm__(\"cli\\n\"\n\"\\tjmp .loop\\n\"\n\"sti\\n\");\n"); len(got) != 1 {
+		t.Fatalf("expected inline-asm branch under cli to be flagged, got %v", got)
+	}
+	// #1500 Hole B: C helper call inside cli window
+	if got := scanCLILoops("src/t.c", "cli();\nhelper_loop();\nsti();\n"); len(got) != 1 {
+		t.Fatalf("expected C helper call inside cli to be flagged, got %v", got)
+	}
+	if got := scanCLILoops("src/t.c", "cli();\nhelper_leaf(); // cli-bounded: leaf\nsti();\n"); len(got) != 0 {
+		t.Fatalf("expected cli-bounded C helper call clean, got %v", got)
+	}
+	// #1500 Hole C: KeRaiseIrql(HIGH_LEVEL) unbounded loop
+	if got := scanCLILoops("oxos/kernel/src/t.cpp", "KeRaiseIrql(HIGH_LEVEL);\nwhile (1) {}\nKeLowerIrql(PASSIVE_LEVEL);\n"); len(got) != 1 {
+		t.Fatalf("expected KeRaiseIrql(HIGH_LEVEL) loop to be flagged, got %v", got)
+	}
+	// #1500 SMBus / APU MMIO guard in src/
+	if got := scanCLILoops("src/bad_smb.c", "kio_out8(0xC004u, 0x20);\n"); len(got) != 1 {
+		t.Fatalf("expected unallowlisted SMBus 0xC004 in src/ to be flagged, got %v", got)
+	}
+	if got := scanCLILoops("src/bad_apu.c", "u32 x = *(volatile u32 *)0xFE801000u;\n"); len(got) != 1 {
+		t.Fatalf("expected unallowlisted APU 0xFE80xxxx in src/ to be flagged, got %v", got)
+	}
 }
 
 func TestAllCheckFilesRegistered(t *testing.T) {
