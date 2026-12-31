@@ -15,7 +15,6 @@ kernel_init:
     mov     dword [OCC_htab], htab_buf
     mov     dword [OCC_g_rm_ctx], rm_ctx
     mov     dword [OCC_g_res_sw_ctx], res_sw_ctx
-    mov     dword [OCC_g_take_screenshot_fn], take_screenshot
 
     ; #976: Run the boot-only kernel switch FIRST (before resolve_kernel_exports or mod_menu_boot_init),
     ; so StellarOS (which strips 0x80010000's PE export table) swaps to OXOS cleanly without ever
