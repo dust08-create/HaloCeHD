@@ -85,9 +85,8 @@ void dv_avail_sample(void)
     for (i = 0; i < 9u; i++) mm[i] = 0;
     mm[0] = 36u;
     if (((s32 (WS_STDCALL *)(u32 *))kx_export(181))(mm) < 0 || !mm[1]) return;   /* MmQueryStatistics */
-    u32 v2_pg = mem_v2_free_bytes() >> 12;
-    now_pg = mm[2] + (mem_arena_free_bytes() >> 12) + v2_pg;
-    min_pg = mm[2] + (mem_arena_free_min_bytes() >> 12) + v2_pg;
+    now_pg = mm[2] + (mem_arena_free_bytes() >> 12);
+    min_pg = mm[2] + (mem_arena_free_min_bytes() >> 12);
     dv_avail_tot = mm[1]; dv_avail_now = now_pg; dv_avail_n++;
     if (min_pg < dv_avail_min) dv_avail_min = min_pg;
 }
