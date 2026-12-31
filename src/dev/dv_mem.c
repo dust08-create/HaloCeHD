@@ -74,6 +74,19 @@ static dv_fnode_t *g_dv_free_head;
 u32 dv_pool_sz(u32 n) { return n >= 0xFF0u ? DV_PG(n) : (n + 15u) & ~15u; }   /* pool: whole pages from ~1 page */
 static void dv_book(s32 d) { if (d) __atomic_fetch_add(&dv_mem, (u32)d, __ATOMIC_RELAXED); }   /* DPC-safe */
 
+static inline u32 dv_arena_slack_b(uintptr_t base, u32 cap, u32 used)
+{
+    return (base && cap > used) ? (cap - used) : 0u;
+}
+
+void dv_avail_calc_pg(u32 mm_avail, u32 mem_free_b, u32 mem_min_b,
+                      u32 dv_free_b, u32 dv_free_min_b,
+                      u32 *now_pg, u32 *min_pg)
+{
+    if (now_pg) *now_pg = mm_avail + (mem_free_b >> 12) + (dv_free_b >> 12);
+    if (min_pg) *min_pg = mm_avail + (mem_min_b >> 12) + (dv_free_min_b >> 12);
+}
+
 #ifndef H7_DV_MEM_HOSTTEST
 /* #706: the kernel free-page low-water (dev only, 0 release bytes): dv_avail_min = the fewest available pages ever seen, dv_avail_now the last sample, dv_avail_n the samples.
  * Sampled every Present (telem_net_tick), in every xl datagram (the receive DPC, so during loads). */
@@ -85,10 +98,12 @@ void dv_avail_sample(void)
     for (i = 0; i < 9u; i++) mm[i] = 0;
     mm[0] = 36u;
     if (((s32 (WS_STDCALL *)(u32 *))kx_export(181))(mm) < 0 || !mm[1]) return;   /* MmQueryStatistics */
-    u32 dv_free_b = (g_dv_arena_base && g_dv_arena_cap_b > g_dv_arena_used_b)
-                        ? (g_dv_arena_cap_b - g_dv_arena_used_b) : 0u;
-    now_pg = mm[2] + ((mem_arena_free_bytes() + dv_free_b) >> 12);
-    min_pg = mm[2] + ((mem_arena_free_min_bytes() + dv_free_b) >> 12);
+    u32 used = __atomic_load_n(&g_dv_arena_used_b, __ATOMIC_RELAXED);
+    u32 peak = __atomic_load_n(&g_dv_arena_peak_b, __ATOMIC_RELAXED);
+    u32 dv_free_b = dv_arena_slack_b(g_dv_arena_base, g_dv_arena_cap_b, used);
+    u32 dv_free_min_b = dv_arena_slack_b(g_dv_arena_base, g_dv_arena_cap_b, peak);
+    dv_avail_calc_pg(mm[2], mem_arena_free_bytes(), mem_arena_free_min_bytes(),
+                     dv_free_b, dv_free_min_b, &now_pg, &min_pg);
     dv_avail_tot = mm[1]; dv_avail_now = now_pg; dv_avail_n++;
     if (min_pg < dv_avail_min) dv_avail_min = min_pg;
 }
