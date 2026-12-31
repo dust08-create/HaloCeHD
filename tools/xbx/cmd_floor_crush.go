@@ -1,27 +1,19 @@
 package main
 
-// xbx floor-crush (#1490, P204; 3-phase sweep #1380): phase 1 plentiful RAM (set_sim64=0) the elastic pools must grow above
-// their floor, phase 2 (set_sim64=1, cap stepped down) wait for several periodic
-// mem_frame_tick() sim64 reclaims (every 32 frames) and read the real mem_sl[] back: every live
-// non-FIXED slot must have been forced down to its min_b floor (#1380 zero-veto, no client can refuse).
-// The mem_sl layout is src/memory.c `struct mem_slot` (pinned there by _Static_asserts).
-
 const (
-	fcSlotStride  = 40 // sizeof(struct mem_slot)
-	fcMaxSlots    = 48 // MEM_MAX_SLOTS
-	fcOffID       = 0  // u32 id
-	fcOffSize     = 8  // u32 size
-	fcOffMin      = 12 // u32 min_b
-	fcOffProfile  = 32 // u8 profile (MEM_PROFILE_FIXED == 0)
+	fcSlotStride  = 40
+	fcMaxSlots    = 48
+	fcOffID       = 0
+	fcOffSize     = 8
+	fcOffMin      = 12
+	fcOffMax      = 16
+	fcOffProfile  = 32
 	fcMinFrames   = 128
-	fcOffMax      = 16  // u32 max_b
-	fcRecovFrames = 150 // phase 1/3 dwell: > SE_CALM_FR (120, src/seam.c) so the pause leaves and pools regrow
+	fcRecovFrames = 150
 )
 
-// floorCrushCaps is the simulated-RAM ladder (MiB) written to g_sim_cap_mb, stepped down until free RAM goes negative.
 var floorCrushCaps = []uint32{64, 48, 40, 32}
 
-// floorCrushFreeKB is the simulated free RAM at cap capMB with estRelKB used (negative = over the cap even after reclaim).
 func floorCrushFreeKB(capMB, estRelKB uint32) int64 { return int64(capMB)*1024 - int64(estRelKB) }
 
 type floorCrushStep struct {
@@ -32,7 +24,6 @@ type floorCrushStep struct {
 	FreeKB     int64            `json:"free_kb"`
 	Violations []floorCrushFail `json:"violations"`
 }
-
 type floorCrushFail struct {
 	Slot    int    `json:"slot"`
 	ID      uint32 `json:"id"`
@@ -40,25 +31,30 @@ type floorCrushFail struct {
 	Size    uint32 `json:"size"`
 	Min     uint32 `json:"min"`
 }
-
-// floorCrushScan returns every live non-FIXED slot of a raw mem_sl[] image still above its floor.
-func floorCrushScan(raw xbs) (bad []floorCrushFail) {
-	for i := 0; i < fcMaxSlots && (i+1)*fcSlotStride <= len(raw); i++ {
-		o := i * fcSlotStride
-		id, sz, mn, prof := le32(raw, o+fcOffID), le32(raw, o+fcOffSize), le32(raw, o+fcOffMin), raw[o+fcOffProfile]
-		if id != 0 && prof != 0 && sz > mn {
-			bad = append(bad, floorCrushFail{i, id, prof, sz, mn})
-		}
-	}
-	return
-}
-
-// floorCrushPool names one elastic pool the sweep must see grow above min_b when RAM is plentiful. Slot ids are runtime
-// handles, so a pool is recognised by its static max_b (src/*.c MEM_CLIENT_CHECK ceilings; tools/h7/data/mem_contracts.tsv):
-// seam_cpu 6144 KiB, culler (occ_log/occ_cbuf/occ_sctri 384 KiB, occ_rbc_aux 512 KiB), tick_tables 44 KiB, dch_t 52 KiB.
 type floorCrushPool struct {
 	Name string
 	MaxB []uint32
+}
+type floorCrushPoolState struct {
+	Name   string `json:"name"`
+	Live   int    `json:"live_slots"`
+	Grown  int    `json:"grown_slots"`
+	Size   uint32 `json:"size_b"`
+	Min    uint32 `json:"min_b"`
+	IsGrow bool   `json:"above_min"`
+}
+type floorCrushPhase struct {
+	Sim64      uint8                 `json:"set_sim64"`
+	FrameDelta uint32                `json:"frame_delta"`
+	Crashes    int                   `json:"crashes"`
+	Pools      []floorCrushPoolState `json:"pools"`
+	OK         bool                  `json:"ok"`
+}
+type floorCrushCrushRes struct {
+	Steps      int    `json:"steps"`
+	NegativeAt uint32 `json:"negative_free_at_mb"`
+	Violations int    `json:"violations"`
+	OK         bool   `json:"ok"`
 }
 
 var floorCrushPools = []floorCrushPool{
@@ -68,22 +64,23 @@ var floorCrushPools = []floorCrushPool{
 	{"dch", []uint32{52 << 10}},
 }
 
-type floorCrushPoolState struct {
-	Name   string `json:"name"`
-	Live   int    `json:"live_slots"`
-	Grown  int    `json:"grown_slots"`
-	Size   uint32 `json:"size_b"`
-	Min    uint32 `json:"min_b"`
-	IsGrow bool   `json:"above_min"`
+func floorCrushScan(raw xbs) (bad []floorCrushFail) {
+	for i := 0; i < fcMaxSlots && (i+1)*fcSlotStride <= len(raw); i++ {
+		o := i * fcSlotStride
+		id, sz, mn, prof := le32(raw, o), le32(raw, o+8), le32(raw, o+12), raw[o+32]
+		if id != 0 && prof != 0 && sz > mn {
+			bad = append(bad, floorCrushFail{i, id, prof, sz, mn})
+		}
+	}
+	return
 }
 
-// floorCrushGrown reports, per required pool, whether at least one live non-FIXED slot with that pool's max_b sits above min_b.
 func floorCrushGrown(raw xbs) (st []floorCrushPoolState) {
 	for _, p := range floorCrushPools {
 		ps := floorCrushPoolState{Name: p.Name}
 		for i := 0; i < fcMaxSlots && (i+1)*fcSlotStride <= len(raw); i++ {
 			o := i * fcSlotStride
-			id, sz, mn, mx, prof := le32(raw, o+fcOffID), le32(raw, o+fcOffSize), le32(raw, o+fcOffMin), le32(raw, o+fcOffMax), raw[o+fcOffProfile]
+			id, sz, mn, mx, prof := le32(raw, o), le32(raw, o+8), le32(raw, o+12), le32(raw, o+16), raw[o+32]
 			ok := false
 			for _, m := range p.MaxB {
 				ok = ok || m == mx
@@ -114,31 +111,21 @@ func floorCrushAllGrown(st []floorCrushPoolState) bool {
 	return len(st) > 0
 }
 
-// floorCrushPhase is one dwell of the sweep (phase 1 grow / phase 3 recover): frames waited, pool growth, liveness.
-type floorCrushPhase struct {
-	Sim64      uint8                 `json:"set_sim64"`
-	FrameDelta uint32                `json:"frame_delta"`
-	Crashes    int                   `json:"crashes"`
-	Pools      []floorCrushPoolState `json:"pools"`
-	OK         bool                  `json:"ok"`
-}
-
-// floorCrushPhaseOK is the pass rule of a grow/recover phase: enough frames ran (no stall = no crash) and every required pool grew.
 func floorCrushPhaseOK(df uint32, pools []floorCrushPoolState) bool {
 	return df >= fcRecovFrames && floorCrushAllGrown(pools)
 }
 
+func floorCrushCrush(steps []floorCrushStep, negCap uint32) floorCrushCrushRes {
+	r := floorCrushCrushRes{Steps: len(steps), NegativeAt: negCap, OK: len(steps) > 0 && negCap != 0}
+	for _, st := range steps {
+		r.Violations += len(st.Violations)
+		r.OK = r.OK && len(st.Violations) == 0 && st.FrameDelta >= fcMinFrames && st.Reclaims > 0
+	}
+	return r
+}
+
 func init() {
-	regS("floor-crush", "3-phase memory sweep: pools grow with free RAM, crush to min_b at negative free RAM, regrow on recovery", "xbx --ticket N floor-crush", `
-Phase 1 (set_sim64=0, plentiful RAM): waits >=150 frames and requires the seam, culler, tick and dch elastic pools to sit
-above min_b. Phase 2 (set_sim64=1): steps g_sim_cap_mb 64 -> 48 -> 40 -> 32 MiB until simulated free RAM (cap -
-g_sim64_est_rel_kb) goes negative; at every step it waits >=128 frames (several 32-frame sim64 reclaim ticks,
-g_sim64_reclaim_calls must advance) and every live non-FIXED slot must sit at or below min_b (#1380 zero-veto).
-Phase 3 (set_sim64=0): waits >=150 frames (SE_CALM_FR=120 expires) and the same pools must regrow above min_b. A phase
-whose frame counter stalls counts as a crash. JSON receipt: phase1_grow, phase2_crush, phase3_recover, steps. set_sim64 and
-g_sim_cap_mb are restored on exit. Needs a build whose symbol table has g_sim_cap_mb and mem_sl. min_fit_mb is the smallest
-cap that still had free RAM (0 = not even 64 MiB fits).
-Exit codes: 0 all three phases passed; 1 a pool failed to grow/recover, a slot above its floor, a stall or no reclaim; 2 refused; 3 console down.`, func(fs xfs) xrun {
+	regS("floor-crush", "3-phase #1380 sweep: grow, crush to min_b, regrow", "xbx --ticket N floor-crush", "3-phase #1380 sweep: grow (sim64=0), crush 64->32 MiB (sim64=1), recover (sim64=0). Exit: 0 pass, 1 fail, 2 refused, 3 down.", func(fs xfs) xrun {
 		return func(c *Ctx, pos xss) int {
 			if len(pos) != 0 {
 				return c.use("floor-crush takes no arguments")
@@ -160,7 +147,7 @@ Exit codes: 0 all three phases passed; 1 a pool failed to grow/recover, a slot a
 					mustSOK(err)
 					v, vok := leValue(b)
 					if !ok || !vok {
-						panic(bailFail{xef("peek %#x unreadable", addr)})
+						panic(bailFail{xef("peek %#x", addr)})
 					}
 					return v
 				}
@@ -179,15 +166,14 @@ Exit codes: 0 all three phases passed; 1 a pool failed to grow/recover, a slot a
 					raw, ok, err := s.peek1(a[4], fcSlotStride*fcMaxSlots)
 					mustSOK(err)
 					if !ok || len(raw) != fcSlotStride*fcMaxSlots {
-						panic(bailFail{xef("floor-crush: mem_sl unreadable")})
+						panic(bailFail{xef("mem_sl unreadable")})
 					}
 					return raw
 				}
-				// dwell sets set_sim64, waits for minFr frames (15 s cap) and returns the frame and sim64-reclaim deltas.
 				dwell := func(sim uint8, minFr uint32) (df, drc uint32) {
 					mustSOK(s.poke1(a[0], xbs{sim}, xsp("set_sim64=%d", sim)))
 					f0, rc0 := r32(a[1]), r32(a[2])
-					for i := 0; i < 150; i++ {
+					for range 150 {
 						xslp(100 * xms)
 						if df = r32(a[1]) - f0; df >= minFr {
 							break
@@ -196,14 +182,14 @@ Exit codes: 0 all three phases passed; 1 a pool failed to grow/recover, a slot a
 					return df, r32(a[2]) - rc0
 				}
 				text := ""
-				growPhase := func(label string, sim uint8) floorCrushPhase {
+				growPhase := func(lbl string, sim uint8) floorCrushPhase {
 					df, _ := dwell(sim, fcRecovFrames)
 					ph := floorCrushPhase{Sim64: sim, FrameDelta: df, Pools: floorCrushGrown(readSl())}
 					if df < fcRecovFrames {
 						ph.Crashes = 1
 					}
 					ph.OK = floorCrushPhaseOK(df, ph.Pools)
-					text += xsp("floor-crush %s (set_sim64=%d): %d frames, crashes %d\n", label, sim, df, ph.Crashes)
+					text += xsp("floor-crush %s (sim64=%d): %d fr, crashes %d\n", lbl, sim, df, ph.Crashes)
 					for _, p := range ph.Pools {
 						text += xsp("  pool %-7s live %d grown %d size %d > min %d: %v\n", p.Name, p.Live, p.Grown, p.Size, p.Min, p.IsGrow)
 					}
@@ -212,7 +198,7 @@ Exit codes: 0 all three phases passed; 1 a pool failed to grow/recover, a slot a
 				p1 := growPhase("phase1_grow", 0)
 				var steps []floorCrushStep
 				good, minFit, negCap, crashes := p1.OK, uint32(0), uint32(0), p1.Crashes
-				if p1.Crashes == 0 { // a stalled console cannot be squeezed further
+				if p1.Crashes == 0 {
 					for _, capMB := range floorCrushCaps {
 						w32(a[5], capMB, xsp("g_sim_cap_mb=%d", capMB))
 						df, drc := dwell(1, fcMinFrames)
@@ -223,9 +209,9 @@ Exit codes: 0 all three phases passed; 1 a pool failed to grow/recover, a slot a
 							crashes++
 						}
 						good = good && df >= fcMinFrames && drc > 0 && len(st.Violations) == 0
-						text += xsp("floor-crush cap %d MiB: %d frames, %d sim64 reclaims, est_rel %d KiB, free %d KiB, %d slot(s) above floor\n", capMB, df, drc, st.EstRelKB, st.FreeKB, len(st.Violations))
+						text += xsp("cap %d MiB: %d fr, %d recl, rel %d KiB, free %d KiB, %d bad\n", capMB, df, drc, st.EstRelKB, st.FreeKB, len(st.Violations))
 						for _, v := range st.Violations {
-							text += xsp("  slot %d id %d profile %d size %d > min %d\n", v.Slot, v.ID, v.Profile, v.Size, v.Min)
+							text += xsp("  slot %d id %d prof %d sz %d > min %d\n", v.Slot, v.ID, v.Profile, v.Size, v.Min)
 						}
 						if st.FreeKB < 0 {
 							negCap = capMB
@@ -253,21 +239,4 @@ Exit codes: 0 all three phases passed; 1 a pool failed to grow/recover, a slot a
 			})
 		}
 	})
-}
-
-// floorCrushCrushRes is the phase-2 verdict: every squeeze step reclaimed with 0 violations and free RAM went negative.
-type floorCrushCrushRes struct {
-	Steps      int    `json:"steps"`
-	NegativeAt uint32 `json:"negative_free_at_mb"`
-	Violations int    `json:"violations"`
-	OK         bool   `json:"ok"`
-}
-
-func floorCrushCrush(steps []floorCrushStep, negCap uint32) floorCrushCrushRes {
-	r := floorCrushCrushRes{Steps: len(steps), NegativeAt: negCap, OK: len(steps) > 0 && negCap != 0}
-	for _, st := range steps {
-		r.Violations += len(st.Violations)
-		r.OK = r.OK && len(st.Violations) == 0 && st.FrameDelta >= fcMinFrames && st.Reclaims > 0
-	}
-	return r
 }
