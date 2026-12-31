@@ -164,11 +164,11 @@ static void pad_held_mask_buf(const volatile unsigned char *b, unsigned int *hel
 }
 /* CH_PAD_END */
 
-/* Per-frame hotkey & PERF OPTS tick (called from dbg_present_tick under pushad). */
-void popts_hotkey(void)
+/* Per-frame hotkey tick (called from dbg_present_tick under pushad). */
+void ab_hotkey(void)
 {
     unsigned int pad;
-    gov_glue_stats_tier();
+    pf_stats_tier();
     occ_on_tick();
 #if defined(PLAYTEST) && !defined(OWNERTEST)
     ab_osd_tick();
@@ -177,10 +177,10 @@ void popts_hotkey(void)
     for (pad = 0u; pad < 4u; pad++) {
         unsigned int held, fresh, r;
         pad_held_mask_buf((const volatile unsigned char *)(0x276A5Cu + pad * 0x28u + 0x10u), &held, &fresh);
-        r = popts_hotkey_pad(held, fresh, (unsigned char **)ab_slots);
+        r = ab_hotkey_pad(held, fresh, (unsigned char **)ab_slots);
         if (r == 2u) {
             occ_call_xsave((void *)pf_ov_cycle);
-            gov_glue_stats_tier();
+            pf_stats_tier();
             return;
         }
         if (r != 0u) return;
