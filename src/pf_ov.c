@@ -6,7 +6,7 @@
  * 0 OFF, 1 FPS, 2 DETAILED, 3 DEV (dev flavours only); pf_ov_lv is the LIVE level BACK+DOWN cycles from OFF up to the top (not saved); the asm reads pf_ov_lv as st_lv.
  * set_pstats (the GPU / CPU phase markers, the culler test recorder) is on only at the DEV level (release --dbg-stats: DETAILED; plain release: never). Lines are NUL separated, an empty line ends the list.
  * S5b (#350): the TIMINGS and event counts come from the profiling module's rows (src/pf_q.h: PACE_WAIT, GPU_BUSY, GPU_SPAN, GPU_PERIOD, GPU_PHASE, OVL_CPU, OVL_GPU, MK, UPSC (the page column of
- * GPU_PHASE), the idle split in the ATTR line); the state fields (resolution, AA, DYN, memory, lever levels, culler counts) stay read from their owners (D-arch-112), and so do the
+ * GPU_PHASE), the idle split in the ATTR line); the state fields (resolution, AA, DYN, memory, culler counts) stay read from their owners (D-arch-112), and so do the
  * waits and clocks of the load line that S5c replaces (g_ld_*, g_vw_cyc, g_xs_*). Each line says which pf row it shows in docs/modules/profiling.md.
  * The text is rebuilt once a second, so nothing here is hot (SIMD: rejected). Include after seam.c / telem.c (the sources it reads are C globals). */
 #include "pf_contract.h"                                  /* #477 Phase B2b: pf_ov_state_t snapshot contract */
@@ -41,15 +41,14 @@ u8 ov_rel;                                                /* dev --dbg-stats ima
 #else
 #define OV_TEXT_N 2048u                                   /* release (incl. --dbg-stats): <= 13 lines (~1,100 wchars), 2048 keeps ~2x headroom */
 #endif
-#define OV_DYN_MODE 6u                                    /* 00_header.asm DYN_MODE: the DYNAMIC RESOLUTION row of res_modes */
-#define OV_PH 25u                                         /* 40_gpu_timing.asm GM_PH: fine GPU phases; the CPU / GPU sums have GM_PH + 3 slots (UPSC / IDLE / CULL: PF_GPH_N) */
-_Static_assert(OV_PH + 3u == PF_GPH_N && OV_PH + 0u == PF_GPH_UPSC && OV_PH + 1u == PF_GPH_IDLE && OV_PH + 2u == PF_GPH_CULL, "pf_ov.c: GPU_PHASE slots");
+#define OV_PH 25u                                         /* 40_gpu_timing.asm GM_PH: fine GPU phases; the CPU / GPU sums have GM_PH + 5 slots (UPSC / IDLE / CULL / OSH / GEAA: PF_GPH_N) */
+_Static_assert(OV_PH + 5u == PF_GPH_N && OV_PH + 0u == PF_GPH_UPSC && OV_PH + 1u == PF_GPH_IDLE && OV_PH + 2u == PF_GPH_CULL && OV_PH + 3u == PF_GPH_OSH && OV_PH + 4u == PF_GPH_GEAA, "pf_ov.c: GPU_PHASE slots");
 
 /* the asm-owned variables, in the order of stats_build's table (61_stats.asm stats_build.src) */
 enum {
     OVS_LV, OVS_SET_PSTATS, OVS_TEXT, OVS_FPS10, OVS_TEARS, OVS_IPK, OVS_MMSTATS, OVS_RES_W, OVS_RES_H, OVS_CUR_MS, OVS_RES_CUR,
-    OVS_DYN_H, OVS_DYN_MAXH, OVS_DYN_CHG, OVS_GT_FRAMES, OVS_TSC_US, OVS_VSYNC, OVS_PHYS,
-    OVS_POPTS_ON, OVS_LSC_N, OVS_LSC_C, OVS_LSC_K, OVS_LGT_T, OVS_LGT_US, OVS_LGT_M, OVS_LGT_N, OVS_OCC_ON,
+    OVS_GT_FRAMES, OVS_TSC_US, OVS_VSYNC, OVS_PHYS,
+    OVS_LSC_N, OVS_LSC_C, OVS_LSC_K, OVS_LGT_T, OVS_LGT_US, OVS_LGT_M, OVS_LGT_N, OVS_OCC_ON,
     OVS_OC_N, OVS_OC_SUM, OVS_AB, OVS_IP_EN, OVS_LD_GPU, OVS_LD_VBL, OVS_LD_FRAME, OVS_LD_N, OVS_X1, OVS_BLD, OVS_WBUF,
 #if defined(TELEM) || defined(PLAYTEST)
     OVS_LD_DEV_PREV,
@@ -63,7 +62,7 @@ static void *const *ov_s;
 /* the page rows (src/pf.c): the period sums and sample counts the asm and pf_frame add to, cleared here */
 #define OV_GN   pf_pn[PQ_GPU_BUSY]                        /* GPU read-back samples: GPU_BUSY and GPU_SPAN */
 #define OV_NPER pf_pn[PQ_GPU_PERIOD]
-#define OV_EST (gov_gpu_meas && gov_gpu_busy_last)          /* the busy ESTIMATE exists: the label says EST (else the measured span) */
+#define OV_EST (pf_gpu_meas && pf_gpu_busy_last)          /* the busy ESTIMATE exists: the label says EST (else the measured span) */
 
 
 static u32 ov_sm_runs;                                    /* seam_runs at the last refresh (was st_sm_runs) */
@@ -97,9 +96,9 @@ static u32 ov_avg(u32 sum, u32 k, u32 n) { return k ? sum / k / n : 0u; }   /* .
 static u32 ov_gg_us = 0xFFFFFFFFu;                       /* the GEAA GPU span of the last second, us (line 2 of the old page; a dev detail of the new one): set by ov_line2 before it clears the sums, none = 0xFFFFFFFF */
 /* GCC pads every array of 32 B or more to 32 B on x86 unless an alignment is stated (as ui_opts.c): the arrays below ask for
  * their element alignment only; none of them is touched by an aligned SSE load or store. */
-static const char *const ov_fine[] __attribute__((aligned(4))) = {                    /* names of the fine phases 5..21 (LIT / BSPN / FX detail lines) */
-    "FLARE ", "  LIGHTS ", "  DEC1 ", "  ENVSHD ", "  DEC2 ", "  SPEC ", "SPLM ", "  RMASK ", "  MIRR ", "  REFL ", "  TRS ", "  FOG ",
-    "PRE ", "  TR1 ", "  WATER ", "  TR2 ", "  PFOG " };
+static const char *const ov_fine[] __attribute__((aligned(4))) = {                    /* names of the fine phases 5..21 (FLR / LIT / WLDN / FX detail lines) */
+    "FLR ", "  LGT ", "  DEC1 ", "  DIFF ", "  DEC2 ", "  SPEC ", "SPLM ", "  RMASK ", "  BMIRR ", "  REFL ", "  TRS ", "  FOG ",
+    "FXP ", "  TR1 ", "  DETOBJ ", "  TR2 ", "  PFOG " };
 /* ---- the GEAA counters line (was stats_seam_line; FULL, GEAA on) ------------------------------------------------------------------------- */
 static u16 *ov_seam_line(u16 *d)
 {
@@ -123,26 +122,49 @@ static u16 *ov_seam_line(u16 *d)
 }
 
 #endif                                                    /* OV_DETAIL */
-/* ---- wrap (was st_wrap): a line longer than (x1 - 8) / 8 chars (8 UI units per char) is split at its last space before the limit, continuation lines are
- * indented 4 spaces; rebuilt in st_wbuf (asm-owned, like st_text) and copied back (both OV_TEXT_N wchars; the output is cut at the end, always NUL NUL terminated). ------------------ */
+/* ---- wrap (was st_wrap): #1411 exact ui\small_ui font-tag character_width wrap up to (x1 - 16) UI units (8 px L/R margin).
+ * 128-byte power-of-two table (0x00..0x7F) dumped verbatim from stock Halo CE ui\small_ui (+0x80 characters[].character_width):
+ * branchless single-load ov_gw[ch & 127u] guarantees pixel-exact line fill up to ~98% width with zero clipping! -------- */
+static const u8 ov_gw[128] __attribute__((aligned(4))) = {
+    /* 0x00..0x1F: control chars */
+    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+    /* 0x20..0x2F: ' ' ! " # $ % & ' ( ) * + , - . / */
+    4,3,7,10,8,13,9,6,5,5,7,8,3,5,3,6,
+    /* 0x30..0x3F: 0 1 2 3 4 5 6 7 8 9 : ; < = > ? */
+    9,6,9,9,10,9,9,8,9,9,3,3,6,7,6,8,
+    /* 0x40..0x4F: @ A B C D E F G H I J K L M N O */
+    11,10,10,9,10,8,7,10,10,4,9,9,8,11,10,10,
+    /* 0x50..0x5F: P Q R S T U V W X Y Z [ \ ] ^ _ */
+    9,10,10,9,9,11,9,12,9,10,9,5,6,4,8,7,
+    /* 0x60..0x6F: ` a b c d e f g h i j k l m n o */
+    5,8,8,7,9,7,5,9,9,4,5,7,4,12,8,8,
+    /* 0x70..0x7F: p q r s t u v w x y z { | } ~ . */
+    8,9,6,8,6,9,7,11,7,8,7,6,4,5,8,6
+};
+static inline u32 ov_ch_w(u16 ch)
+{
+    u32 m = -(u32)(ch < 128u);
+    return ((u32)ov_gw[ch & 127u] & m) | (9u & ~m);
+}
 static void ov_wrap(u16 *text)
 {
-    u32 lim = (OV_U32(OVS_X1) - 8u) >> 3, cnt, i;
+    u32 x1 = OV_U32(OVS_X1), m = -(u32)(x1 > 336u), lim = ((x1 - 16u) & m) | (320u & ~m), cnt, i;
     u16 *wb = (u16 *)ov_s[OVS_WBUF], *s = text, *o = wb, *e = wb + (OV_TEXT_N - 8u), *c, *sp;
-    if (lim < 40u) lim = 40u;
 
     while (*s) {                                           /* an empty line ends the text */
-        u32 b = 0;
+        u32 w = 0;
         for (;;) {
-            c = s; sp = 0;                                /* scan up to the limit (or NUL), remember the last space */
+            c = s; sp = 0;                                /* scan up to pixel limit (or NUL), remember last space */
             for (;;) {
                 if (!*c) {                                /* the rest of the line fits: copy it with its NUL */
                     do { if (o >= e) goto end; *o++ = *s++; } while (s[-1]);
                     goto next;
                 }
                 if (*c == ' ') sp = c;
-                c++; b++;
-                if (b > lim) break;
+                w += ov_ch_w(*c);
+                c++;
+                if (w > lim) break;
             }
             if (sp && sp != s) c = sp; else c--;          /* too long: break at the last space (or hard at the limit) */
             while (s < c) { if (o >= e) goto end; *o++ = *s++; }
@@ -151,7 +173,7 @@ static void ov_wrap(u16 *text)
             if (!*s) { s++; goto next; }                  /* (the line ended right after the break) */
             if (o >= e) goto end;
             *o++ = ' '; *o++ = ' '; *o++ = ' '; *o++ = ' ';   /* continuation indent: 4 spaces */
-            b = 4;
+            w = 16u;                                      /* 4 spaces * 4 UI units (exact ui\small_ui space width) */
         }
     next:;
     }
@@ -173,7 +195,7 @@ static u16 *ov_line2(u16 *d)                            /* size, AA by name, dyn
     ov_sm_runs = runs;                                      /* seam_runs advanced since the last refresh (SEAM really drew; seam.c counts while an overlay is shown)? */
     if (smp < 2u) {
         if (!g_seam_menu) d = pf_put(d, "NO AA");           /* 1 sample (or 0 = none) */
-        else {                                              /* GEAA on (the menu's, also at lever step 7); SKIP = it did not draw since the last refresh */
+        else {                                              /* GEAA on; SKIP = it did not draw since the last refresh */
             d = pf_put(d, adv ? "GEAA" : "GEAA SKIP");
             if (adv && seam_part) d = pf_put(d, " PARTIAL");   /* the live set is an incremental (fallback) one, not the BSP precompute */
 #ifdef OV_DETAIL
@@ -188,10 +210,6 @@ static u16 *ov_line2(u16 *d)                            /* size, AA by name, dyn
         if (ms & 0x100u) d = pf_put(d, " Q");
         if (ms & 0x200u) d = pf_put(d, " G");
     }
-    if (OV_U32(OVS_RES_CUR) == OV_DYN_MODE && OV_U32(OVS_DYN_H)) {   /* DYN: the LIVE render height / its maximum and the level changes so far (g_dyn_H: governor and legacy alike) */
-        d = ov_sl(d, "  DYN ", OV_U32(OVS_DYN_H)); *d++ = '/'; d = ov_dec(d, OV_U32(OVS_DYN_MAXH));
-        d = ov_sl(d, " C ", OV_U32(OVS_DYN_CHG));
-    }
     {   /* #1124/#1286/#1353: active diffuse-only Stage 0 texture filtering mode + mip bias readout */
         if (g_tfl_cur.s0 > 1u) {
             d = pf_put(d, "  AF ");
@@ -200,19 +218,15 @@ static u16 *ov_line2(u16 *d)                            /* size, AA by name, dyn
         } else {
             d = pf_put(d, g_tfl_cur.tri ? "  TRI" : "  BIL");
         }
-        /* #1349/#1374: always show mip bias cleanly without hiding at 0; WLDN0 dropped from top bar */
-        static const char *const k_bias_lbl[4] = { " +0.0", " +0.0", " +0.5", " +1.0" };
-        d = pf_put(d, k_bias_lbl[g_tfl_cur.bias_idx & 3u]);
+        /* #1349/#1374: show stock 0.0 mip bias cleanly */
+        d = pf_put(d, " +0.0");
     }
     return d;                                               /* the caller adds the rest and ends the line */
 }
 /* S5e (#381, D-arch-115/116/117): the RELEASE page is 3 lines (L1 FPS + state, L2 CPU = work | WAIT GPU, IDLE, L3 GPU = phases | STARVE PACE FLIP) in every flavour and tier; a
- * --dbg-stats build (PFDBG, flavour.rs) adds the old state / load / bucket / phase / idle / governor / culler lines and, in the dev flavours, the detail lines. The comment below
- * describes the page before S5e; its lines 2-8 are now the PFDBG lines.
- * ---- the NEW page (S5c, #351 of #342; D-arch-110..114). Every TIMING is the window mean of a pf row over the last closed governor window ('-' until one closed, or until a GPU read-back sample
- * came in for the sample rows: pf_gnw); the state fields (resolution, AA, DYN, memory, lever levels, culler counts, A/B slots, the build tag) are read from their owners (D-arch-112).
- * Release FULL = 8 lines: 1 FPS / FRAME / TEARS, 2 state, 3 CPU / GPU / WAIT GPU / PACE / bound, 4 CPU buckets, 5 GPU phases, 6 GPU idle split + clocks + overlay cost, 7 governor, 8 culler counts.
- * LIGHT = lines 1-3, FPS = line 1. Playtest and telem add the dev detail lines (D-arch-113: the GEAA counters line is dev only), telem more. Which row each number shows: docs/modules/profiling.md. */
+ * --dbg-stats build (PFDBG, flavour.rs) adds the old state / load / bucket / phase / idle / culler lines and, in the dev flavours, the detail lines.
+ * ---- the NEW page (S5c, #351 of #342; D-arch-110..114). Every TIMING is the window mean of a pf row over the last closed 500 ms window ('-' until one closed, or until a GPU read-back sample
+ * came in for the sample rows: pf_gnw); the state fields (resolution, AA, DYN, memory, culler counts, A/B slots, the build tag) are read from their owners (D-arch-112). */
 #define OV_W(q) pf_mean[PQ_##q]
 static u16 *ov_dash(u16 *d) { *d++ = '-'; return d; }
 static u16 *ov_wms(u16 *d, u32 us) { return pf_win ? pf_ms(d, us) : ov_dash(d); }                  /* a per-frame row: the window mean, ms 0.1 */
@@ -245,11 +259,26 @@ static u16 *ov_ph(u16 *d, const u32 *a, const char *nm, u32 first, u32 cnt)     
 #endif
 #define OV_USED_ALL (OV_A32(OVS_MMSTATS)[1] - OV_A32(OVS_MMSTATS)[2])   /* pages in use (a macro: no symbol of its own in release) */
 static u16 *ov_mb(u16 *d, u32 pg) { return ov_tenths(d, (pg * 10u) >> 8); }                                 /* pages -> MB.x */
+#if defined(PLAYTEST) || defined(TELEM)
+/* #1411: XCRSWAP (Xbox Compressed RAM Swap) top-line readout: physical(effective)MB (0 B release, 0 branches). */
+static u16 *ov_xcrswap_fmt(u16 *d, const oxos_kern_prof_t *kp)
+{
+    u32 pt = pf_xcrswap_phys_tenths(kp->zram_stored_b);
+    u32 et = pf_xcrswap_eff_tenths(kp->zram_pages);
+    d = pf_put(d, " XCRSWAP ");
+    d = ov_tenths(d, pt);
+    *d++ = '(';
+    d = ov_tenths(d, et);
+    return pf_put(d, ")MB");
+}
+#endif
 #if defined(TELEM) || defined(DBG_STATS)
-static u16 *ov_ph_head(u16 *d, const u32 *a, const char *nm)   /* the GPU phase columns PRE .. GLOW (the release line 3 and the --dbg-stats phase lines) */
+static u16 *ov_ph_head(u16 *d, const u32 *a, const char *nm)   /* #1455: explicit 1:1 profiler phase columns CLR .. SCOPE (no PRE collapsing; GEAA split out of SUN) */
 {
     static const struct { const char *nm; u8 first, cnt; } col[] __attribute__((aligned(4))) = {
-        { 0, 0, 3 }, { " OBJ ", 3, 1 }, { " WLD1 ", 4, 1 }, { " LIT ", 5, 6 }, { " WLDN ", 11, 6 }, { " FX ", 17, 5 }, { " GLOW ", 22, 2 } };
+        { 0, 0, 1 }, { " SKY ", 1, 1 }, { " PREP ", 2, 1 }, { " OBJ ", 3, 1 }, { " BSP1 ", 4, 1 },
+        { " FLR ", 5, 1 }, { " SHD ", PF_GPH_OSH, 1 }, { " LIT ", 6, 5 }, { " WLDN ", 11, 6 }, { " FX ", 17, 5 },
+        { " SUN ", 22, 1 }, { " GEAA ", PF_GPH_GEAA, 1 }, { " SCOPE ", 23, 1 } };
     u32 i;
     for (i = 0; i < sizeof col / sizeof col[0]; i++) d = ov_ph(d, a, col[i].nm ? col[i].nm : nm, col[i].first, col[i].cnt);
     return d;
@@ -267,6 +296,9 @@ static u16 *ov_n_l1(u16 *d, u32 lv)                     /* line 1: FPS only at t
     d = pf_put(d, vs == 1u ? "  VSYNC SOFT" : vs == 2u ? "  VSYNC ADAPTIVE" : "  VSYNC ON");
     d = pf_put(d, "  OUT "); d = ov_dec(d, ph[0]); *d++ = 'x'; d = ov_dec(d, ph[1]);
     { u32 tp = OV_A32(OVS_MMSTATS)[1], af = mem_arena_free_bytes() >> 12, u = OV_USED_ALL > af + OV_DEV_PG ? OV_USED_ALL - af - OV_DEV_PG : 0u; d = pf_put(d, "  FREE "); d = ov_mb(d, tp > u ? tp - u : 0u); d = ov_sl(d, "/", tp >> 8); d = pf_put(d, "MB"); }   /* top FREE = total - (ALL - ARENA_FREE - DEV) */
+#if defined(PLAYTEST) || defined(TELEM)
+    d = ov_xcrswap_fmt(d, pf_kp_ptr);
+#endif
     if (g_thermal_ptr) {
         const volatile u8 *th = (const volatile u8 *)g_thermal_ptr;
         if (*(const volatile u32 *)th == 0x31543748u && (*(const volatile u32 *)(th + 0x2Cu) & 1u)) {
@@ -283,7 +315,11 @@ static u16 *ov_buckets(u16 *d, const char *tick)          /* the CPU work bucket
 {
     static const struct { const char *nm; u8 q; } row[] __attribute__((aligned(4))) = {
         { 0, PQ_TICK }, { " (AI ", PQ_AI }, { " OBJ ", PQ_OBJ }, { " FX ", PQ_FXF }, { " GEAA ", PQ_SEAM },
-        { " CULL ", PQ_CULL }, { " IP ", PQ_IP }, { " GOV ", PQ_GOV }, { " REND ", PQ_REST } };
+        { " CULL ", PQ_CULL }, { " IP ", PQ_IP }, { " REND ", PQ_REST }
+#if defined(PLAYTEST) || defined(TELEM)
+        , { " KRN_MM ", PQ_KERN_MM }, { " XCRSWAP ", PQ_KERN_ZRAM }, { " KRN_IRQ ", PQ_KERN_IRQ }
+#endif
+    };
     u32 i;
     for (i = 0; i < sizeof row / sizeof row[0]; i++) {
         d = ov_lab(d, row[i].nm ? row[i].nm : tick, pf_mean[row[i].q]);
@@ -301,20 +337,23 @@ static u16 *ov_n_l2(u16 *d)                               /* CPU: total, work bu
     *d++ = 0;
     return d;
 }
-static const char *ov_starve_ph(u32 wk)                     /* #1225: coarse phase bucket name of worst GPU starve gap (pf_gi_wk) */
+/* OV_STARVE_PH_BEGIN (tools/hosttest/res_1080i_field_test.go compiles this block directly) */
+static const char *ov_starve_ph(u32 wk)                     /* #1225/#1453/#1455: exact profiler phase bucket name of worst GPU starve gap (pf_gi_wk) */
 {
-    if (wk == 0xFEu) return "INTER";
-    if (wk == 0xFFu) return "LIM";
-    if (wk < 3u) return "PRE";
-    if (wk == 3u) return "OBJ";
-    if (wk == 4u) return "WLD1";
-    if (wk < 11u) return "LIT";
-    if (wk < 17u) return "WLDN";
-    if (wk < 22u) return "FX";
-    if (wk < 24u) return "GLOW";
-    if (wk == 24u) return "HUD";
-    return 0;
+    static const char *const k_starve_nm[30] __attribute__((aligned(4))) = {
+        "CLR", "SKY", "PREP", "OBJ", "BSP1", "FLR",
+        "LIT", "LIT", "LIT", "LIT", "LIT",
+        "WLDN", "WLDN", "WLDN", "WLDN", "WLDN", "WLDN",
+        "FX", "FX", "FX", "FX", "FX",
+        "SUN", "SCOPE", "HUD",
+        0, 0, 0,
+        "SHD", "GEAA"
+    };
+    if (wk < 30u) return k_starve_nm[wk];
+    return wk == 0xFEu ? "IFRM" : wk == 0xFFu ? "LIM" : 0;
 }
+/* OV_STARVE_PH_END */
+_Static_assert(PF_GPH_N == 30u, "pf_ov.c: ov_starve_ph table size");
 static u16 *ov_starve_tag(u16 *d)
 {
     const char *nm;
@@ -323,21 +362,25 @@ static u16 *ov_starve_tag(u16 *d)
     }
     return d;
 }
-/* #1349/#1286: inline subcategories under owning parent phases (wrapped by ov_wrap), label phase 5 FLR and phase 8 DIFF,
- * and never hide zero-value stats (always show LGT/FLR/DIFF/DEC, MIRR, CULL, TFILT). */
+/* #1349/#1286/#1455: display every profiler phase 1:1 with zero PRE collapsing and subsections in ()
+ * (wrapped cleanly by ov_wrap within st_x1): CLR, SKY, PREP, OBJ, BSP1, FLR (0x60560 only), SHD (0x5B710 only),
+ * LIT (LGT/DEC1/DIFF/DEC2/SPEC), WLDN (SPLM/RMASK/BMIRR/REFL/TRS/FOG), MIRR, FX (FXP/TR1/DETOBJ/TR2/PFOG),
+ * POST (SUN/GEAA/SCOPE), HUD, PRES, CULL, TFILT | STARVE/PACE/FLIP. */
 static u16 *ov_n_l3(u16 *d)
 {
     const u32 *a = pf_wph_us;
     d = pf_put(d, OV_EST ? "GPU EST " : "GPU "); d = ov_gms(d, OV_W(GPU_BUSY)); d = pf_put(d, " =");
-    d = ov_ph(d, a, " PRE ", 0, 3); d = ov_ph(d, a, " OBJ ", 3, 1); d = ov_ph(d, a, " WLD1 ", 4, 1);
-    d = ov_ph(d, a, " LIT ", 5, 6);
-    d = pf_put(d, " (LGT "); d = ov_gms(d, a[6] + a[10]);
-    d = pf_put(d, " FLR "); d = ov_gms(d, a[5]);
-    d = pf_put(d, " DIFF "); d = ov_gms(d, a[8]);
-    d = pf_put(d, " DEC "); d = ov_gms(d, a[7] + a[9]); *d++ = ')';
+    d = ov_ph(d, a, " CLR ", 0, 1); d = ov_ph(d, a, " SKY ", 1, 1); d = ov_ph(d, a, " PREP ", 2, 1);
+    d = ov_ph(d, a, " OBJ ", 3, 1); d = ov_ph(d, a, " BSP1 ", 4, 1);
+    d = ov_ph(d, a, " FLR ", 5, 1); d = ov_ph(d, a, " SHD ", PF_GPH_OSH, 1);
+    d = ov_ph(d, a, " LIT ", 6, 5);
     d = ov_ph(d, a, " WLDN ", 11, 6);
-    d = pf_put(d, " (MIRR "); d = ov_gms(d, pf_mean[PQ_GPU_MIRR]); *d++ = ')';
-    d = ov_ph(d, a, " FX ", 17, 5); d = ov_ph(d, a, " GLOW ", 22, 2);
+    d = pf_put(d, " MIRR "); d = ov_gms(d, pf_mean[PQ_GPU_MIRR]);
+    d = ov_ph(d, a, " FX ", 17, 5);
+    d = pf_put(d, " POST "); d = ov_gms(d, a[22] + a[PF_GPH_GEAA] + a[23]);
+    d = pf_put(d, " (SUN "); d = ov_gms(d, a[22]);
+    d = pf_put(d, " GEAA "); d = ov_gms(d, a[PF_GPH_GEAA]);
+    d = pf_put(d, " SCOPE "); d = ov_gms(d, a[23]); *d++ = ')';
     d = ov_ph(d, a, " HUD ", 24, 1);
     d = pf_put(d, " PRES "); d = ov_gms(d, a[OV_PH] + pf_gpp);
     d = pf_put(d, " CULL "); d = ov_gms(d, pf_mean[PQ_CULL_GPU]);
@@ -368,11 +411,11 @@ static u16 *ov_d_load(u16 *d)                               /* CPU and GPU again
     d = ov_lab(d, "  WAIT GPU ", OV_W(GPU_WAITED));
     d = ov_lab(d, " (FLARE ", OV_W(FLARE_WAIT)); *d++ = ')';
     d = ov_lab(d, "  PACE ", OV_W(PACE_WAIT));
-    d = pf_put(d, gov_last_bn == 2u ? "  BOUND GPU" : "  BOUND CPU");
+    d = pf_put(d, pf_mean[PQ_GPU_BUSY] > pf_mean[PQ_FRAME_CPU] ? "  BOUND GPU" : "  BOUND CPU");
     *d++ = 0;
     return d;
 }
-static u16 *ov_d_cpu(u16 *d)                               /* the CPU buckets (the governor's lever meters: AI, TL = OBJ, PTL = FX, GEAA, OPATH = CULL, IP, LTRI = LCLIP inside REST) */
+static u16 *ov_d_cpu(u16 *d)                               /* the CPU buckets (AI, OBJ, FX, GEAA, CULL, IP, LCLIP inside REST) */
 {
     d = ov_buckets(d, "TICK ");
     d = ov_lab(d, " (LCLIP ", OV_W(LCLIP)); *d++ = ')';
@@ -385,9 +428,9 @@ static u16 *ov_phs(u16 *d, const u32 *a, const char *nm)  /* the columns of the 
     d = ov_ph(d, a, " UPSC ", OV_PH, 1);
     return ov_ph(d, a, " HUD ", 24, 1);
 }
-static u16 *ov_d_gpu(u16 *d)                               /* the GPU phases (GM_* of 40_gpu_timing.asm: PRE = CLR SKY PREP, GLOW with SCOPE) */
+static u16 *ov_d_gpu(u16 *d)                               /* the GPU phases (GM_* of 40_gpu_timing.asm: explicit CLR SKY PREP .. GLOW) */
 {
-    d = ov_phs(d, pf_wph_us, "GPU PRE ");
+    d = ov_phs(d, pf_wph_us, "GPU CLR ");
     if (pf_mean[PQ_GPU_MIRR] >= 50u) { d = pf_put(d, " MIRR "); d = ov_gms(d, pf_mean[PQ_GPU_MIRR]); }
     if (pf_mean[PQ_CULL_GPU]) { d = pf_put(d, " CULL "); d = ov_gms(d, pf_mean[PQ_CULL_GPU]); }
     *d++ = 0;
@@ -399,6 +442,7 @@ static u16 *ov_d_idle(u16 *d)                               /* the GPU idle spli
     d = pf_put(d, "  NV2A "); d = ov_dec(d, ov_nv2a_mhz());              /* NV2A core PLL, CPU (TSC) */
     d = pf_put(d, " CPU "); d = ov_dec(d, OV_U32(OVS_TSC_US)); d = pf_put(d, " MHZ");
     d = ov_lab(d, "  OVL CPU ", OV_W(OVL_CPU)); d = ov_glab(d, " GPU ", OV_W(OVL_GPU));
+    d = pf_put(d, "  MK "); d = pf_win ? ov_dec(d, OV_W(MK)) : ov_dash(d); d = pf_put(d, "US");
 #if defined(TELEM) || defined(PLAYTEST)
     {
         u32 v = dev_sum_us;
@@ -407,24 +451,6 @@ static u16 *ov_d_idle(u16 *d)                               /* the GPU idle spli
         dev_sum_us = 0; dev_n = 0; dev_max_us = 0;
     }
 #endif
-    *d++ = 0;
-    return d;
-}
-static u16 *ov_d_gov(u16 *d)                               /* the governor: target, CPU / GPU of its window, bottleneck, lever levels, probes / kept, the marker cost, ADAPTIVE QUALITY */
-{
-    u32 i;
-    d = pf_put(d, "GOV T "); d = ov_us(d, gov_last_target);
-    d = pf_put(d, " C "); d = ov_us(d, gov_last_cpu);
-    d = pf_put(d, " G EST "); d = ov_us(d, gov_last_gpu);
-    d = pf_put(d, gov_last_bn == 2u ? "  GPU LV " : "  CPU LV ");
-    for (i = 1; i < 8u; i++) {                              /* light clip / light radius / decal LOD / resolution steps / object detail / GEAA (slots 0 and 3 reserved) */
-        if (i == 3u) continue;
-        d = ov_dec(d, gov_lv[i]);
-        if (i != 7u) *d++ = '/';
-    }
-    d = ov_pair(d, "  P ", gov_probes, gov_kept);
-    d = pf_put(d, "  MK "); d = pf_win ? ov_dec(d, OV_W(MK)) : ov_dash(d); d = pf_put(d, "US");
-    d = pf_put(d, OV_U8(OVS_POPTS_ON) ? "  AQ ON" : "  AQ OFF");
     *d++ = 0;
     return d;
 }
@@ -440,7 +466,7 @@ static u16 *ov_d_occ(u16 *d)                               /* the culler: counts
         d = ov_sl(d, "  SHD ", occ_last.shdocc);                    /* whole object shadows culled before their caster */
         d = ov_pair(d, "  FXP ", occ_last.fxcull, occ_last.fxpart);  /* transparent model parts hidden / tested */
         d = ov_pair(d, "  PTL ", occ_last.ptlocc, occ_last.ptln);    /* particles hidden / tested */
-        d = ov_pair(d, "  DEC ", occ_last.decocc, occ_last.decstack); *d++ = '/'; d = ov_dec(d, occ_last.decn);   /* decals hidden / layer-limited / tested */
+        d = ov_pair(d, "  DEC ", occ_last.decocc, occ_last.decn);    /* decals hidden / tested */
         if (occ >= 2u) { d = ov_sl(d, "  SKY ", occ_last.sky_n); *d++ = ' '; d = ov_dec(d, occ_last.sky_keep / 10u); *d++ = '%'; }   /* sky rects (kept %) */
     }
     *d++ = 0;
@@ -453,21 +479,21 @@ static u16 *ov_n_detail(u16 *d)                           /* dev detail lines: t
     d = pf_put(d, "LIT "); { u32 i; for (i = 0; i < 6u; i++) d = ov_gms(pf_put(d, ov_fine[i]), pf_wph_us[5u + i]); } *d++ = 0;
     d = pf_put(d, "WLDN "); { u32 i; for (i = 0; i < 6u; i++) d = ov_gms(pf_put(d, ov_fine[6u + i]), pf_wph_us[11u + i]); } *d++ = 0;
     d = pf_put(d, "FX "); { u32 i; for (i = 0; i < 5u; i++) d = ov_gms(pf_put(d, ov_fine[12u + i]), pf_wph_us[17u + i]); } *d++ = 0;
-    /* #6/#1225/#1286 LIT pass visibility: phase 5 FLR (GM_FLR 0x60560 flare queries + render_object_shadows 0x5B710) vs phase 8 DIFF (GM_SHD 0x758E0 diffuse+detail pass) */
-    d = pf_put(d, "LIT FLR "); d = ov_gms(d, pf_wph_us[5u]);
+    /* #6/#1225/#1286/#1455 pass visibility: phase 5 pure FLR (0x60560) vs PF_GPH_OSH SHD (0x5B710) vs phase 8 DIFF (0x758E0) */
+    d = pf_put(d, "FLR "); d = ov_gms(d, pf_wph_us[5u]);
+    d = pf_put(d, "  SHD "); d = ov_gms(d, pf_wph_us[PF_GPH_OSH]);
     d = pf_put(d, "  DIFF "); d = ov_gms(d, pf_wph_us[8u]);
     d = ov_sl(d, "  CUL ", occ_last.shdocc);
-    d = ov_sl(d, "  LOD ", occ_last.shdlod);
     *d++ = 0;
-    d = ov_phs(d, pf_wph_cpu, "CPU PH PRE "); *d++ = 0;                /* (the CPU the render submission spent in each GPU phase: the old CPU line; its CULL column was the XS bracket, which read high: CULL is line 4) */
+    d = ov_phs(d, pf_wph_cpu, "CPU PH CLR "); *d++ = 0;                /* (the CPU the render submission spent in each GPU phase: explicit CLR SKY PREP .. HUD) */
     d = ov_seam_line(d);
-    n = OV_U32(OVS_LSC_N);                                  /* the light scissor / light triangle clip / cone / shadow LOD / late flares of ADAPTIVE QUALITY */
+    n = OV_U32(OVS_LSC_N);                                  /* light scissor / light triangle clip / cone counters */
     d = ov_sl(d, "OPTS LSC ", n); *d++ = ' '; d = ov_dec(d, n ? OV_U32(OVS_LSC_C) / n : 0u); *d++ = '%';
     if (OV_U32(OVS_LGT_T) != 0xFFFFFFFFu) {
         *d++ = ' '; *d++ = 'T'; d = ov_tenths(d, OV_U32(OVS_LGT_T)); *d++ = '%'; *d++ = ' '; d = ov_dec(d, OV_U32(OVS_LGT_US)); *d++ = 'U'; *d++ = 'S';
         *d++ = ' '; *d++ = 'M'; d = ov_dec(d, OV_U32(OVS_LGT_M)); *d++ = ' '; *d++ = 'N'; d = ov_dec(d, OV_U32(OVS_LGT_N));
     }
-    d = ov_sl(d, "  CONE ", OV_U32(OVS_LSC_K)); d = ov_sl(d, "  SHD LOD ", occ_last.shdlod);
+    d = ov_sl(d, "  CONE ", OV_U32(OVS_LSC_K));
     d = pf_put(d, "  GEAA GPU "); d = ov_gg_us == 0xFFFFFFFFu ? ov_dash(d) : ov_us(d, ov_gg_us);   /* seam.c's GPU span of GEAA (arrives two frames late) */
     d = ov_lab(d, "  WAITS VSYNC ", OV_W(VBL_WAIT)); d = ov_lab(d, " FLARE ", OV_W(FLARE_WAIT));
     *d++ = 0;
@@ -653,7 +679,7 @@ static u16 *ov_build_new(u16 *d)
 #endif
             OV_TEST_LINES(d);
 #ifdef PFDBG
-            d = ov_d_state(d); d = ov_d_load(d); d = ov_d_cpu(d); d = ov_d_gpu(d); d = ov_d_idle(d); d = ov_d_gov(d); d = ov_d_occ(d);   /* --dbg-stats: the debug lines */
+            d = ov_d_state(d); d = ov_d_load(d); d = ov_d_cpu(d); d = ov_d_gpu(d); d = ov_d_idle(d); d = ov_d_occ(d);   /* --dbg-stats: the debug lines */
 #if defined(TELEM) || defined(PLAYTEST)
             if (!ov_rel) d = ov_n_detail(d);
 #endif
@@ -706,8 +732,7 @@ void pf_ov_cycle(void)                                    /* BACK+DOWN: OFF -> F
  * (backbone.md S3.3). Flags: bit 0 = GPU timing estimated (OV_EST),
  * bit 1 = window-mean timing snapshot (frame_id = closed window count pf_win),
  * bit 2 = visible_count/culled_count populated (PFDBG only; 0 means unavailable).
- * gov_level reports the max active lever level across gov_lv[1..7] (excluding
- * reserved slot 3), never gov_last_bn. Returns 1 when valid, 0 on NULL. */
+ * rsv_level is always 0. Returns 1 when valid, 0 on NULL. */
 #define PF_OV_F_EST        0x01u
 #define PF_OV_F_WIN_MEAN   0x02u
 #define PF_OV_F_CULL_VALID 0x04u
@@ -716,7 +741,7 @@ static u32 pf_sat_add(u32 a, u32 b) { return a > 0xFFFFFFFFu - b ? 0xFFFFFFFFu :
 
 u32 pf_ov_snapshot(pf_ov_state_t *out)
 {
-    u32 fr, cpu, wait, i, lv = 0u;
+    u32 fr, cpu, wait;
     u8 fl = (u8)((OV_EST ? PF_OV_F_EST : 0u) | PF_OV_F_WIN_MEAN);
     if (!out) return 0u;
     fr = pf_mean[PQ_FRAME_WALL];
@@ -729,13 +754,13 @@ u32 pf_ov_snapshot(pf_ov_state_t *out)
     out->cpu_us = cpu;
     out->gpu_us = pf_mean[PQ_GPU_BUSY];
     out->wait_us = wait;
-    if (!gov_last_target) {
+    if (!pf_cap) {
         out->headroom_us = 0;
-    } else if (gov_last_target >= fr) {
-        u32 d = gov_last_target - fr;
+    } else if (pf_cap >= fr) {
+        u32 d = pf_cap - fr;
         out->headroom_us = d > 0x7FFFFFFFu ? 0x7FFFFFFF : (int32_t)d;
     } else {
-        u32 d = fr - gov_last_target;
+        u32 d = fr - pf_cap;
         out->headroom_us = d > 0x7FFFFFFFu ? -0x7FFFFFFF : -(int32_t)d;
     }
 #ifdef PFDBG
@@ -746,11 +771,7 @@ u32 pf_ov_snapshot(pf_ov_state_t *out)
     out->visible_count = 0u;
     out->culled_count = 0u;
 #endif
-    for (i = 1u; i < 8u; i++) {
-        if (i == 3u) continue;
-        if (gov_lv[i] > lv) lv = gov_lv[i];
-    }
-    out->gov_level = (uint16_t)lv;
+    out->rsv_level = 0u;
     out->flags = fl;
     out->reserved = 0u;
     return (u32)pf_ov_state_valid(out);

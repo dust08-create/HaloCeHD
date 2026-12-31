@@ -96,7 +96,7 @@ typedef struct mem_elastic_stat_s {
     uint8_t  base_prio;
     uint8_t  eff_prio;
     uint8_t  flags;
-    uint16_t miss_count; /* #1360: saturating mem_miss() feedback for gov arbiter */
+    uint16_t miss_count; /* #1360: saturating mem_miss() feedback */
 } mem_elastic_stat_t;
 _Static_assert(sizeof(mem_elastic_stat_t) == 32, "mem_elastic_stat_t layout");
 
@@ -144,7 +144,7 @@ typedef struct mem_client_desc_s {
 uint32_t               mem_bind_client(mem_handle_t *h, const mem_client_desc_t *desc);
 void                  *mem_need(mem_handle_t *h, uint32_t need_elems);
 void                   mem_miss(mem_handle_t *h);
-uint32_t               mem_gov_step(mem_handle_t *h, uint32_t delta_bytes, uint32_t owner_id, uint8_t bump_prio);
+uint32_t               mem_step_grow(mem_handle_t *h, uint32_t delta_bytes, uint32_t owner_id, uint8_t bump_prio);
 uint32_t               mem_elastic_bind(const mem_handle_t *h, uint16_t client_id, uint8_t pf_stage, uint8_t base_prio);
 uint32_t               mem_elastic_unbind(const mem_handle_t *h);
 uint32_t               mem_elastic_snapshot(mem_elastic_stat_t *out, uint32_t cap);
@@ -168,13 +168,13 @@ void     mem_tag_tail_register(void);
 /* #1380: Thin branchless Ring-0 OXOS MM v2 bridge (ordinal 453) & 64MB SIM pressure helper */
 void     mm_bridge_attach(const oxos_mm_v2_api_t *api);
 void     mem_v2_boot_attach(void);
+const oxos_mm_v2_api_t *mem_v2_api_get(void);
 uint32_t mem_bind_client_v2(uint32_t *h, const oxos_mm_contract_t *c, uint32_t init_b);
 void     mem_unbind_client_v2(uint32_t h);
 uint32_t mem_need_v2(uint32_t h, uint32_t live_b);
 uint32_t mem_shrink_sync_v2(uint32_t need_b, uint8_t max_prio);
 int      mem_disk_store_v2(uint32_t h, uint32_t key, const void *buf, uint32_t len);
 uint32_t mem_disk_fetch_v2(uint32_t h, uint32_t key, void *dst, uint32_t cap);
-void     mem_set_gov_weights_v2(uint16_t cpu_w, uint16_t gpu_w, uint8_t press);
 uint32_t mem_unaccounted_v2(void);
 void     mem_zram_stats_v2(oxos_zram_stats_t *out);
 uint32_t mem_sim64_pressure_pg(uint32_t est_rel_kb);

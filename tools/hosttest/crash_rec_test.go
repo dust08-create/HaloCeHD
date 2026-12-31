@@ -124,7 +124,7 @@ int main(void) {
 	  pkt.rec.build_tag[0] = 'p'; pkt.rec.build_tag[1] = 't';
 	  pkt.ext.map_name[0] = 'b'; pkt.ext.map_name[1] = '3'; pkt.ext.map_name[2] = '0';
 	  pkt.ext.cam_pos[0] = 1.0f; pkt.ext.player_pos[2] = 2.0f;
-	  pkt.ext.gov_lv[0] = 3u; pkt.ext.gov_allow = 0x3Fu; pkt.ext.ft_last[15] = 166u;
+	  pkt.ext.ft_last[15] = 166u;
 	  pkt.ext.ext_reserved[0] = 0xDEADBEEFu; pkt.ext.ext_reserved[71] = 0xCAFEBABEu;
 	  h7_crash_packet_seal(&pkt);
 	  eq("pkt_valid", (u32)h7_crash_packet_valid(&pkt), 1u);

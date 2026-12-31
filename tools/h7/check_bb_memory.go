@@ -41,7 +41,7 @@ var (
 	bbMemBindRe        = sxRe(`\bmem_elastic_bind\s*\(`)
 	bbMemUnbindRe      = sxRe(`\bmem_elastic_unbind\s*\(`)
 	bbMemElastRe       = sxRe(`\bmem_(?:ensure|resize|need|bind_client)\s*\(`)
-	bbMemLegacyElastRe = sxRe(`\b(?:mem_(?:ensure|resize|need|bind_client|ack_shrink|pending_shrink)|gov_cache_register)\s*\(`)
+	bbMemLegacyElastRe = sxRe(`\bmem_(?:ensure|resize|need|bind_client|ack_shrink|pending_shrink)\s*\(`)
 	bbMemBannedIoCRe   = sxRe(`\bmem_(?:resize|hwm_tick)\s*\(`)
 	bbMemZeroStageRe   = sxRe(`\bmem_elastic_bind\s*\([^,]+,[^,]+,\s*0u?\s*,`)
 	bbMemFakeNeedRe    = sxRe(`\bmem_need\s*\([^,]+,\s*[^)]*\b(?:granted(?:_bytes|_b)?|cur_bytes|alloc_bytes)\b`)
@@ -286,7 +286,7 @@ func judgeBBMemRules(files sxStrMap, head map[string]bbMemContract, approvals st
 			if el && is15 && !bbMemElastRe.MatchString(m) {
 				out = append(out, *hwFail(c.file, "bb-memory", "R4 elastic "+c.client+" never calls mem_ensure/mem_resize", "wire mem_ensure() or mem_resize() in "+c.file))
 			} else if el && !is15 && !bbMemLegacyElastRe.MatchString(m) {
-				out = append(out, *hwFail(c.file, "bb-memory", "R4 elastic "+c.client+" never wires resize/shrink/cache hooks", "wire mem_ensure(), mem_resize(), or shrink/governor hooks in "+c.file))
+				out = append(out, *hwFail(c.file, "bb-memory", "R4 elastic "+c.client+" never wires resize/shrink/cache hooks", "wire mem_ensure(), mem_resize(), or shrink hooks in "+c.file))
 			}
 		}
 		if is15 && el && c.backing == "NONE" && c.noneReason != "LOW_DMA" && c.noneReason != "HOT_NO_SPILL" && !nodisk[strings.ToLower(c.client)] {
@@ -806,18 +806,23 @@ func checkBBMemory(ctx xctx, e *Env) (sxFindings, error) {
 		}
 		m := bbMemMaskC(raw)
 		if bbMemBannedIoCRe.MatchString(m) {
-			bad = append(bad, *hwFail(rel, "bb-memory", "forbidden raw mem_resize()/mem_hwm_tick() outside src/memory.c (#1360 IoC)", "use mem_bind_client()/mem_need()/mem_gov_step() instead"))
+			bad = append(bad, *hwFail(rel, "bb-memory", "forbidden raw mem_resize()/mem_hwm_tick() outside src/memory.c (#1360 IoC)", "use mem_bind_client()/mem_need()/mem_step_grow() instead"))
 		}
 		if bbMemZeroStageRe.MatchString(m) {
 			bad = append(bad, *hwFail(rel, "bb-memory", "mem_elastic_bind() requires non-zero pf_stage (#1360 IoC)", "pass a non-zero PQ_* stage or migrate to mem_bind_client()"))
 		}
 	}
+	bad = append(bad, judgeBBMemFakeNeed(files)...)
 	for _, ch := range e.Changes {
 		if ch.Status == 'D' {
 			continue
 		}
 		if raw, ok := files[ch.Path]; ok {
-			bad = append(bad, judgeBBMemStrictC(ch.Path, raw, ctFiles[ch.Path])...)
+			for _, f := range judgeBBMemStrictC(ch.Path, raw, ctFiles[ch.Path]) {
+				if f.Rule != "bb-memory/fake-need" {
+					bad = append(bad, f)
+				}
+			}
 		}
 	}
 	bad = append(bad, judgeBBMemRules(files, headCt, approvals)...)
@@ -841,6 +846,20 @@ func validateOptimalityLadderRow(client, cls, just string, floorB, ceilB, diskMa
 		return "bb-memory/ladder-just: " + cls + " row " + client + " requires non-empty justification"
 	}
 	return ""
+}
+
+// judgeBBMemFakeNeed (#1378) bans mem_need() passing granted_bytes/cur_bytes/alloc_bytes
+// across all non-exempt C files repo-wide so idle-decay shrinking can never be defeated.
+func judgeBBMemFakeNeed(files sxStrMap) (out sxFindings) {
+	for _, rel := range slices.Sorted(maps.Keys(files)) {
+		if bbMemSkip(rel) || !strings.HasSuffix(rel, ".c") {
+			continue
+		}
+		if bbMemFakeNeedRe.MatchString(bbMemMaskC(files[rel])) {
+			out = append(out, *hwFail(rel, "bb-memory/fake-need", "mem_need() must pass live element demand, never granted/cur_bytes/alloc_bytes (#1378)", "compute actual live used/needed elements before calling mem_need()"))
+		}
+	}
+	return out
 }
 
 // judgeBBMemStrictC checks Step 0 rules on changed C source files outside src/memory.c & oxos_mm_v2:

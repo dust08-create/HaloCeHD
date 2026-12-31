@@ -379,6 +379,32 @@ static uint32_t zram_effective_ratio_x100(const oxos_zram_ctx_t *z)
     return (orig_kb * 100u) / phys_kb;
 }
 
+static __attribute__((noinline)) void zram_prof_sync(const oxos_zram_ctx_t *z)
+{
+    g_oxos_kern_prof.zram_pages       = z->orig_pages;
+    g_oxos_kern_prof.zram_stored_b    = z->phys_pages << 12;
+    g_oxos_kern_prof.zram_same_filled = z->same_filled_pages;
+    g_oxos_kern_prof.zram_incomp_rej  = z->incomp_rejects;
+}
+
+static __attribute__((noinline)) int zram_disk_w(oxos_zram_ctx_t *z, uint32_t slot, const void *buf, uint32_t len)
+{
+    if (!z->disk_w) return 0;
+    uint32_t t0 = oxos_mm_rdtsc32();
+    int ok = z->disk_w(slot, buf, len, z->io_ctx);
+    g_oxos_kern_prof.zswap_io_tsc += oxos_mm_rdtsc32() - t0;
+    return ok;
+}
+
+static __attribute__((noinline)) int zram_disk_r(oxos_zram_ctx_t *z, uint32_t slot, void *buf, uint32_t cap, uint32_t *got)
+{
+    uint32_t t0 = oxos_mm_rdtsc32();
+    int ok = z->disk_r ? z->disk_r(slot, buf, cap, got, z->io_ctx) : 0;
+    g_oxos_kern_prof.zswap_io_tsc += oxos_mm_rdtsc32() - t0;
+    g_oxos_kern_prof.zswap_refaults++;
+    return ok;
+}
+
 static int zram_spill_coldest(oxos_zram_ctx_t *z)
 {
     uint32_t i, best = ZRAM_MAX_SLOTS, bt = 0xFFFFFFFFu;
@@ -393,13 +419,14 @@ static int zram_spill_coldest(oxos_zram_ctx_t *z)
     zram_slot_t *s = &z->slots[best];
     zram_slab_t *sb = &z->slabs[s->slab_idx];
     uint8_t *src = sb->page + ((uint32_t)s->slot_in_slab * (uint32_t)k_zram_cls_sz[sb->cls]);
-    if (!z->disk_w(best, src, s->clen, z->io_ctx)) return 0;
+    if (!zram_disk_w(z, best, src, s->clen)) return 0;
     zram_slab_release_slot(z, s->slab_idx, s->slot_in_slab);
     s->slab_idx = ZRAM_SLAB_NONE; /* non-aliasing: evicted slot owns zero slab memory */
     s->slot_in_slab = 0u;
     s->state = ZRAM_ST_ON_ZSWAP;
     z->zswap_spills++;
     z->z_writeback_kb += (s->clen + 1023u) >> 10;
+    zram_prof_sync(z);
     return 1;
 }
 
@@ -419,6 +446,8 @@ void oxos_zram_init(oxos_zram_ctx_t *z, uint32_t mem_limit_b,
     z->disk_w = dw;
     z->disk_r = dr;
     z->io_ctx = io;
+    g_oxos_kern_prof.flags |= OXOS_KP_FL_ZRAM_ON | (dw ? OXOS_KP_FL_ZSWAP_ON : 0u);
+    zram_prof_sync(z);
 }
 
 void oxos_zram_eval_cap(oxos_zram_ctx_t *z, uint32_t decomp_us_frame, uint32_t cpu_budget_us)
@@ -452,6 +481,7 @@ void oxos_zram_drop(oxos_zram_ctx_t *z, uint32_t key)
         }
         if (z->orig_pages) z->orig_pages--;
         memset(s, 0, sizeof(*s));
+        zram_prof_sync(z);
         return;
     }
 }
@@ -480,29 +510,34 @@ int oxos_zram_store(void *vctx, uint32_t key, const uint8_t page[4096])
         };
         z->same_filled_pages++;
         z->orig_pages++;
+        zram_prof_sync(z);
         return 1;
     }
 
     /* 2. WKdm-P3 v2 compress into struct-owned scratch (0 B kernel stack, fxsave/fxrstor guarded) */
-    zram_fx_enter(z->fx_buf);
-    clen = oxos_wkdm_p3_compress_4k((const uint32_t *)page, (uint8_t *)z->scratch, WKDM_MAX_OUT);
-    zram_fx_leave(z->fx_buf);
+    {
+        uint32_t comp_t0 = oxos_mm_rdtsc32();
+        zram_fx_enter(z->fx_buf);
+        clen = oxos_wkdm_p3_compress_4k((const uint32_t *)page, (uint8_t *)z->scratch, WKDM_MAX_OUT);
+        zram_fx_leave(z->fx_buf);
+        g_oxos_kern_prof.zram_comp_tsc += oxos_mm_rdtsc32() - comp_t0;
+    }
 
     /* 3. Incompressible reject (> 3,072 B): route directly to Z: writeback if available, else skip */
     if (clen == 0u || clen > WKDM_MAX_OUT) {
         z->incomp_rejects++;
-        if (z->disk_w && z->mem_press >= 1u) {
-            if (z->disk_w(slot, page, 4096u, z->io_ctx)) {
-                z->slots[slot] = (zram_slot_t){
-                    key, 0u, 4096u, zram_fnv1a(page, 4096u), ++z->tick,
-                    ZRAM_SLAB_NONE, 0u, ZRAM_ST_ON_ZSWAP_RAW
-                };
-                z->orig_pages++;
-                z->zswap_spills++;
-                z->z_writeback_kb += 4u;
-                return 1;
-            }
+        if (z->mem_press >= 1u && zram_disk_w(z, slot, page, 4096u)) {
+            z->slots[slot] = (zram_slot_t){
+                key, 0u, 4096u, zram_fnv1a(page, 4096u), ++z->tick,
+                ZRAM_SLAB_NONE, 0u, ZRAM_ST_ON_ZSWAP_RAW
+            };
+            z->orig_pages++;
+            z->zswap_spills++;
+            z->z_writeback_kb += 4u;
+            zram_prof_sync(z);
+            return 1;
         }
+        zram_prof_sync(z);
         return 0;
     }
 
@@ -519,6 +554,7 @@ int oxos_zram_store(void *vctx, uint32_t key, const uint8_t page[4096])
         key, 0u, clen, zram_fnv1a(z->scratch, clen), ++z->tick, slab_idx, pos, ZRAM_ST_IN_RAM
     };
     z->orig_pages++;
+    zram_prof_sync(z);
     return 1;
 }
 
@@ -539,7 +575,7 @@ int oxos_zram_load(void *vctx, uint32_t key, uint8_t page[4096])
             return 1;
         }
         if (s->state == ZRAM_ST_ON_ZSWAP_RAW) {
-            if (!z->disk_r || !z->disk_r(i, z->scratch, 4096u, &got, z->io_ctx) || got != 4096u) {
+            if (!zram_disk_r(z, i, z->scratch, 4096u, &got) || got != 4096u) {
                 z->crc_rejects++;
                 return 0;
             }
@@ -553,7 +589,7 @@ int oxos_zram_load(void *vctx, uint32_t key, uint8_t page[4096])
 
         const uint8_t *src;
         if (s->state == ZRAM_ST_ON_ZSWAP) {
-            if (!z->disk_r || !z->disk_r(i, z->scratch, sizeof(z->scratch), &got, z->io_ctx) || got != s->clen) {
+            if (!zram_disk_r(z, i, z->scratch, sizeof(z->scratch), &got) || got != s->clen) {
                 z->crc_rejects++;
                 return 0;
             }
@@ -567,10 +603,14 @@ int oxos_zram_load(void *vctx, uint32_t key, uint8_t page[4096])
             return 0;
         }
         z->decomp_faults_s++;
-        zram_fx_enter(z->fx_buf);
-        int rc = oxos_wkdm_p3_decompress_4k(src, s->clen, (uint32_t *)page);
-        zram_fx_leave(z->fx_buf);
-        return rc == 0;
+        {
+            uint32_t dec_t0 = oxos_mm_rdtsc32();
+            zram_fx_enter(z->fx_buf);
+            int rc = oxos_wkdm_p3_decompress_4k(src, s->clen, (uint32_t *)page);
+            zram_fx_leave(z->fx_buf);
+            g_oxos_kern_prof.zram_decomp_tsc += oxos_mm_rdtsc32() - dec_t0;
+            return rc == 0;
+        }
     }
     return 0;
 }

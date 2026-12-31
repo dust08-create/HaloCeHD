@@ -12,12 +12,17 @@
 #ifdef __cplusplus
 extern "C" {
 #define OXOS_MM_STATIC_ASSERT(cond, msg) static_assert(cond, msg)
+#define OXOS_MM_ALIGNOF(T)               alignof(T)
 #else
 #define OXOS_MM_STATIC_ASSERT(cond, msg) _Static_assert(cond, msg)
+#define OXOS_MM_ALIGNOF(T)               _Alignof(T)
 #endif
 
-#define OXOS_MM_V2_ABI_VER   2u
-#define OXOS_MM_V2_ORDINAL   453u /* 446..452 used (452=oxos_thermal); 453=oxos_mm_v2_api */
+#define OXOS_MM_V2_ABI_VER       2u
+#define OXOS_MM_V2_ORDINAL       453u /* 446..452 used (452=oxos_thermal); 453=oxos_mm_v2_api */
+#define OXOS_KERN_PROF_ABI_VER   1u
+#define OXOS_KP_FL_ZRAM_ON       0x01u /* XCRSWAP in-RAM compression active */
+#define OXOS_KP_FL_ZSWAP_ON      0x02u /* XCRSWAP Z: cold-tail swap active */
 #define OXOS_MM_RESERVE_MAX  (16u * 1024u)
 #define OXOS_MM_REL_CAP_B    (118u * 1024u * 1024u) /* 30,208 pages non-waivable release cap */
 #define OXOS_MM_PRIO_DYNRES  254u
@@ -81,6 +86,30 @@ typedef struct {
     uint32_t dynamic_cap_b;
 } oxos_zram_stats_t;
 
+/* #1411: 64-byte cache-line aligned Ring-0 OXOS kernel & XCRSWAP profiler block
+ * (0 locks, 0 FPU/SSE2, 0 __udivdi3; single-core PIII plain 32-bit loads are atomic). */
+typedef struct __attribute__((aligned(64))) {
+    uint32_t abi_ver;          /* +0x00: OXOS_KERN_PROF_ABI_VER (=1) */
+    uint32_t flags;            /* +0x04: bit0=zram_on, bit1=zswap_on */
+    uint32_t mm_reclaim_tsc;   /* +0x08: cumulative 32-bit rdtsc in direct reclaim */
+    uint32_t reclaim_cnt;      /* +0x0C: direct reclaim invocations */
+    uint32_t zram_comp_tsc;    /* +0x10: WKdm-P3 compress rdtsc */
+    uint32_t zram_decomp_tsc;  /* +0x14: WKdm-P3 decompress rdtsc */
+    uint32_t zram_pages;       /* +0x18: live uncompressed 4 KiB pages stored in XCRSWAP */
+    uint32_t zram_stored_b;    /* +0x1C: live physical compressed bytes in RAM (XCRSWAP) */
+    uint32_t zram_same_filled; /* +0x20: zero/same-filled pages compacted (0 B RAM) */
+    uint32_t zram_incomp_rej;  /* +0x24: incompressible pages rejected */
+    uint32_t zswap_io_tsc;     /* +0x28: Z: swap read/write rdtsc */
+    uint32_t zswap_refaults;   /* +0x2C: refault count -> #1387 PSI guard */
+    uint32_t pf_handler_tsc;   /* +0x30: Ring-0 #PF handler rdtsc */
+    uint32_t pf_cnt;           /* +0x34: Ring-0 #PF count */
+    uint32_t irq_tsc;          /* +0x38: Ring-0 ISR rdtsc (subtracted in src/pf.c) */
+    uint32_t irq_cnt;          /* +0x3C: Ring-0 ISR count */
+} oxos_kern_prof_t;
+
+OXOS_MM_STATIC_ASSERT(sizeof(oxos_kern_prof_t) == 64u, "oxos_kern_prof_t must be 64 B");
+OXOS_MM_STATIC_ASSERT(OXOS_MM_ALIGNOF(oxos_kern_prof_t) == 64u, "oxos_kern_prof_t must be 64 B aligned");
+
 /* Single canonical vtable returned by xk::memory::MmV2GetApi (@453, stdcall 4) */
 typedef struct {
     uint32_t abi_ver;
@@ -99,11 +128,27 @@ typedef struct {
     uint32_t (*disk_fetch)(uint32_t h, uint32_t key, void *dst, uint32_t cap);
     void     (*ledger)(oxos_mm_ledger_t *out);
     void     (*zram_stats)(oxos_zram_stats_t *out);
+    const oxos_kern_prof_t *kern_prof; /* #1411 backwards-safe tail pointer */
 } oxos_mm_v2_api_t;
 
 OXOS_MM_STATIC_ASSERT(MM_CLS_Z_LRU == 0 && MM_CLS_PINNED_DMA == 4, "Optimality ladder order");
 OXOS_MM_STATIC_ASSERT(OXOS_MM_V2_ABI_VER == 2u && OXOS_MM_V2_ORDINAL == 453u, "Ordinal 453 ABI v2");
-OXOS_MM_STATIC_ASSERT(sizeof(oxos_mm_v2_api_t) == 2u * sizeof(uint32_t) + 14u * sizeof(void *), "vtable layout");
+OXOS_MM_STATIC_ASSERT(sizeof(oxos_mm_v2_api_t) == 2u * sizeof(uint32_t) + 15u * sizeof(void *), "vtable layout");
+
+/* Ring-0 mutable counter block (owned by oxos_mm_v2_core.c .bss) + inline rdtsc */
+extern oxos_kern_prof_t g_oxos_kern_prof;
+
+static inline uint32_t oxos_mm_rdtsc32(void)
+{
+#if defined(__i386__) || defined(__x86_64__)
+    uint32_t lo, hi;
+    __asm__ __volatile__("rdtsc" : "=a"(lo), "=d"(hi));
+    (void)hi;
+    return lo;
+#else
+    return 0u;
+#endif
+}
 
 /* Core init & vtable accessor */
 void oxos_mm_v2_init(void *tlsf_pool, uint32_t tlsf_bytes, uint32_t total_phys_b);

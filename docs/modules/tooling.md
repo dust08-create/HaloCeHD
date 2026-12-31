@@ -22,7 +22,7 @@ h7 build stage (#749, S4 of #734, release +0 B). A change under `src/**` selects
 
 The code map is derived and no longer committed. `h7 map [TAG]` writes `builds/codemap/TAG/` (git-ignored); every `h7 build` runs it on its own output (about 1.5 s, a failure only warns). The entry page is `builds/codemap/TAG/index.md`: the build header, one row per module, links to one page per module (what it does, who calls it and whether through an entry point, knobs, every function with address and bytes), plus the symbol table, the call table and the draft-description table (all next to it, h7 help map lists them). The map joins the build's own symbols (`TAG.nm` for the C part, `TAG.map` for the asm labels), the source of the commit the build was made from (read from git, so it matches the xbe, not the checkout; a dirty or unknown commit falls back to the working tree and says so) and the hand-written inputs `docs/modules/modules.json`, `docs/modules/entries.toml` and `docs/codemap/descriptions.tsv`. A missing description prints draft rows (all of them in the draft file) and never blocks. When `builds/TAG.*` is missing and `agent/ftp/default.json` names TAG, the owner's FTP build (`agent/ftp/default.*`) is used. xbx codemap asks the console which build it runs (the tag of `xbx status`), finds or makes that map and prints the entry path; `xbx peek/poke/sym` take their symbols from the same lookup. Not in the map: the buffer inventory (allocation sites) of the old generator, the cards and the flow/figure pages (retired with the stale `docs/codemap/` files in #1407; only `docs/codemap/descriptions.tsv` remains).
 
-`lever`, `reuse` and `reuse_asm` (`tools/h7/check_lever.go`, `check_reuse.go`, over the source index of `srcindex.go`): keys, reasons and baselines `tests/integ_{lever,reuse,reuse_asm}_baseline.txt` as documented in gate.md.
+`reuse` and `reuse_asm` (`check_reuse.go`, over the source index of `srcindex.go`): keys, reasons and baselines as documented in gate.md.
 
 ## scratch: throwaway scripts without orphans (#787 S1, D-proc-238)
 
@@ -93,7 +93,7 @@ The AA evaluator separates colour/linear-luma/depth/edge-mask inputs (`tools/aa_
 ## Open questions
 
 Description semantics and frame-order evidence require review beyond mechanical coverage/freshness checks; hardware transport dependency separation remains incomplete.
-No complete runtime-module manifest gate exists beyond the layer flags of the build and the `owners`, `own` and `lever` checks. The old context tools (`pack`, `ask`, `paint`, `commentdiff`, the map page) are retired (#757); `h7 map` is the code map.
+No complete runtime-module manifest gate exists beyond the layer flags of the build and the `owners` and `own` checks. The old context tools (`pack`, `ask`, `paint`, `commentdiff`, the map page) are retired (#757); `h7 map` is the code map.
 - #217 (merging main conflicted on generated docs/codemap files; tooling only, 0 console bytes, no GPU work): `.gitattributes` marks `docs/codemap/descriptions.tsv` `merge=union` (built in, no git config), so a branch behind main merges without losing a description row. The regenerating `merge_main` is replaced by `h7 merge-check [--apply]` (#757); the generated map is no longer committed.
 
 ## #315 hot-loop profile method (D-proc-108)

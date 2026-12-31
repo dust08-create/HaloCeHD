@@ -1,5 +1,5 @@
 /* gpu_bot.h - #1198 bounded idle-GPU recovery for D3D_BlockOnTime (0x00188384).
- * Included inside src/gov_waits.c (#pragma GCC target("no-sse,no-mmx"), optimize("Os"))
+ * Included inside src/frame_waits.c (#pragma GCC target("no-sse,no-mmx"), optimize("Os"))
  * and compiled standalone by tools/hosttest/gpu_bot_test.go. */
 #ifndef H7_GPU_BOT_H
 #define H7_GPU_BOT_H

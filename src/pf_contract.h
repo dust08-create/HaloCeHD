@@ -8,7 +8,7 @@
  * Contract source: docs/modules/backbone.md S3.3 (`profiling` is the
  * single measurement producer; ingestion narrows to pf_wait_add /
  * pf_gpu_sample, the overlay formatter takes a pf_ov_state_t snapshot
- * instead of reading governor/culler globals, and v0.2 intra-frame
+ * instead of reading culler globals directly, and v0.2 intra-frame
  * consumers read buffer lifetime/HWM samples for `memory` and pass
  * stall/dependency timings for `scheduler`).
  *
@@ -30,6 +30,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include "../oxos/kernel/modules/mm_v2/oxos_mm_v2.h"
 
 /* What a caller waited on, for pf_wait_add ingestion. NONE is the
  * zero value so a cleared sample never claims a wait happened. */
@@ -91,8 +92,8 @@ typedef struct pf_pass_stall_s {
 
 /* Overlay formatter snapshot (backbone.md S3.3): everything
  * pf_ov_build(const pf_ov_state_t *) may read, copied at a safe
- * point so the formatter never reads governor or culler globals
- * directly. headroom_us is signed: negative is over frame budget.
+ * point so the formatter never reads culler globals directly.
+ * headroom_us is signed: negative is over frame budget.
  * frame_id 0 is no frame (before the first close). */
 typedef struct pf_ov_state_s {
 	uint32_t frame_id;      /* closed frame number; 0 = none yet */
@@ -103,7 +104,7 @@ typedef struct pf_ov_state_s {
 	int32_t headroom_us;    /* budget minus frame; may be negative */
 	uint32_t visible_count; /* culler visible count at snapshot */
 	uint32_t culled_count;  /* culler culled count at snapshot */
-	uint16_t gov_level;     /* governor level at snapshot */
+	uint16_t rsv_level;     /* reserved (always 0) */
 	uint8_t flags;          /* opaque snapshot bits, not validated */
 	uint8_t reserved;       /* must be 0 */
 } pf_ov_state_t;
@@ -122,8 +123,8 @@ _Static_assert(offsetof(pf_pass_stall_t, stall_src) == 21,
 	       "pf_pass_stall_t.stall_src offset");
 _Static_assert(offsetof(pf_ov_state_t, headroom_us) == 20,
 	       "pf_ov_state_t.headroom_us offset");
-_Static_assert(offsetof(pf_ov_state_t, gov_level) == 32,
-	       "pf_ov_state_t.gov_level offset");
+_Static_assert(offsetof(pf_ov_state_t, rsv_level) == 32,
+	       "pf_ov_state_t.rsv_level offset");
 
 /* Fail-closed sample validation (backbone.md S5): non-null, a real
  * buffer, enum-free ordering invariants only -- the high-water mark
@@ -192,8 +193,7 @@ static inline int pf_ov_state_valid(const pf_ov_state_t *s)
 
 /* Step 1 (#1390): Live intra-frame elapsed cursor + exact N-1 per-pass
  * breakdown + Queue N+1 CPU submit-lead contract (88 bytes, 4-byte aligned).
- * Written solely by profiling (pf.c) and consumed by Governor v2 checkpoints
- * via pf_intra_snap() and live telemetry/xbx peek. */
+ * Written solely by profiling (pf.c) and consumed via pf_intra_snap() and live telemetry/xbx peek. */
 typedef struct {
 	uint32_t frame_id;
 	uint32_t frame_t0_tsc;
@@ -227,6 +227,97 @@ static inline int32_t pf_calc_n1_lead(uint32_t gpu_n1_end_us, uint32_t cpu_submi
                                       uint32_t q_n1_preempt_us)
 {
 	return (int32_t)(gpu_n1_end_us - cpu_submit_us) + (int32_t)q_n1_preempt_us;
+}
+
+/* #1411: Ring-0 OXOS kernel overhead & XCRSWAP per-frame delta contract.
+ * 100% branchless, pure 32-bit integer arithmetic (0 __udivdi3, 0 float/SSE2). */
+typedef struct {
+	uint32_t mm_us, zram_us, zswap_us, pf_us, irq_us;
+	uint32_t reclaim_d, pf_d, irq_d, refault_d, incomp_d;
+	uint32_t zram_ratio_q8;     /* 256 = 1.0x, 512 = 2.0x */
+	uint8_t  zram_over_budget;  /* 1 if >150 us/frame or ratio < 2.0x when >= 16 pages */
+	uint8_t  reserved[3];
+} pf_kern_delta_t;
+
+_Static_assert(sizeof(pf_kern_delta_t) == 48u, "pf_kern_delta_t must stay 48 bytes");
+
+static inline uintptr_t pf_k_sel_ptr(uintptr_t p, uintptr_t fb, uintptr_t cond)
+{
+	uintptr_t m = (uintptr_t)0 - (uintptr_t)(cond != 0u);
+	return (p & m) | (fb & ~m);
+}
+
+static inline uint32_t pf_k_div_u32(uint32_t num, uint32_t den)
+{
+	uint32_t nz = (uint32_t)(den != 0u);
+	uint32_t safe_d = den | (1u - nz);
+	return (num / safe_d) & (0u - nz);
+}
+
+/* Fixed-point tenths of MiB for XCRSWAP HUD: physical compressed bytes and
+ * effective uncompressed 4 KiB pages (pure 32-bit integer, 0 __udivdi3, 0 float). */
+static inline uint32_t pf_xcrswap_phys_tenths(uint32_t stored_b)
+{
+	return (((stored_b >> 10) * 10u) + 512u) >> 10;
+}
+
+static inline uint32_t pf_xcrswap_eff_tenths(uint32_t pages)
+{
+	return ((pages * 10u) + 128u) >> 8;
+}
+
+static inline void pf_kern_frame_delta_core(const oxos_kern_prof_t *kp,
+                                            oxos_kern_prof_t *prev,
+                                            uint32_t tsc_per_us,
+                                            pf_kern_delta_t *out)
+{
+	static oxos_kern_prof_t s_kp_zero_sink;
+	static pf_kern_delta_t  s_kd_sink;
+	uintptr_t ok = (uintptr_t)(kp != NULL)
+	             & (uintptr_t)(prev != NULL)
+	             & (uintptr_t)(out != NULL);
+	kp   = (const oxos_kern_prof_t *)pf_k_sel_ptr((uintptr_t)kp,   (uintptr_t)&s_kp_zero_sink, ok);
+	prev = (oxos_kern_prof_t *)      pf_k_sel_ptr((uintptr_t)prev, (uintptr_t)&s_kp_zero_sink, ok);
+	out  = (pf_kern_delta_t *)       pf_k_sel_ptr((uintptr_t)out,  (uintptr_t)&s_kd_sink,      ok);
+
+	/* Single-core PIII: plain 32-bit loads are atomic; unsigned wrap is exact. */
+	uint32_t d_mm   = kp->mm_reclaim_tsc  - prev->mm_reclaim_tsc;
+	uint32_t d_zc   = kp->zram_comp_tsc   - prev->zram_comp_tsc;
+	uint32_t d_zd   = kp->zram_decomp_tsc - prev->zram_decomp_tsc;
+	uint32_t d_zsw  = kp->zswap_io_tsc    - prev->zswap_io_tsc;
+	uint32_t d_pf   = kp->pf_handler_tsc  - prev->pf_handler_tsc;
+	uint32_t d_irq  = kp->irq_tsc         - prev->irq_tsc;
+	uint32_t pages  = kp->zram_pages;
+	uint32_t stored = kp->zram_stored_b;
+
+	out->reclaim_d = kp->reclaim_cnt     - prev->reclaim_cnt;
+	out->pf_d      = kp->pf_cnt          - prev->pf_cnt;
+	out->irq_d     = kp->irq_cnt         - prev->irq_cnt;
+	out->refault_d = kp->zswap_refaults  - prev->zswap_refaults;
+	out->incomp_d  = kp->zram_incomp_rej - prev->zram_incomp_rej;
+
+	out->mm_us    = pf_k_div_u32(d_mm, tsc_per_us);
+	out->zram_us  = pf_k_div_u32(d_zc + d_zd, tsc_per_us);
+	out->zswap_us = pf_k_div_u32(d_zsw, tsc_per_us);
+	out->pf_us    = pf_k_div_u32(d_pf, tsc_per_us);
+	out->irq_us   = pf_k_div_u32(d_irq, tsc_per_us);
+
+	/* Overflow-free Q8 ratio = (pages * 4096 * 256) / stored_b (branchless, 0 __udivdi3). */
+	uint32_t big   = (uint32_t)(pages > 4095u);
+	uint32_t sh    = big << 2;
+	uint32_t num_r = pages << (20u - sh);
+	uint32_t den_r = (stored + ((0u - big) & 15u)) >> sh;
+	out->zram_ratio_q8 = pf_k_div_u32(num_r, den_r);
+
+	/* #1295 closed-loop guard: <=150 us/frame CPU & >=2.0x (512 Q8) when >= 16 pages. */
+	uint32_t over_cpu   = (uint32_t)(out->zram_us > 150u);
+	uint32_t over_ratio = (uint32_t)(pages >= 16u) & (uint32_t)(out->zram_ratio_q8 < 512u);
+	out->zram_over_budget = (uint8_t)(over_cpu | over_ratio);
+	out->reserved[0] = 0u;
+	out->reserved[1] = 0u;
+	out->reserved[2] = 0u;
+
+	*prev = *kp;
 }
 
 #endif /* H7_PF_CONTRACT_H */

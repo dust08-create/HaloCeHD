@@ -40,10 +40,11 @@ const testMotionJSON = `"motion_profile":"walk_strafe_pan_v1","motion_phases":["
 
 func TestJudgeHWProof_RuntimePass(t *testing.T) {
 	in := hwProofInput{
-		Paths:    []string{"src/pf_ov.c"},
-		Message:  "Closes #987\nCaller: src/pf_ov.c:pf_ov_draw\nHW-Receipt: receipts/987.json\nVisual-Shot: receipts/987.png\n",
-		HeadSHA:  "662084aa11223344556677889900aabbccddeeff",
-		HeadTree: "deadbeef11223344556677889900aabbccddeeff",
+		Paths:      []string{"src/pf_ov.c"},
+		Message:    "Closes #987\nCaller: src/pf_ov.c:pf_ov_draw\nHW-Receipt: receipts/987.json\nVisual-Shot: receipts/987.png\n",
+		HeadSHA:    "662084aa11223344556677889900aabbccddeeff",
+		HeadTree:   "deadbeef11223344556677889900aabbccddeeff",
+		PlaytestOK: true,
 		ReadFile: memReader(map[string]string{
 			"receipts/987.json": `{"verdict":"PASS","commit":"662084aa","tree":"deadbeef","hit_blocks":["src/pf_ov.c:10"],"missed_blocks":[],` + testMotionJSON + `}`,
 			"receipts/987.png":  "PNG",
@@ -124,13 +125,11 @@ func TestJudgeHWProof_VisualPathRequiresShot(t *testing.T) {
 		"src/gpu_res.c",
 		"src/gpu_hybrid.c",
 		"src/gpu_resolve.c",
-		"src/dyn_res.c",
 		"src/present_pacing.c",
 		"src/asm/20_menu.asm",
 		"src/asm/30_hud.asm",
 		"src/asm/31_menu.asm",
 		"src/asm/32_post.asm",
-		"src/asm/33_res.asm",
 		"src/asm/34_vid.asm",
 		"src/asm/35_ui.asm",
 		"src/asm/36_tex_filter.asm",
@@ -216,6 +215,7 @@ func TestJudgeHWProof_CrashCloseoutRequiresDecodedDumps(t *testing.T) {
 
 	// Valid decoded dump passes.
 	inOK := base
+	inOK.PlaytestOK = true
 	inOK.ReadFile = memReader(map[string]string{
 		"receipts/763.json": `{"verdict":"PASS","commit":"662084aa","coverage":{"rl_fault":1},"assertions":[{"name":"recovered","ok":true}],"crash_dumps":[{"case":"pf_null","file":"crash/pf.bin","decoded":true,"crc_ok":true,"vector":14,"eip":"0x00123456","map_name":"ui"}]}`,
 	})
@@ -236,11 +236,44 @@ func TestJudgeHWProof_ReceiptRejectsTraversal(t *testing.T) {
 	}
 }
 
+func TestJudgeHWProof_PlaytestOK(t *testing.T) {
+	base := hwProofInput{
+		Paths:    []string{"src/pf_ov.c"},
+		Message:  "Closes #1480\nCaller: src/pf_ov.c:pf_ov_draw\nHW-Receipt: receipts/1480.json\nVisual-Shot: receipts/1480.png\n",
+		HeadSHA:  "662084aa11223344556677889900aabbccddeeff",
+		HeadTree: "deadbeef11223344556677889900aabbccddeeff",
+		ReadFile: memReader(map[string]string{
+			"receipts/1480.json": `{"verdict":"PASS","commit":"662084aa","tree":"deadbeef","hit_blocks":["src/pf_ov.c:10"],"missed_blocks":[],` + testMotionJSON + `}`,
+			"receipts/1480.png":  "PNG",
+		}),
+	}
+	if fs := judgeHWProof(base); !hasRule(fs, "hw-proof/playtest-ok") {
+		t.Fatalf("expected playtest-ok failure when missing, got %+v", fs)
+	}
+	okCarry := base
+	okCarry.PlaytestOK = true
+	if fs := judgeHWProof(okCarry); len(fs) != 0 {
+		t.Fatalf("expected pass with verified playtest-ok tree match, got %+v", fs)
+	}
+	mismatch := base
+	mismatch.Paths = []string{"src/pf_ov.c", "tools/hosttest/x_test.go"}
+	mismatch.PlaytestOK = false
+	if fs := judgeHWProof(mismatch); !hasRule(fs, "hw-proof/playtest-ok") {
+		t.Fatalf("expected strict fail-closed on tree mismatch, got %+v", fs)
+	}
+	slice := base
+	slice.Message = "Parent: #1480\nCaller: src/pf_ov.c:pf_ov_draw\nHW-Receipt: receipts/1480.json\nVisual-Shot: receipts/1480.png\n"
+	if fs := judgeHWProof(slice); hasRule(fs, "hw-proof/playtest-ok") {
+		t.Fatalf("expected Parent slice exemption, got %+v", fs)
+	}
+}
+
 func branchCovInput(msg string, paths []string, approvals []string, receipts map[string]string) hwProofInput {
 	return hwProofInput{
 		Paths:          paths,
 		Message:        msg,
 		HeadSHA:        "662084aa11223344556677889900aabbccddeeff",
+		PlaytestOK:     true,
 		OwnerApprovals: approvals,
 		ReadFile:       memReader(receipts),
 	}
@@ -303,6 +336,36 @@ func TestJudgeHWProof_BranchCoverageUncoveredAndWaive(t *testing.T) {
 	fs = judgeHWProof(branchCovInput(branchCovMsg, paths, []string{"branch-waive src/occ_hyb.c:100\nbranch-waive .\\src\\occ_hyb.c:200\n"}, files))
 	if hasRule(fs, "hw-proof/branch-coverage") {
 		t.Fatalf("both blocks waived (slash-normalized), got %+v", fs)
+	}
+}
+
+func TestJudgeHWProof_BranchCoverage95PercentTarget(t *testing.T) {
+	paths := []string{"src/late_sky.c"}
+	makeList := func(prefix string, start, n int) string {
+		parts := make([]string, n)
+		for i := 0; i < n; i++ {
+			parts[i] = xsp(`"%s:%d"`, prefix, start+i)
+		}
+		return strings.Join(parts, ",")
+	}
+	// 19/20 (95.0%) passes.
+	ok95 := `{"verdict":"PASS","commit":"662084aa","hit_blocks":[` + makeList("src/late_sky.c", 1, 19) + `],"missed_blocks":["src/late_sky.c:20"],` + testMotionJSON + `}`
+	if fs := judgeHWProof(branchCovInput(branchCovMsg, paths, nil, map[string]string{"receipts/a.json": ok95})); hasRule(fs, "hw-proof/branch-coverage") {
+		t.Fatalf("19/20 (95.0%%) must pass, got %+v", fs)
+	}
+	// 18/20 (90.0%) fails.
+	fail90 := `{"verdict":"PASS","commit":"662084aa","hit_blocks":[` + makeList("src/late_sky.c", 1, 18) + `],"missed_blocks":["src/late_sky.c:19","src/late_sky.c:20"],` + testMotionJSON + `}`
+	if fs := judgeHWProof(branchCovInput(branchCovMsg, paths, nil, map[string]string{"receipts/a.json": fail90})); !hasRule(fs, "hw-proof/branch-coverage") {
+		t.Fatalf("18/20 (90.0%%) must fail, got %+v", fs)
+	}
+	// 113/119 (94.96% -> 95.0% rounded to 0.1%) passes; 112/119 (94.1%) fails.
+	ok113 := `{"verdict":"PASS","commit":"662084aa","hit_blocks":[` + makeList("src/late_sky.c", 1, 113) + `],"missed_blocks":[` + makeList("src/late_sky.c", 200, 6) + `],` + testMotionJSON + `}`
+	if fs := judgeHWProof(branchCovInput(branchCovMsg, paths, nil, map[string]string{"receipts/a.json": ok113})); hasRule(fs, "hw-proof/branch-coverage") {
+		t.Fatalf("113/119 (95.0%% rounded) must pass, got %+v", fs)
+	}
+	fail112 := `{"verdict":"PASS","commit":"662084aa","hit_blocks":[` + makeList("src/late_sky.c", 1, 112) + `],"missed_blocks":[` + makeList("src/late_sky.c", 200, 7) + `],` + testMotionJSON + `}`
+	if fs := judgeHWProof(branchCovInput(branchCovMsg, paths, nil, map[string]string{"receipts/a.json": fail112})); !hasRule(fs, "hw-proof/branch-coverage") {
+		t.Fatalf("112/119 (94.1%%) must fail, got %+v", fs)
 	}
 }
 

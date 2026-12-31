@@ -159,8 +159,7 @@ GO_COPY     equ GO_DEFER | GO_RS | GO_PS | GO_VS | GO_TEX     ; D3D's AA-copy pr
 
 ; ############################################################################
 
-; resolution mode indices used by the menu (20) and the mode table (30)
-%define DYN_MODE 6                ; DYNAMIC RESOLUTION row of res_modes
+; resolution mode index used by the menu (20) and the mode table (30)
 %define RES_BOOT_MODE 3           ; 720P
 
 ; task 215: the owner's shadow-batch pad switch + label (src/shd_batch.c shb_tick): OWNER-TEST builds only (review t215 F6: h7 build

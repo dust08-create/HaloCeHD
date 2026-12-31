@@ -3,12 +3,11 @@ package hosttest
 import (
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 )
 
-// #1225: static invariant tests for watertight profiler accounting and per-knob governor metering.
+// #1225: static invariant tests for watertight profiler accounting.
 func TestWatertightProfilerInvariants(t *testing.T) {
 	root := filepath.Join("..", "..")
 	read := func(rel string) string {
@@ -25,64 +24,55 @@ func TestWatertightProfilerInvariants(t *testing.T) {
 	if !strings.Contains(img, "rel32\t0x0604DB:0x063460:OCC_ld_flare") {
 		t.Fatalf("image.tsv missing OCC_ld_flare rel32 hook at 0x0604DB:0x063460")
 	}
-	waits := read("src/gov_waits.c")
+	waits := read("src/frame_waits.c")
 	if !strings.Contains(waits, "ld_flare:") || !strings.Contains(waits, "if (k <= WL_FLARE)") || !strings.Contains(waits, "PF_ADD(FLARE_WAIT, book);") || !strings.Contains(waits, "nested = g_ld_gpu - wl_g0;") || !strings.Contains(waits, "g_gw_gpu += book;") {
-		t.Fatalf("gov_waits.c must hook ld_flare and book WL_FLARE (net of nested GPU waits) into g_gw_gpu and PF_ADD(FLARE_WAIT, book)")
+		t.Fatalf("frame_waits.c must hook ld_flare and book WL_FLARE (net of nested GPU waits) into g_gw_gpu and PF_ADD(FLARE_WAIT, book)")
 	}
 
-	// 2. PQ_GPU_MIRR registered in pf_q.h, populated in gpu_markers.c, and averaged in pf.c.
+	// 2. PQ_GPU_MIRR & PQ_SHD_GPU registered in pf_q.h, populated in gpu_markers.c, and averaged in pf.c.
 	pfq := read("src/pf_q.h")
-	if !strings.Contains(pfq, "X(GPU_MIRR,") {
-		t.Fatalf("pf_q.h missing GPU_MIRR row")
+	if !strings.Contains(pfq, "X(GPU_MIRR,") || !strings.Contains(pfq, "X(SHD_GPU,") {
+		t.Fatalf("pf_q.h missing GPU_MIRR or SHD_GPU row")
 	}
 	gm := read("src/gpu_markers.c")
-	if !strings.Contains(gm, "pf_ps[PQ_GPU_MIRR] += gov_prewin_us;") || !strings.Contains(gm, "pf_pn[PQ_GPU_MIRR]++;") {
+	if !strings.Contains(gm, "pf_ps[PQ_GPU_MIRR] += pf_prewin_us;") || !strings.Contains(gm, "pf_pn[PQ_GPU_MIRR]++;") {
 		t.Fatalf("gpu_markers.c missing PQ_GPU_MIRR accumulation")
 	}
+	if !strings.Contains(gm, "pf_ps[PQ_SHD_GPU] += osh_gpu_us;") || !strings.Contains(gm, "pf_pn[PQ_SHD_GPU]++;") {
+		t.Fatalf("gpu_markers.c missing PQ_SHD_GPU accumulation")
+	}
 	pf := read("src/pf.c")
-	if !strings.Contains(pf, "pf_close_row(PQ_FLARE_WAIT, k);") || !strings.Contains(pf, "pf_mean[PQ_GPU_MIRR]") {
-		t.Fatalf("pf.c missing per-frame PQ_FLARE_WAIT close or PQ_GPU_MIRR window mean")
+	if !strings.Contains(pf, "pf_close_row(PQ_FLARE_WAIT, k);") || !strings.Contains(pf, "pf_mean[PQ_GPU_MIRR]") || !strings.Contains(pf, "pf_mean[PQ_SHD_GPU]") {
+		t.Fatalf("pf.c missing per-frame PQ_FLARE_WAIT close or PQ_GPU_MIRR / PQ_SHD_GPU window mean")
 	}
 
-	// 3. Detailed overlay: IDLE = PACE + VBL only (no FLARE_WAIT), WAIT GPU shows (FLARE ...), L3 shows LIT(LGT/SHD/ENVM/DEC), MIRR, CULL, TFILT, STARVE phase.
+	// 3. Detailed overlay: IDLE = PACE + VBL only (no FLARE_WAIT), WAIT GPU shows (FLARE ...), L3 shows 1:1 CLR/SKY/PREP/OBJ/BSP1/FLR/SHD/LIT(...)/WLDN(...)/MIRR/FX(...)/POST(...)/HUD/PRES/CULL/TFILT, STARVE phase.
 	ov := read("src/pf_ov.c")
 	if strings.Contains(ov, "OV_W(PACE_WAIT) + OV_W(VBL_WAIT) + OV_W(FLARE_WAIT)") {
 		t.Fatalf("pf_ov.c still folds FLARE_WAIT into IDLE")
 	}
 	for _, want := range []string{
 		`ov_lab(d, " (FLARE ", OV_W(FLARE_WAIT))`,
-		`pf_put(d, " (LGT ")`,
-		`pf_put(d, " FLR ")`,
-		`pf_put(d, " DIFF ")`,
-		`pf_put(d, " DEC ")`,
-		`pf_put(d, " (MIRR ")`,
+		`ov_ph(d, a, " CLR ", 0, 1)`,
+		`ov_ph(d, a, " SKY ", 1, 1)`,
+		`ov_ph(d, a, " PREP ", 2, 1)`,
+		`ov_ph(d, a, " BSP1 ", 4, 1)`,
+		`ov_ph(d, a, " FLR ", 5, 1)`,
+		`ov_ph(d, a, " SHD ", PF_GPH_OSH, 1)`,
+		`ov_ph(d, a, " LIT ", 6, 5)`,
+		`ov_ph(d, a, " WLDN ", 11, 6)`,
+		`pf_put(d, " MIRR ")`,
+		`ov_ph(d, a, " FX ", 17, 5)`,
+		`pf_put(d, " POST ")`,
+		`pf_put(d, " (SUN ")`,
+		`pf_put(d, " GEAA ")`,
+		`pf_put(d, " SCOPE ")`,
 		`pf_put(d, " CULL ")`,
 		`pf_put(d, " TFILT ")`,
 		`ov_starve_tag(d)`,
 	} {
 		if !strings.Contains(ov, want) {
 			t.Fatalf("pf_ov.c missing expected detailed stat formatter piece: %s", want)
-		}
-	}
-
-	// 4. Every governor knob in lr_tab must have a non-empty CPU and/or GPU meter matching its cost bits,
-	//    and lr_own must consume both pf_wph_cpu (CPU phase fallback) and lr_tab[id].q_gpu (isolated GPU meter).
-	gov := read("src/gov.c")
-	if !strings.Contains(gov, "s += pf_wph_cpu[i];") || !strings.Contains(gov, "qg = lr_tab[id].q_gpu;") || !strings.Contains(gov, "s = pf_mean[qg];") || !strings.Contains(gov, "lr_own_ok(") {
-		t.Fatalf("gov.c lr_own / lr_own_ok missing pf_wph_cpu CPU metering, q_gpu GPU metering, or freshness gate")
-	}
-	reRow := regexp.MustCompile(`\{\s*LR_F\w+,\s*[^,]+,\s*([^,]+),\s*[^,]+,\s*[^,]+,\s*(PQ_\w+),\s*(PQ_\w+),\s*0,\s*([^}]+)\}`)
-	rows := reRow.FindAllStringSubmatch(gov, -1)
-	if len(rows) < 12 {
-		t.Fatalf("expected 12 lr_tab rows in src/gov.c, parsed %d", len(rows))
-	}
-	for idx, m := range rows {
-		cost, qCPU, qGPU, ph := strings.TrimSpace(m[1]), strings.TrimSpace(m[2]), strings.TrimSpace(m[3]), strings.TrimSpace(m[4])
-		if strings.Contains(cost, "LR_CPU") && qCPU == "PQ_NONE" && ph == "0" {
-			t.Errorf("lr_tab[%d] has LR_CPU cost but neither q nor ph meter", idx)
-		}
-		if strings.Contains(cost, "LR_GPU") && qGPU == "PQ_NONE" && ph == "0" {
-			t.Errorf("lr_tab[%d] has LR_GPU cost but neither q_gpu nor ph meter", idx)
 		}
 	}
 }

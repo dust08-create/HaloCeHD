@@ -1,6 +1,11 @@
-; Colour clear & PERF OPTS hotkey trampolines (#592, D-arch-157/167).
-; Active logic lives in C (src/clear_hotkey.c: clr_hook_c / popts_hotkey_pad).
+; Colour clear & hotkey trampolines (#592, D-arch-157/167).
+; Active logic lives in C (src/clear_hotkey.c: clr_hook_c / ab_hotkey_pad).
 ; ---------------------------------------------------------------------------
+g_wb_flag    equ OCC_g_wb_flag
+g_clr_n      equ OCC_g_clr_n
+g_clr_skip   equ OCC_g_clr_skip
+g_clr_last_n equ OCC_g_clr_last_n
+g_clr_last_s equ OCC_g_clr_last_s
 clr_hook:
     mov     eax, 0xF3
     test    di, di
@@ -14,20 +19,9 @@ clr_hook:
     pop     ecx
 .r: ret
 
-; Pure trampoline (NO_OP_TRAMPOLINE candidate for #1072):
-clr_fix:
-    cmp     dword [OCC_gown_clr_pend], 0
-    je      .x
+ab_hotkey:
     pushad
-    call    occ_xsave
-    call    OCC_gown_clrfix
-    call    occ_xrest
-    popad
-.x: ret
-
-popts_hotkey:
-    pushad
-    call    OCC_gov_glue_stats_tier
+    call    OCC_pf_stats_tier
     call    OCC_occ_on_tick
 %ifdef PLAYTEST
 %ifndef SHB_DEV
@@ -42,7 +36,7 @@ popts_hotkey:
     push    ab_slots
     push    edx
     push    eax
-    call    OCC_popts_hotkey_pad              ; integer only: returns 0/1/2
+    call    OCC_ab_hotkey_pad                 ; integer only: returns 0/1/2
     add     esp, 12
     pop     ecx
     cmp     eax, 2
@@ -56,7 +50,7 @@ popts_hotkey:
 .ov:call    occ_xsave
     call    OCC_pf_ov_cycle
     call    occ_xrest
-    call    OCC_gov_glue_stats_tier
+    call    OCC_pf_stats_tier
 .x: popad
     ret
 ; ---------------------------------------------------------------------------

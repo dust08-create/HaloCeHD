@@ -50,8 +50,6 @@
     "src/res_modes.c",
     "src/asm/32_res_switch.asm",
     "src/res_switch.c",
-    "src/asm/33_dyn_res.asm",
-    "src/dyn_res.c",
     "src/asm/34_msaa_resolve.asm",
     "src/asm/35_hybrid_480w.asm",
     "src/asm/36_tex_filter.asm",
@@ -74,24 +72,13 @@
     "src/dev/dv_mem.c",
     "src/gpu_arena.c"
   ],
-  "governor": [
-    "src/gov.h",
-    "src/gov_v2.h",
-    "src/gov_v2.c",
-    "src/impact.h",
-    "src/gov_contract.h",
-    "src/gov_lookahead.h",
-    "src/gov.c",
-    "src/gov_waits.c",
-    "src/gpu_bot.h",
-    "src/playtest/pt_rate.c",
-    "src/asm/42_gov_glue_ab.asm"
-  ],
   "frame": [
     "src/tick.c",
     "src/interp.c",
     "src/fctx.c",
     "src/fctx.h",
+    "src/frame_waits.c",
+    "src/gpu_bot.h",
     "src/asm/31_present_pacing.asm",
     "src/present_pacing.c"
   ],

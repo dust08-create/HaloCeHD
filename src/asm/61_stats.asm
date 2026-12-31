@@ -59,8 +59,8 @@ stats_build:
     ret
 .src:
     dd st_lv, set_pstats, st_text, st_fps10, st_tears, st_ip, st_mmstats, g_res_W, g_res_H, g_cur_ms, g_res_cur
-    dd g_dyn_H, g_dyn_maxH, g_dyn_changes, g_gt_frames, g_tsc_per_us, set_vsync, g_cur_physW
-    dd g_popts_on, g_lsc_last_n, g_lsc_last_c, g_lsc_last_k, g_lgt_last_t, g_lgt_last_us, g_lgt_last_m, g_lgt_last_n
+    dd g_gt_frames, g_tsc_per_us, set_vsync, g_cur_physW
+    dd g_lsc_last_n, g_lsc_last_c, g_lsc_last_k, g_lgt_last_t, g_lgt_last_us, g_lgt_last_m, g_lgt_last_n
     dd g_occ_on, g_oc_n, g_oc_sum, ab_slots, g_ip_en, g_ld_gpu, OCC_pf_s_vbl, g_ld_frame, g_ld_n, g_st_x1, s_st_bld, st_wbuf
 %ifdef DEVFLAV
     dd ld_dev_prev
@@ -260,23 +260,23 @@ st_font:      dd -1
 st_color:     dd 1.0, 1.0, 1.0, 0.2       ; a, r, g, b (yellow)
 st_bounds:    dw 6, 8, 40, 632            ; y0, x0, y1, x1 (UI space)
 st_cap_bounds: dw 220, 120, 260, 632      ; capture prompt
-st_cap_bounds_w: dw 293, 303, 347, 985    ; same, 1138x640 layout
+st_cap_bounds_w: dw 333, 374, 387, 1056   ; same, 1280x720 layout
 %ifdef PLAYTEST
 st_color_red:      dd 1.0, 1.0, 0.12, 0.12 ; #1367: bright red 64MB SIM OOM alert
 st_crash_bounds:   dw 216, 40, 264, 600   ; #987 PR 3c: dead-center 4:3 (640x480)
-st_crash_bounds_w: dw 296, 169, 344, 969  ; same, 1138x640 widescreen layout
+st_crash_bounds_w: dw 336, 240, 384, 1040 ; same, 1280x720 widescreen layout
 %ifndef SHB_DEV
 st_ab_bounds:      dw 428, 100, 450, 632  ; #1382: live BACK+D-Pad L/R A/B cycle badge
-st_ab_bounds_w:    dw 580, 200, 606, 985  ; same, 1138x640 widescreen layout
+st_ab_bounds_w:    dw 652, 240, 678, 1080 ; same, 1280x720 widescreen layout
 %endif
 %elifdef DEVFLAV
 st_color_red:      dd 1.0, 1.0, 0.12, 0.12 ; #1367: bright red 64MB SIM OOM alert
 st_crash_bounds:   dw 216, 40, 264, 600   ; #987 PR 3c: dead-center 4:3 (640x480)
-st_crash_bounds_w: dw 296, 169, 344, 969  ; same, 1138x640 widescreen layout
+st_crash_bounds_w: dw 336, 240, 384, 1040 ; same, 1280x720 widescreen layout
 %endif
 %ifdef SHB_DEV
 st_shb_bounds:   dw 428, 150, 450, 632    ; task 215: the shadow-batch switch label (bottom, right of the motion sensor; 210d's slot)
-st_shb_bounds_w: dw 580, 240, 606, 985    ; same, 1138x640 layout
+st_shb_bounds_w: dw 652, 280, 678, 1080   ; same, 1280x720 layout
 %endif
 ST_LINE_H     equ 15
 g_st_x1:      dd 632                      ; overlay right edge (dbg_overlay_late)
@@ -292,7 +292,7 @@ OV_TEXT_N     equ 2048
 ; #843 S2 + #889: virtual-only BSS at the top of .cave: no emitted bytes, so asm_end (and
 ; xbe/release/bytes) drops by ASM_BSS_SIZE, and the XBE loader zero-fills [RawSize, VirtualSize) at boot.
 ; $$ is the cave org. The C module must end at or below asm_bss_start (the #843 spec 3.4 build check).
-ASM_BSS_SIZE  equ 80 + 4*OV_TEXT_N + 4096 + 9*GM_N*4 + (32 + 24 + 72 + (LSC_MK+1)*4 + 64 + 68)*4 + 8 + 16384 + 8192
+ASM_BSS_SIZE  equ 80 + 4*OV_TEXT_N + 4096 + 9*GM_N*4 + 32*4 + 8 + 16384 + 8192
 asm_bss_start equ $$ + CAVE_SIZE - ASM_BSS_SIZE
 asm_bss_end   equ $$ + CAVE_SIZE
 st_frames     equ asm_bss_start                 ; stats state, zero-filled at boot (80 B: 9 dwords, st_mmstats, st_lbounds)
@@ -309,14 +309,7 @@ st_lbounds    equ st_mmstats + 36               ; current overlay line (4 words)
 vc_s_buf      equ asm_bss_start + 80            ; occ_draw.c: 512*8 floats (16384 B, 16-byte aligned)
 htab_buf      equ vc_s_buf + 16384              ; occ_level.c: 4096 u16 (8192 B)
 occ_xmm       equ htab_buf + 8192               ; 45_occ_glue: 32 dwords (16-byte aligned)
-lsc_xmm       equ occ_xmm + 32*4                ; 45_occ_glue: 24 dwords
-lsc_cvt       equ lsc_xmm + 24*4                ; 45_occ_glue: 17*4 dwords
-lsc_mb        equ lsc_cvt + 17*4*4              ; 45_occ_glue: (LSC_MK+1)*4 dwords
-lsc_mrect     equ lsc_mb + (LSC_MK+1)*4*4       ; 45_occ_glue: 8*4 dwords
-lsc_sbuf      equ lsc_mrect + 8*4*4             ; 45_occ_glue: 8*4 dwords
-lsc_pa        equ lsc_sbuf + 8*4*4              ; 45_occ_glue: 12*3 dwords
-lsc_pb        equ lsc_pa + 12*3*4               ; 45_occ_glue: 12*3 dwords
-g_gm_tsc      equ lsc_pb + 12*3*4               ; 49_gpu_markers: 3*GM_N dwords
+g_gm_tsc      equ occ_xmm + 32*4                ; 49_gpu_markers: 3*GM_N dwords
 gt_tsa        equ g_gm_tsc + 3*GM_N*4           ; 49_gpu_markers: GM_N dwords
 gt_tsc        equ gt_tsa + GM_N*4               ; 49_gpu_markers: GM_N dwords
 gt_wts        equ gt_tsc + GM_N*4               ; 49_gpu_markers: GM_N dwords

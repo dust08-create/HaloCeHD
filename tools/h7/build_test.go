@@ -114,7 +114,6 @@ func TestRecipeRefusesUnknownSwitchNames(t *testing.T) {
 	for _, c := range []struct{ file, from, to string }{
 		{"flavours.tsv", "\t--playtest\t", "\t--playtst\t"},
 		{"variants.tsv", "\t--owner-test\t", "\t--ownertest\t"},
-		{"variants.tsv", "\tH720_RATE\t", "\tH720_RATES\t"},
 	} {
 		dir := t.TempDir()
 		for _, n := range []string{"flavours", "image", "cflags", "sources", "variants", "memory"} {
@@ -182,15 +181,6 @@ func TestTagRules(t *testing.T) {
 	if _, err := resolve(&buildArgs{opt: "O4", optSet: true}, r, "/x", "", "t1"); err == nil || !strings.Contains(err.Error(), "unsupported optimization O4") {
 		t.Errorf("O4: %v", err)
 	}
-	if _, err := resolve(&buildArgs{rate: "zz", ownerTest: true, playtest: true}, r, "/x", "", "t1o"); err == nil {
-		t.Errorf("a bad lever is accepted")
-	}
-	if _, err := resolve(&buildArgs{rate: "ip"}, r, "/x", "", "t1"); err == nil || !strings.Contains(err.Error(), "owner-test") {
-		t.Errorf("a rating build needs owner-test playtest: %v", err)
-	}
-	// a rating build's defines and asm text (variants.tsv, #330)
-	sp, err = resolve(&buildArgs{rate: "ip", ownerTest: true}, r, "/x", "playtest", "t1op")
-	errIf(t, err != nil || !slices.Contains(sp.defines, "RATE_LEV=6") || !strings.Contains(sp.asm, "%define IP_EN_SRC OCC_rate_ip_en\n") || strings.Contains(sp.asm, "g_ip_en"), "rate: %v %v %q", err, sp.defines, sp.asm)
 	// the --all tags
 	pt := &r.Flavours[1]
 	if got := r.flavourTag("t1", pt, true, false, false); got != "t1op" {

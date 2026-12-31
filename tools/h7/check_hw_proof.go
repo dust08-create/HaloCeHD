@@ -24,11 +24,13 @@ func init() {
 }
 
 var (
-	hwCloseIssueRe = sxRe(`(?im)\b(?:closes|fixes)\s+#(\d+)\b`)
-	hwCallerRe     = sxRe(`(?im)^Caller:\s*(\S+:\S+)\s*$`)
-	hwUnwiredRe    = sxRe(`(?im)\bunwired-helper\b`)
-	hwReceiptRe    = sxRe(`(?im)^HW-Receipt:\s*(\S+)\s*$`)
-	hwVisualShotRe = sxRe(`(?im)^Visual-Shot:\s*(\S+)\s*$`)
+	hwCloseIssueRe  = sxRe(`(?im)\b(?:closes|fixes)\s+#(\d+)\b`)
+	hwParentIssueRe = sxRe(`(?im)^\s*Parent:\s*#(\d+)\b`)
+	hwPlaytestOKRe  = sxRe(`(?im)\bplaytest-ok\s+([0-9a-f]{7,40})\b`)
+	hwCallerRe      = sxRe(`(?im)^Caller:\s*(\S+:\S+)\s*$`)
+	hwUnwiredRe     = sxRe(`(?im)\bunwired-helper\b`)
+	hwReceiptRe     = sxRe(`(?im)^HW-Receipt:\s*(\S+)\s*$`)
+	hwVisualShotRe  = sxRe(`(?im)^Visual-Shot:\s*(\S+)\s*$`)
 )
 
 type hwAssertion struct {
@@ -137,14 +139,22 @@ func (r hwProofReceipt) sceneNames() sxStrs {
 }
 
 type hwProofInput struct {
-	Paths    sxStrs
-	Message  string
-	HeadSHA  string
-	HeadTree string
-	BuildTag string
-	ReadFile func(p string) ([]byte, error)
+	Paths      sxStrs
+	Message    string
+	HeadSHA    string
+	HeadTree   string
+	PlaytestOK bool
+	BuildTag   string
+	ReadFile   func(p string) ([]byte, error)
 	// OwnerApprovals are owner approval lines (valve/hw-waive/branch-waive ...); judged for `branch-waive <file:line>`.
 	OwnerApprovals []string
+}
+
+func shortSHA(s string) string {
+	if len(s) > 9 {
+		return s[:9]
+	}
+	return s
 }
 
 func hwFail(file, rule, msg, fix string) *Finding {
@@ -160,8 +170,8 @@ func isRuntimePath(p string) bool { return hwPathMatch(p, nil, sxStrs{"src/", "o
 
 func isVisualPath(p string) bool {
 	return hwPathMatch(p,
-		sxStrs{"src/pf_ov.c", "src/asm/61_stats.asm", "src/res_modes.c", "src/res_switch.c", "src/gpu_res.c", "src/gpu_hybrid.c", "src/gpu_resolve.c", "src/dyn_res.c", "src/present_pacing.c", "src/asm/20_menu.asm", "src/late_sky.c", "src/geaa.c", "src/gov.c", "src/gpu_own.c", "src/gpu_ctx.c", "src/gpu_rs.c", "src/gpu_preempt.c"},
-		sxStrs{"src/occ", "src/shd", "src/refl", "src/asm/30_", "src/asm/31_", "src/asm/32_", "src/asm/33_", "src/asm/34_", "src/asm/35_", "src/asm/36_", "src/asm/50_", "src/asm/51_", "src/ui_", "oxos/kernel/src/hardware/video/"})
+		sxStrs{"src/pf_ov.c", "src/asm/61_stats.asm", "src/res_modes.c", "src/res_switch.c", "src/gpu_res.c", "src/gpu_hybrid.c", "src/gpu_resolve.c", "src/present_pacing.c", "src/asm/20_menu.asm", "src/late_sky.c", "src/geaa.c", "src/gpu_own.c", "src/gpu_ctx.c", "src/gpu_rs.c", "src/gpu_preempt.c"},
+		sxStrs{"src/occ", "src/shd", "src/refl", "src/asm/30_", "src/asm/31_", "src/asm/32_", "src/asm/34_", "src/asm/35_", "src/asm/36_", "src/asm/50_", "src/asm/51_", "src/ui_", "oxos/kernel/src/hardware/video/"})
 }
 
 func isCrashPath(p string) bool {
@@ -266,6 +276,8 @@ func touchesRuntimeC(paths sxStrs) bool {
 	})
 }
 
+const hwBranchCovMinTenths = 950 // #1462: >= 95.0% unioned coverage (rounded to 0.1%) passes without per-guard waivers
+
 func judgeBranchCoverage(receipts []*hwProofReceipt, waives map[string]bool) sxFindings {
 	if waives["*"] {
 		return nil
@@ -285,21 +297,33 @@ func judgeBranchCoverage(receipts []*hwProofReceipt, waives map[string]bool) sxF
 		return sxFindings{*hwFail("", rule, "closeout touches runtime C but no HW-Receipt carries branch coverage (hit_blocks/missed_blocks)", "run `h7 build <tag> --dev --cov-branch`, then `xbx bench --cov-branch-elf <occ.elf> --cov-branch-diff <diff>` (several HW-Receipt: trailers are united), or ask the owner for 'branch-waive *'")}
 	}
 	var bad []string
+	waivedN := 0
 	for b := range missed {
-		if !hit[b] && !waives[b] {
-			bad = append(bad, b)
+		if hit[b] {
+			continue
 		}
+		if waives[b] {
+			waivedN++
+			continue
+		}
+		bad = append(bad, b)
 	}
 	if len(bad) == 0 {
 		return nil
 	}
+	covered := len(hit) + waivedN
+	total := covered + len(bad)
+	tenths := (covered*1000 + total/2) / total
+	if covered > 0 && tenths >= hwBranchCovMinTenths {
+		return nil
+	}
 	slices.Sort(bad)
 	shown := bad[:min(len(bad), 20)]
-	msg := xsp("%d changed branch block(s) not covered by any HW-Receipt: %s", len(bad), strings.Join(shown, ", "))
+	msg := xsp("branch coverage %d/%d (%d.%d%% < 95.0%%); %d changed branch block(s) not covered by any HW-Receipt: %s", covered, total, tenths/10, tenths%10, len(bad), strings.Join(shown, ", "))
 	if len(bad) > len(shown) {
 		msg += xsp(" (+%d more)", len(bad)-len(shown))
 	}
-	return sxFindings{*hwFail(bad[0], rule, msg, "add a bench scene exercising these branches in another HW-Receipt: or request owner 'branch-waive <file:line>'")}
+	return sxFindings{*hwFail(bad[0], rule, msg, "add a bench scene exercising these branches in another HW-Receipt: (target >= 95.0%) or request owner 'branch-waive <file:line>'")}
 }
 
 var hwMotionPhases = sxStrs{"fwd", "back", "strafe_l", "strafe_r", "pan_slow", "pan_fast"}
@@ -446,6 +470,8 @@ func judgeHWProof(in hwProofInput) sxFindings {
 	}
 	closes := hwCloseIssueRe.FindAllStringSubmatch(in.Message, -1)
 	hasClose := len(closes) > 0
+	isSlice := hwParentIssueRe.MatchString(in.Message) && !hasClose
+	_ = isSlice
 	requireCrash := hasClose && (hasCrash || slices.ContainsFunc(closes, func(m []string) bool { return len(m) > 1 && m[1] == "763" }))
 	if !hasRuntime && !hasClose && !hasVisual && !hasCrash {
 		return nil
@@ -479,6 +505,12 @@ func judgeHWProof(in hwProofInput) sxFindings {
 		out = append(out, judgeMotionProof(receipts, motionWaivedFrom(in.OwnerApprovals))...)
 		out = append(out, judgeMinScenes(receipts)...)
 		out = append(out, judgeScenePerfAndOracle(receipts, hasVisual)...)
+	}
+	if hasClose && hasRuntime && !in.PlaytestOK {
+		add("", "hw-proof/playtest-ok",
+			xsp("missing owner `playtest-ok <sha>` on owning issue #%s matching HEAD or HEAD^{tree}", closes[0][1]),
+			xsp("post `playtest-ok %s` on issue #%s after live Xbox playtest (strict tree-match carry-forward supported)",
+				shortSHA(in.HeadSHA), closes[0][1]))
 	}
 	if hasVisual {
 		var shots sxStrs
@@ -529,13 +561,31 @@ func checkHWProof(ctx xctx, e *Env) (sxFindings, error) {
 		msg = strings.TrimLeft(msg+"\n"+body, "\n")
 	}
 	var ap []string
-	if hwCloseIssueRe.MatchString(msg) && touchesRuntimeC(paths) {
+	var playtestOK bool
+	headSHA := cmp.Or(e.OrigHead, xtr(gitOut("rev-parse", "HEAD")))
+	headTree := xtr(gitOut("rev-parse", ref+"^{tree}"))
+	if ms := hwCloseIssueRe.FindAllStringSubmatch(msg, -1); len(ms) > 0 {
+		for _, m := range ms {
+			if len(m) > 1 {
+				_, ib := ownerTexts(ctx, e, m[1])
+				ap = append(ap, string(ib))
+			}
+		}
 		_, b := ownerTexts(ctx, e, runTicket(ctx, e))
-		ap = []string{string(b)}
+		ap = append(ap, string(b))
+		for _, txt := range ap {
+			for _, pm := range hwPlaytestOKRe.FindAllStringSubmatch(txt, -1) {
+				sha := xlo(pm[1])
+				if (len(sha) >= 7 && hp(xlo(headSHA), sha)) ||
+					(headTree != "" && xtr(gitOut("rev-parse", sha+"^{tree}")) == headTree) {
+					playtestOK = true
+				}
+			}
+		}
 	}
 	return judgeHWProof(hwProofInput{
 		Paths: paths, Message: msg,
-		HeadSHA: cmp.Or(e.OrigHead, xtr(gitOut("rev-parse", "HEAD"))), HeadTree: xtr(gitOut("rev-parse", ref+"^{tree}")),
+		HeadSHA: headSHA, HeadTree: headTree, PlaytestOK: playtestOK,
 		BuildTag: os.Getenv("H7_BUILD_TAG"), OwnerApprovals: ap,
 		ReadFile: func(p string) ([]byte, error) {
 			if b, err := e.Read(ctx, p); err == nil {

@@ -2,11 +2,11 @@
  * lists every other site; the frozen asm files are on its asm-only list until their C migration, D-arch-93 q1).
  *
  * Feature code places one-line SITE MACROS and never touches a counter: PF_SPAN / PF_T0 + PF_T1 / PF_SWITCH / PF_THUNK / PF_ADD / PF_COUNT / PF_LEAF / PF_REGION.
- * A quantity is one row of src/pf_q.h (id, tier, kind, parent, lever) and has ONE value, pf_cyc[q] (cycles), turned into us by pf_to_us (ONE measured rate,
+ * A quantity is one row of src/pf_q.h (id, tier, kind, parent) and has ONE value, pf_cyc[q] (cycles), turned into us by pf_to_us (ONE measured rate,
  * D-arch-94: no 733 MHz literal). TIERS are compile-time: PFT_REL (every flavour), PFT_PLAY (playtest and up), PFT_DEV (the dev flavour).
  * A site whose quantity tier is above the build level is a constant-false branch (nothing emitted at -O1 and up; release bytes are gate-checked +0).
  * S0 (#326) skeleton: the macros and the storage declarations. S1 (#327): src/pf.c (the old fa.c) defines the storage (pf_cyc, pf_cnt, pf_tsc_us; pf_cur / pf_tcur: the first PF_REGION user)
- * and the frame close; the thunks, the governor scope and the stats line use it. Include after the u8 / u32 typedefs. */
+ * and the frame close; the thunks and the stats line use it. Include after the u8 / u32 typedefs. */
 #ifndef H720_PF_H
 #define H720_PF_H
 
@@ -61,7 +61,7 @@ extern u32 pf_cyc[];              /* cycles booked to the quantity this frame (a
 extern u32 pf_cnt[];              /* events (calls, spans) this frame: exact, also for a sampled LEAF */
 extern u32 pf_cur, pf_tcur;       /* the open exclusive REGION (PQ_NONE = none) and its start (defined by the first slice that uses PF_REGION / PF_SWITCH) */
 extern u32 pf_tsc_us;             /* the measured TSC per us (one variable with asm g_tsc_per_us, which pf_cal_boot measures at boot in 2 ms, pf_cal_tick over >= 1 s as the fallback; 733 from boot) */
-extern u32 pf_us[], pf_mean[], pf_max[];   /* per quantity, us: the last finished frame, the last closed governor window's mean and maximum (pf_jit: the window-to-window noise) */
+extern u32 pf_us[], pf_mean[], pf_max[];   /* per quantity, us: the last finished frame, the last closed 500 ms window's mean and maximum (pf_jit: the window-to-window noise) */
 extern u32 pf_med3[];             /* #1206 Slice 5: rolling 3-frame median cost (us) per quantity */
 extern u16 pf_jit[];
 /* pf_to_us: cycles -> us on the ONE measured rate (D-arch-94: no 733 MHz literal; 0 only if the rate were ever 0: it starts at 733 and the measurement keeps it). pf_k: the rate as a divisor / factor, never 0 (an unmeasured
@@ -73,6 +73,10 @@ u32  pf_wait_drain_us(u8 kind);
 u32  pf_life_record(const pf_lifetime_sample_t *s);
 u32  pf_stall_record(const pf_pass_stall_t *s);
 void pf_r3_push(u32 q, u32 us);
+void pf_kern_boot_attach(const oxos_mm_v2_api_t *api);
+void pf_kern_frame_delta(const oxos_kern_prof_t *kp, oxos_kern_prof_t *prev, u32 tsc_per_us, pf_kern_delta_t *out);
+extern const oxos_kern_prof_t *pf_kp_ptr;
+extern pf_kern_delta_t pf_kp_delta;
 #ifdef DETCTR
 u32  pf_cyc_get(u32 q);
 #endif
@@ -89,7 +93,7 @@ extern u32 pf_cull_last_cyc, pf_ras_last;
 #define PF_REC_SH   3u                /* 1 call in 8 in EVERY flavour (a dev flavour that timed every call would measure a different, dearer meter than release; D-arch-93 q3's rule for a hot leaf) */
 #define PF_REC_MASK ((1u << PF_REC_SH) - 1u)
 u32 pf_rec_cyc(void);
-extern u32 *pf_wait;              /* &g_wait_all once the asm governor runs (every wait booked this frame: GPU waits, in dev the dev scopes); a net span subtracts its delta, as cpu_us does */
+extern u32 *pf_wait;              /* &g_wait_all once pf_frame_tick runs (every wait booked this frame: GPU waits, in dev the dev scopes); a net span subtracts its delta, as cpu_us does */
 extern u32 pf_seam_ovl;           /* the SEAM hook ran with an overlay on screen: the frame close books the stats readout from pf_us[PQ_SEAM] (seam_cpu_us / seam_cpu_n) and clears it */
 
 #define PF_ON(q)   ((int)PQT_##q <= PF_LEVEL)
@@ -107,7 +111,7 @@ extern u32 pf_seam_ovl;           /* the SEAM hook ran with an overlay on screen
 /* PF_T0(q) / PF_T1(q, t0): a start stamp and the close (u32 t = PF_T0(Q); ...; PF_T1(Q, t);), for a span that crosses a goto or a return. */
 #define PF_T0(q)      ((void)sizeof(char[PF_OK(q) ? 1 : -1]), PF_ON(q) ? pf_now() : 0u)
 #define PF_T1(q, t0)  do { PF_CHK(q); if (PF_ON(q)) { pf_cyc[PQ_##q] += pf_now() - (t0); pf_cnt[PQ_##q]++; } } while (0)
-/* PF_R0 / PF_R1: the same on the REGION clock pf_clk (TELEM: the slow-down region point, so the span reads stock-speed time; a region span of the culler, SEAM, governor). PF_T0 / PF_T1 are NATIVE (a hot leaf that must not be perturbed). */
+/* PF_R0 / PF_R1: the same on the REGION clock pf_clk (TELEM: the slow-down region point, so the span reads stock-speed time; a region span of the culler or SEAM). PF_T0 / PF_T1 are NATIVE (a hot leaf that must not be perturbed). */
 #define PF_R0(q)      ((void)sizeof(char[PF_OK(q) ? 1 : -1]), PF_ON(q) ? pf_clk() : 0u)
 #define PF_R1(q, t0)  do { PF_CHK(q); if (PF_ON(q)) pf_cyc[PQ_##q] += pf_clk() - (t0); } while (0)   /* (no event count: a region span is booked once per scope) */
 /* PF_CLOSE(q, t0): the close of a PF_R0 span that also needs the elapsed cycles (a site that books the same time to a part counter): books them to q (no count) and evaluates to them. */
@@ -141,7 +145,7 @@ static inline __attribute__((always_inline)) void pf_rg_leave(struct pf_rg *s)
     PF_CAT(pf_rg_, n).on = PF_ON(q) ? pf_rg_enter(PQ_##q, &PF_CAT(pf_rg_, n).prev) : 0u
 #define PF_REGION(q) PF_REGION_(q, __COUNTER__)
 
-/* PF_SWITCH(q): end the open exclusive region and open q in its place, no nesting (one-lever code paths: governor, culler phases). A q whose tier is off leaves the open region running. */
+/* PF_SWITCH(q): end the open exclusive region and open q in its place, no nesting (culler phases). A q whose tier is off leaves the open region running. */
 #define PF_SWITCH(q) do { PF_CHK(q); if (PF_ON(q)) { u32 pf_t_ = pf_now(); if (pf_cur) pf_cyc[pf_cur] += pf_t_ - pf_tcur; pf_cur = PQ_##q; pf_tcur = pf_t_; pf_cnt[PQ_##q]++; } } while (0)
 
 /* PF_LEAF(q): a hot leaf timed on 1 call in 8 with EXACT counts (D-arch-93 q3: the culler's obj_rect0, ~5 us instead of ~30-40 us per frame). pf_cyc[q] covers the
@@ -233,7 +237,7 @@ DEV_GR u32 dev_clock(void)
     return t;
 }
 #endif
-/* Independently sampled at the governor's frame boundary (cumulative wrap is
+/* Independently sampled at the frame boundary (cumulative wrap is
  * intentional). The burn points already subtract the booked waits. */
 DEV_GR u32 dev_frame(void)
 {
@@ -275,7 +279,7 @@ static inline __attribute__((always_inline)) void dev_cond_end(struct dev_cond_s
 #define dev_clock rdtsc32
 #endif
 
-/* REGION CLOCK. rt_tsc = the TSC read of a metered region's start / end (culler, SEAM, governor scope; asm:
+/* REGION CLOCK. rt_tsc = the TSC read of a metered region's start / end (culler, SEAM; asm:
  * RT_RDTSC, fa.c thunks). TELEM: first a slow-down region point (62_telem.asm slow_rpt, via slw_fn: every register and
  * EFLAGS kept; a plain ret until telem_boot) burns the busy time since the last point, so a region's interval contains
  * the burn of its own work and meters read stock-speed time. Not for waits or dev scopes (raw rdtsc32 there). Release: rdtsc32. */
@@ -305,7 +309,7 @@ static inline __attribute__((always_inline)) u32 rt_tsc(void) { return pf_clk();
 enum { S9_NMPRE, S9_NMC, S9_NMPOST, S9_IPT, S9_IPB, S9_IPE, S9_CVP, S9_CVSQ, S9_KSET, S9_PROJ, S9_FACEX, S9_S7E, S9_CAL, S9_N };
 enum { S9X_NOGRAPH, S9X_NMSKIP, S9X_IPVIS, S9X_IPNODES, S9X_IPNG, S9X_IPST, S9X_IPSTN, S9X_IPCMP, S9X_IPBAD, S9X_IPALPHA,
        S9X_SDCALL, S9X_SDSAME, S9X_SDNODES, S9X_SDHITL, S9X_SDHITF, S9X_FACEX, S9X_CVSQN,
-       S9X_SITE0, S9X_SITE1, S9X_SITE2, S9X_SITE3, S9X_SITE4, S9X_S7ENODES, S9X_GOVCPU, S9X_GOVGPU, S9X_GOVTGT, S9X_N };
+       S9X_SITE0, S9X_SITE1, S9X_SITE2, S9X_SITE3, S9X_SITE4, S9X_S7ENODES, S9X_PFCPU, S9X_PFGPU, S9X_PFTGT, S9X_N };
 u32 s291_on;                                /* recording (s291_run, polled once per Present) */
 u32 s291_n[S9_N], s291_c[S9_N], s291_x[S9X_N];   /* this frame: calls, region-clock cycles, plain counts */
 u8 s291_mod[2048];                          /* object index: 0x8DDF0 ran for it since the last render (A3: 0 = its nodes are what the last render saw) */

@@ -40,7 +40,6 @@ type BenchEnv struct {
 	MS     *uint32 `json:"g_res_ms,omitempty"`
 	FPS    *uint32 `json:"set_fps,omitempty"`
 	AA     *uint32 `json:"set_aa,omitempty"`
-	GovEn  *uint32 `json:"g_gov_en,omitempty"`
 	PStats *uint32 `json:"set_pstats,omitempty"`
 	SlowPM *uint32 `json:"g_slow_pm,omitempty"`
 	TscUS  *uint32 `json:"g_tsc_per_us,omitempty"`
@@ -108,74 +107,68 @@ func lookupOCC(lkp symLookup, name string) (uint32, error) {
 
 func (s *Session) withGown(lkp symLookup, pfx string, total *uint32, fn func()) (err error) {
 	defer catch(&err)
-	gcA, gfA := try(lookupOCC(lkp, "gown_chk")), try(lookupOCC(lkp, "gown_first"))
-	tryOK(s.pokeU32(gfA+28, 0, pfx+" gown_first[7] reset"))
-	tryOK(s.pokeU32(gcA, 2, pfx+" gown_chk=2"))
-	defer s.pokeU32(gcA, 0, pfx+" gown_chk=0")
-	if fn == nil {
-		xslp(benchGownSettle)
-	} else {
-		fn()
-	}
-	if b, ok, pe := s.peek1(gfA, 32); pe != nil || !ok || len(b) != 32 {
-		bail("%s: peek gown_first failed: ok=%v len=%d err=%v", pfx, ok, len(b), pe)
-	} else if tot := le32(b, 28); tot > 0 {
+	gc, gf := try(lookupOCC(lkp, "gown_chk")), try(lookupOCC(lkp, "gown_first"))
+	tryOK(s.pokeU32(gf+28, 0, pfx))
+	tryOK(s.pokeU32(gc, 2, pfx))
+	defer s.pokeU32(gc, 0, pfx)
+	if fn != nil { fn() } else { xslp(benchGownSettle) }
+	b, ok, pe := s.peek1(gf, 32)
+	if pe != nil || !ok || len(b) != 32 { bail("%s: peek gf %v %d %v", pfx, ok, len(b), pe) }
+	if tot := le32(b, 28); tot > 0 {
 		*total += tot
-		bail("%s: gown_chk=2 violation: total=%d kind=%d region=%d method=%#x val=%#x", pfx, tot, le32(b, 0), le32(b, 4), le32(b, 8), le32(b, 12))
+		bail("%s: gown_chk=2 violation: total=%d k=%d r=%d m=%#x v=%#x", pfx, tot, le32(b, 0), le32(b, 4), le32(b, 8), le32(b, 12))
 	}
-	return nil
+	return
+}
+
+func (s *Session) waitSettle(lkp symLookup) error {
+	if lkp == nil {
+		if sy, e := s.Symbols(); e == nil { lkp = tableLookup(sy) } else { return nil }
+	}
+	fr, e := lookupOCC(lkp, "gown_ck")
+	if e != nil { return nil }
+	ld, le := lookupOCC(lkp, "g_loading_seen")
+	b0, ok, _ := s.peekU32(fr + 52)
+	if !ok { return nil }
+	for end := xnow().Add(8 * xsec); xnow().Before(end); xslp(50 * xms) {
+		if le == nil { if b, ok, _ := s.peek1(ld, 1); ok && len(b) > 0 && b[0] != 0 { continue } }
+		if c, ok, _ := s.peekU32(fr + 52); ok && c-b0 >= 2 { return nil }
+	}
+	return xef("<2 frames in 8s")
 }
 
 func (s *Session) loadBenchScene(pm PadMap, ticket string, tg benchTarget, god bool) (err error) {
 	defer catch(&err)
 	try(s.EnsureMenu(pm, ticket))
 	try(s.SceneLoad(tg.name, mapPathOf(tg.level), tg.diff))
-	if god {
-		tryOK(s.godOn())
-	}
-	return nil
+	if god { tryOK(s.godOn()) }
+	return
 }
 
 func (s *Session) runSmoke1080i(pm PadMap, ticket string, tg benchTarget, gownTotal *uint32) (err error) {
 	defer func() {
-		if err != nil && !xpre(err.Error(), "smoke-1080i:") {
-			err = xef("smoke-1080i: %w", err)
-		}
+		if err != nil && !xpre(err.Error(), "smoke-1080i:") { err = xef("smoke-1080i: %w", err) }
 	}()
 	defer catch(&err)
 	lkp := tableLookup(try(s.Symbols()))
-	rpA, phA := try(lkp("g_res_pending")), try(lkp("g_cur_physH"))
-	prevRes := uint32(3)
-	if rcA, e := lookupOCC(lkp, "g_res_cur"); e == nil {
-		if cur, ok, _ := s.peekU32(rcA); ok {
-			prevRes = cur
-		}
+	rp, ph, prv := try(lkp("g_res_pending")), try(lkp("g_cur_physH")), uint32(3)
+	if a, e := lookupOCC(lkp, "g_res_cur"); e == nil {
+		if v, ok, _ := s.peekU32(a); ok { prv = v }
 	}
-	vblA, vblErr := lookupOCC(lkp, "vbl_mid_neq")
-	if vblErr == nil {
-		tryOK(s.pokeU32(vblA, 0, "1080i vbl_mid_neq reset"))
-	}
+	vb, ve := lookupOCC(lkp, "vbl_mid_neq")
+	if ve == nil { tryOK(s.pokeU32(vb, 0, "vbl=0")) }
 	tryOK(s.withGown(lkp, "smoke-1080i", gownTotal, func() {
-		tryOK(s.pokeU32(rpA, 4, "res_pending=1080i"))
-		defer func() {
-			s.pokeU32(rpA, prevRes, "res_pending=restore")
-			xslp(600 * xms)
-		}()
+		tryOK(s.pokeU32(rp, 4, "rp=4"))
+		defer func() { s.pokeU32(rp, prv, "rp=rst"); xslp(600 * xms) }()
 		xslp(900 * xms)
-		if gotH, ok, perr := s.peekU32(phA); !ok || gotH != 1080 {
-			bail("expected g_cur_physH=1080, got %d (ok=%v err=%v)", gotH, ok, perr)
-		}
+		if h, ok, pe := s.peekU32(ph); !ok || h != 1080 { bail("physH=%d want 1080 %v %v", h, ok, pe) }
 		tryOK(s.loadBenchScene(pm, ticket, tg, false))
 		xslp(600 * xms)
 	}))
-	if vblErr == nil {
-		if neq, ok, perr := s.peekU32(vblA); !ok {
-			bail("peek vbl_mid_neq failed: ok=%v err=%v", ok, perr)
-		} else if neq > 0 {
-			bail("vbl_mid_neq=%d (>0)", neq)
-		}
+	if ve == nil {
+		if neq, ok, pe := s.peekU32(vb); !ok || neq > 0 { bail("vbl_mid_neq=%d ok=%v %v", neq, ok, pe) }
 	}
-	return nil
+	return
 }
 
 func init() {
@@ -392,26 +385,26 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 						fn()
 					}
 				}
-				captureStill := func(tag string, tg benchTarget, burst int) xss {
+				captureStill := func(tag string, tg benchTarget, burst int, cg bool) xss {
 					mustSOK(s.loadBenchScene(pm, c.Ticket, tg, true))
-					for _, nm := range [...]string{"set_stats", "set_pstats"} {
+					mustSOK(s.waitSettle(sym()))
+					for _, nm := range []string{"set_stats", "set_pstats"} {
 						if pa, err := lookupOCC(sym(), nm); err == nil {
 							if b, ok, _ := s.peek1(pa, 1); ok && len(b) == 1 && b[0] != 0 {
-								saved := b[0]
-								mustSOK(s.poke1(pa, xbs{0}, nm+" off"))
-								defer s.poke1(pa, xbs{saved}, nm+" on")
+								mustSOK(s.poke1(pa, xbs{0}, nm))
+								defer s.poke1(pa, xbs{b[0]}, nm)
 							}
 						}
 					}
 					xslp(400 * xms)
 					dir, paths := mustS(os.MkdirTemp("", "xbx-vis-*")), make(xss, burst)
-					for bi := range burst {
-						if bi > 0 {
-							xslp(150 * xms)
+					withGown(cg, func() {
+						for bi := range burst {
+							if bi > 0 { xslp(150 * xms) }
+							paths[bi] = xsp("%s/%s_%s_%d.png", dir, tag, tg.name, bi)
+							mustS(s.Step(pm, c.Ticket, StepOpts{Size: "half", Out: paths[bi]}))
 						}
-						paths[bi] = xsp("%s/%s_%s_%d.png", dir, tag, tg.name, bi)
-						mustS(s.Step(pm, c.Ticket, StepOpts{Size: "half", Out: paths[bi]}))
-					}
+					})
 					return paths
 				}
 				emit := func(detail string, base *BenchBuild, head BenchBuild, extra M, cmpBase *BenchBuild, baseErr error) int {
@@ -520,16 +513,15 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 						k := j ^ i&1
 						r := mustS(s.Relaunch(rems[k], "", 0, 0))
 						mustSOK(s.waitMenuUp())
+						mustSOK(s.waitSettle(sym()))
 						if ftags[k] != "" && r.Hello.Tag != "" {
 							keepDeploySyms("", ftags[k], r.Hello.Tag)
 						}
 						tags[k] = r.Hello.Tag
 						if *visualOracle && i == 0 {
-							withGown(k == 1, func() {
-								for ti, tg := range targets {
-									shots[k][ti] = captureStill(tags[k], tg, 1+2*k)
-								}
-							})
+							for ti, tg := range targets {
+								shots[k][ti] = captureStill(tags[k], tg, 1+2*k, k == 1)
+							}
 						}
 						runPass(accs[k], &envs[k])
 						if k == 1 {
@@ -601,6 +593,7 @@ func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr St
 	defer catch(&err)
 	tryOK(s.poke1(ramAddrs[1], xbs("\xff\xff\xff\xff"), "dv_avail_min reset"))
 	tryOK(s.loadBenchScene(pm, ticket, tg, true))
+	tryOK(s.waitSettle(nil))
 	poll, maxb := try2(s.telemCfg())
 	_, stopCap, cleanCap, err := s.beginCapture(infos, true)
 	tryOK(err)
@@ -1187,10 +1180,10 @@ func covBlocks(changed, hitLines xmb) (hit, missed xss) {
 	return hit, missed
 }
 
-var benchEnvSyms = xfields("OCC_g_res_cur g_res_W g_res_H g_res_physW g_res_physH g_res_ms OCC_set_fps OCC_set_msaa_sp OCC_g_gov_en OCC_set_pstats g_slow_pm g_tsc_per_us")
+var benchEnvSyms = xfields("OCC_g_res_cur g_res_W g_res_H g_res_physW g_res_physH g_res_ms OCC_set_fps OCC_set_msaa_sp OCC_set_pstats g_slow_pm g_tsc_per_us")
 
-func (e *BenchEnv) ptrs() [12]**uint32 {
-	return [12]**uint32{&e.ResCur, &e.ResW, &e.ResH, &e.PhysW, &e.PhysH, &e.MS, &e.FPS, &e.AA, &e.GovEn, &e.PStats, &e.SlowPM, &e.TscUS}
+func (e *BenchEnv) ptrs() [11]**uint32 {
+	return [11]**uint32{&e.ResCur, &e.ResW, &e.ResH, &e.PhysW, &e.PhysH, &e.MS, &e.FPS, &e.AA, &e.PStats, &e.SlowPM, &e.TscUS}
 }
 
 func parseExpectRes(s string) (uint32, uint32, error) {
@@ -1207,7 +1200,7 @@ func (s *Session) readBenchEnv(lookup symLookup) *BenchEnv {
 	env, any := &BenchEnv{}, false
 	for i, p := range env.ptrs() {
 		n := 4
-		if i >= 6 && i <= 9 {
+		if i >= 6 && i <= 8 {
 			n = 1
 		}
 		if addr, err := lookup(benchEnvSyms[i]); err == nil {

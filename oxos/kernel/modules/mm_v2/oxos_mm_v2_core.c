@@ -55,6 +55,7 @@ static oxos_mm_disk_r_cb  g_disk_r;
 static void              *g_disk_ctx;
 static oxos_mm_zram_st_cb g_zram_st_fn;
 static void              *g_zram_st_ctx;
+oxos_kern_prof_t          g_oxos_kern_prof;
 
 static inline uint32_t mm_fls(uint32_t x)
 {
@@ -193,6 +194,7 @@ static uint32_t mm_keep_score(const mm_slot_t *s)
 
 static uint32_t mm_reclaim_sync(uint32_t need_b, uint8_t max_prio)
 {
+    uint32_t kp_t0 = oxos_mm_rdtsc32();
     uint32_t freed = 0u;
     if (max_prio >= OXOS_MM_PRIO_PINNED) max_prio = OXOS_MM_PRIO_DYNRES;
     g_reclaim_epoch++;
@@ -237,6 +239,8 @@ static uint32_t mm_reclaim_sync(uint32_t need_b, uint8_t max_prio)
         freed += drop;
         if (s->c.shrink) s->c.shrink(NULL, s->granted_b, s->c.ctx);
     }
+    g_oxos_kern_prof.mm_reclaim_tsc += oxos_mm_rdtsc32() - kp_t0;
+    g_oxos_kern_prof.reclaim_cnt++;
     return freed;
 }
 
@@ -365,6 +369,7 @@ static void mm_note_miss(uint32_t h)
     /* PSI refault guard: refaulting shortly after reclaim elevates keep_score */
     if (s->last_shrink_epoch && (g_reclaim_epoch - s->last_shrink_epoch) <= MM_REFAULT_WIN) {
         if (s->refault_guard < MM_REFAULT_MAX) s->refault_guard += 2u;
+        g_oxos_kern_prof.zswap_refaults++;
     }
 }
 
@@ -427,7 +432,8 @@ static const oxos_mm_v2_api_t g_ops = {
     mm_disk_store,
     mm_disk_fetch,
     mm_ledger,
-    mm_zram_stats
+    mm_zram_stats,
+    &g_oxos_kern_prof
 };
 
 void oxos_mm_v2_attach_disk(oxos_mm_disk_w_cb wf, oxos_mm_disk_r_cb rf, void *ctx)
@@ -453,6 +459,8 @@ void oxos_mm_v2_init(void *tlsf_pool, uint32_t tlsf_bytes, uint32_t total_phys_b
     memset(g_sl_bmp, 0, sizeof(g_sl_bmp));
     memset(g_bins, 0, sizeof(g_bins));
     memset(g_slots, 0, sizeof(g_slots));
+    memset(&g_oxos_kern_prof, 0, sizeof(g_oxos_kern_prof));
+    g_oxos_kern_prof.abi_ver = OXOS_KERN_PROF_ABI_VER;
     g_fl_bmp = 0u;
     g_bk_cnt = 0u;
     g_tlsf_used = 0u;
