@@ -197,26 +197,39 @@ static u8  pf_r3_i[PQ_LIVE], pf_r3_n[PQ_LIVE];
 /* the stats PAGE's period sums (S5b): per row, cleared by the formatter (src/pf_ov.c) once a second. Cycles for PACE_WAIT / OVL_CPU, events for TEAR, us for the sample rows;
  * pf_pn counts the samples of a sample row (GPU_BUSY: the read-back samples of GPU_BUSY and GPU_SPAN, GPU_PERIOD, OVL_GPU: their own). The asm adds to them by the pf_s_* / pf_p_* symbols of occ.c */
 u32 pf_ps[PQ_LIVE] __attribute__((aligned(4))), pf_pn[PQ_LIVE] __attribute__((aligned(4)));
-#define PF_GPH_N 28u                                 /* GPU_PHASE slots: the GM_PH = 25 phases, then UPSC (GPU: the upscale, CPU: its CPU), IDLE (GPU only: PRESENT - LM stamp), CULL (CPU only) */
+#define PF_GPH_N    30u                              /* GPU_PHASE slots: GM_PH = 25 phases, then UPSC (25), IDLE (26), CULL (27), OSH (28: 0x5B710), GEAA (29: seam_post, #1455) */
 #define PF_GPH_UPSC 25u
 #define PF_GPH_IDLE 26u
 #define PF_GPH_CULL 27u
+#define PF_GPH_OSH  28u
+#define PF_GPH_GEAA 29u
 u32 pf_gph_us[PF_GPH_N] __attribute__((aligned(4))), pf_gph_cpu[PF_GPH_N] __attribute__((aligned(4)));       /* GPU_PHASE: the period sums (us) of the GPU time / the CPU time of each phase (49_gpu_markers.asm gpu_frame) */
 /* the window means of the SAMPLE rows (S5c, #351; D-arch-110): per read-back sample over the last closed 500 ms window = the delta of the sums above since the previous window / the delta of
  * the sample counts (pf_pn). pf_gnw = samples of the window (0: '-'). */
 #define PF_WROWS PQ_GPU_BUSY                         /* the per-frame window loops (pf_frame, pf_window, pf_clear) run over the rows BELOW the sample rows: ids 1 .. PF_WROWS - 1 */
 u32 pf_wph_us[PF_GPH_N] __attribute__((aligned(4))), pf_wph_cpu[PF_GPH_N] __attribute__((aligned(4))), pf_gnw;
-struct pf_gsn { u32 us[PF_GPH_N], cpu[PF_GPH_N], span, per, ovlg, cg, sg, mr, pg, tg, nb, np, no, ncg, nsg, nmr, npg, ntg; } pf_gsnap __attribute__((aligned(4)));   /* the sums and counts at the previous window close */
+struct pf_gsn { u32 us[PF_GPH_N], cpu[PF_GPH_N], span, per, ovlg, cg, sg, mr, pg, tg, sh, nb, np, no, ncg, nsg, nmr, npg, ntg, nsh; } pf_gsnap __attribute__((aligned(4)));   /* the sums and counts at the previous window close */
 /* GPU BUSY & GPU IDLE BY CAUSE (from the phase markers, frame-2): g = GPU us, c = CPU us relative to window begin. */
-#define PF_GM_PH 25u
-#define PF_GM_N  26u
-#define PF_GB_PPMAX 4000u
+/* PF_GPU_BUSY_BEGIN (tools/hosttest/late_sky_marker_test.go compiles this block directly) */
+#define PF_GM_PH      25u
+#define PF_GM_N       26u
+#define PF_GM_SKY_    1u
+#define PF_GM_BSP1_   4u
+#define PF_GM_FLR_    5u
+#define PF_GM_LGT_    6u
+#define PF_GM_POST_   22u
+#define PF_GM_SCOPEA_ 23u
+#define PF_GM_HUD_    24u
+#define PF_GB_PPMAX   4000u
 u32 pf_ph[PF_GM_PH] __attribute__((aligned(4)));
 u32 pf_gm_g[PF_GM_N] __attribute__((aligned(4))), pf_gm_c[PF_GM_N] __attribute__((aligned(4)));
 u32 pf_gm_lag_us;                                    /* NV_PTIMER lag at GM_WB (gpu_exec - cpu_submit, us; gpu_markers.c) */
 u32 pf_gpu_busy_last, pf_gpu_span_last, pf_gpu_meas = 1u;
 u32 pf_hy_us, pf_pp_us;
 u32 pf_lm_g, pf_lm_c, pf_lm_ok, pf_ovl_us, pf_busy_pp;
+u32 pf_lsky_g, pf_lsky_c, pf_lsky_ok;                /* #1455: late skybox start (between GM_BSP1 and GM_FLR) */
+u32 pf_osh_g, pf_osh_c, pf_osh_ok;                   /* #1455: object-shadow start (between GM_FLR and GM_LGT) */
+u32 pf_geaa0_g, pf_geaa0_c, pf_geaa1_g, pf_geaa1_c, pf_geaa_ok; /* #1455: GEAA begin/end (between GM_POST and GM_SCOPEA) */
 u32 pf_gi_starve, pf_gi_pace, pf_gi_span, pf_gi_wg, pf_gi_wk, pf_gi_seq;
 u32 pf_prewin_us, pf_flip_us, pf_inter_us;           /* #1171: multi-window prewin GPU us, real D3D_PRESENT flip wait, inter-frame GPU idle gap */
 static u32 gb_prev, gb_busy, gb_lmdone;
@@ -236,6 +249,11 @@ static void gb_step(u32 g, u32 c, u32 k)
 PF_CO u32 pf_gpu_busy(void)
 {
     s32 d; u32 k, lm = pf_lm_ok && pf_lm_g < 200000u && pf_lm_c < 200000u, pp;
+    u32 lsky = pf_lsky_ok && pf_lsky_g < 200000u && pf_lsky_c < 200000u;
+    u32 osh  = pf_osh_ok  && pf_osh_g  < 200000u && pf_osh_c  < 200000u;
+    u32 geaa = pf_geaa_ok && pf_geaa0_g < 200000u && pf_geaa0_c < 200000u &&
+               pf_geaa1_g < 200000u && pf_geaa1_c < 200000u;
+    u32 lsky_was = lsky, osh_was = osh, geaa_was = geaa;
     pf_gpu_busy_last = 0; pf_busy_pp = 0; gb_prev = 0; gb_busy = 0;
     gb_off = pf_gm_lag_us ? -(s32)pf_gm_lag_us : 0x7FFFFFFF;
     pf_gi_starve = pf_gi_pace = pf_gi_wg = 0; pf_gi_wk = 0xFFu; gb_lmdone = 0;
@@ -245,9 +263,35 @@ PF_CO u32 pf_gpu_busy(void)
         if (d < gb_off) gb_off = d;
     }
     if (lm) { d = (s32)pf_lm_g - (s32)pf_lm_c; if (d < gb_off) gb_off = d; }
+    if (lsky) { d = (s32)pf_lsky_g - (s32)pf_lsky_c; if (d < gb_off) gb_off = d; }
+    if (osh) { d = (s32)pf_osh_g - (s32)pf_osh_c; if (d < gb_off) gb_off = d; }
+    if (geaa) {
+        d = (s32)pf_geaa0_g - (s32)pf_geaa0_c; if (d < gb_off) gb_off = d;
+        d = (s32)pf_geaa1_g - (s32)pf_geaa1_c; if (d < gb_off) gb_off = d;
+    }
     for (k = 1; k < PF_GM_N; k++) {
+        if (lsky && k == PF_GM_FLR_) {
+            if (lm && pf_lsky_c > pf_lm_c) { gb_step(pf_lm_g, pf_lm_c, 0xFFu); lm = 0; gb_lmdone = 1; }
+            gb_step(pf_lsky_g, pf_lsky_c, PF_GM_BSP1_);
+            lsky = 0;
+        }
+        if (osh && k == PF_GM_LGT_) {
+            if (lm && pf_osh_c > pf_lm_c) { gb_step(pf_lm_g, pf_lm_c, 0xFFu); lm = 0; gb_lmdone = 1; }
+            gb_step(pf_osh_g, pf_osh_c, PF_GM_FLR_);
+            osh = 0;
+        }
+        if (geaa && k == PF_GM_SCOPEA_) {
+            if (lm && pf_geaa0_c > pf_lm_c) { gb_step(pf_lm_g, pf_lm_c, 0xFFu); lm = 0; gb_lmdone = 1; }
+            gb_step(pf_geaa0_g, pf_geaa0_c, PF_GM_POST_);
+            if (lm && pf_geaa1_c > pf_lm_c) { gb_step(pf_lm_g, pf_lm_c, 0xFFu); lm = 0; gb_lmdone = 1; }
+            gb_step(pf_geaa1_g, pf_geaa1_c, 29u);
+            geaa = 0;
+        }
         if (lm && pf_gm_c[k] > pf_lm_c) { gb_step(pf_lm_g, pf_lm_c, 0xFFu); lm = 0; gb_lmdone = 1; }
-        gb_step(pf_gm_g[k], pf_gm_c[k], k);
+        gb_step(pf_gm_g[k], pf_gm_c[k],
+                (k == PF_GM_FLR_    && lsky_was) ? PF_GM_SKY_ :
+                (k == PF_GM_LGT_    && osh_was)  ? 28u :
+                (k == PF_GM_SCOPEA_ && geaa_was) ? PF_GM_HUD_ : k);
     }
     pf_gi_span = gb_prev; pf_gi_seq++;               /* one idle-split sample (pf_frame takes it) */
     pp = pf_sub_u32(pf_pp_us, pf_ovl_us);
@@ -256,6 +300,7 @@ PF_CO u32 pf_gpu_busy(void)
     pf_gpu_busy_last = gb_busy ? gb_busy : 1u;
     return gb_busy;
 }
+/* PF_GPU_BUSY_END */
 
 /* Frame & GPU marker globals */
 u32 g_ovl_fr;                                        /* stats overlay CPU this frame (TSC; present_pacing.c writes) */
@@ -578,7 +623,7 @@ PF_CO static void pf_frame(u32 frame_us, u32 cpu_us, u32 gw_us, u32 active)
 PF_CO static void pf_wsamples(void)
 {
     u32 i, dn, dnp, dno, ds, dp, dg;
-    u32 dnc, dns, dnm, dnp2, dnt, dcg, dsg, dmr, dpg, dtg;
+    u32 dnc, dns, dnm, dnp2, dnt, dnsh, dcg, dsg, dmr, dpg, dtg, dsh;
     struct pf_gsn *s = &pf_gsnap;
     if (pf_pn[PQ_GPU_BUSY] < s->nb) s->nb = s->span = 0;       /* (cleared: the old page's formatter) */
     if (pf_pn[PQ_GPU_PERIOD] < s->np) s->np = s->per = 0;
@@ -586,14 +631,15 @@ PF_CO static void pf_wsamples(void)
     if (pf_pn[PQ_CULL_GPU] < s->ncg) s->ncg = s->cg = 0;
     if (pf_pn[PQ_SEAM_GPU] < s->nsg) s->nsg = s->sg = 0;
     if (pf_pn[PQ_GPU_MIRR] < s->nmr) s->nmr = s->mr = 0;
+    if (pf_pn[PQ_SHD_GPU] < s->nsh) s->nsh = s->sh = 0;
     dn = pf_pn[PQ_GPU_BUSY] - s->nb; dnp = pf_pn[PQ_GPU_PERIOD] - s->np; dno = pf_pn[PQ_OVL_GPU] - s->no;
     ds = pf_ps[PQ_GPU_SPAN] - s->span; dp = pf_ps[PQ_GPU_PERIOD] - s->per; dg = pf_ps[PQ_OVL_GPU] - s->ovlg;
-    dnc = pf_pn[PQ_CULL_GPU] - s->ncg; dns = pf_pn[PQ_SEAM_GPU] - s->nsg; dnm = pf_pn[PQ_GPU_MIRR] - s->nmr; dnp2 = pf_pn[PQ_PTL_GPU] - s->npg; dnt = pf_pn[PQ_TRS_GPU] - s->ntg;
-    dcg = pf_ps[PQ_CULL_GPU] - s->cg; dsg = pf_ps[PQ_SEAM_GPU] - s->sg; dmr = pf_ps[PQ_GPU_MIRR] - s->mr; dpg = pf_ps[PQ_PTL_GPU] - s->pg; dtg = pf_ps[PQ_TRS_GPU] - s->tg;
+    dnc = pf_pn[PQ_CULL_GPU] - s->ncg; dns = pf_pn[PQ_SEAM_GPU] - s->nsg; dnm = pf_pn[PQ_GPU_MIRR] - s->nmr; dnp2 = pf_pn[PQ_PTL_GPU] - s->npg; dnt = pf_pn[PQ_TRS_GPU] - s->ntg; dnsh = pf_pn[PQ_SHD_GPU] - s->nsh;
+    dcg = pf_ps[PQ_CULL_GPU] - s->cg; dsg = pf_ps[PQ_SEAM_GPU] - s->sg; dmr = pf_ps[PQ_GPU_MIRR] - s->mr; dpg = pf_ps[PQ_PTL_GPU] - s->pg; dtg = pf_ps[PQ_TRS_GPU] - s->tg; dsh = pf_ps[PQ_SHD_GPU] - s->sh;
     pf_gnw = dn;
     pf_mean[PQ_GPU_SPAN] = dn ? ds / dn : 0u; pf_mean[PQ_GPU_PERIOD] = dnp ? dp / dnp : 0u; pf_mean[PQ_OVL_GPU] = dno ? dg / dno : 0u;
     pf_mean[PQ_CULL_GPU] = dnc ? dcg / dnc : 0u; pf_mean[PQ_SEAM_GPU] = dns ? dsg / dns : 0u; pf_mean[PQ_GPU_MIRR] = dnm ? dmr / dnm : 0u;
-    pf_mean[PQ_PTL_GPU] = dnp2 ? dpg / dnp2 : 0u; pf_mean[PQ_TRS_GPU] = dnt ? dtg / dnt : 0u;
+    pf_mean[PQ_PTL_GPU] = dnp2 ? dpg / dnp2 : 0u; pf_mean[PQ_TRS_GPU] = dnt ? dtg / dnt : 0u; pf_mean[PQ_SHD_GPU] = dnsh ? dsh / dnsh : 0u;
     if (!dnc) { pf_us[PQ_CULL_GPU] = 0u; pf_r3_push(PQ_CULL_GPU, 0u); pf_r3_push(PQ_CULL_GPU, 0u); pf_r3_push(PQ_CULL_GPU, 0u); }
     if (!dns) { pf_us[PQ_SEAM_GPU] = 0u; pf_r3_push(PQ_SEAM_GPU, 0u); pf_r3_push(PQ_SEAM_GPU, 0u); pf_r3_push(PQ_SEAM_GPU, 0u); }
     for (i = 0; i < PF_GPH_N; i++) {
@@ -604,8 +650,8 @@ PF_CO static void pf_wsamples(void)
     }
     s->nb = pf_pn[PQ_GPU_BUSY]; s->np = pf_pn[PQ_GPU_PERIOD]; s->no = pf_pn[PQ_OVL_GPU];
     s->span = pf_ps[PQ_GPU_SPAN]; s->per = pf_ps[PQ_GPU_PERIOD]; s->ovlg = pf_ps[PQ_OVL_GPU];
-    s->ncg = pf_pn[PQ_CULL_GPU]; s->nsg = pf_pn[PQ_SEAM_GPU]; s->nmr = pf_pn[PQ_GPU_MIRR]; s->npg = pf_pn[PQ_PTL_GPU]; s->ntg = pf_pn[PQ_TRS_GPU];
-    s->cg = pf_ps[PQ_CULL_GPU]; s->sg = pf_ps[PQ_SEAM_GPU]; s->mr = pf_ps[PQ_GPU_MIRR]; s->pg = pf_ps[PQ_PTL_GPU]; s->tg = pf_ps[PQ_TRS_GPU];
+    s->ncg = pf_pn[PQ_CULL_GPU]; s->nsg = pf_pn[PQ_SEAM_GPU]; s->nmr = pf_pn[PQ_GPU_MIRR]; s->npg = pf_pn[PQ_PTL_GPU]; s->ntg = pf_pn[PQ_TRS_GPU]; s->nsh = pf_pn[PQ_SHD_GPU];
+    s->cg = pf_ps[PQ_CULL_GPU]; s->sg = pf_ps[PQ_SEAM_GPU]; s->mr = pf_ps[PQ_GPU_MIRR]; s->pg = pf_ps[PQ_PTL_GPU]; s->tg = pf_ps[PQ_TRS_GPU]; s->sh = pf_ps[PQ_SHD_GPU];
 }
 /* 500 ms window closed (pf_frame_tick): publish its means / maxima */
 PF_CO static void pf_window(void)
