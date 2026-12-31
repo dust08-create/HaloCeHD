@@ -198,9 +198,6 @@ static inline void cv_leave_i(u32 *p) { if (*p != 0xFFu) cv_leave(p); }   /* (of
 #define CV_SCOPE(c)
 #endif
 extern u32 occ_pf;                       /* prefetch bits (below) */
-#ifndef EXALLOC_OCC
-#define EXALLOC_OCC(n) ((*(void *(__attribute__((stdcall)) **)(u32))0x1D66A0)(n))
-#endif
 static inline int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 #include "hal/fmath.h"                   /* minf / maxf (one body, shared with src/hal/proj.c) */
 #include "hal/fctx.h"                    /* fc_w: occ_frame reads the window's camera basis (#196) */
