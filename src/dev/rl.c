@@ -659,6 +659,16 @@ static void rl_fault_run_once(void)
         (void)dv_contig_alloc(0x20000000u, 0u, 0xFFFFFFFFu, 0x1000u, 4u);
         *(volatile u32 *)4u = 0xDEAD0022u;
         break;
+    case 23u:                                   /* #1499: fail-closed cli + NMI vector-2 (KGDT_NMI_TSS) drill */
+        if (!wd_hb_armed) {
+            rl_st = 2u;
+            rl_err = 23u;
+            break;
+        }
+        rl_st = 23u;
+        h7_crumb_push(rl_now_ms(), (u16)RL_CRUMB_REQ, 23u, wd_hb_armed, ep_wd_en);
+        __asm__ volatile("cli\n\tint $2" ::: "memory"); /* cli-bounded: #1499 NMI vector-2 dev drill */
+        break;
     default:
         rl_st = 2u;
         rl_err = 12u;
