@@ -63,6 +63,9 @@ void  gp_rgn_clear_all(void);
 void  gp_reset_slots(void);
 static inline u32 gp_slot_ps_has(u32 sid) { return (gp_slots[sid & (GP_MAX_SLOTS - 1u)].rs_bits >> 7) & 1u; }
 static inline u32 gp_slot_lin(u32 sid) { return gp_slots[sid & (GP_MAX_SLOTS - 1u)].lin; }
+/* #1484: NV097_SET_DEPTH_FUNC (0x0354) valid range is 0x0200..0x0207 (D3DCMP_NEVER..ALWAYS);
+ * clamping invalid/zero shadow words to 0x0203 (LESSEQUAL) prevents PGRAPH ERROR int3 @ 0x0018a760. */
+static inline u32 gpu_zfunc_sanitize(u32 v) { return ((v - 0x0200u) <= 7u) ? v : 0x0203u; }
 
 u32   gp_arm(u32 tag);
 u32   gp_claim(u32 min_frame, u32 margin, u32 *out_sid);
