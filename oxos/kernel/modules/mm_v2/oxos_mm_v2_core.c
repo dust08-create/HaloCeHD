@@ -249,11 +249,13 @@ static uint32_t mm_inflate_free(void)
     uint32_t given = 0u;
     if (g_mem_press >= 2u) return 0u;
     while (g_free_b > OXOS_MM_RESERVE_MAX) {
+        uint32_t avail = g_free_b - OXOS_MM_RESERVE_MAX;
         int best = -1;
         uint32_t best_sc = 0u, want = 0u;
         for (int i = 0; i < (int)OXOS_MM_MAX_CLIENTS; i++) {
             mm_slot_t *s = &g_slots[i];
             if (!s->active || s->granted_b >= s->c.ceil_b) continue;
+            if (s->c.step_b && avail < s->c.step_b) continue;
             uint32_t need = s->c.live_need ? s->c.live_need(s->c.ctx) : s->live_need_b;
             if (need > s->c.ceil_b) need = s->c.ceil_b;
             if (need <= s->granted_b) continue;
@@ -266,14 +268,18 @@ static uint32_t mm_inflate_free(void)
         }
         if (best < 0) break;
         mm_slot_t *s = &g_slots[best];
-        uint32_t avail = g_free_b - OXOS_MM_RESERVE_MAX;
         uint32_t add = want < avail ? want : avail;
         if (s->c.step_b) add = (add / s->c.step_b) * s->c.step_b;
         if (!add) break;
-        s->granted_b += add;
-        g_free_b -= add;
-        given += add;
-        if (s->c.grow) s->c.grow(NULL, s->granted_b, s->c.ctx);
+        uint32_t old_b = s->granted_b;
+        uint32_t req_b = old_b + add;
+        uint32_t got_b = s->c.grow ? s->c.grow(NULL, req_b, s->c.ctx) : req_b;
+        if (got_b > req_b) got_b = req_b;
+        if (got_b <= old_b) break;
+        uint32_t actual = got_b - old_b;
+        s->granted_b = got_b;
+        g_free_b -= actual;
+        given += actual;
     }
     return given;
 }
@@ -328,16 +334,20 @@ static uint32_t mm_need(uint32_t h, uint32_t live_b)
     s->live_need_b = target;
     if (target > s->granted_b) {
         uint32_t need_more = target - s->granted_b;
-        if (need_more > g_free_b) {
-            uint8_t lim = s->c.base_prio > 0u ? (uint8_t)(s->c.base_prio - 1u) : 0u;
-            mm_reclaim_sync(need_more - g_free_b, lim);
+        if (need_more > g_free_b && s->c.base_prio > 0u) {
+            mm_reclaim_sync(need_more - g_free_b, (uint8_t)(s->c.base_prio - 1u));
         }
         uint32_t add = need_more <= g_free_b ? need_more : g_free_b;
         if (s->c.step_b) add = (add / s->c.step_b) * s->c.step_b;
         if (add) {
-            s->granted_b += add;
-            g_free_b -= add;
-            if (s->c.grow) s->c.grow(NULL, s->granted_b, s->c.ctx);
+            uint32_t old_b = s->granted_b;
+            uint32_t req_b = old_b + add;
+            uint32_t got_b = s->c.grow ? s->c.grow(NULL, req_b, s->c.ctx) : req_b;
+            if (got_b > req_b) got_b = req_b;
+            if (got_b > old_b) {
+                s->granted_b = got_b;
+                g_free_b -= (got_b - old_b);
+            }
         }
     } else if (target < s->granted_b) {
         uint32_t give = s->granted_b - target;
