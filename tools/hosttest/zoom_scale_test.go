@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -147,5 +148,31 @@ func TestH35ZoomScope480pSizing(t *testing.T) {
 	run.Stderr = &out
 	if err := run.Run(); err != nil {
 		t.Fatalf("zoom_scale_test failed: %v\n%s", err, out.String())
+	}
+}
+
+// #35: zoom_scale_c reads the linear-mask stage bitmaps (boff 0x08/0x28/0x34) of zoom_geometry's
+// param_1 for EVERY stage whose mask is bound - not only for the 343GS cutscene (p1[0x23] != 0).
+// The weapon zoom (p1[0x23] == 0) also binds the black inner-tick stages 1/2.  (zoom_scale_c itself
+// dereferences fixed Xbox addresses, so the read gate is pinned at source level.)
+func TestH35ZoomStageBitmapReadNotCutsceneGated(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "src", "gpu_res.c"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := strings.ReplaceAll(string(b), "\r\n", "\n")
+	i := strings.Index(src, "void GC_FAST zoom_scale_c")
+	if i < 0 {
+		t.Fatal("zoom_scale_c not found")
+	}
+	body := src[i:]
+	body = body[:strings.Index(body, "zoom_apply_mask_rows(rows, m")]
+	if strings.Contains(body, "p1[0x23]") {
+		t.Fatal("zoom_scale_c gates stage bitmap reads on the 343GS cutscene flag p1[0x23]")
+	}
+	rd := strings.Index(body, "if (p1 && m[s]) bmp = (const u8 *)(*(const u32 *)(p1 + boff[s]));")
+	nn := strings.Index(body, "if (bmp && (bmp[0x0E] & 0x10u)) lin[s] = 1u;")
+	if rd < 0 || nn < rd {
+		t.Fatal("stage bitmap must be read when p1 && m[s] and null-checked before bmp[0x0E] & 0x10")
 	}
 }

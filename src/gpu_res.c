@@ -249,7 +249,7 @@ void GC_FAST zoom_scale_c(float *rows)
         for (s = 0u; s < 3u; s++) {
             const u8 *bmp = 0;
             lin[s] = 0u;
-            if (p1 && (s == 0u || p1[0x23])) bmp = (const u8 *)(*(const u32 *)(p1 + boff[s]));
+            if (p1 && m[s]) bmp = (const u8 *)(*(const u32 *)(p1 + boff[s]));   /* ungated by the cutscene flag: weapon zoom binds stages 1/2 too */
             if (bmp && (bmp[0x0E] & 0x10u)) lin[s] = 1u;
         }
         zoom_mark_linear_masks(m, rows, lin, (float)b[1], (float)b[0]);

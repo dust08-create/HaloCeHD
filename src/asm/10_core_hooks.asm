@@ -658,7 +658,15 @@ element_wrapper:
     je      .call_original
     ; Check if this is the sniper scope overlay (element count = 3)
     cmp     dword [ebx + 0x60], 3
-    jne     .call_original
+    je      .elem_tag3
+    ; #35: a child wphi (static count != 3) that carries the state slot 6/7 number elements (the
+    ; distance / elevation readouts, see meter_wrapper) also holds their TARGET DISTANCE / TARGET
+    ; ELEVATION label statics: scale them with the same scope transform as their numbers.
+    call    sniper_wphi_has_scope_nums
+    jz      .call_original
+    call    sniper_scope_latch
+    jmp     .elem_apply
+.elem_tag3:
     ; Elements 1/2 (the tick bitmaps) are only drawn while zoomed: they latch scope-active for this
     ; window.  Element 0 (the range text: the TARGET DISTANCE / TARGET ELEVATION labels) is drawn
     ; first, before any tick has latched, so sniper_scope_active evaluates the exact draw condition
@@ -843,6 +851,32 @@ sniper_scope_active:
     popad
 .done:
     cmp     byte [g_sniper_scope_frame], 0
+    ret
+
+; sniper_wphi_has_scope_nums: EBX = wphi.  Scans its number element array (count [ebx + 0x78],
+; base [ebx + 0x7C], stride 0xA0) for a state slot 6/7 (word [num + 0]) readout.  Returns ZF clear
+; when found.  All registers preserved.
+sniper_wphi_has_scope_nums:
+    pushad
+    mov     ecx, [ebx + 0x78]
+    mov     edx, [ebx + 0x7C]
+    test    ecx, ecx
+    jz      .none
+.num_loop:
+    movsx   eax, word [edx]
+    sub     eax, 6
+    cmp     eax, 1
+    jbe     .found
+    add     edx, 0xA0
+    dec     ecx
+    jnz     .num_loop
+.none:
+    popad
+    cmp     esp, esp                      ; ZF = 1
+    ret
+.found:
+    popad
+    test    esp, esp                      ; ZF = 0 (esp != 0)
     ret
 
 sniper_e20a0_wrapper:

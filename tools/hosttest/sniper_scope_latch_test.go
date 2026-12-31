@@ -34,8 +34,8 @@ func TestSniperScopeLatchResetAtWindowBegin(t *testing.T) {
 		t.Fatalf("expected exactly 1 latch store (sniper_scope_latch; sniper_scope_active latches via the same flag), got %d", n)
 	}
 	// the scope-active latch is single-sourced: element/meter wrappers go through the helpers
-	if n := strings.Count(core, "call    sniper_scope_latch"); n != 3 {
-		t.Fatalf("expected element wrapper, meter wrapper and sniper_scope_active to call sniper_scope_latch, got %d", n)
+	if n := strings.Count(core, "call    sniper_scope_latch"); n != 4 {
+		t.Fatalf("expected element wrapper (tag3 + child-wphi slot-6/7 path), meter wrapper and sniper_scope_active to call sniper_scope_latch, got %d", n)
 	}
 	if !strings.Contains(core, "call    sniper_scope_active") {
 		t.Fatal("element 0 (range text labels) must follow sniper_scope_active")
@@ -119,5 +119,67 @@ func TestSniperScopeHooksCoverOverlayPass(t *testing.T) {
 		if strings.Contains(data, dead) || strings.Contains(core, dead) {
 			t.Errorf("dead scope diagnostic %s still present", dead)
 		}
+	}
+}
+
+// #35: the TARGET DISTANCE / TARGET ELEVATION label statics live in a child wphi whose static count
+// is not 3; element_wrapper must scan that wphi's number array (count +0x78, base +0x7C, stride
+// 0xA0, word [num+0] in {6,7}) so the labels scale with their slot-6/7 numbers.  And the stage
+// bitmap read in zoom_scale_c must not be gated on the 343GS cutscene flag p1[0x23], and
+// geom_conditional must publish / clear OCC_g_zoom_param1.
+func TestSniperChildWphiLabelsAndInnerTickParam1(t *testing.T) {
+	rd := func(parts ...string) string {
+		b, err := os.ReadFile(filepath.Join(append([]string{"..", ".."}, parts...)...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.ReplaceAll(string(b), "\r\n", "\n")
+	}
+	core, data, gres := rd("src", "asm", "10_core_hooks.asm"), rd("src", "asm", "80_data.asm"), rd("src", "gpu_res.c")
+	ei := strings.Index(core, "\nelement_wrapper:")
+	ee := strings.Index(core, ".call_original:")
+	if ei < 0 || ee < ei {
+		t.Fatal("element_wrapper not found")
+	}
+	ew := core[ei:ee]
+	for _, want := range []string{"cmp     dword [ebx + 0x60], 3", "je      .elem_tag3", "call    sniper_wphi_has_scope_nums", "jz      .call_original", "call    sniper_scope_latch", ".elem_tag3:"} {
+		if !strings.Contains(ew, want) {
+			t.Errorf("element_wrapper child-wphi label path: missing %q", want)
+		}
+	}
+	if strings.Contains(ew, "jne     .call_original\n    ; Elements 1/2") {
+		t.Error("element_wrapper still hard-rejects every wphi with static count != 3")
+	}
+	si := strings.Index(core, "\nsniper_wphi_has_scope_nums:")
+	se := strings.Index(core, "\nsniper_e20a0_wrapper:")
+	if si < 0 || se < si {
+		t.Fatal("sniper_wphi_has_scope_nums not found")
+	}
+	for _, want := range []string{"pushad", "mov     ecx, [ebx + 0x78]", "mov     edx, [ebx + 0x7C]", "movsx   eax, word [edx]", "sub     eax, 6", "cmp     eax, 1", "jbe     .found", "add     edx, 0xA0", "popad"} {
+		if !strings.Contains(core[si:se], want) {
+			t.Errorf("sniper_wphi_has_scope_nums: missing %q", want)
+		}
+	}
+	zi := strings.Index(gres, "void GC_FAST zoom_scale_c")
+	if zi < 0 {
+		t.Fatal("zoom_scale_c not found")
+	}
+	zs := gres[zi:]
+	if strings.Contains(zs[:strings.Index(zs, "zoom_mark_linear_masks")], "p1[0x23]") {
+		t.Error("zoom_scale_c still gates the stage 1/2 bitmap read on the 343GS cutscene flag p1[0x23]")
+	}
+	if !strings.Contains(zs, "if (p1 && m[s]) bmp = (const u8 *)(*(const u32 *)(p1 + boff[s]));") || !strings.Contains(zs, "if (bmp && (bmp[0x0E] & 0x10u)) lin[s] = 1u;") {
+		t.Error("zoom_scale_c must read stage bitmaps whenever p1 && m[s] and null-check bmp before bmp[0x0E]")
+	}
+	gi := strings.Index(data, "\ngeom_conditional:")
+	pi := strings.Index(data, ".post_geom:")
+	if gi < 0 || pi < gi {
+		t.Fatal("geom_conditional / .post_geom not found")
+	}
+	if !strings.Contains(data[gi:pi], "mov     [OCC_g_zoom_param1], eax") {
+		t.Error("geom_conditional does not store param_1 into OCC_g_zoom_param1")
+	}
+	if !strings.Contains(data[pi:pi+120], "mov     dword [OCC_g_zoom_param1], 0") {
+		t.Error(".post_geom does not clear OCC_g_zoom_param1")
 	}
 }

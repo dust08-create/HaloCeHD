@@ -161,6 +161,7 @@ geom_conditional:
     jmp     ZOOM_GEOM_FUNC
 
 .post_geom:
+    mov     dword [OCC_g_zoom_param1], 0  ; #35: param1 is only live inside zoom_geometry (never stale)
     ; Check cutscene flag
     push    eax
     mov     eax, [saved_param1]
