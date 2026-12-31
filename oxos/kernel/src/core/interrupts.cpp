@@ -273,8 +273,8 @@ extern "C" void KiDispatchHardwareInterrupt(ULONG irq) {
     KiPcr.PrcbData.InterruptCount++;
     if (irq < 16)
         IrqCounts[irq] = IrqCounts[irq] + 1;
-#if XK_DEBUG_SERIAL || H720_WATCHDOG
-    // Interrupt-storm detector: more than 5000 interrupts of one line within one clock tick (1 ms) freezes the console; mask the line so the watchdog keeps running (#1476 Hole E).
+#if XK_DEBUG_SERIAL
+    // Interrupt-storm detector (serial builds only): more than 5000 interrupts of one line within one clock tick (1 ms) masks the line; kept off dev/bench builds to avoid per-device-IRQ overhead (#1476 CPU regression).
     if (irq) {
         static ULONG stormTick[16], stormCount[16];
         if (stormTick[irq] != KeTickCount) {
@@ -353,14 +353,7 @@ XBAPI BOOLEAN NTAPI KeConnectInterrupt(PKINTERRUPT Interrupt) {
     if (!Interrupt->Connected && level > 0 && level < 16 && !InterruptObjects[level]) {
         InterruptObjects[level] = Interrupt;
         Interrupt->Connected = TRUE;
-#if H720_WATCHDOG
-        KIRQL irqIrql = (KIRQL)Interrupt->Irql;
-        if (irqIrql >= CLOCK_LEVEL)
-            irqIrql = CLOCK_LEVEL - 1; // #1476 Hole B: never raise a device IRQ above PIT watchdog level
-        hardware::chipset::SetIrqLevel(level, irqIrql);
-#else
         hardware::chipset::SetIrqLevel(level, (KIRQL)Interrupt->Irql);
-#endif
         HalEnableSystemInterrupt(level, (KINTERRUPT_MODE)Interrupt->Mode);
         connected = TRUE;
     }
