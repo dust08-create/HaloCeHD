@@ -510,6 +510,25 @@ SE_NI u32 se_mm_blk_slot(void)
     return SE_MM_MAX_BLK;
 }
 
+/* #1485/#1378: true live allocated bytes inside extent ei (never granted_bytes). */
+SE_NI u32 se_mm_ext_live(u32 ei)
+{
+    u32 i, sum = 0u;
+    for (i = 0u; i < SE_MM_MAX_BLK; i++)
+        if (se_mm_blks[i].size && se_mm_blks[i].used && se_mm_blks[i].ext == (u8)ei)
+            sum += se_mm_blks[i].size;
+    return sum;
+}
+
+/* #1485: call once per active seam_post() frame (only when g_seam_on != 0) to keep live extents resident. */
+void seam_mm_frame_touch(void)
+{
+    u32 ei;
+    for (ei = 0u; ei < SE_MM_MAX_EXT; ei++)
+        if (se_mm_exts[ei].used && se_mm_exts[ei].h.id)
+            mem_need(&se_mm_exts[ei].h, se_mm_ext_live(ei));
+}
+
 /* Page-aligned managed allocator over src/memory.c extents (prot 0x404 = LOW_DMA WC, else GENERAL Z_LRU). */
 SE_NI u32 se_mm_alloc(u32 n, u32 prot)
 {
@@ -535,6 +554,7 @@ SE_NI u32 se_mm_alloc(u32 n, u32 prot)
         }
         se_mm_blks[best].used = 1u;
         se_mm_exts[se_mm_blks[best].ext].live_cnt++;
+        mem_need(&se_mm_exts[se_mm_blks[best].ext].h, se_mm_ext_live(se_mm_blks[best].ext));
         return se_mm_blks[best].va;
     }
     for (ei = 0u; ei < SE_MM_MAX_EXT && se_mm_exts[ei].used; ei++) {}
@@ -587,6 +607,7 @@ SE_NI u32 se_mm_alloc(u32 n, u32 prot)
             se_mm_blks[bi].size = n;
         }
     }
+    mem_need(&se_mm_exts[ei].h, se_mm_ext_live(ei));
     return se_mm_blks[bi].va;
 }
 
@@ -625,6 +646,7 @@ SE_NI void se_mm_free(u32 va)
             }
         }
     }
+    mem_need(&se_mm_exts[ei].h, se_mm_ext_live(ei));
 }
 
 /* Transient single-call geometry bake scratch (MEM_LIFE_FRAME, 0 B outside active bake). */
@@ -2375,6 +2397,7 @@ void seam_post(u32 W, u32 H, u32 gcal, u32 vis)
     u32 t0 = rt_tsc(), w0 = gpu_wait_clock(), t1, w1, t2 = 0, t3 = 0, t4 = 0, w2 = 0, w3 = 0, w4 = 0, cmd = seam_cmd;
 #endif
     u32 ovl = vis, sp = 0, bsp_lines = 0;   /* (the stats' CPU ms is pf's: the frame close books pf_us[PQ_SEAM] when pf_seam_ovl is set at the tail; no second clock here, #341) */
+    if (g_seam_on) seam_mm_frame_touch();
     se_vis = vis; se_ovl = ovl;
     if (TF_WINP[0] != 0 || TF_WINP[1] != 0) { se_inc(&seam_st[SM_SKWIN]); return; }
     if (se_stop) {                                                    /* (a set leaked; for this map, or the boot at the cap) */
