@@ -13,6 +13,7 @@
 
 namespace xk::diagnostics {
 
+#if !H720_BESPOKE || H720_WATCHDOG
 static void CmosPut32(UCHAR at, ULONG v) {
     for (int i = 0; i < 4; i++)
         hardware::chipset::WriteCmos((UCHAR)(at + i), (UCHAR)(v >> (8 * i)));
@@ -78,6 +79,7 @@ void ReportLastWords() {
     hardware::chipset::WriteCmos(0x70, 0);
     BootMarksOn = TRUE;
 }
+#endif // !H720_BESPOKE || H720_WATCHDOG
 
 // --- Watchdog #763 Slice 1: L0 Recovery Block (XK_PERSIST) + L1 OXOS-native handoff.
 // Dev/playtest only (H720_WATCHDOG=1); omitted from release builds (#763 / D-arch-305 update 2026-12-19).

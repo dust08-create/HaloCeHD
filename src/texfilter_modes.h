@@ -115,4 +115,12 @@ static const tfl_rung_t g_tfl_rungs[TFL_RUNG_COUNT] = {
     { 1u, 1u, 1u, 1u }, /* 3: 1X TRI (stock tier) */
 };
 
+/* Resolve per-context texture filtering rung (map_type: 0=SP, 1=MP, 2=Menu/UI). */
+static inline tfl_u8 tfl_pick_for_map(tfl_u8 sp, tfl_u8 mp, tfl_u8 menu, tfl_u32 map_type)
+{
+    if (map_type == 2u) return menu;
+    if (map_type == 1u) return mp;
+    return sp;
+}
+
 #endif /* H7_TEXFILTER_MODES_H */

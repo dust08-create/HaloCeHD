@@ -8,6 +8,9 @@
 
 namespace xk::diagnostics {
 
+#if H720_BESPOKE && !H720_WATCHDOG
+extern "C" void KiQuickRebootMark() {}
+#else
 volatile BOOLEAN BootMarksOn;
 static ULONG BootMarkCount;
 #if XK_DEBUG_SERIAL // the previous start's record is only reported on the serial port (ReportPreviousBootMarks); the hang block has what the PC reads
@@ -396,5 +399,6 @@ void ReportPreviousBootMarks() {
     }
 #endif
 }
+#endif // !(H720_BESPOKE && !H720_WATCHDOG)
 
 } // namespace xk::diagnostics

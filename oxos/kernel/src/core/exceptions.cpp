@@ -183,6 +183,16 @@ extern "C" void KiDispatchTrap(KTRAP_FRAME_XK *Frame) {
     // A page fault in the S-list pop's read of an entry another thread popped and freed meanwhile: the pop starts over (spec/stock/14, "Page faults").
     if (Frame->Vector == 14 && KiRestartSListPop(Frame->Eip, Frame->EFlags & 0x200))
         return;
+    // A page fault with interrupts off or at DISPATCH_LEVEL and above is no exception a handler may catch: bug check 0x0A (IRQL_NOT_LESS_OR_EQUAL) with the
+    // address, 0xFF or the IRQL, the write bit and the instruction, as on the stock kernel (spec/stock/14, "Page faults"). Not during a bug check.
+    if (Frame->Vector == 14 && !BugCheckInProgress) {
+        KIRQL irql = KeGetCurrentIrql();
+        if (!(Frame->EFlags & 0x200) || irql >= DISPATCH_LEVEL) {
+            ULONG cr2;
+            __asm__ volatile("mov %%cr2, %0" : "=r"(cr2));
+            KeBugCheckEx(0x0A, cr2, Frame->EFlags & 0x200 ? irql : 0xFF, (Frame->ErrorCode >> 1) & 1, Frame->Eip);
+        }
+    }
     EXCEPTION_RECORD record = {};
     record.ExceptionAddress = (PVOID)Frame->Eip;
     ULONG vector = Frame->Vector;
@@ -314,7 +324,7 @@ extern "C" void KiDispatchTrap(KTRAP_FRAME_XK *Frame) {
         WD_SAVE_TRAP_FRAME(Frame); LastExceptionEsp = context.Esp;
         KiUnhandled(&record, vector, Frame->ErrorCode);
     }
-    cli(); // cli-bounded: trap-exit cli; entry.S restores EFlags.IF via iretd
+    cli(); // cli-bounded: returns to exceptions.S trap epilogue iretd
     if (context.Esp != (ULONG)(&Frame->EFlags + 1))
         KiContinueContext(&context);
     Frame->Edi = context.Edi;
@@ -352,7 +362,7 @@ extern "C" [[noreturn]] void KiUnwind(EXCEPTION_REGISTRATION *TargetFrame, PVOID
     EXCEPTION_REGISTRATION *prev = nullptr;
     ULONG steps = 0;
 #endif
-    while (r && r != EXCEPTION_CHAIN_END && r != TargetFrame) {
+    while (r && r != EXCEPTION_CHAIN_END && r != TargetFrame) { // cli-bounded: KiUnwind runs outside trap-epilogue cli window
 #if H720_WATCHDOG
         if (++steps > 32 || r == prev || ((ULONG)r & 3) || (ULONG)r < 0x10000)
             break;

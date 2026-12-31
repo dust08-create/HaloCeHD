@@ -56,6 +56,8 @@ static ULONG XbeField(ULONG offset) {
 #define XK_RETAIL_MEDIA_POLICY 0
 #endif
 XK_PERSIST ULONG DiscTitleId;            // the title pinned to the current game disc (0 = none)
+UCHAR TitleOnHardDisk;                   // the title was loaded from the hard disk (LoadImageFile; not the dashboard)
+static BOOLEAN TitleIsDashboard;         // the loaded image is a dashboard (keep .xkf_vdvd/.xkf_dvd resident)
 XK_PERSIST UCHAR TitleDiscAuthenticated; // set by the DVD authentication (src/hardware/ide/dvd_drive.cpp)
 
 // --- Exported state
@@ -69,10 +71,9 @@ UCHAR XePublicKeyData[284] = {'R', 'S', 'A', '1', 0x08, 0x01, 0, 0, 0, 0x08, 0, 
 
 XK_PERSIST ULONG ConsoleGameRegion = 0x7FFFFFFF; // all regions until the EEPROM is read
 
-// Load diagnostics: the last load's status and the last four, an import missing from the kernel, digest mismatches.
-volatile NTSTATUS LastLoadStatus, LoadHistory[4];
-volatile ULONG LoadCount;
-volatile ULONG LastMissingOrdinal, DigestMismatches;
+// Load diagnostics: the last load's status, an import missing from the kernel.
+volatile NTSTATUS LastLoadStatus;
+volatile ULONG LastMissingOrdinal;
 
 static NTSTATUS ReadWholeFile(HANDLE h, PVOID buffer, ULONG length, ULONG offset, ULONG *got = nullptr) {
     IO_STATUS_BLOCK iosb;
@@ -181,20 +182,9 @@ static NTSTATUS LoadXbeSection(HANDLE file, XBE_SECTION_HEADER *s) {
     if (NT_SUCCESS(status)) {
         if (s->VirtualSize > s->SizeOfRawData)
             memset((PUCHAR)s->VirtualAddress + s->SizeOfRawData, 0, s->VirtualSize - s->SizeOfRawData);
-        UCHAR ctx[116], digest[20];
-        ULONG raw = s->SizeOfRawData;
-        XcSHAInit(ctx);
-        XcSHAUpdate(ctx, (PUCHAR)&raw, 4);
-        XcSHAUpdate(ctx, (PUCHAR)s->VirtualAddress, raw);
-        XcSHAFinal(ctx, digest);
-        // Homebrew images carry no valid digests; like the header signature this is not enforced (policy, spec/stock/05).
-        for (int i = 0; i < 20; i++) {
-            if (digest[i] != s->SectionDigest[i]) {
-                DigestMismatches = DigestMismatches + 1;
-                break;
-            }
-        }
-        ApplyPatches(s); // after the digest, which is of the image as it is on disc
+        // The section's digest is not checked: homebrew images carry no valid digests, and like the header signature it is not enforced (policy,
+        // spec/stock/05 §8).
+        ApplyPatches(s);
         XK_MARK("mark: load: section checked");
     }
     if (!NT_SUCCESS(status)) {
@@ -411,6 +401,8 @@ static NTSTATUS LoadImageFile(PCSZ Path, BOOLEAN Dashboard) {
                 status = STATUS_MEDIA_MISMATCH;
         }
     }
+    TitleOnHardDisk = media == 1;
+    TitleIsDashboard = Dashboard;
     auto sec = (XBE_SECTION_HEADER *)sections;
     if (NT_SUCCESS(status))
         LoadPatches(*(ULONG *)(cert + 8), *(ULONG *)(cert + 0xAC), sec, count);
@@ -480,8 +472,6 @@ static NTSTATUS LoadImageFile(PCSZ Path, BOOLEAN Dashboard) {
     if (!NT_SUCCESS(status) && reserved)
         ReleaseImage();
     LastLoadStatus = status;
-    LoadHistory[LoadCount & 3] = status; // diagnostics: the last four load results
-    LoadCount = LoadCount + 1;
     return status;
 }
 
@@ -905,9 +895,11 @@ static void MoveLaunchDataPageLow() {
         // No low page to be had. A page that lies in the GPU's freed reserve is the reserve's again after the quick reboot: it must not stay the hand-over (the
         // next title could take it as memory). Counted for the PC (H720Hang) and dropped, never freed here; a page elsewhere stays as it was.
         if (memory::IsKernelOwnedPage(at >> PAGE_SHIFT)) {
+#if !H720_BESPOKE || H720_WATCHDOG
             diagnostics::H720Hang.FreeGuardHits++;
             if (!diagnostics::H720Hang.FreeGuardInfo)
                 diagnostics::H720Hang.FreeGuardInfo = (at >> PAGE_SHIFT) << 16;
+#endif
             LaunchDataPage = nullptr;
         }
         return;
@@ -928,6 +920,7 @@ static void MoveLaunchDataPageLow() {
 static void PrepareToEnterTitle() {
     diagnostics::BootStep(diagnostics::STEP_PREPARE);
     boot_splash::EndSplash(BootVideoPlace != BOOT_VIDEO_NONE);
+    memory::ReclaimUnusedXkfPages(storage::DiskHasEXFATLayout != 0, storage::IsDvdImageMounted(), !TitleOnHardDisk && !TitleIsDashboard, TitleIsDashboard != 0);
     storage::ForgetVirtualDiscMounters(); // images mounted until now are not this title's
     hardware::video::MoveSavedDisplay();
     MoveLaunchDataPageLow();
@@ -961,9 +954,7 @@ static void SuspendTitleThreads() {
     ULONG count = ListTitleThreads(threads, 64);
     for (ULONG i = 0; i < count; i++)
         KeSuspendThread(threads[i]);
-    LARGE_INTEGER wait;
-    wait.QuadPart = -50 * 10000;
-    KeDelayExecutionThread(KernelMode, FALSE, &wait);
+    core::SleepMilliseconds(50);
     XK_SERIAL("title: %lu title threads suspended\n", count);
 }
 
@@ -971,6 +962,11 @@ static void SuspendTitleThreads() {
 // SwitchTitle does before it asks for one. A callback that waits for one of those threads (a sound library waiting for its worker) would then wait for ever, so
 // each callback runs under a guard: a timer of one second that resumes every suspended thread (once) when the callback has not returned by then, which is
 // how the callbacks ran before the switch. The guard is armed before each callback and cancelled after it.
+#if H720_BESPOKE && !H720_WATCHDOG
+void SuspendTitleThreadsForShutdown() {}
+void ArmShutdownGuard() {}
+void DisarmShutdownGuard() {}
+#else
 static PKTHREAD ShutdownThreads[64]; // the threads this run suspended
 static ULONG ShutdownThreadCount;
 static KTIMER ShutdownGuardTimer;
@@ -994,9 +990,7 @@ void SuspendTitleThreadsForShutdown() {
         KeSuspendThread(ShutdownThreads[i]);
     KeInitializeTimerEx(&ShutdownGuardTimer, NotificationTimer);
     KeInitializeDpc(&ShutdownGuardDpc, ShutdownGuardRoutine, nullptr);
-    LARGE_INTEGER wait;
-    wait.QuadPart = -50 * 10000;
-    KeDelayExecutionThread(KernelMode, FALSE, &wait); // each takes the suspend at its next safe point
+    core::SleepMilliseconds(50); // each takes the suspend at its next safe point
     diagnostics::H720Hang.SuspendRuns++;
     diagnostics::H720Hang.SuspendCount = ShutdownThreadCount;
 }
@@ -1013,6 +1007,7 @@ void DisarmShutdownGuard() {
     if (ShutdownThreadCount)
         KeCancelTimer(&ShutdownGuardTimer);
 }
+#endif
 
 NTSTATUS PauseTitle(BOOLEAN Pause) {
     if (KeGetCurrentIrql() != PASSIVE_LEVEL)
@@ -1127,9 +1122,7 @@ static void WaitForTray() {
         state &= 0x70;
         if (state != 0x50 && state != 0)
             break;
-        LARGE_INTEGER t;
-        t.QuadPart = -250 * 10000LL;
-        KeDelayExecutionThread(KernelMode, FALSE, &t);
+        core::SleepMilliseconds(250);
     }
     if (state == 0x60) {
         if (hardware::ide::DvdDeviceObject)
@@ -1268,9 +1261,7 @@ void LaunchAtColdBoot() {
 static void NTAPI TitleThread(PVOID, PVOID) {
 #if XK_BOOT_SELFTEST
     while (!KiQuickRebootFlag && !KiTestDvdDone) {
-        LARGE_INTEGER t;
-        t.QuadPart = -20 * 10000;
-        KeDelayExecutionThread(KernelMode, FALSE, &t);
+        core::SleepMilliseconds(20);
     }
 #endif
     diagnostics::BootStep(diagnostics::STEP_TITLE_THREAD);

@@ -22,6 +22,8 @@ constexpr ULONG IOCTL_CDROM_READ_TOC = 0x24000, IOCTL_CDROM_GET_DRIVE_GEOMETRY =
 constexpr NTSTATUS STATUS_NO_MEDIA_IN_DEVICE = (NTSTATUS)0xC0000013;
 
 // --- Polled ATAPI packet command (PIO data phase). Called with the channel owned (StartIo) or at init.
+#pragma code_seg(".xkf_dvd$m")
+#pragma const_seg(".xkf_dr")
 
 // Sense mapping and retries (spec/stock/04c §1, as the reference's): UNIT ATTENTION (the disc changed) and NOT READY with ASC 04 (becoming ready) are retried,
 // the latter after 100 ms; a status is reported only once the retries are used.
@@ -82,7 +84,7 @@ static NTSTATUS AtapiPioOnce(const UCHAR *cdb, PUCHAR data, ULONG length, bool t
     KIRQL old = KfRaiseIrql(IdexChannelObject.InterruptIrql);
     NTSTATUS status = STATUS_SUCCESS;
     if (!AtapiIssue(cdb, false, length > 0xFFFE ? 0xFFFE : (length ? length : 2))) {
-        status = STATUS_IO_DEVICE_ERROR;
+        status = STATUS_IO_TIMEOUT;
     } else {
         // Bounded: a drive that keeps DRQ up (or reports a byte count of 0) must not hold the CPU here forever.
         for (ULONG phase = 0;; phase++) {
@@ -168,11 +170,7 @@ static NTSTATUS DvdComplete(PIRP Irp, NTSTATUS Status, ULONG_PTR Information) {
     return Status;
 }
 
-static NTSTATUS NTAPI DvdCreateClose(PDEVICE_OBJECT, PIRP Irp) {
-    return DvdComplete(Irp, 0, 0);
-}
-
-static NTSTATUS NTAPI DvdRead(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
+[[gnu::noinline]] static NTSTATUS DvdReadImpl(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
     NTSTATUS served;
     if (storage::ServeVirtualDvd(Irp, &served))
         return served;
@@ -196,13 +194,14 @@ static NTSTATUS NTAPI DvdRead(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
 }
 
 static NTSTATUS DvdAuthenticate();
+static NTSTATUS DvdControlWithoutDrive(PIRP Irp);
 
-static NTSTATUS NTAPI DvdDeviceControl(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
+[[gnu::noinline]] static NTSTATUS DvdDeviceControlImpl(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
     NTSTATUS served;
     if (storage::ServeVirtualDvd(Irp, &served))
         return served;
-    if (DvdAbsentReason) // no drive: an empty tray
-        return DvdComplete(Irp, STATUS_NO_MEDIA_IN_DEVICE, 0);
+    if (DvdAbsentReason) // no drive: an empty tray (HDD title still passes security check, upstream f3bf0eea)
+        return DvdComplete(Irp, DvdControlWithoutDrive(Irp), 0);
     switch (IoGetCurrentIrpStackLocation(Irp)->Parameters.DeviceIoControl.IoControlCode) {
     case IOCTL_CDROM_CHECK_VERIFY:
     case IOCTL_CDROM_GET_DRIVE_GEOMETRY:
@@ -219,7 +218,10 @@ static NTSTATUS NTAPI DvdDeviceControl(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
     }
 }
 
+// A request the drive stopped answering (STATUS_IO_TIMEOUT) is not ended: the drive gets a DEVICE RESET and the request runs again once it is back.
 static void DvdFinish(PIRP Irp, NTSTATUS Status, ULONG_PTR Information) {
+    if (Status == STATUS_IO_TIMEOUT && Irp == IdexChannelObject.CurrentIrp)
+        return StartIdeReset(true);
     Irp->IoStatus.Status = Status;
     Irp->IoStatus.Information = NT_SUCCESS(Status) ? Information : 0;
     IofCompleteRequest(Irp, 1);
@@ -345,6 +347,25 @@ static bool DvdEmulateSecurity(const UCHAR *cdb, PUCHAR data, ULONG length, NTST
     return true;
 }
 
+constexpr NTSTATUS STATUS_TOO_MANY_SECRETS = (NTSTATUS)0xC0000156, STATUS_UNRECOGNIZED_MEDIA_ = (NTSTATUS)0xC0000014;
+
+// A title started from the hard disk may still check for its disc (upstream f3bf0eea).
+static void DvdAnswerWithoutDisc(const UCHAR *cdb, PUCHAR data, ULONG length, NTSTATUS *status, ULONG *got) {
+    if ((*status == STATUS_NO_MEDIA_IN_DEVICE || *status == STATUS_UNRECOGNIZED_MEDIA_) && titles::TitleOnHardDisk &&
+        IsDvdSecurityCommand(cdb, data, length))
+        EmulatedDvdSecurityReply(cdb, data, length, status, got);
+}
+
+static NTSTATUS DvdControlWithoutDrive(PIRP Irp) {
+    PIO_STACK_LOCATION s = IoGetCurrentIrpStackLocation(Irp);
+    auto p = (SCSI_PASS_THROUGH_DIRECT_ *)s->Parameters.DeviceIoControl.InputBuffer;
+    NTSTATUS status = STATUS_NO_MEDIA_IN_DEVICE;
+    ULONG got = 0;
+    if (s->Parameters.DeviceIoControl.IoControlCode == IOCTL_SCSI_PASS_THROUGH_DIRECT && s->Parameters.DeviceIoControl.InputBufferLength >= sizeof(*p))
+        DvdAnswerWithoutDisc(p->Cdb, (PUCHAR)p->DataBuffer, p->DataTransferLength, &status, &got);
+    return status;
+}
+
 static void DvdControl(PIRP Irp) {
     PIO_STACK_LOCATION s = IoGetCurrentIrpStackLocation(Irp);
     ULONG outLen = s->Parameters.DeviceIoControl.OutputBufferLength;
@@ -404,6 +425,7 @@ static void DvdControl(PIRP Irp) {
         if (!DvdEmulateSecurity(cdb, (PUCHAR)p->DataBuffer, p->DataTransferLength, &status, &got)) {
             status = AtapiPio(cdb, (PUCHAR)p->DataBuffer, p->DataTransferLength,
                               p->DataIn == 0 /*SCSI_IOCTL_DATA_OUT*/, &got);
+            DvdAnswerWithoutDisc(cdb, (PUCHAR)p->DataBuffer, p->DataTransferLength, &status, &got);
         }
         if (NT_SUCCESS(status) && got >= 0x4E3 + 256 && DvdIsSecurityRead(cdb))
             DvdSignSecuritySector((PUCHAR)p->DataBuffer);
@@ -420,7 +442,6 @@ static void DvdControl(PIRP Irp) {
 // sector (READ DVD STRUCTURE 0xFF02FDFF, layer 0xFE) provide a challenge table; replaying it proves a pressed Xbox disc. Success marks the media as "title
 // disc" (XBE media type 2) and pins the disc's title.
 
-constexpr NTSTATUS STATUS_TOO_MANY_SECRETS = (NTSTATUS)0xC0000156, STATUS_UNRECOGNIZED_MEDIA_ = (NTSTATUS)0xC0000014;
 volatile ULONG DvdAuthStage, DvdAuthStatus; // diagnostics: how far the last authentication got
 volatile UCHAR DvdAuthPage[28];             // diagnostics: the drive's security page it read
 
@@ -602,7 +623,11 @@ static void NTAPI DvdFinishIo() {
     DvdFinish(irp, STATUS_SUCCESS, irp->IoStatus.Information);
 }
 
-static void NTAPI DvdStartIo(PDEVICE_OBJECT, PIRP Irp) {
+static void NTAPI DvdTimeout() {
+    StartIdeReset(true);
+}
+
+[[gnu::noinline]] static void DvdStartIoImpl(PDEVICE_OBJECT, PIRP Irp) {
     PIO_STACK_LOCATION s = IoGetCurrentIrpStackLocation(Irp);
     if (s->MajorFunction != IRP_MJ_READ) {
         DvdControl(Irp);
@@ -621,17 +646,9 @@ static void NTAPI DvdStartIo(PDEVICE_OBJECT, PIRP Irp) {
         return;
     }
     IdexChannelObject.FinishIoRoutine = DvdFinishIo;
-    IdexChannelObject.TimeoutExpiredRoutine = DvdFinishIo;
+    IdexChannelObject.TimeoutExpiredRoutine = DvdTimeout;
     DvdStartTransfer(Irp);
 }
-
-DRIVER_OBJECT DvdDriverObject = {
-    DvdStartIo,
-    nullptr,
-    nullptr,
-    {DvdCreateClose, DvdCreateClose, DvdRead, IoInvalidDeviceRequest, IoInvalidDeviceRequest, IoInvalidDeviceRequest, IoInvalidDeviceRequest,
-     IoInvalidDeviceRequest, IoInvalidDeviceRequest, IoInvalidDeviceRequest, DvdDeviceControl, IoInvalidDeviceRequest, IoInvalidDeviceRequest,
-     IoInvalidDeviceRequest}};
 
 // Bring the drive up (device 1): 0 = ready, else the step that found no drive (1 select, 2 busy, 3 transfer mode, 4 IDENTIFY PACKET). Called at the channel's
 // IRQL. One attempt at bringing device 1 up (SET FEATURES PIO 4, UDMA 2; IDENTIFY PACKET DEVICE): 0, or the failing step. Wait for (status & mask) == value, as
@@ -734,7 +751,7 @@ static ULONG DvdStart() {
 // A console without a DVD drive (OXOS deviation: the reference stops with fatal error 10, 11 or 12) still gets \Device\CdRom0, because every title's start-up
 // links D: to it, but the device acts as an empty drive: reads and drive commands fail with STATUS_NO_MEDIA_IN_DEVICE without touching the bus, so the
 // dashboard starts.
-void InitDvdDrive() {
+[[gnu::noinline]] static void InitDvdDriveImpl() {
     ULONG reason = DvdWaitReady();
     KIRQL old = KfRaiseIrql(IdexChannelObject.InterruptIrql);
     DvdAbsentReason = reason ? reason : DvdStart();
@@ -748,6 +765,63 @@ void InitDvdDrive() {
     }
     KfLowerIrql(old);
     XK_SERIAL("dvd: %s (step %lu)\n", DvdAbsentReason ? "no drive" : "drive found", DvdAbsentReason);
+    KeInitializeTimerEx(&DvdRetryTimer, NotificationTimer);
+    KeInitializeDpc(&DvdRetryDpc, DvdRetryRoutine, nullptr);
+    // Leave device 0 (the disk) selected and both devices out of a data phase.
+    outb(IDE_DRIVE, 0xA0);
+    KeStallExecutionProcessor(1);
+}
+
+#pragma code_seg()
+#pragma const_seg()
+
+// --- Resident guarded dispatch wrappers (never jump into reclaimed .xkf_dvd when XkfHasDvd == 0)
+
+static NTSTATUS DvdCompleteResident(PIRP Irp, NTSTATUS Status) {
+    Irp->IoStatus.Status = Status;
+    Irp->IoStatus.Information = 0;
+    IofCompleteRequest(Irp, 0);
+    return Status;
+}
+
+static NTSTATUS NTAPI DvdCreateCloseResident(PDEVICE_OBJECT, PIRP Irp) {
+    return DvdCompleteResident(Irp, STATUS_SUCCESS);
+}
+
+static NTSTATUS NTAPI DvdRead(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
+    if (!memory::XkfHasDvd)
+        return DvdCompleteResident(Irp, STATUS_NO_MEDIA_IN_DEVICE);
+    return DvdReadImpl(DeviceObject, Irp);
+}
+
+static NTSTATUS NTAPI DvdDeviceControl(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
+    if (!memory::XkfHasDvd)
+        return DvdCompleteResident(Irp, STATUS_NO_MEDIA_IN_DEVICE);
+    return DvdDeviceControlImpl(DeviceObject, Irp);
+}
+
+static void NTAPI DvdStartIo(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
+    if (!memory::XkfHasDvd) {
+        DvdCompleteResident(Irp, STATUS_NO_MEDIA_IN_DEVICE);
+        StartNextIdePacket();
+        return;
+    }
+    DvdStartIoImpl(DeviceObject, Irp);
+}
+
+DRIVER_OBJECT DvdDriverObject = {
+    DvdStartIo,
+    nullptr,
+    nullptr,
+    {DvdCreateCloseResident, DvdCreateCloseResident, DvdRead, IoInvalidDeviceRequest, IoInvalidDeviceRequest, IoInvalidDeviceRequest, IoInvalidDeviceRequest,
+     IoInvalidDeviceRequest, IoInvalidDeviceRequest, IoInvalidDeviceRequest, DvdDeviceControl, IoInvalidDeviceRequest, IoInvalidDeviceRequest,
+     IoInvalidDeviceRequest}};
+
+void InitDvdDrive() {
+    if (memory::XkfHasDvd)
+        InitDvdDriveImpl();
+    else
+        DvdAbsentReason = 1; // .xkf_dvd reclaimed on earlier boot: act as empty tray without touching bus
 
     PDEVICE_OBJECT dev;
     NTSTATUS created = io::CreateDevice(&DvdDriverObject, 0, "\\Device\\CdRom0", FILE_DEVICE_CD_ROM, &dev);
@@ -759,11 +833,6 @@ void InitDvdDrive() {
     dev->SectorSize = 0x800;
     dev->Flags &= ~DO_DEVICE_INITIALIZING;
     DvdDeviceObject = dev;
-    KeInitializeTimerEx(&DvdRetryTimer, NotificationTimer);
-    KeInitializeDpc(&DvdRetryDpc, DvdRetryRoutine, nullptr);
-    // Leave device 0 (the disk) selected and both devices out of a data phase.
-    outb(IDE_DRIVE, 0xA0);
-    KeStallExecutionProcessor(1);
 }
 
 } // namespace xk::hardware::ide
