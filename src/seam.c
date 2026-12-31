@@ -111,7 +111,7 @@
 #define SE_EHB        17                                            /* u16 entries (id + 1) */
 #define SE_LHB        16
 #define SE_BLK        0x100000u
-#define SE_NBLK       16u                                           /* blocks of a pool (a set: <= 8 of 1 MB, ; the bulk scratch: <= 16) */
+#define SE_NBLK       64u                                           /* blocks of a pool (allows sub-1MB fallback blocks under fragmentation) */
 #define SE_MAXR       (1u << 17)                                    /* bulk scratch: raw edges (P0: <= 86,290 per retail BSP) */
 #define SE_MCN        4096u                                         /* the select's vertex memo: direct-mapped entries */
 #define SE_HVN        64                                            /* complete sets: H votes taken (seed -1 until 16, proposal §3.5) */
@@ -462,8 +462,12 @@ SE_NI void se_frnorms(struct se_fr *f)
 SE_NI void se_zero32(u32 *d, u32 n) { __asm__ volatile("rep stosl" : "+D"(d), "+c"(n) : "a"(0u) : "memory"); }
 SE_NI u32 se_kalloc(u32 n, u32 prot)
 {
-    u32 va = gsurf_perm_alloc(n, prot);
-    if (va) gsurf_perm_bytes -= (n + 0xFFFu) & ~0xFFFu;            /* (not permanent: freed again, se_free) */
+    u32 sz = (n + 0xFFFu) & ~0xFFFu, va = gsurf_perm_alloc(sz, prot);
+    if (va) { gsurf_perm_bytes -= sz; return va; }
+    /* #1485: CPU-only pages (prot==4, never GPU-read) may use >GS_HIGHEST RAM on 128 MB consoles. */
+    if (prot == 4u && sz) {
+        va = GS_KALLOC(sz, 0, 0xFFFFFFFFu, 0x1000u, prot);
+    }
     return va;
 }
 #ifdef TELEM
@@ -518,9 +522,16 @@ SE_NI u32 se_palloc(struct se_pool *p, u32 n)
     u32 va, b;
     n = (n + 31u) & ~31u;
     if (p->bump + n > p->bend) {
+        u32 minb = (n + 0xFFFu) & ~0xFFFu;
         b = p->want && p->want < SE_BLK ? (p->want + 0xFFFu) & ~0xFFFu : SE_BLK;
-        if (b < n) b = (n + 0xFFFu) & ~0xFFFu;
-        if (p->nblk >= p->nmax || (p->ar && se_aused() + b > se_budget()) || !(va = se_kalloc(b, 4u))) { se_nomem = 1; return 0; }
+        if (b < minb) b = minb;
+        va = 0u;
+        while (p->nblk < p->nmax) {
+            if ((!p->ar || se_aused() + b <= se_budget()) && (va = se_kalloc(b, 4u))) break;
+            if (b <= minb) break;
+            b >>= 1; if (b < minb) b = minb;
+        }
+        if (!va) { se_nomem = 1; return 0; }
         p->blk[p->nblk++] = va; p->bump = va; p->bend = va + b; p->bytes += b;
         if (p->ar) se_apeak();
     }
@@ -560,7 +571,7 @@ SE_NI u32 se_create(struct se_set *s, const u32 *key)
 {
     memset(s, 0, sizeof *s);
     memcpy(s->key, key, 16);
-    s->p.ar = 1; s->p.nmax = 8u; s->st = 1;
+    s->p.ar = 1; s->p.nmax = SE_NBLK; s->st = 1;
     s->vh = se_kalloc((2u << SE_VHB) + (2u << SE_EHB) + 4u * SE_EBW, 4u);
     if (!s->vh || !se_mkvb(s, SE_MAXV)) { se_free(s); return 0; }
     se_zero32((u32 *)s->vh, ((2u << SE_VHB) + (2u << SE_EHB) + 4u * SE_EBW) >> 2);
