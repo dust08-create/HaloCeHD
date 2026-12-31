@@ -48,8 +48,8 @@
 #define REFL_PITCH_PX_ALN        32u   /* 32 px * 2 Bpp = 64 B NV2A linear pitch alignment */
 #define REFL_MIN_PITCH_W         (((REFL_MIN_W + REFL_PAD_PX) + (REFL_PITCH_PX_ALN - 1u)) & ~(REFL_PITCH_PX_ALN - 1u))
 #define REFL_Z_PAGE_ALN          4096u /* 4 KiB page alignment for Z_refl base inside refl_rt */
-#define REFL_TARGET_BYTES        (1440u << 10)  /* 1,440 KiB target (640x360 D24S8 parity = 1435.5 KiB; floor remains 0 B) */
-#define REFL_MAX_BYTES           (5632u << 10)  /* 5,632 KiB max (covers 1280x720+4 @ 6 Bpp = 5,568 KiB) */
+#define REFL_TARGET_BYTES        (512u  << 10)  /* 512 KiB initial target (safe in 4 MiB LOW_DMA alongside culler/pbj) */
+#define REFL_MAX_BYTES           (1536u << 10)  /* 1,536 KiB hard ceiling (640x360 D24S8 = 1,435.5 KiB; >=2.5 MiB LOW_DMA headroom) */
 #define REFL_IDLE_RELEASE_FRAMES 60u            /* release to 0 B after 60 frames with 0 visible mirrors */
 #define REFL_RETIRE_FRAMES       3u             /* 3-frame GPU drain (covers 2-in-flight triple buffering) */
 
@@ -608,13 +608,13 @@ REFL_X87 REFL_X87_FN u32 refl_portal_clip_project(const float *verts_xyz, u32 n_
 #ifndef H7_REFL_HOSTTEST
 
 /* Static contract check (#1153/#1360): CONTINUOUS LOW_DMA <64 MiB WC, MEM_FLAG_FENCE_DEFER,
- * 0 B floor -> 256 KiB target -> 5,632 KiB max, PQ_GPU_MIRR profiler stage. */
+ * 0 B floor -> 512 KiB target -> 1,536 KiB max (fits 4 MiB LOW_DMA without OOM), PQ_GPU_MIRR stage. */
 MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 0u, REFL_TARGET_BYTES, REFL_MAX_BYTES,
                  0u, REFL_MEM_PRIO | MEM_FLAG_FENCE_DEFER, 0u, PQ_GPU_MIRR);
 
-/* Runtime knobs (zero stock deletion in Slice 3/4; default refl_own=0 keeps stock path active
- * until parity A/B benching proves win at identical R5G6B5 + stock W/2 x H/2). */
-u8 refl_own          = 0u;               /* 0 = stock mirror pass, 1 = owned planar reflection core */
+/* Runtime knobs (#1004: owned planar reflection core default-ON; graceful LOW_DMA degradation
+ * falls back to stock quarter RT automatically if granted bytes < REFL_MIN_W x REFL_MIN_H). */
+u8 refl_own          = 1u;               /* 0 = stock mirror pass, 1 = owned planar reflection core */
 u8 refl_parity_mode  = 0u;               /* 1 = pin logical WxH to live stock quarter (W/2 x H/2 = 640x360 @ 720p) */
 u8 refl_zfmt         = REFL_ZFMT_D24S8;  /* 0 = LIN_D24S8 (6 Bpp), 1 = LIN_D16 (4 Bpp) */
 u8 refl_mip_bias_q4  = 20u;              /* +1.25f reflection mip LOD bias (Q4: 16..24 = +1.0..+1.5f) */
@@ -847,8 +847,11 @@ REFL_GR u32 refl_prepare(u32 has_mirror, u32 vis_w, u32 vis_h, u32 main_w, u32 m
     if (!refl_h.id) {
         if (mem_bind_client(&refl_h, &refl_mem_desc) > (u32)MEM_ST_DEGRADED || !refl_va) return 0u;
     }
+    if (need_b > REFL_MAX_BYTES) need_b = REFL_MAX_BYTES;
     need_kb = (need_b + 1023u) >> 10;
-    (void)mem_need(&refl_h, need_kb);
+    if (mem_need(&refl_h, need_kb) > (u32)MEM_ST_DEGRADED) {
+        if (!refl_va || !refl_granted) return 0u;
+    }
     if (!refl_va || !refl_granted) return 0u;
     if (!refl_calc_rt_size(refl_granted, main_w, main_h, g_res_cur,
                            zf, (u32)refl_parity_mode, &refl_lay)) {
