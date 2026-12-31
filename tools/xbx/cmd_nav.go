@@ -224,20 +224,15 @@ func navReadWorld(m navMem, playerIdx int) (navWorld, error) {
 	if len(res) != 5 {
 		return w, xef("short peek response (%d/5)", len(res))
 	}
-	if res[0].Status == 0 {
-		w.playerCtrl = navLeU32(res[0].Data, 0)
+	r32 := func(i int) (v uint32) {
+		if res[i].Status == 0 {
+			v = navLeU32(res[i].Data, 0)
+		}
+		return
 	}
-	if res[1].Status == 0 {
-		w.objTab = navLeU32(res[1].Data, 0)
-	}
-	if res[2].Status == 0 && len(res[2].Data) >= 0x2C {
-		w.camPos, w.camFwd = navLeVec3(res[2].Data, 0x00), navLeVec3(res[2].Data, 0x20)
-	}
-	if res[3].Status == 0 {
-		w.cluster = int32(navLeU32(res[3].Data, 0))
-	}
-	if res[4].Status == 0 {
-		w.tagArray = navLeU32(res[4].Data, 0)
+	w.playerCtrl, w.objTab, w.cluster, w.tagArray = r32(0), r32(1), int32(r32(3)), r32(4)
+	if d := res[2].Data; res[2].Status == 0 && len(d) >= 0x2C {
+		w.camPos, w.camFwd = navLeVec3(d, 0), navLeVec3(d, 0x20)
 	}
 	if navValidPtr(w.objTab) {
 		hdr, ok, err := navPeekRange(m, w.objTab, 0x38)
@@ -256,16 +251,16 @@ func navLeVec3(b []byte, off int) [3]float32 {
 	return [3]float32{navLeF32(b, off), navLeF32(b, off+4), navLeF32(b, off+8)}
 }
 
-func navReadObj(m navMem, w navWorld, h uint32, n int) ([]byte, bool, error) {
-	if slot := int(h & 0xFFFF); h == 0xFFFFFFFF || slot >= w.objMax {
-		return nil, false, nil
-	} else if r, err := m.Peek(xpr{{Addr: w.objHdrBase + uint32(slot)*navObjHdrSize, Len: navObjHdrSize}}); err != nil || len(r) != 1 || r[0].Status != 0 {
-		return nil, false, err
-	} else if ptr := navLeU32(r[0].Data, 8); navLeU16(r[0].Data, 0) != uint16(h>>16) || !navValidPtr(ptr) {
-		return nil, false, nil
-	} else {
-		return navPeekRange(m, ptr, n)
+func navReadObj(m navMem, w navWorld, h uint32, n int) (b []byte, ok bool, err error) {
+	if slot := int(h & 0xFFFF); h != 0xFFFFFFFF && slot < w.objMax {
+		if b, ok, err = navPeekRange(m, w.objHdrBase+uint32(slot)*navObjHdrSize, navObjHdrSize); err == nil && ok {
+			if ptr := navLeU32(b, 8); navLeU16(b, 0) == uint16(h>>16) && navValidPtr(ptr) {
+				return navPeekRange(m, ptr, n)
+			}
+			b, ok = nil, false
+		}
 	}
+	return
 }
 
 func navReadPlayer(m navMem, w navWorld, playerIdx int, tagCache map[uint16]string) (NavPlayer, error) {
@@ -284,11 +279,11 @@ func navReadPlayer(m navMem, w navWorld, playerIdx int, tagCache map[uint16]stri
 	if !navValidPtr(w.playerCtrl) || !navValidPtr(w.objHdrBase) || w.objMax <= 0 {
 		return p, nil
 	}
-	hRes, err := m.Peek(xpr{{Addr: w.playerCtrl + 0x10 + uint32(playerIdx)*0x40, Len: 4}})
-	if err != nil || len(hRes) != 1 || hRes[0].Status != 0 {
+	hb, ok, err := navPeekRange(m, w.playerCtrl+0x10+uint32(playerIdx)*0x40, 4)
+	if err != nil || !ok {
 		return p, err
 	}
-	handle := navLeU32(hRes[0].Data, 0)
+	handle := navLeU32(hb, 0)
 	p.UnitHandle = xsp("0x%08x", handle)
 	datum, ok, err := navReadObj(m, w, handle, navDatumReadLen)
 	if err != nil || !ok {
@@ -313,37 +308,24 @@ func navFindObjects(m navMem, w navWorld, p NavPlayer, query string, maxRadius f
 	if err != nil || !ok {
 		return nil, err
 	}
-	type slotRef struct {
-		handle uint32
-		ptr    uint32
-	}
-	var refs []slotRef
-	for i := 0; i < w.objMax; i++ {
+	var refs [][2]uint32
+	for i := range w.objMax {
 		off := i * navObjHdrSize
-		salt := navLeU16(hdrBytes, off)
-		ptr := navLeU32(hdrBytes, off+8)
-		if salt == 0 || !navValidPtr(ptr) {
-			continue
+		s, ptr := navLeU16(hdrBytes, off), navLeU32(hdrBytes, off+8)
+		if h := uint32(s)<<16 | uint32(i); s != 0 && navValidPtr(ptr) && xsp("0x%08x", h) != p.UnitHandle {
+			refs = append(refs, [2]uint32{h, ptr})
 		}
-		h := (uint32(salt) << 16) | uint32(i)
-		if xsp("0x%08x", h) == p.UnitHandle {
-			continue
-		}
-		refs = append(refs, slotRef{handle: h, ptr: ptr})
 	}
 	qLow := strings.ToLower(strings.TrimSpace(query))
-	isClassQ := qLow == "" || qLow == "all" || qLow == "*" || qLow == "device" || qLow == "devices" || qLow == "ai"
+	isClassQ := !strings.Contains(qLow, "|") && strings.Contains("||all|*|device|devices|ai|", "|"+qLow+"|")
 	for _, tn := range navTypeNames {
-		if qLow == tn || qLow == tn+"s" {
-			isClassQ = true
-			break
-		}
+		isClassQ = isClassQ || qLow == tn || qLow == tn+"s"
 	}
 	var found []NavObject
 	for i := 0; i < len(refs); i += 16 {
 		var reqs xpr
 		for _, r := range refs[i:min(i+16, len(refs))] {
-			reqs = append(reqs, PeekReq{Addr: r.ptr, Len: navSmallDatumLen})
+			reqs = append(reqs, PeekReq{Addr: r[1], Len: navSmallDatumLen})
 		}
 		res, err := m.Peek(reqs)
 		if err != nil {
@@ -370,7 +352,7 @@ func navFindObjects(m navMem, w navWorld, p NavPlayer, query string, maxRadius f
 				continue
 			}
 			found = append(found, NavObject{
-				Handle:     xsp("0x%08x", refs[i+k].handle),
+				Handle:     xsp("0x%08x", refs[i+k][0]),
 				Type:       navTypeName(objType),
 				Tag:        tagName,
 				Pos:        pos,
@@ -417,26 +399,22 @@ Exit codes: 0 ok; 1 unreadable/failed; 2 refused; 3 console down.`, func(fs xfs)
 				tagCache := map[uint16]string{}
 				w := mustS(navReadWorld(m, *playerIdx))
 				p := mustS(navReadPlayer(m, w, *playerIdx, tagCache))
+				f3 := func(v [3]float32, f string) string { return xsp(f, v[0], v[1], v[2]) }
 				if !isFind {
 					veh := "on foot"
 					if p.InVehicle {
 						veh = xsp("%s (seat %d)", p.Vehicle, p.Seat)
 					}
-					txt := xsp("player %d (%s) pos=(%.2f, %.2f, %.2f) vel=(%.2f, %.2f, %.2f) yaw=%.1f pitch=%.1f\nhealth=%.2f shield=%.2f cluster=%d vehicle=%s\n",
-						p.Player, p.UnitHandle, p.Pos[0], p.Pos[1], p.Pos[2], p.Vel[0], p.Vel[1], p.Vel[2],
-						p.YawDeg, p.PitchDeg, p.Health, p.Shield, p.Cluster, veh)
-					c.Detail = xsp("pos=(%.1f,%.1f,%.1f) yaw=%.0f", p.Pos[0], p.Pos[1], p.Pos[2], p.YawDeg)
-					return c.okE(M{"ok": true, "player": p}, txt)
+					c.Detail = xsp("pos=(%s) yaw=%.0f", f3(p.Pos, "%.1f,%.1f,%.1f"), p.YawDeg)
+					return c.okE(M{"ok": true, "player": p}, xsp("player %d (%s) pos=(%s) vel=(%s) yaw=%.1f pitch=%.1f\nhealth=%.2f shield=%.2f cluster=%d vehicle=%s\n",
+						p.Player, p.UnitHandle, f3(p.Pos, "%.2f, %.2f, %.2f"), f3(p.Vel, "%.2f, %.2f, %.2f"), p.YawDeg, p.PitchDeg, p.Health, p.Shield, p.Cluster, veh))
 				}
-				objs := mustS(navFindObjects(m, w, p, query, float32(*radius), *limit, tagCache))
-				txt := ""
-				if len(objs) == 0 {
+				objs, txt := mustS(navFindObjects(m, w, p, query, float32(*radius), *limit, tagCache)), ""
+				for _, o := range objs {
+					txt += xsp("%-10s %-36s %6.2f wu  bearing %-14s pos=(%s) [%s]\n", o.Type, o.Tag, o.Dist, o.BearingDir, f3(o.Pos, "%.2f, %.2f, %.2f"), o.Handle)
+				}
+				if txt == "" {
 					txt = xsp("no loaded objects matching %q\n", query)
-				} else {
-					for _, o := range objs {
-						txt += xsp("%-10s %-36s %6.2f wu  bearing %-14s pos=(%.2f, %.2f, %.2f) [%s]\n",
-							o.Type, o.Tag, o.Dist, o.BearingDir, o.Pos[0], o.Pos[1], o.Pos[2], o.Handle)
-					}
 				}
 				c.Detail = xsp("find=%q n=%d", query, len(objs))
 				return c.okE(M{"ok": true, "query": query, "player": p, "objects": objs}, txt)
