@@ -103,6 +103,7 @@
                                            * the word), or its end JUMP returns neither to the word after the replay JUMP nor to a later
                                            * use of the same copy (x 2, value = the return target, expected = the resume address) */
 #define GOK_REPLAYS  17u                  /* replays followed by the scans (coverage of the check, not a violation) */
+#define GOK_MTHD     18u                  /* (TELEM, #1493) NV097 method value outside its hardware domain: x 0 enum / boolean, 1 CLEAR_SURFACE mask, 2 inverted clear rect, 3 ZETA offset >= 64 MiB under a Z / stencil clear */
 #define GOK_N        24u
 #define GO_SETRT     GC_SETRT             /* aliases for the unity files occ.c includes after this one: they call
                                            * SetRenderTarget / SetViewport by these names (task-113 removed the
@@ -471,6 +472,7 @@ GO_GR static u32 gown_inpage(u32 off)
     return 0;
 }
 
+/* GOWN_METH_BEGIN */
 GO_GR static void gown_meth(u32 region, u32 m, u32 v, u32 a)
 {
     u32 r = region == GOR_FRAME ? gown_who(a) : region;
@@ -482,6 +484,13 @@ GO_GR static void gown_meth(u32 region, u32 m, u32 v, u32 a)
     if (gs_open && (m == 0x1D94u || m == 0x17D0u || m == 0x17C8u || m == 0x17CCu || m == 0x1D98u || m == 0x1D9Cu
                     || (m >= 0x200u && m <= 0x214u) || m == 0x1D70u || m == 0x110u || m == 0x130u)) gown_ckf(GOK_INBEGIN, r, m, v, 0, a);
     switch (m) {
+    /* #1493 NV097 value domains (an out-of-domain word is a PGRAPH ERROR, #1484 ZFUNC 0): GL enums / booleans / CLEAR_SURFACE */
+    case 0x0354u: if ((v & ~7u) != 0x200u) gown_ckf(GOK_MTHD, r, m, v, 0, a); break;   /* SET_DEPTH_FUNC (0x033C ALPHA_FUNC is not checked: gpu_preempt.c / occ_hyb.c write a 0 / 1 there, see docs/modules/gpu.md) */
+    case 0x02A4u: case 0x0300u: case 0x0304u: case 0x0308u: case 0x030Cu: case 0x0310u: case 0x032Cu: case 0x0330u: case 0x035Cu:
+        if (v > 1u) { gown_ckf(GOK_MTHD, r, m, v, 0, a); }
+        break;                                                       /* FOG / ALPHA_TEST / BLEND / CULL_FACE / DEPTH_TEST / DITHER / STENCIL_TEST / POLY_OFFSET_POINT enable, DEPTH_MASK */
+    case 0x039Cu: if (v != 0x404u && v != 0x405u && v != 0x408u) gown_ckf(GOK_MTHD, r, m, v, 0, a); break;   /* SET_CULL_FACE */
+    case 0x03A0u: if (v != 0x900u && v != 0x901u) gown_ckf(GOK_MTHD, r, m, v, 0, a); break;                  /* SET_FRONT_FACE */
     case 0x17D0u: if (v >> 24 != 1u || !gown_inpage(v & 0xFFFFFFu)) gown_ckf(GOK_REPORT, r, m, v, 0, a); break;
     case 0x200u: gs_clip[0] = v; gs_seen |= 1u; break;
     case 0x204u: gs_clip[1] = v; gs_seen |= 2u; break;
@@ -491,6 +500,10 @@ GO_GR static void gown_meth(u32 region, u32 m, u32 v, u32 a)
     case 0x210u: gs_surf[1] = v; gs_seen |= 0x20u; break;
     case 0x214u: gs_surf[2] = v; gs_seen |= 0x40u; break;
     case 0x1D94u:
+        if (!v || (v & ~0xF3u)) gown_ckf(GOK_MTHD, r, m, v, 1, a);                                                /* colour / Z / stencil bits only */
+        if ((gs_rect[0] & 0xFFFFu) > (gs_rect[0] >> 16)) gown_ckf(GOK_MTHD, r, m, gs_rect[0], 2, a);            /* min <= max */
+        if ((gs_rect[1] & 0xFFFFu) > (gs_rect[1] >> 16)) gown_ckf(GOK_MTHD, r, m, gs_rect[1], 2, a);
+        if ((v & 3u) && (gs_seen & 0x40u) && gs_surf[2] >= 0x04000000u) gown_ckf(GOK_MTHD, r, m, gs_surf[2], 3, a); /* #1492: DMA_ZETA covers 64 MiB */
         if ((gs_seen & 15u) == 15u) {                                 /* rect max (inclusive) vs clip x + w / y + h */
             u32 cx = (gs_clip[0] & 0xFFFFu) + (gs_clip[0] >> 16), cy = (gs_clip[1] & 0xFFFFu) + (gs_clip[1] >> 16);
             if ((gs_rect[0] >> 16) >= cx || (gs_rect[1] >> 16) >= cy) gown_ckf(GOK_CLEAR, r, m, gs_rect[0], gs_clip[0], a);
@@ -498,6 +511,7 @@ GO_GR static void gown_meth(u32 region, u32 m, u32 v, u32 a)
         break;
     }
 }
+/* GOWN_METH_END */
 
 /* (a): follow a replay JUMP at jp into its copy at tgt: the copy may hold only index data (ARRAY_ELEMENT16 runs, one
  * ARRAY_ELEMENT32), must be entered inside an open BEGIN (div_hook: BEGIN / JUMP / END; pbc_on 5's empty test copies are entered
