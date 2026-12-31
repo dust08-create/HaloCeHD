@@ -191,10 +191,10 @@ int main(void) {
     cli_state_t st_a   = { 8u<<20,  12u<<20, 0, 0, 0 }; /* Z_LRU, low visual impact, lower perf */
     cli_state_t st_b   = { 8u<<20,  12u<<20, 0, 0, 0 }; /* ELASTIC, slightly higher score */
     cli_state_t st_c   = { 1u<<20,  20u<<20, 0, 0, 0 }; /* greedy inflator consumer */
-    oxos_mm_contract_t c_pin = { 90u<<20, 90u<<20, 0, 0, 0, 1, 0,    MM_CLS_PINNED_DMA,      1, 255, 255, 0,          0,           0,             0,            &st_pin };
-    oxos_mm_contract_t c_a   = { 64u<<10, 12u<<20, 512u<<10, 0, 4u<<20, 2, 100,  MM_CLS_Z_LRU,   0, 120, 10,  cli_need_cb, cli_grow_cb, cli_shrink_cb, cli_spill_cb, &st_a };
-    oxos_mm_contract_t c_b   = { 64u<<10, 12u<<20, 512u<<10, 0, 0,      3, 120,  MM_CLS_ELASTIC, 0, 120, 12,  cli_need_cb, cli_grow_cb, cli_shrink_cb, 0,            &st_b };
-    oxos_mm_contract_t c_c   = { 64u<<10, 24u<<20, 4096u,    0, 0,      4, 500,  MM_CLS_ELASTIC, 0, 150, 80,  cli_need_cb, cli_grow_cb, cli_shrink_cb, 0,            &st_c };
+    oxos_mm_contract_t c_pin = { 90u<<20, 90u<<20, 0, 0, 0, 1, 0,    MM_CLS_PINNED_DMA,      1, 255, 255, 0,          0,           0,             0,            &st_pin, 0, 0, 0, 0 };
+    oxos_mm_contract_t c_a   = { 64u<<10, 12u<<20, 512u<<10, 0, 4u<<20, 2, 100,  MM_CLS_Z_LRU,   0, 120, 10,  cli_need_cb, cli_grow_cb, cli_shrink_cb, cli_spill_cb, &st_a, 0, 0, 0, 0 };
+    oxos_mm_contract_t c_b   = { 64u<<10, 12u<<20, 512u<<10, 0, 0,      3, 120,  MM_CLS_ELASTIC, 0, 120, 12,  cli_need_cb, cli_grow_cb, cli_shrink_cb, 0,            &st_b, 0, 0, 0, 0 };
+    oxos_mm_contract_t c_c   = { 64u<<10, 24u<<20, 4096u,    0, 0,      4, 500,  MM_CLS_ELASTIC, 0, 150, 80,  cli_need_cb, cli_grow_cb, cli_shrink_cb, 0,            &st_c, 0, 0, 0, 0 };
     uint32_t hp = 0, ha = 0, hb = 0, hc = 0;
     assert(ops->bind(&hp, &c_pin, 90u<<20));
     assert(ops->bind(&ha, &c_a, 8u<<20));

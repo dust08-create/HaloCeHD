@@ -28,6 +28,11 @@ void SetPriorityThread(PKTHREAD Thread, SCHAR Priority);
 bool SelectYieldThread(PKTHREAD Current);
 LONG SwapThread(); // caller at DISPATCH_LEVEL with its wait state set up
 void InitializeProcesses();
+#if H720_WATCHDOG && !defined(XK_HOST_TEST)
+void WdCheckPassiveIf(ULONG Tag); // #1476 Hole F: trap title/kernel cli leaks (IF=0) at passive waits/yields/switches
+#else
+static inline void WdCheckPassiveIf(ULONG) {}
+#endif
 void InitializeThread(PKTHREAD Thread, PVOID KernelStack, ULONG KernelStackSize, ULONG TlsDataSize, PKSYSTEM_ROUTINE SystemRoutine, PVOID StartRoutine,
                       PVOID StartContext, PKPROCESS Process);
 // Terminated threads whose kernel stacks are freed after the switch away from them.

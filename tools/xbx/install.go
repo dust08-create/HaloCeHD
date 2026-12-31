@@ -252,23 +252,23 @@ func stepNotifier(onStep func(string)) func(string, ...any) {
 
 // Install runs the install. Every step is safe to run again after any stop: it starts by looking at what the disk holds.
 func (s *Session) Install(img *instImage, unproven bool, onStep func(string)) (*InstallResult, *instError) {
-	res := &InstallResult{CRC: crcKey(img.CRC), Size: img.Size}
+	tag, crc, sz := img.Tag, img.CRC, img.Size
+	res := &InstallResult{CRC: crcKey(crc), Size: sz}
 	note := stepNotifier(onStep)
 	cur, ie := s.beginInstall(res)
 	if ie != nil {
 		return nil, ie
 	}
-	if !unproven {
-		if e := s.provenRunning(img); e != nil {
-			return nil, e
-		}
-		res.say("proof", "the console runs build %q and draws frames", s.Hello.Tag)
+	if unproven {
+		res.say("proof", "--unproven: the console runs %q, not %q: the build has never been started here", s.Hello.Tag, tag)
+	} else if e := s.provenRunning(img); e != nil {
+		return nil, e
 	} else {
-		res.say("proof", "--unproven: the console runs %q, not %q: the build has never been started here", s.Hello.Tag, img.Tag)
+		res.say("proof", "the console runs build %q and draws frames", s.Hello.Tag)
 	}
-	if cur.is(img.CRC, img.Size) {
+	if cur.is(crc, sz) {
 		res.State = "already"
-		res.say("check", "default.xbe is already %s (crc %08x): nothing to do", img.Tag, img.CRC)
+		res.say("check", "default.xbe is already %s (crc %08x): nothing to do", tag, crc)
 		return res, nil
 	}
 	if !cur.OK {
@@ -280,15 +280,15 @@ func (s *Session) Install(img *instImage, unproven bool, onStep func(string)) (*
 	if err != nil {
 		return nil, instMapErr(err, "the hash of the staging file")
 	}
-	if !stg.is(img.CRC, img.Size) {
-		note("uploading %s (%d bytes) as %s", img.Tag, img.Size, instNew)
-		if _, err := s.PutFiles([]PutFile{{Local: img.Path, Remote: instNew, Size: img.Size, CRC: img.CRC}}, true); err != nil {
+	if !stg.is(crc, sz) {
+		note("uploading %s (%d bytes) as %s", tag, sz, instNew)
+		if _, err := s.PutFiles([]PutFile{{Local: img.Path, Remote: instNew, Size: sz, CRC: crc}}, true); err != nil {
 			return nil, instMapErr(err, "the upload")
 		}
 		if stg, err = s.info(instNew); err != nil {
 			return nil, instMapErr(err, "the check of the staging file")
 		}
-		if !stg.is(img.CRC, img.Size) {
+		if !stg.is(crc, sz) {
 			return nil, failInst("the staging file %s does not match after the upload (crc %08x, %d bytes); default.xbe was not touched", instNew, stg.CRC, stg.Size)
 		}
 		res.say("upload", "%s: crc %08x, %d bytes, checked on the console", instNew, stg.CRC, stg.Size)
@@ -322,7 +322,7 @@ func (s *Session) Restore(stock, prev bool, onStep func(string)) (*InstallResult
 	if !want.OK {
 		return nil, refuseInst("no-stock", "the console has no %s to restore from", instStock)
 	}
-	res.CRC, res.Size = xsp("%08x", want.CRC), int64(want.Size)
+	res.CRC, res.Size = crcKey(want.CRC), int64(want.Size)
 	if cur.same(want) {
 		res.State = "already"
 		res.say("check", "default.xbe already is %s (crc %08x): nothing to do", instStock, want.CRC)
@@ -360,27 +360,20 @@ func (s *Session) knownBuilds(fi fileInfo) string {
 	for _, d := range instBuildDirs() {
 		es, _ := xrd(d)
 		for _, e := range es {
-			n := e.Name()
-			if !xsuf(n, ".xbe") {
-				continue
-			}
-			p := xfj(d, n)
-			st, err := xst(p)
-			if err != nil || st.Size() != int64(fi.Size) {
-				continue
-			}
-			if _, crc, err := crcFile(p); err == nil && crc == fi.CRC {
-				tags = append(tags, xtsuf(n, ".xbe"))
+			if n := e.Name(); xsuf(n, ".xbe") {
+				p := xfj(d, n)
+				if st, err := xst(p); err == nil && st.Size() == int64(fi.Size) {
+					if _, crc, err := crcFile(p); err == nil && crc == fi.CRC {
+						tags = append(tags, xtsuf(n, ".xbe"))
+					}
+				}
 			}
 		}
 		if len(tags) > 0 {
-			break
+			return "build " + xjoin(tags, " or ")
 		}
 	}
-	if len(tags) == 0 {
-		return "no local build matches"
-	}
-	return "build " + xjoin(tags, " or ")
+	return "no local build matches"
 }
 
 // provenRunning is the rule of #793 review item 3: xbx install TAG installs only the build the console is running right now, so a
@@ -388,9 +381,10 @@ func (s *Session) knownBuilds(fi fileInfo) string {
 // the tag names one build) AND the Present counter advances over 0.3 s (it draws frames, not a hung boot). It does NOT compare the
 // image bytes: the hello carries no image crc. The two commands that fix a refusal are in the message.
 func (s *Session) provenRunning(img *instImage) *instError {
-	fix := xsp("start it first: xbx put %s h720dev/xbx/%s.xbe, then xbx relaunch h720dev/xbx/%s.xbe --tag %s, then run xbx install %s again (--unproven overrides: a build that never started can leave the console unbootable)", xts(img.Path), img.Tag, img.Tag, img.Tag, img.Tag)
-	if s.Hello.Tag != img.Tag {
-		return refuseInst("not-running", "the console runs build %q, not %q: install only puts in the build that is running now; %s", s.Hello.Tag, img.Tag, fix)
+	t := img.Tag
+	fix := xsp("start it first: xbx put %s h720dev/xbx/%s.xbe, then xbx relaunch h720dev/xbx/%s.xbe --tag %s, then run xbx install %s again (--unproven overrides: a build that never started can leave the console unbootable)", xts(img.Path), t, t, t, t)
+	if s.Hello.Tag != t {
+		return refuseInst("not-running", "the console runs build %q, not %q: install only puts in the build that is running now; %s", s.Hello.Tag, t, fix)
 	}
 	a, _, err := s.status()
 	if err != nil {
@@ -402,7 +396,7 @@ func (s *Session) provenRunning(img *instImage) *instError {
 		return instMapErr(err, "the status read")
 	}
 	if b.Presents == a.Presents {
-		return refuseInst("not-running", "the console reports build %q but its Present counter is not advancing (%d): it is not drawing frames; %s", img.Tag, a.Presents, fix)
+		return refuseInst("not-running", "the console reports build %q but its Present counter is not advancing (%d): it is not drawing frames; %s", t, a.Presents, fix)
 	}
 	return nil
 }

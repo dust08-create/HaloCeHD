@@ -2336,6 +2336,9 @@ static u8 se_off_cool;
 static u8 se_mm_paused;     /* #1380: 1 = emergency-out active (GEAA shed to 0 B floor under RAM pressure/thrash) */
 static u8 se_thrash_fr;     /* consecutive frames hitting forced shrink or PQ_SEAM rebuild thrash */
 static u8 se_clear_fr;      /* consecutive pressure-free frames before resuming GEAA */
+static u8 se_leak_fr;       /* #1485 leaky decay: clean frames since the last se_thrash_fr increment/decay */
+#define SE_LEAK_WIN   16u   /* #1485: se_thrash_fr decays by 1 every this many clean frames (alternating-frame shrink no longer resets it) */
+#define SE_CALM_FR    120u  /* #1485: ~2 s of pressure-free frames before leaving the 0 B pause (avoids a 0.5 s pause/rebuild sawtooth) */
 
 /* #1380 Wave B2: complete GPU-idle teardown across map loads (mem_map_end) and live GEAA OFF -> 0 B resident. */
 void seam_mm_map_end(void)
@@ -2351,7 +2354,7 @@ void seam_mm_map_end(void)
     if (se_crb) { se_mm_free(se_crb); se_crb = 0u; se_crbad = 0u; }
     se_scratch_release();
     se_fdrawn = 0u; se_fen = 0u; se_fwt = 0u;
-    se_mm_paused = 0u; se_thrash_fr = 0u; se_clear_fr = 0u;
+    se_mm_paused = 0u; se_thrash_fr = 0u; se_clear_fr = 0u; se_leak_fr = 0u;
     for (i = 0u; i < SE_CLN; i++) { se_cfe[i] = 0u; se_cfa[i] = 0u; }
 }
 
@@ -2371,8 +2374,8 @@ void seam_frame_begin(void)
     if (!g_seam_on) return;
     if (se_mm_paused) {
         if (mem_pressure_active()) { se_clear_fr = 0u; return; }
-        if (++se_clear_fr < 30u) return;
-        se_mm_paused = 0u; se_thrash_fr = 0u; se_clear_fr = 0u;
+        if (++se_clear_fr < SE_CALM_FR) return;
+        se_mm_paused = 0u; se_thrash_fr = 0u; se_clear_fr = 0u; se_leak_fr = 0u;
     }
     pr = se_mm_poll_extents();
     if (pr & 2u) {
@@ -2391,8 +2394,22 @@ void seam_frame_begin(void)
             se_clear_fr = 0u;
             return;
         }
-    } else if (se_thrash_fr) {
-        se_thrash_fr = 0u;
+        se_leak_fr = 0u;
+    } else {
+        /* #1485: SEM_PSMALL/pool-cap thrash has no extent shrink (pr == 0): count sem_trim() evictions (table bytes actually freed) as thrash events. */
+        if (sem_tblk > sem_pcap()) {
+            u32 tb = sem_tblk;
+            sem_trim();
+            if (sem_tblk < tb && ++se_thrash_fr >= 2u) {
+                seam_mm_map_end();
+                se_mm_paused = 1u;
+                se_clear_fr = 0u;
+                return;
+            }
+            if (sem_tblk < tb) se_leak_fr = 0u;
+        }
+        /* leaky decay (not a hard reset): moderate pressure shrinking every 2nd/3rd frame keeps accumulating */
+        if (se_thrash_fr && ++se_leak_fr >= SE_LEAK_WIN) { se_thrash_fr--; se_leak_fr = 0u; }
     }
     CV_SCOPE(CV_OUT); /* GEAA's window snapshot is not culler CPU */
     if (TF_WINP[0] != 0 || TF_WINP[1] != 0 || *(volatile const u8 *)0x2FC6ECu) return;   /* (0x2FC6EC = CAM_MIRROR) */

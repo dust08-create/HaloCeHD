@@ -22,29 +22,22 @@ type LsEntry struct {
 
 // filetimeText prints a Windows FILETIME (100 ns since 1601) as UTC, "" when 0.
 func filetimeText(ft uint64) string {
-	const epoch = 11644473600
-	sec := int64(ft/10000000) - epoch
-	if sec < 0 {
-		return ""
+	if s := int64(ft/10000000) - 11644473600; s >= 0 {
+		return xunix(s, 0).UTC().Format("2006-01-02 15:04:05")
 	}
-	return xunix(sec, 0).UTC().Format("2006-01-02 15:04:05")
+	return ""
 }
 
 func (s *Session) Ls(path string, deadline xtm) (out []LsEntry, err error) {
-	skip := uint32(0)
-	for {
-		r, err := s.X.RunJob(jobLs, skip, 0, xss{path}, s.Bulk, deadline)
-		if err != nil {
-			return nil, err
-		}
-		d := r.Data
-		for o := 0; o+20 <= len(d); {
+	defer catch(&err)
+	for skip := uint32(0); ; {
+		r := try(s.X.RunJob(jobLs, skip, 0, xss{path}, s.Bulk, deadline))
+		for d, o := r.Data, 0; o+20 <= len(d); {
 			nl := int(le32(d, o+16))
 			if o+20+nl > len(d) {
 				break
 			}
-			attr := le32(d, o+4)
-			name := xtrr(string(d[o+20:o+20+nl]), "\x00")
+			attr, name := le32(d, o+4), xtrr(string(d[o+20:o+20+nl]), "\x00")
 			if path != "" && path != "." {
 				name = path + "/" + name
 			}
@@ -52,24 +45,17 @@ func (s *Session) Ls(path string, deadline xtm) (out []LsEntry, err error) {
 			o += 20 + (nl+3)&^3
 		}
 		if skip += r.V0; r.V1 == 0 || r.V0 == 0 {
-			return out, nil
+			return
 		}
 	}
 }
 
 func (s *Session) Walk(path string, deadline xtm) (out []LsEntry, err error) {
-	top, err := s.Ls(path, deadline)
-	if err != nil {
-		return
-	}
-	for _, e := range top {
+	defer catch(&err)
+	for _, e := range try(s.Ls(path, deadline)) {
 		out = append(out, e)
 		if e.Dir {
-			sub, e2 := s.Walk(e.Path, deadline)
-			if e2 != nil {
-				return nil, e2
-			}
-			out = append(out, sub...)
+			out = append(out, try(s.Walk(e.Path, deadline))...)
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Path < out[j].Path })
@@ -78,20 +64,16 @@ func (s *Session) Walk(path string, deadline xtm) (out []LsEntry, err error) {
 
 func (s *Session) IsDir(path string, deadline xtm) (bool, error) {
 	_, err := s.Ls(path, deadline)
-	var je *JobError
-	if xas(err, &je) {
+	if xas(err, new(*JobError)) {
 		return false, nil
 	}
 	return err == nil, err
 }
 
 func (s *Session) Hash(path string, deadline xtm) (crc, size uint32, err error) {
-	if r, e := s.X.RunJob(jobHash, 0, 0, xss{path}, s.Bulk, deadline); e != nil {
-		err = e
-	} else {
-		crc, size = r.V0, r.V1
-	}
-	return
+	defer catch(&err)
+	r := try(s.X.RunJob(jobHash, 0, 0, xss{path}, s.Bulk, deadline))
+	return r.V0, r.V1, nil
 }
 
 func (s *Session) HashIf(path string, deadline xtm) (crc, size uint32, ok bool, err error) {
@@ -112,25 +94,21 @@ func (s *Session) Df(deadline xtm) (free, total uint64, err error) {
 	return uint64(r.V1)<<32 | uint64(r.V0), uint64(le32(r.Data, 4))<<32 | uint64(le32(r.Data, 0)), nil
 }
 
-func (s *Session) Rm(path string, dir bool, deadline xtm) error {
-	if err := s.savesGuard(path); err != nil {
-		return err
-	}
+func (s *Session) Rm(path string, dir bool, deadline xtm) (err error) {
+	defer catch(&err)
+	tryOK(s.savesGuard(path))
 	a0 := uint32(0)
 	if dir {
 		a0 = 1
 	}
-	_, err := s.X.RunJob(jobRm, a0, 0, xss{path}, s.Bulk, deadline)
-	return err
+	try(s.X.RunJob(jobRm, a0, 0, xss{path}, s.Bulk, deadline))
+	return
 }
 
 func (s *Session) Copy(from, to string, deadline xtm) (crc, size uint32, err error) {
-	if r, e := s.X.RunJob(jobCopy, 0, 0, xss{from, to}, s.Bulk, deadline); e != nil {
-		err = e
-	} else {
-		crc, size = r.V0, r.V1
-	}
-	return
+	defer catch(&err)
+	r := try(s.X.RunJob(jobCopy, 0, 0, xss{from, to}, s.Bulk, deadline))
+	return r.V0, r.V1, nil
 }
 
 // ---- put
