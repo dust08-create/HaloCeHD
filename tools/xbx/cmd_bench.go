@@ -23,11 +23,10 @@ const (
 	benchMotionProfile = "walk_strafe_pan_v1"
 )
 
-var benchMemPressSettle, benchGownSettle = 200 * xms, 400 * xms
-
 var (
-	benchMotionPhases = xfields("fwd back strafe_l strafe_r pan_slow pan_fast")
-	benchMotionSticks = [6][3]float64{{0, 1}, {0, -1}, {-1}, {1}, {0, 0, 0.35}, {0, 0, -1}} // LS.X, LS.Y, RS.X
+	benchMemPressSettle, benchGownSettle = 200 * xms, 400 * xms
+	benchMotionPhases                    = xfields("fwd back strafe_l strafe_r pan_slow pan_fast")
+	benchMotionSticks                    = [6][3]float64{{0, 1}, {0, -1}, {-1}, {1}, {0, 0, 0.35}, {0, 0, -1}}
 )
 
 // BenchEnv records resolution and active mod settings for like-for-like comparison (#1099).
@@ -176,45 +175,30 @@ func init() {
 Benchmarks frame/CPU/GPU time (ms) and Release peak/free RAM (MiB) on saved scenes; with --base/--head runs ABBA A/B.
 Example: xbx --ticket 941 bench --scenes a30_sun,b30_battle --samples 3 --frames 60 --json
 Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRASHED.`, func(fs xfs) xrun {
-		scenesFlag := fs.String("scenes", defaultBenchScenes, "scenes")
-		samples := fs.Int("samples", 3, "passes")
-		frames := fs.Int("frames", 60, "frames")
-		ramCap := fs.Float64("ram-cap-mb", 118, "RAM cap MiB")
-		baseXBE := fs.String("base", "", "base .xbe")
-		headXBE := fs.String("head", "", "head .xbe")
-		headSHA := fs.String("head-sha", "", "head SHA")
-		saveReceipt := fs.Bool("save-receipt", false, "save receipt")
-		coverFuncs := fs.String("cover-funcs", "", "funcs to arm")
-		coverFile := fs.String("cover-file", "", "funcs file")
-		covElf := fs.String("cov-branch-elf", "", "occ.elf")
-		covDiff := fs.String("cov-branch-diff", "", "diff for missed_blocks")
-		expectRes := fs.String("expect-res", defaultExpectRes, "expected WxH")
-		allowRes := fs.Bool("allow-res", false, "skip res check")
-		stockCPU := fs.Bool("stock-cpu", true, "simulate 733 MHz CPU")
-		motion := fs.Bool("motion", true, "scripted motion")
-		baselineReceipt := fs.String("baseline-receipt", "", "baseline receipt")
-		noPerfFail := fs.Bool("no-perf-fail", false, "ignore perf regression")
-		memPressure := fs.Bool("mem-pressure", false, "force max memory pressure")
-		gownChk := fs.Bool("gown-chk", true, "enable gown_chk=2 fail-closed")
-		visualOracle := fs.Bool("visual-oracle", true, "A/B PNG diff + flicker burst")
-		smoke1080i := fs.Bool("smoke-1080i", false, "1080i smoke pass")
+		var baseXBE, headXBE, headSHA, coverFuncs, coverFile, covElf, covDiff, baselineReceipt *string
+		var saveReceipt, allowRes, stockCPU, motion, noPerfFail, memPressure, gownChk, visualOracle, smoke1080i *bool
+		for i, kv := range strings.Split("base|base .xbe;head|head .xbe;head-sha|head SHA;cover-funcs|funcs to arm;cover-file|funcs file;cov-branch-elf|occ.elf;cov-branch-diff|diff for missed_blocks;baseline-receipt|baseline receipt;save-receipt|0save receipt;allow-res|0skip res check;stock-cpu|1simulate 733 MHz CPU;motion|1scripted motion;no-perf-fail|0ignore perf regression;mem-pressure|0force max memory pressure;gown-chk|1enable gown_chk=2 fail-closed;visual-oracle|1A/B PNG diff + flicker burst;smoke-1080i|01080i smoke pass", ";") {
+			k, u, _ := strings.Cut(kv, "|")
+			switch p := []any{&baseXBE, &headXBE, &headSHA, &coverFuncs, &coverFile, &covElf, &covDiff, &baselineReceipt, &saveReceipt, &allowRes, &stockCPU, &motion, &noPerfFail, &memPressure, &gownChk, &visualOracle, &smoke1080i}[i].(type) {
+			case **string: *p = fs.String(k, "", u)
+			case **bool: *p = fs.Bool(k, u[0] == '1', u[1:])
+			}
+		}
+		scenesFlag, expectRes := fs.String("scenes", defaultBenchScenes, "scenes"), fs.String("expect-res", defaultExpectRes, "expected WxH")
+		samples, frames, ramCap := fs.Int("samples", 3, "passes"), fs.Int("frames", 60, "frames"), fs.Float64("ram-cap-mb", 118, "RAM cap MiB")
 		return func(c *Ctx, pos xss) int {
 			badFile := func(err error) int { return c.RefuseErr("bad-file", err) }
 			wantW, wantH, resErr := parseExpectRes(*expectRes)
+			var u string
 			switch {
-			case len(pos) > 0:
-				return c.use("bench takes flags only (see: xbx bench --help)")
-			case *samples < 1 || *frames < 1 || *ramCap <= 0:
-				return c.use("--samples and --frames must be >= 1, --ram-cap-mb > 0")
-			case *motion && *frames < len(benchMotionSticks):
-				return c.use(xsp("--frames must be >= %d when --motion is enabled (or pass --motion=false)", len(benchMotionSticks)))
-			case (*baseXBE == "") != (*headXBE == ""):
-				return c.use("give both --base and --head for A/B mode, or neither")
-			case *covDiff != "" && *covElf == "":
-				return c.use("--cov-branch-diff needs --cov-branch-elf (the dev occ.elf that maps PCs to lines)")
-			case resErr != nil && !*allowRes:
-				return c.use(resErr.Error())
+			case len(pos) > 0: u = "bench takes flags only (see: xbx bench --help)"
+			case *samples < 1 || *frames < 1 || *ramCap <= 0: u = "--samples and --frames must be >= 1, --ram-cap-mb > 0"
+			case *motion && *frames < len(benchMotionSticks): u = xsp("--frames must be >= %d when --motion is enabled (or pass --motion=false)", len(benchMotionSticks))
+			case (*baseXBE == "") != (*headXBE == ""): u = "give both --base and --head for A/B mode, or neither"
+			case *covDiff != "" && *covElf == "": u = "--cov-branch-diff needs --cov-branch-elf (the dev occ.elf that maps PCs to lines)"
+			case resErr != nil && !*allowRes: u = resErr.Error()
 			}
+			if u != "" { return c.use(u) }
 			funcs, err := hitCoverList(*coverFuncs, *coverFile)
 			if err != nil {
 				return badFile(err)
