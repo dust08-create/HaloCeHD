@@ -542,8 +542,12 @@ u32 ui_map_pick(void)
     u32 i = t == 1u ? 1u : t == 2u ? 2u : 0u;
     static const u8 res_l2m[4] = { 2u, 3u, 4u, 7u };
     u32 res = res_l2m[*map_pick[0][i] & 3u];   /* list_res 0..3 -> res_modes[] 2=480P WIDE, 3=720P, 4=1080I, 7=1080I FIELD */
-    if (set_aniso && !(set_aniso_sp | set_aniso_mp | set_aniso_menu)) {
-        set_aniso_sp = set_aniso_mp = set_aniso_menu = set_aniso; /* #1478: migrate legacy halo_hd.ini `aniso=` */
+    static u8 aniso_migrated;
+    if (!aniso_migrated) {
+        aniso_migrated = 1u;
+        if (set_aniso && !(set_aniso_sp | set_aniso_mp | set_aniso_menu)) {
+            set_aniso_sp = set_aniso_mp = set_aniso_menu = set_aniso; /* #1478: one-shot legacy halo_hd.ini `aniso=` migration */
+        }
     }
     set_vsync = *map_pick[2][i];
     set_fps = (res == 7u) ? 1u : *map_pick[3][i]; /* #1189: 1080I FIELD locks 60 FPS */
