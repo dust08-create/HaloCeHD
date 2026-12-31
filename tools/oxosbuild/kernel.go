@@ -21,6 +21,7 @@ type kernelConfig struct {
 	Probe1   string // H720_PROBE1 (0 or 1)
 	Level2   string // H720_START_LEVEL2 (0 or 1)
 	Watchdog string // H720_WATCHDOG (0 or 1; default 0 for release, 1 for dev/playtest)
+	Bespoke  string // H720_BESPOKE (0 or 1; empty defaults to Probe1)
 	Stamp    string // "Dec 13 2026 12:00:00": overrides XK_BUILD_DATE and XK_BUILD_TIME (core/system_time.h); empty: the fixed pair in the source, so the same tree and flags always give the same bytes
 	Jobs     int
 }
@@ -108,8 +109,14 @@ func buildKernel(cfg kernelConfig) error {
 	def0(&b.Probe1)
 	def0(&b.Level2)
 	def0(&b.Watchdog)
+	if b.Bespoke == "" {
+		b.Bespoke = b.Probe1
+	}
 	if b.Watchdog != "0" && b.Watchdog != "1" {
 		return fmt.Errorf("-watchdog wants 0 or 1, got %q", b.Watchdog)
+	}
+	if b.Bespoke != "0" && b.Bespoke != "1" {
+		return fmt.Errorf("-bespoke wants 0 or 1, got %q", b.Bespoke)
 	}
 	if b.Jobs <= 0 {
 		b.Jobs = 8
@@ -129,7 +136,7 @@ func buildKernel(cfg kernelConfig) error {
 	common := []string{"-ffreestanding", "-fno-builtin", "-fno-stack-protector", "-fno-omit-frame-pointer", "-nostdlib", "-Oz",
 		"-g", "-gdwarf-4", "-mllvm", "-dwarf-linkage-names=Abstract", "-mllvm", "-enable-shrink-wrap=false",
 		"-fdebug-prefix-map=" + filepath.ToSlash(src) + "=/oxos",
-		"-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter", "-Isrc", "-Imodules/mm_v2", "-DOXOS_KERNEL", "-DH720_WATCHDOG=" + b.Watchdog}
+		"-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter", "-Isrc", "-Imodules/mm_v2", "-DOXOS_KERNEL", "-DH720_WATCHDOG=" + b.Watchdog, "-DH720_BESPOKE=" + b.Bespoke}
 	cxxflags := slices.Concat(target, []string{"-std=c++23", "-fno-exceptions", "-fno-rtti", "-fno-threadsafe-statics", "-Wno-error=unused-but-set-global",
 		"-DXK_BOOT_SELFTEST=0", "-DXK_RETAIL_MEDIA_POLICY=0", "-DXK_TRACE_IMPORTS=0", "-DXK_DEBUG_SERIAL=0", "-DXK_STATEDUMP=0", "-DXK_REBOOT_TEST=0",
 		"-DXK_GDB=0", "-DXK_GDB_WAIT=0", "-I" + B + "/generated", "-I" + ROOT + "/sdk/include", "-I" + ROOT + "/sdk/src", "-I" + ROOT + "/shared",
@@ -181,13 +188,21 @@ func buildKernel(cfg kernelConfig) error {
 		}
 		return "", fmt.Errorf("object of %s", f)
 	}
-	fast := []string{"src/crypto/crypto.cpp", "src/runtime/memory.cpp", "src/storage/virtual_disc.cpp", "../shared/graphics/vector_renderer.cpp"}
+	fast := []string{"src/crypto/crypto.cpp", "src/runtime/memory.cpp", "../shared/graphics/vector_renderer.cpp"}
+	if b.Bespoke != "1" {
+		fast = append(fast, "src/storage/virtual_disc.cpp")
+	}
 	for _, f := range cxx {
 		if strings.HasPrefix(f, "src/boot_splash/") {
 			fast = append(fast, f)
 		}
 	}
-	modSrcs := append(b.glob("modules/*.cpp"), b.glob("../shared/ini_file/*.cpp")...)
+	var modSrcs []string
+	if b.Bespoke == "1" {
+		modSrcs = []string{"modules/kernel_modules.cpp"}
+	} else {
+		modSrcs = append(b.glob("modules/*.cpp"), b.glob("../shared/ini_file/*.cpp")...)
+	}
 
 	type job struct {
 		name string
@@ -274,16 +289,37 @@ func buildKernel(cfg kernelConfig) error {
 		return err
 	}
 	rsp := filepath.Join(out, "objs.rsp")
-	if err := os.WriteFile(rsp, []byte(strings.Join(objs, "\n")), 0o644); err != nil {
+	ldArgs := []string{"/DRIVER", "/NODEFAULTLIB", "/ENTRY:KernelEntry", "/SUBSYSTEM:NATIVE", "/BASE:0x80010000", "/FIXED", "/ALIGN:0x20", "/FILEALIGN:0x20",
+		"/MERGE:.rdata=.text", "/MERGE:.bss=.data", "/MERGE:.xkf_dr=.xkf_dvd", "/MERGE:.xkf_er=.xkf_exf", "/MERGE:.xkf_vr=.xkf_vdv",
+		"/SAFESEH:NO", "/SECTION:.xka,D", "/SECTION:.xkb,D", "/SECTION:.xkf_dvd,ER", "/SECTION:.xkf_exf,ER", "/SECTION:.xkf_vdv,ER",
+		"/Brepro", "/MAP:" + B + "/oxoskrnl.map", "/DEBUG:DWARF", "/OPT:REF", "/OPT:ICF", "/DEF:" + B + "/oxoskrnl.def", "/OUT:" + B + "/oxoskrnl.dbg.exe"}
+	link := func(list []string) error {
+		if err := os.WriteFile(rsp, []byte(strings.Join(list, "\n")), 0o644); err != nil {
+			return err
+		}
+		if _, err := runIn(b.kdir, LD, append(slices.Clone(ldArgs), "@"+b.rel(rsp))...); err != nil {
+			return err
+		}
+		_, err := runIn(b.kdir, OBJCOPY, "--strip-all", B+"/oxoskrnl.dbg.exe", B+"/oxoskrnl.exe")
 		return err
 	}
-	if _, err := runIn(b.kdir, LD, "/DRIVER", "/NODEFAULTLIB", "/ENTRY:KernelEntry", "/SUBSYSTEM:NATIVE", "/BASE:0x80010000", "/FIXED", "/ALIGN:0x20", "/FILEALIGN:0x20",
-		"/MERGE:.rdata=.text", "/MERGE:.bss=.data", "/SAFESEH:NO", "/SECTION:.xka,D", "/SECTION:.xkb,D", "/Brepro", "/MAP:"+B+"/oxoskrnl.map",
-		"/DEBUG:DWARF", "/OPT:REF", "/OPT:ICF", "/DEF:"+B+"/oxoskrnl.def", "/OUT:"+B+"/oxoskrnl.dbg.exe", "@"+b.rel(rsp)); err != nil {
+	if err := link(objs); err != nil {
 		return err
 	}
-	if _, err := runIn(b.kdir, OBJCOPY, "--strip-all", B+"/oxoskrnl.dbg.exe", B+"/oxoskrnl.exe"); err != nil {
+	if padSrc, err := xkfPadAsm(filepath.Join(out, "oxoskrnl.exe")); err != nil {
 		return err
+	} else if padSrc != "" {
+		padS, padO := B+"/xkf_pad.S", B+"/xkf_pad.obj"
+		if err := os.WriteFile(filepath.Join(out, "xkf_pad.S"), []byte(padSrc), 0o644); err != nil {
+			return err
+		}
+		if _, err := runIn(b.kdir, CC, append(slices.Clone(asflags), "-c", padS, "-o", padO)...); err != nil {
+			return err
+		}
+		objs = append(objs, padO)
+		if err := link(objs); err != nil {
+			return err
+		}
 	}
 	// The checks on the link: a fault fails the build (and removes the kernel, as the Makefile did).
 	lc := layoutConfig{Exe: filepath.Join(out, "oxoskrnl.exe"), Map: filepath.Join(out, "oxoskrnl.map"), Nm: NM, Dir: b.kdir, Objects: objs}
@@ -334,6 +370,36 @@ func buildKernel(cfg kernelConfig) error {
 	h := sha256.Sum256(flat)
 	fmt.Printf("oxoskrnl.flat.exe %d bytes sha256 %s\n", len(flat), hex.EncodeToString(h[:]))
 	return nil
+}
+
+func xkfPadAsm(exePath string) (string, error) {
+	d, err := os.ReadFile(exePath)
+	if err != nil {
+		return "", err
+	}
+	p, err := parsePE(exePath, d)
+	if err != nil {
+		return "", err
+	}
+	var xkb, dvd, exf, vdv *peSection
+	for i := range p.sections {
+		switch p.sections[i].name {
+		case ".xkb":
+			xkb = &p.sections[i]
+		case ".xkf_dvd":
+			dvd = &p.sections[i]
+		case ".xkf_exf":
+			exf = &p.sections[i]
+		case ".xkf_vdv":
+			vdv = &p.sections[i]
+		}
+	}
+	if xkb == nil || dvd == nil || exf == nil || vdv == nil {
+		return "", nil
+	}
+	pad := func(v uint32) uint32 { return (0x1000 - (v & 0xFFF)) & 0xFFF }
+	return fmt.Sprintf(".section .xkb$z,\"xr\"\n.space %d\n.section .xkf_dr$y,\"r\"\n.space %d\n.section .xkf_er$y,\"r\"\n.space %d\n.section .xkf_vr$y,\"r\"\n.space %d\n",
+		pad(xkb.va+xkb.vsize), pad(dvd.vsize), pad(exf.vsize), pad(vdv.vsize)), nil
 }
 
 func absAll(dir string, rel []string) []string {

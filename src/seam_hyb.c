@@ -34,18 +34,7 @@
  * PER-PART SWITCH (never blank lines): a part draws S-HYB once its edge VB is resident, S-CPU while only its table is (the conversion is
  *   built FROM the resident table at the record, paced by 1000 us build budget: semh_brate estimates it), and S-HYB while its
  *   table streams back after a switch to S-CPU (both kinds stay; the unused one ages in the LRU).
- * PATH CHOICE (semh_path, every governor window): ADAPTIVE QUALITY off - over the target, the path with the lower predicted frame limit
- *   max(CPU, GPU) (any gain: no visual change; CPU-bound -> S-HYB when it helps, GPU-bound -> S-CPU when S-HYB's vertex work is on the
- *   bottleneck; the GPU span includes the wait for SEAM's CPU - seam_hyb_path). ADAPTIVE QUALITY on - the design
- *   4.3 rule: the path minimising max(CPU, GPU), switched only for a predicted gain > 10 % of the target or > 0.5 ms; and while that switch is
- *   pending / converting (seam_hyb_pend) the governor sheds nothing (gov.c: no lever, GEAA included, steps first). Both: two consecutive
- *   windows above max(0.5 ms, 0.5 % of the current frame), two windows' dwell after a switch (independent of fps);
- *   S-HYB -> S-CPU needs 2 % while CPU >= half the GPU span (hysteresis around the coupled-span boundary);
- *   under the target with S-CPU predicted <= 85 % of it -> back to S-CPU (less pool). The culler dimension of
- *   the design's (culler, SEAM) pair is fixed today (one culler path in the governor). Poke seam_hyb (every flavour): 0 auto, 1 S-CPU, 2 S-HYB.
- *   Cost model (priors from the HW 120 A/B, learned by EMA where measured): S-CPU CPU = semh_kc us per candidate edge (prior 0.424),
- *   S-CPU GPU = 0.104 us per drawn line (S1), S-HYB CPU = semh_kn us per node (prior 8.3), S-HYB GPU = SEMH_KV us per submitted vertex
- *   (prior 0.117 = HW 1060-1275 us / 10k vertices; telem poke seam_hyv = us per 10k vertices).
+ * PATH CHOICE: defaults to S-CPU (poke seam_hyb: 0/1 S-CPU, 2 S-HYB).
  * Counters seam_hyc[SH_*] (every flavour; xbx peek, the hybrid block). */
 /* / line positions need subpixel accuracy at weapon distance. Keep q in float, even on small parts: 11/11/10-bit packing
  * can shift a near crease 0.13 px, outside the 0.08 px side band. Face data stays packed; programs unchanged. */
@@ -520,13 +509,11 @@ SE_NI void semh_frame(void)
     if (semh_fc[4] >= 4u) semh_kn = (float)semh_ec[3] / (float)semh_ec[4];
     seam_hyc[SH_CUS] = semh_ec[0] >> 4; seam_hyc[SH_HUS] = semh_ec[3] >> 4;
     seam_hyc[SH_KC] = (u32)(s32)(semh_kc * 1000.0f); seam_hyc[SH_KN] = (u32)(s32)(semh_kn * 1000.0f);
-    if (seam_hyb - 1u < 2u) semh_want = seam_hyb >> 1 & (semh_bad ^ 1u);   /* a forced path holds from the next frame, not only from the
-                                                                      * governor's next window (gov off: never) */
+    if (seam_hyb - 1u < 2u) semh_want = seam_hyb >> 1 & (semh_bad ^ 1u);   /* manual poke (1=S-CPU, 2=S-HYB) */
+    else semh_want = 0u;
     seam_hyc[SH_PATH] = semh_want; if (semh_fc[4]) seam_hyc[SH_FRAMES]++;
-    seam_hyb_pend = (semh_hold != 0u) | (semh_want && seam_hyc[SH_LEFT] != 0u);
-    seam_hyc[SH_PEND] = seam_hyb_pend;
+    seam_hyc[SH_PEND] = (semh_want && seam_hyc[SH_LEFT] != 0u);
     for (k = 0; k < 7u; k++) semh_fc[k] = 0;
-    semh_fn = gov_pf_n;
     semh_hyg();
     if (semh_mine > 1u && occ_frame_no - semh_mfr >= SEM_RETRY) { semh_mine = semh_mine > SEMH_MINE ? semh_mine >> 1 : 1u; semh_mfr = occ_frame_no; }   /* (no refusal for a while) */
 #ifdef TELEM
@@ -541,72 +528,6 @@ SE_NI void semh_frame(void)
         seam_hyc[SH_WST] = wt >> 10; seam_hyc[SH_WSH] = wh >> 10;
     }
 #endif
-}
-/* the CPU slow-down of stock-CPU emulation (telem g_slow_pm, per mille): SEAM's meters are native TSC us, the governor's CPU
- * time is slowed (HW 120: the model under-read the stock gain by ~1.9 x); release: 1. with region points (g_slow_mode bit 2,
- * default) the meters (se_tsc) already read slowed time: 1 (scaling them again would count the slow-down twice) */
-#ifdef TELEM
-#define SEMH_PM      ((tl_src.slow_pm && *tl_src.slow_pm > 1000u && !(tl_src.slow_mode && (*tl_src.slow_mode & 4u))) ? (float)*tl_src.slow_pm * 1e-3f : 1.0f)
-#else
-#define SEMH_PM      1.0f
-#endif
-/* Choose the converging path each 0.5 s governor window. aq is ADAPTIVE QUALITY;
- * cpu/gpu are window means in us, over/under compare limit to 92%/80% of target,
- * nfr is frame count (holds count windows). Return 0 S-CPU or 1 S-HYB.
- * Predict the WHOLE rigid cost of both paths, counting mixed-path parts once.
- * S-HYB CPU = semh_kn * S-CPU node count (semh_fc[6]); S-CPU uses measured
- * rigid us, including edge selection and per-record/node work.
- * Scale CPU delta by SEMH_PM. Include it in GPU span when CPU >= 2/3 GPU:
- * the line pass blends the finished frame and waits for SEAM CPU. Far ahead,
- * the GPU hides CPU work and only S-HYB vertex cost counts (e.g. 21 vs 11 ms).
- * Compare max(CPU,GPU) before/after on the bound resource. Both AQ modes need
- * max(0.5 ms, 0.5% of limit), plus AQ-off's 1% of target, for two consecutive
- * windows; this rejects sub-ms drift in long frames. Reverse hysteresis below
- * handles estimate noise near the coupled-span boundary. */
-SE_NI u32 seam_hyb_path(u32 aq, u32 over, u32 under, u32 cpu, u32 gpu, u32 tgt, u32 nfr)
-{
-    float cus = (float)semh_ec[0] * (1.0f / 16.0f), ce = (float)semh_ec[1] * (1.0f / 16.0f), cl = (float)semh_ec[2] * (1.0f / 16.0f);
-    float hus = (float)semh_ec[3] * (1.0f / 16.0f), hn = (float)semh_ec[4] * (1.0f / 16.0f), he = (float)semh_ec[5] * (1.0f / 16.0f);
-    float cn = (float)semh_ec[6] * (1.0f / 16.0f);
-    float dc, dg, c1, g1, l0, l1, thr; u32 cand = 0, want = semh_want, sw;
-    if (semh_lock) semh_lock--;
-    if (seam_hyb == 1u || seam_hyb == 2u || semh_bad || !g_seam_on || gov_pf_n - semh_fn > 2u) {   /* forced, or SEAM not drawing rigid parts */
-        semh_hold = 0;
-        want = seam_hyb == 2u && !semh_bad;
-        goto set;
-    }
-    if (!want) {                                                       /* S-CPU now: every rigid part on S-HYB */
-        dc = semh_kn * (hn + cn);
-        dg = SEMH_KV * 2.0f * ce - 0.104f * cl;                         /* (the S-HYB parts' vertices are in the GPU time already) */
-    } else {                                                           /* S-HYB now: every rigid part on S-CPU */
-        dc = semh_kc * (he + ce);
-        dg = 0.104f * (semh_lr * (he + ce) - cl) - SEMH_KV * 2.0f * he;
-    }
-    dc = (dc - cus - hus) * SEMH_PM;
-    c1 = (float)cpu + dc; g1 = (float)gpu + dg;
-    if (gpu && cpu * 3u >= gpu * 2u) g1 += dc;                         /* (the line pass waits for SEAM's CPU: see above) */
-    if (c1 < 0.0f) c1 = 0.0f; if (g1 < 0.0f) g1 = 0.0f;
-    l0 = (float)(cpu > gpu ? cpu : gpu); l1 = c1 > g1 ? c1 : g1;
-    seam_hyc[SH_GAIN] = (u32)(s32)(l0 - l1);
-    /* HW near the coupled-span boundary (CPU/GPU = 2/3), estimate noise
-     * can erase the whole CPU delta and claim a reciprocal ~1 ms GPU saving.
-     * Keep S-HYB through that ambiguity: returning to S-CPU needs 2% of the
-     * frame while CPU is still >= half the GPU span. Far GPU-bound keeps the
-     * original floor; real gains and the under-target memory tie still act. */
-    thr = (want && cpu * 2u >= gpu ? 0.02f : 0.005f) * l0;
-    if (!aq && thr < 0.01f * (float)tgt) thr = 0.01f * (float)tgt;
-    if (thr < 500.0f) thr = 500.0f;
-    if (over && l0 - l1 > thr) cand = 1;                               /* (AQ on: a significant gain, design 4.3) */
-    if (!cand && want && under && l1 * 100.0f <= (float)tgt * 85.0f) cand = 1;   /* (tie-break: lower memory - S-CPU while it fits) */
-    if (cand && !semh_lock) {
-        semh_hold++;
-        if (semh_hold >= SEMH_HOLD) { want ^= 1u; semh_hold = 0; semh_lock = SEMH_LOCK; seam_hyc[SH_SW]++; }
-    } else semh_hold = 0;
-set:
-    sw = want != semh_want;
-    semh_want = want;
-    seam_hyb_pend = (semh_hold != 0u) | sw | (semh_want && seam_hyc[SH_LEFT] != 0u);   /* (the switch is this window's move: the governor sheds nothing in it) */
-    return semh_want;
 }
 #if defined(TELEM) || defined(PLAYTEST)
 static u32 sdb_hcr;                           /* the S-HYB record being drawn is the interior shed: its creases again in ORANGE */

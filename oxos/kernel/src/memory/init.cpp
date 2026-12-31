@@ -11,6 +11,7 @@
 #include <oxos_sdk.h> // OXOS_KEPT_MEMORY_HIGHEST
 #include <filesystems/filesystems.h>
 #include <oxos_mm_v2.h>
+#include <memory/xkf_reclaim.h>
 
 namespace xk::memory {
 
@@ -255,10 +256,14 @@ void FreeContiguousPage(ULONG pfn) {
 // with them still free (InitMemoryManager counts them as free memory, re-adopting any persisted allocation there).
 constexpr ULONG IMAGE_SCN_MEM_DISCARDABLE = 0x02000000;
 static ULONG BootFirstPfn, BootEndPfn;
+static ULONG TailFirstPfn, TailEndPfn; // trailing kernel_modules pages after .xkf_* (freed with boot pages)
 XK_PERSIST static ULONG BootPagesFreed[2]; // bit n: page BootFirstPfn + n has been freed
+XK_PERSIST static ULONG TailPagesFreed;
 static bool BootPageFreed(ULONG pfn) {
     ULONG n = pfn - BootFirstPfn;
-    return pfn >= BootFirstPfn && n < 64 && (BootPagesFreed[n / 32] >> (n % 32) & 1);
+    if (pfn >= BootFirstPfn && n < 64 && (BootPagesFreed[n / 32] >> (n % 32) & 1))
+        return true;
+    return TailPagesFreed && pfn >= TailFirstPfn && pfn < TailEndPfn;
 }
 
 ULONG FreeBootPages(ULONG_PTR KeepStart, ULONG_PTR KeepEnd) {
@@ -274,6 +279,13 @@ ULONG FreeBootPages(ULONG_PTR KeepStart, ULONG_PTR KeepEnd) {
         FreeContiguousPage(pfn);
         freed++;
     }
+    if (TailEndPfn > TailFirstPfn) {
+        TailPagesFreed = 1;
+        for (ULONG pfn = TailFirstPfn; pfn < TailEndPfn; pfn++) {
+            FreeContiguousPage(pfn);
+            freed++;
+        }
+    }
     return freed;
 }
 
@@ -281,11 +293,84 @@ bool BootPagesPresent() {
     return !(BootPagesFreed[0] | BootPagesFreed[1]);
 }
 
+// --- Conditional boot-reclaim sections (.xkf_exfat, .xkf_vdvd, .xkf_dvd) (#1413).
+extern "C" UCHAR xkf_exfat_start[], xkf_exfat_end[];
+extern "C" UCHAR xkf_vdvd_start[], xkf_vdvd_end[];
+extern "C" UCHAR xkf_dvd_start[], xkf_dvd_end[];
+
+XK_PERSIST volatile UCHAR XkfHasExfat;
+XK_PERSIST volatile UCHAR XkfHasVdvd;
+XK_PERSIST volatile UCHAR XkfHasDvd;
+XK_PERSIST H720_XKF_STATS H720XkfStats;
+
+static bool XkfPageFreed(ULONG pfn) {
+    if (H720XkfStats.Magic != H720_XKF_MAGIC)
+        return false;
+    for (ULONG i = 0; i < 3; i++) {
+        if ((H720XkfStats.ReclaimedMask & (1u << i)) && pfn >= H720XkfStats.RangePfn[i][0] && pfn < H720XkfStats.RangePfn[i][1])
+            return true;
+    }
+    return false;
+}
+
+#if H720_BESPOKE
+static int FreeXkfPageCb(uint32_t va) {
+    if (va < MM_SYSTEM_PHYSICAL_MAP + 0x10000u)
+        return -1;
+    ULONG pfn = (va - MM_SYSTEM_PHYSICAL_MAP) >> PAGE_SHIFT;
+    if (pfn > HighestPhysicalPage || IsKernelOwnedPage(pfn))
+        return -1;
+    if (!(PteArray[pfn] & PTE_PRESENT))
+        return -1;
+    FreeContiguousPage(pfn);
+    return 0;
+}
+#endif
+
+ULONG ReclaimUnusedXkfPages(bool IsExfatDisk, bool IsVdvdMounted, bool IsDvdBoot, bool IsDashboard) {
+#if !H720_BESPOKE
+    (void)IsExfatDisk; (void)IsVdvdMounted; (void)IsDvdBoot; (void)IsDashboard;
+    return 0;
+#else
+    if (H720XkfStats.Magic != H720_XKF_MAGIC)
+        return 0;
+    uint8_t keepExfat = 1, keepVdvd = 1, keepDvd = 1;
+    oxos_xkf_select_active(IsExfatDisk ? 1u : 0u, IsVdvdMounted ? 1u : 0u, IsDvdBoot ? 1u : 0u, IsDashboard ? 1u : 0u,
+                           &keepExfat, &keepVdvd, &keepDvd);
+    struct {
+        uintptr_t start, end;
+        volatile UCHAR *guard;
+        uint8_t keep;
+    } regions[3] = {
+        {(uintptr_t)xkf_exfat_start, (uintptr_t)xkf_exfat_end, &XkfHasExfat, keepExfat},
+        {(uintptr_t)xkf_vdvd_start, (uintptr_t)xkf_vdvd_end, &XkfHasVdvd, keepVdvd},
+        {(uintptr_t)xkf_dvd_start, (uintptr_t)xkf_dvd_end, &XkfHasDvd, keepDvd},
+    };
+    ULONG total = 0;
+    for (ULONG i = 0; i < 3; i++) {
+        if (H720XkfStats.ReclaimedMask & (1u << i))
+            continue; // already reclaimed on an earlier boot (quick reboot)
+        if (regions[i].keep)
+            continue;
+        *regions[i].guard = 0; // disable resident dispatch wrappers before unmapping
+        int freed = oxos_reclaim_xkf_region(regions[i].start, regions[i].end, regions[i].guard, FreeXkfPageCb);
+        if (freed > 0) {
+            H720XkfStats.RangePfn[i][0] = (ULONG)((regions[i].start - MM_SYSTEM_PHYSICAL_MAP) >> PAGE_SHIFT);
+            H720XkfStats.RangePfn[i][1] = (ULONG)((regions[i].end - MM_SYSTEM_PHYSICAL_MAP) >> PAGE_SHIFT);
+            H720XkfStats.ReclaimedMask |= (1u << i);
+            H720XkfStats.ReclaimedPages += (ULONG)freed;
+            total += (ULONG)freed;
+        }
+    }
+    return total;
+#endif
+}
+
 // --- Moving a page that is in use (for a contiguous request). Its mapping is found from the busy entry: page
 // tables through the page directory, title pages through the title page tables, the rest through the system PTE range. The copy and the switch run with
 // interrupts off, so the page may be the current stack.
 
-volatile ULONG Relocations, LastRelocation[5]; // diagnostics: pages moved; the last one {from, to, pte, entry, va}
+volatile ULONG Relocations; // diagnostics (tests): pages moved
 
 static ULONG *FindOwnerPte(ULONG pfn, ULONG e) {
     ULONG *pd = (ULONG *)0xC0300000, index = BusyIndex(e);
@@ -342,9 +427,6 @@ static bool RelocatePage(ULONG pfn) {
     ULONG e = PteArray[pfn];
     ULONG *pte = FindOwnerPte(pfn, e);
     Relocations = Relocations + 1;
-    LastRelocation[0] = pfn;
-    LastRelocation[2] = (ULONG)pte;
-    LastRelocation[3] = e;
     if (!pte || !AvailablePages)
         return false;
     NextColor = pfn & (MM_COLORS - 1); // the replacement keeps the colour
@@ -355,8 +437,6 @@ static bool RelocatePage(ULONG pfn) {
     CopyAndSwitch((ULONG)pte << 10, MM_SYSTEM_PHYSICAL_MAP | (to << PAGE_SHIFT), pte, (*pte & 0xFFF) | (to << PAGE_SHIFT), pageTable);
     PteArray[to] = e;
     InvalidatePage(MM_SYSTEM_PHYSICAL_MAP | (to << PAGE_SHIFT));
-    LastRelocation[1] = to;
-    LastRelocation[4] = (ULONG)pte << 10;
     return true;
 }
 
@@ -710,23 +790,41 @@ void InitMemoryManager(bool QuickReboot) {
     ULONG textEnd = *(ULONG *)(sections + 12) + *(ULONG *)(sections + 8); // VA + VirtualSize of .text
     ULONG imageEndPfn = (0x10000 + sizeOfImage + PAGE_SIZE - 1) >> PAGE_SHIFT;
     ULONG textEndPfn = (0x10000 + (textEnd & ~(PAGE_SIZE - 1))) >> PAGE_SHIFT;
-    // The boot-only pages (FreeBootPages): from the first page that holds only discardable sections (the linker places those last) to the end of the image. A
-    // cold boot starts with all of them in use.
-    ULONG discardVa = sizeOfImage;
+    // The boot-only pages (FreeBootPages): cover ONLY discardable sections (.xka/.xkb), never conditional .xkf_* sections that follow them.
+    ULONG discardVa = sizeOfImage, discardEnd = 0, lastSecEnd = 0;
     for (USHORT i = 0, n = *(USHORT *)(image + lfanew + 6); i < n; i++) {
         UCHAR *h = sections + 40 * i;
-        if ((*(ULONG *)(h + 36) & IMAGE_SCN_MEM_DISCARDABLE) && *(ULONG *)(h + 12) < discardVa)
-            discardVa = *(ULONG *)(h + 12);
+        ULONG va = *(ULONG *)(h + 12), end = va + *(ULONG *)(h + 8);
+        if (end > lastSecEnd)
+            lastSecEnd = end;
+        if (*(ULONG *)(h + 36) & IMAGE_SCN_MEM_DISCARDABLE) {
+            if (va < discardVa)
+                discardVa = va;
+            if (end > discardEnd)
+                discardEnd = end;
+        }
     }
     BootFirstPfn = (0x10000 + discardVa + PAGE_SIZE - 1) >> PAGE_SHIFT;
+#if !H720_BESPOKE
     // Titles read the kernel image up to a fixed address: XBMC4Gamers searches 0x80010000-0x8003AF90 byte by byte for an instruction of the stock kernel, so a
     // freed page below its end is an access violation in the title (spec/oxos_internal/18 §3).
     constexpr ULONG MI_TITLE_SCAN_END_PFN = 0x3B;
     if (BootFirstPfn < MI_TITLE_SCAN_END_PFN)
         BootFirstPfn = MI_TITLE_SCAN_END_PFN;
-    BootEndPfn = imageEndPfn > BootFirstPfn ? imageEndPfn : BootFirstPfn;
-    if (!QuickReboot)
+#endif
+    ULONG discardEndPfn = (0x10000 + discardEnd) >> PAGE_SHIFT; // floor: never touch a non-discardable section sharing the tail page
+    BootEndPfn = discardEndPfn > BootFirstPfn ? discardEndPfn : BootFirstPfn;
+    TailFirstPfn = (0x10000 + lastSecEnd + PAGE_SIZE - 1) >> PAGE_SHIFT;
+    TailEndPfn = imageEndPfn > TailFirstPfn ? imageEndPfn : TailFirstPfn;
+    if (!QuickReboot) {
         BootPagesFreed[0] = BootPagesFreed[1] = 0;
+        TailPagesFreed = 0;
+        XkfHasExfat = 1;
+        XkfHasVdvd = 1;
+        XkfHasDvd = 1;
+        memset(&H720XkfStats, 0, sizeof(H720XkfStats));
+        H720XkfStats.Magic = H720_XKF_MAGIC;
+    }
 
     // 1. The page database (still reachable through the 2BL large pages, which map 256 MB). Pages 1-14 (below the page directory), those between the image and
     //    the GPU memory, and with 128 MB those above the page tables (but the second GPU instance memory) are allocatable; a quick reboot re-adopts persisted
@@ -735,7 +833,7 @@ void InitMemoryManager(bool QuickReboot) {
     auto allocatable = [&](ULONG pfn) {
         bool low = (pfn >= 1 && pfn < MM_LOW_RESERVED_PFN) || (pfn >= imageEndPfn && pfn <= MM_HIGHEST_CONTIGUOUS_PFN);
         bool upper = pfn >= pageTablesEndPfn && !IsTraceRingPage(pfn);
-        return (low || upper || BootPageFreed(pfn)) && !titles::IsNetbootTitlePage(pfn) && !boot_splash::IsSplashPage(pfn);
+        return (low || upper || BootPageFreed(pfn) || XkfPageFreed(pfn)) && !titles::IsNetbootTitlePage(pfn) && !boot_splash::IsSplashPage(pfn);
     };
     //    On a quick reboot this array is also the live page table for 0x80000000 (the kernel re-enters on its own page directory), so each entry is written
     //    once with its final value: clearing the kernel's own entries first, even briefly, unmaps the code and stack running this loop as soon as a cached

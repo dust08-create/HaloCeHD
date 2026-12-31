@@ -41,7 +41,7 @@ XK_BOOT_DATA static char HandOverGame[HAND_OVER_PATH_BYTES];
 namespace {
 
 constexpr ULONG RECORD_MAGIC = 0x464B584F; // 'OXKF'
-constexpr ULONG RECORD_VERSION = 1;
+[[maybe_unused]] constexpr ULONG RECORD_VERSION = 1;
 
 // The record the flashed kernel hands over, at a physical address in its staging memory (the third argument of KernelEntry; spec 54 §4).
 struct KERNEL_FROM_DISK_RECORD {
@@ -65,10 +65,12 @@ constexpr ULONG BOOT_SOURCE_RECORD = 0x80002390, BOOT_SOURCE_MAGIC = 0x5342584F;
 
 #pragma code_seg(".xkb")
 #pragma const_seg(".xka$y")
+#if !H720_BESPOKE
 } // namespace xk::titles
 // The inflater (shared with the 2BL), its code and tables boot-only.
 #include "../../boot/inflate.h"
 namespace xk::titles {
+#endif
 
 // The game the record named, taken once (LaunchAtColdBoot): copied to Out (HAND_OVER_PATH_BYTES bytes, NUL-terminated) and wiped here.
 void TakeHandOverGame(char *Out) {
@@ -126,6 +128,12 @@ void TakeBootRecords(ULONG Argument) {
               HandOverGame[0] ? HandOverGame : "none");
 }
 
+#if H720_BESPOKE
+UCHAR *PrepareKernelFromDisk() { return nullptr; }
+void WriteBootRecord(const UCHAR *) {}
+void BootPreparedKernel(UCHAR *) {}
+void DiscardPreparedKernel(UCHAR *) {}
+#else
 namespace {
 
 constexpr ULONG POOL_TAG = 'dFkX';
@@ -326,7 +334,7 @@ UCHAR *StageImage(UCHAR *Image, ULONG Got) {
     XK_SERIAL("kernel from disk: handing over (screen %#lx)\n", screen);
     diagnostics::BootMarksDone(); // this boot ends here: the disk kernel must not report it as stopped in start-up
     KfRaiseIrql(HIGH_LEVEL);
-    __asm__ volatile("cli");
+    __asm__ volatile("cli"); // cli-bounded: noreturn trampoline hand-over into disk kernel
     KiQuickRebootQuiesce();
     // The staging's first 4 MB region mapped at its own address (a 4 MB page in the current page directory, through its self-map at 0xC0300000), so the
     // trampoline keeps running when paging goes off.
@@ -334,7 +342,7 @@ UCHAR *StageImage(UCHAR *Image, ULONG Got) {
     __asm__ volatile("movl %%cr3, %%eax\n\tmovl %%eax, %%cr3" ::: "eax", "memory");
     auto trampoline = (void (*)(ULONG))(stagePhysical + TRAMPOLINE_CODE);
     trampoline(stagePhysical);
-    for (;;) {
+    for (;;) { // cli-bounded: unreachable after noreturn trampoline
         // Not reached: the trampoline enters the disk kernel.
     }
 }
@@ -418,6 +426,7 @@ void BootPreparedKernel(UCHAR *Stage) {
 void DiscardPreparedKernel(UCHAR *Stage) {
     MmFreeContiguousMemory(Stage);
 }
+#endif // !H720_BESPOKE
 
 #pragma const_seg()
 #pragma code_seg()

@@ -8,8 +8,8 @@
 ; (telem_burn_pt below) spin for busy_since_the_last_point * (pm - 1000) / 1000, busy = TSC minus the
 ; waits booked since (GPU waits + dev scopes). Points: lim_wrap (always), every GPU phase
 ; marker (g_slow_mode bit 0) and, (bit 2, default on), the entry AND exit of every metered mod /
-; attribution region (slow_rpt: fa.c thunks, the culler / SEAM / interpolation / lever meters, the
-; governor scope - helpers.h rt_tsc, 00_header RT_RDTSC). A region's interior is burnt before its end
+; attribution region (slow_rpt: fa.c thunks, the culler / SEAM / interpolation meters -
+; helpers.h rt_tsc, 00_header RT_RDTSC). A region's interior is burnt before its end
 ; stamp, so every meter, bucket and budget reads stock-speed time, not only the frame total.
 ; ---------------------------------------------------------------------------
 %ifdef TELEM
@@ -23,10 +23,10 @@ telem_boot:                                   ; kernel_init: addresses the C sid
     mov     edi, OCC_tl_src
     mov     dword [edi + 0], 0                      ; retired pacing source
     mov     dword [edi + 4], g_tl_late
-    mov     dword [edi + 8], g_cpu_bound
+    mov     dword [edi + 8], 0                      ; retired slot
     mov     dword [edi + 12], g_occ_on
     mov     dword [edi + 16], 0                      ; retired pacing source
-    mov     dword [edi + 20], g_gov_en
+    mov     dword [edi + 20], 0                      ; retired slot
     mov     dword [edi + 24], 0                      ; retired pacing source
     mov     dword [edi + 28], 0                      ; retired pacing source
     mov     dword [edi + 32], g_tsc_per_us
@@ -168,8 +168,8 @@ telem_burn_pt:                                ; EAX = 1: the lim_wrap point (bur
 .d: rdtsc
     mov     [g_tl_bp], eax                    ; the next point measures from here (after the burn)
     sub     eax, [g_tl_bin]                   ; this point's own cost = now -> here minus the burn (and the
-    sub     eax, [g_tl_bsp]                   ; dev DPCs in it) -> the dev ledger like a scope: governor,
-    jbe     .nb                               ; pacer and buckets exclude it, the burn stays CPU busy
+    sub     eax, [g_tl_bsp]                   ; dev DPCs in it) -> the dev ledger like a scope: profiler
+    jbe     .nb                               ; and buckets exclude it, the burn stays CPU busy
     add     [OCC_dev_total], eax
     add     [g_wait_all], eax
     add     [g_pw_wait], eax
@@ -401,7 +401,7 @@ telem_file_tick:
     popad
     TL_AT   0
 .ns:cmp     byte [OCC_telem_apply_req], 0     ; PC cmd 14: the PC poked set_* bytes -> apply them
-    je      .na                               ; like the menu's Accept (resolution / AA / dynres / fps ...)
+    je      .na                               ; like the menu's Accept (resolution / AA / fps ...)
     mov     byte [OCC_telem_apply_req], 0
     TL_AT   8
     pushad
@@ -618,7 +618,7 @@ s_tl_path:   db '\??\D:\h720dev\telem\telem'
 s_tl_num:    db '0000'
              db '.bin', 0
 k_cpu_slow:  db 'cpu_slow', 0
-; governor DRAW-CALL COUNTER (+): DrawIndexedVertices (0x1842D0: stdcall type, count, indices - the indices are
+; DRAW-CALL COUNTER: DrawIndexedVertices (0x1842D0: stdcall type, count, indices - the indices are
 ; copied into the push buffer) and DrawVertices (0x184230) counted per GPU phase (tl_dc_phase = the last gpu_mark
 ; marker): tl_dc_n[26] draws, tl_dc_idx[26] indices / vertices; the PC reads them twice and divides by frames.
 tl_dc_dip:
@@ -632,7 +632,7 @@ tl_dc_dip:
     push    edx
     mov     edx, [esp + 16]                   ; count (2nd arg: ret, type, count)
     add     [tl_dc_idx + eax*4], edx
-    cmp     dword [tl_dc_rec], 0              ; governor record (phase, indices pointer, count) of the next tl_dc_rec draws
+    cmp     dword [tl_dc_rec], 0              ; record (phase, indices pointer, count) of the next tl_dc_rec draws
     je      .nr
     dec     dword [tl_dc_rec]
     push    ecx
@@ -648,7 +648,7 @@ tl_dc_dip:
 .nr:pop     edx
     pop     eax
     DEV_END tl_dc_dip_dev
-    jmp     OCC_div_hook                      ; governor the push-buffer index cache (src/gov_waits.c), then stock
+    jmp     OCC_div_hook                      ; push-buffer index cache (src/frame_waits.c), then stock
 tl_dc_dv:
     DEV_BEGIN tl_dc_dv_dev
     push    eax
@@ -660,15 +660,15 @@ tl_dc_dv:
     pop     eax
     DEV_END tl_dc_dv_dev
     jmp     OCC_dv_hook
-;  governor tick study : object_update's node-matrix (0x8DDF0, stdcall handle) and map reconnect (0x8D760: EAX
-;  handle, stdcall 2 args) calls timed with RDTSC -> OCC_nm_acc / OCC_nm_racc (buckets: seen x distance, type)
+; tick study: object_update's node-matrix (0x8DDF0, stdcall handle) and map reconnect (0x8D760: EAX
+; handle, stdcall 2 args) calls timed with RDTSC -> OCC_nm_acc / OCC_nm_racc (buckets: seen x distance, type)
 nm_wrap:
     DEV_BEGIN nm_wrap_pre
     rdtsc
     mov     [nm_t0], eax
     push    dword [esp + 4]
     DEV_END nm_wrap_pre
-    call    OCC_nmx_wrap_c                    ; (the node-matrix skip, src/gov_waits.c)
+    call    OCC_nmx_wrap_c                    ; (the node-matrix skip, src/frame_waits.c)
     DEV_BEGIN nm_wrap_post
     rdtsc
     sub     eax, [nm_t0]
@@ -691,7 +691,7 @@ nm_rwrap:
     push    dword [esp + 8]
     push    dword [esp + 8]
     DEV_END nm_rwrap_pre
-    call    OCC_att_wrap                      ; (governor tick-detail attachments, src/gov_waits.c)
+    call    0x08D760                          ; stock object map reconnect
     DEV_BEGIN nm_rwrap_post
     rdtsc
     sub     eax, [nm_t1]
@@ -708,7 +708,7 @@ nm_rwrap:
 nm_t0:  dd 0
 nm_t1:  dd 0
 nm_h:   dd 0
-tl_dc_phase:    dd 0
+tl_dc_phase     equ OCC_tl_dc_phase           ; C-owned (src/gpu_markers.c, #1455)
 tl_dc_n:        times 26 dd 0
 tl_dc_idx:      times 26 dd 0
 tl_dc_vn:       times 26 dd 0

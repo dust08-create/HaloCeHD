@@ -86,7 +86,6 @@ static pf_ov_state_t good_ov(void) {
 	s.headroom_us = 2000;
 	s.visible_count = 512;
 	s.culled_count = 128;
-	s.gov_level = 2;
 	s.flags = 0;
 	s.reserved = 0;
 	return s;
@@ -108,7 +107,7 @@ int main(void) {
 	eq("stall_kind_off", (uint32_t)offsetof(pf_pass_stall_t, wait_kind), 20);
 	eq("stall_src_off", (uint32_t)offsetof(pf_pass_stall_t, stall_src), 21);
 	eq("ov_headroom_off", (uint32_t)offsetof(pf_ov_state_t, headroom_us), 20);
-	eq("ov_gov_off", (uint32_t)offsetof(pf_ov_state_t, gov_level), 32);
+	eq("ov_flags_off", (uint32_t)offsetof(pf_ov_state_t, flags), 34);
 
 	/* enum values are dense from 0 and switches cover every arm */
 	eq("wait_none", (uint32_t)PF_WAIT_NONE, 0);
@@ -182,7 +181,7 @@ int main(void) {
 	eq("ov_valid", (uint32_t)pf_ov_state_valid(&o), 1);
 	o.frame_id = 0; o.frame_us = 0; o.cpu_us = 0; o.gpu_us = 0;
 	o.wait_us = 0; o.headroom_us = 0; o.visible_count = 0;
-	o.culled_count = 0; o.gov_level = 0;
+	o.culled_count = 0;
 	eq("ov_zero_frame", (uint32_t)pf_ov_state_valid(&o), 1);
 	o = good_ov(); o.headroom_us = -500;
 	eq("ov_over_budget", (uint32_t)pf_ov_state_valid(&o), 1);
@@ -209,7 +208,6 @@ int main(void) {
 	o = good_ov();
 	eq("ov_frame", o.frame_id, 42);
 	eq("ov_visible", o.visible_count, 512);
-	eq("ov_gov", (uint32_t)o.gov_level, 2);
 
 	/* #1390: pf_intra_t layout (88 B) and signed Queue N+1 lead math */
 	eq("intra_sz", (uint32_t)sizeof(pf_intra_t), 88);

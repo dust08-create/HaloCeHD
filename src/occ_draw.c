@@ -97,10 +97,10 @@ static void raster_clip(const float *a, const float *b, const float *c)
  * are not rasterized as occluders - whatever hid them is still drawn and covers what they would have covered
  * (wrong guesses only cost culling, never a pixel: skipping an occluder is always safe). They are still tested. */
 static const u8 *d_osk;
-/* governor prefetch the vertices (Halo's BSP vertex records, position first) OCC_PFD triangles ahead in the occluder
+/* prefetch the vertices (Halo's BSP vertex records, position first) OCC_PFD triangles ahead in the occluder
  * raster and the env cull loops (HW b30: ~3,900 vertex fetch misses a frame, 45% of projections) */
 u32 occ_pf = 1;                           /* bit 0: vertex prefetch (HW: within noise; depth-row prefetch and a cached
-                                           * vertex position copy were tried in governor no gain - the cost is compute) */
+                                           * vertex position copy were tried with no gain - the cost is compute) */
 #define OCC_PFD 2
 void occ_draw(const u16 *idx, u32 ntri, const u8 *vb, u32 stride, u32 mode)
 {
@@ -124,7 +124,7 @@ void occ_draw(const u16 *idx, u32 ntri, const u8 *vb, u32 stride, u32 mode)
     for (i = 0; i < ntri; i++) {
         const float *s0, *s1, *s2;
         const u16 *t = idx + 3 * i;
-        if ((occ_pf & 1) && i + OCC_PFD < ntri && !(osk && osk[i + OCC_PFD] == last)) {   /* governor vertices OCC_PFD triangles ahead */
+        if ((occ_pf & 1) && i + OCC_PFD < ntri && !(osk && osk[i + OCC_PFD] == last)) {   /* prefetch vertices OCC_PFD triangles ahead */
             const u16 *tp = t + 3 * OCC_PFD;
             __builtin_prefetch(vb + (u32)tp[0] * stride); __builtin_prefetch(vb + (u32)tp[1] * stride); __builtin_prefetch(vb + (u32)tp[2] * stride);
         }
@@ -138,7 +138,7 @@ void occ_draw(const u16 *idx, u32 ntri, const u8 *vb, u32 stride, u32 mode)
 #ifdef DETCTR
                 u32 r0 = PF_T0(CULL_RAS); rt_wind = 1; raster_clip(a, b, c); rt_wind = 0; DEV_WORK(PF_ADD(CULL_RAS, pf_now() - r0));
 #else
-                rt_wind = 1; raster_clip(a, b, c); rt_wind = 0;   /* (governor no TSC pair per triangle in release) */
+                rt_wind = 1; raster_clip(a, b, c); rt_wind = 0;   /* (no TSC pair per triangle in release) */
 #endif
             }
             continue;

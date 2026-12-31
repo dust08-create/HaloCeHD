@@ -45,7 +45,6 @@ func buildFlags(fs *flag.FlagSet, a *buildArgs) {
 	boolVar(&a.covBranch, "cov-branch", false, "dev only: enable -fsanitize-coverage=trace-pc branch coverage (#1099 Slice 2a)")
 	stringVar(&a.covFiles, "cov-files", "", "dev only: comma-separated repo-relative .c files for --cov-branch")
 	boolVar(&a.noKernel, "no-kernel", false, "no H7KRNL section and no kernel pin in the cave (a build on a machine without the pinned kernel's bytes; src/recipe/kernel.tsv, h7 kernel)")
-	stringVar(&a.rate, "rate", "", "a rating build: pin one lever (rad, dec, res, shd, geaa, ip, ptl, tl, ai); owner-test playtest or dev")
 	fs.Func("opt", "the C optimization: O2, Os or O3 (default: H720_COPT, else O2); appends -o2, -os or -o3 to the tag", setFlag(&a.opt, &a.optSet))
 	stringVar(&a.root, "root", "", "the checkout (default: the current directory)")
 	stringVar(&a.recipeDir, "recipe", "", "the recipe directory (default: ROOT/src/recipe)")
@@ -56,7 +55,7 @@ func init() {
 	register(&Cmd{
 		Name:  "build",
 		Short: "build the xbe of a flavour from src/recipe (xbe, map, syms, nm, json); cached",
-		Usage: "h7 build [TAG] [--tag T] [--flavour F | --all] [--opt L] [--out FILE] [--owner-test] [--dbg-stats] [--det-ctr] [--dbg PROBES] [--rate LEVER] [--dirty] [--force] [--no-cache]",
+		Usage: "h7 build [TAG] [--tag T] [--flavour F | --all] [--opt L] [--out FILE] [--owner-test] [--dbg-stats] [--det-ctr] [--dbg PROBES] [--dirty] [--force] [--no-cache]",
 		Help: `
 Builds what h720-build builds, byte for byte (the S3 matrix of #734 proves it), reading only src/recipe/*.tsv:
 the stock xbe + the .cave section, the C module (gcc), the asm (nasm), the hook patch. Outputs next to --out
@@ -64,7 +63,6 @@ the stock xbe + the .cave section, the C module (gcc), the asm (nasm), the hook 
   TAG / --tag T   the full tag of one flavour (dev needs "dev" in it, --owner-test an o, --dbg-stats a d before the flavour suffix,
                   as h720-build); with --all the base tag: each flavour adds its markers and suffix (t1 -> t1, t1p, t1dev).
   --all           the three flavours in parallel; --owner-test skips release, --dbg-stats skips dev (their rules).
-  --rate LEVER    a rating build (#330, was H720_RATE); the lever is pinned under the owner's BACK + D-pad.
   --dirty         build from a dirty tree or outside git (local experiments only; never cached).
 Cache: %LOCALAPPDATA%\h7\cache, keyed on the git tree id of src/, the stock sha, the toolchain versions and everything
 that selects the bytes; the 12 newest entries are kept (cacheKeep). H7_CACHE=DIR moves it, H7_CACHE=off or --no-cache skips it.

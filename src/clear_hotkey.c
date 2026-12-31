@@ -1,15 +1,15 @@
 /* clear_hotkey.c - pure freestanding C migration of src/asm/41_clear.asm logic.
  * Integer-only (no SSE/MMX, no libgcc 64-bit div). Called from minimal ABI trampolines in 41_clear.asm.
  * Target integration: #include from src/occ.c (or merge into src/gpu_own.c). */
-extern unsigned int g_clr_n, g_clr_skip, g_ini_dirty;
-extern unsigned char g_wb_flag;
+extern unsigned int g_ini_dirty;
 extern unsigned int gown_clr_hook(unsigned int clear_color);
+unsigned char g_wb_flag;
+unsigned int g_clr_n, g_clr_skip, g_clr_last_n, g_clr_last_s;
 #ifdef TELEM
 extern unsigned int cm_req;
 #endif
 #if defined(PLAYTEST) && !defined(OWNERTEST)
 extern unsigned char g_late_sky;
-extern unsigned char g_gov_en;
 extern unsigned int  tb_on;
 unsigned short ab_osd_text[80];
 unsigned int   ab_osd_timer;
@@ -18,15 +18,13 @@ unsigned char  ab_pt_idx;
 typedef struct {
     const char *label;
     unsigned char late_sky;
-    unsigned char gov_en;
     unsigned char tb;
 } ab_pt_preset_t;
 
 static const ab_pt_preset_t ab_pt_presets[] = {
-    { "1/4 DEFAULT (LATE SKY + TRIPLE BUF)", 1u, 1u, 1u },
-    { "2/4 LATE SKY OFF (STOCK SKY)",        0u, 1u, 1u },
-    { "3/4 TRIPLE BUFFER OFF (DOUBLE BUF)",  1u, 1u, 0u },
-    { "4/4 GOVERNOR OFF",                    1u, 0u, 1u },
+    { "1/3 DEFAULT (LATE SKY + TRIPLE BUF)", 1u, 1u },
+    { "2/3 LATE SKY OFF (STOCK SKY)",        0u, 1u },
+    { "3/3 TRIPLE BUFFER OFF (DOUBLE BUF)",  1u, 0u },
 };
 #define AB_PT_COUNT ((unsigned int)(sizeof(ab_pt_presets) / sizeof(ab_pt_presets[0])))
 #endif
@@ -58,7 +56,6 @@ static void ab_pt_step(int delta)
     unsigned int idx = ((unsigned int)ab_pt_idx + (delta > 0 ? 1u : (n - 1u))) % n;
     ab_pt_idx  = (unsigned char)idx;
     g_late_sky = ab_pt_presets[idx].late_sky;
-    g_gov_en   = ab_pt_presets[idx].gov_en;
     tb_on      = (unsigned int)ab_pt_presets[idx].tb;
     ab_osd_set(ab_pt_presets[idx].label);
     ab_osd_timer = (idx == 0u) ? 180u : 0xFFFFFFFFu;
@@ -85,7 +82,7 @@ unsigned int clr_hook_c(unsigned int clear_color)
 }
 
 /* Return: 0 = no combo (continue pad loop), 1 = handled (exit), 2 = cycle stats overlay + exit. */
-unsigned int popts_hotkey_pad(unsigned int held, unsigned int fresh, unsigned char **ab_slots)
+unsigned int ab_hotkey_pad(unsigned int held, unsigned int fresh, unsigned char **ab_slots)
 {
     if ((held & 0x2800u) == 0x2800u && (fresh & 0x2800u)) {
 #if defined(PLAYTEST) && !defined(OWNERTEST)

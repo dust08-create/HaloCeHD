@@ -14,6 +14,7 @@
 #include "stage.h"
 #include "kfile.h"
 #include "game.h"
+#include "media_probe.h"
 #include "parts.h"
 #include "text.h"
 
@@ -306,16 +307,21 @@ void __attribute__((noreturn)) probe_main(void) {
     if (kf == KF_HASH) refuse("SHA-256 OF THE KERNEL FILE DIFFERS FROM THE BUILD");
     if (kf == KF_HEADER) refuse("KERNEL FILE IS NOT A KERNEL IMAGE AT 80010000");
 
-    /* the game: it opens (read-only, as every read here) and starts with the xbe magic. Four bytes, into the stage block's zero page, which stage_build clears. */
+    /* the game: it opens (read-only, as every read here) and is validated via media_probe_classify
+     * (#1068 Slice 1: supports extracted folder XBE, uncompressed ISO, retail DVD; explicitly rejects .cci). */
     {
         u8 *magic = (u8 *)(S.stage_va + ST_ZERO);
         u32 got = 0;
+        struct media_probe_res mr;
         st = read_boot_file(S.game, S.game_folder_len, GAME_NAME, sizeof GAME_NAME - 1, magic, 4, &got);
         if (st) {
             s_("CANNOT READ "); s_(GAME_NAME); s_(" STATUS "); h_(st, 8);
             refuse_ln();
         }
-        if (got != 4 || magic[0] != 'X' || magic[1] != 'B' || magic[2] != 'E' || magic[3] != 'H')
+        media_probe_classify_folder(S.game, GAME_NAME, got == 4 ? magic : 0, &mr);
+        if (mr.kind == MEDIA_ERR_CCI)
+            refuse("CCI COMPRESSED ISO UNSUPPORTED");
+        if (mr.kind != MEDIA_FOLDER)
             refuse("THE GAME FILE IS NOT AN XBE");
     }
 

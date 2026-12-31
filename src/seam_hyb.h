@@ -2,8 +2,6 @@
 #define SEMH_DRAWV   ((void (GC_STD *)(u32, u32, u32))0x184230)   /* D3D DrawVertices(type, first, count) (probe: seam_p2.c) */
 #define SEMH_AGE     3u                       /* frames a drawn VB chunk stays untouched (fence) */
 #define SEMH_DEAD    0x80000000u              /* p->h.hbytes: the edge VB is stale (its table changed): never drawn, freed when fence-aged */
-#define SEMH_HOLD    2u                       /* consecutive governor windows (~1 s) a candidate must hold */
-#define SEMH_LOCK    2u                       /* governor windows after a switch without another (~1 s) */
 struct semh_n { float sp[4], q[4]; u32 vo; u16 eb, rc[4]; u8 fmt, cls; };   /* node: sphere, (centre, R), VB byte offset, first el, range counts, 0 F2 / 1 F1, size class */
 typedef char semh_n_size[(sizeof(struct semh_n) == 48u) ? 1 : -1];
 enum { SH_CONV, SH_CFAIL, SH_CWAIT, SH_N2, SH_N1, SH_NODES, SH_EDGES, SH_DRAWS, SH_VBB, SH_HDB, SH_SW, SH_PATH, SH_PEND, SH_FRAMES, SH_EVICT,
@@ -20,10 +18,9 @@ enum { SH_CONV, SH_CFAIL, SH_CWAIT, SH_N2, SH_N1, SH_NODES, SH_EDGES, SH_DRAWS, 
  * resident or estimated at 32 B per edge) - the pool both kinds need is WST + WSH. FREEC stays 0 because both kinds are kept.
  * (skinned S-HYB): KCONV skinned edge VBs built, KREF skinned conversions refused for the format (palette > 31 nodes, part R >= 4
  * units: S-CPU), KREC / KEDGES skinned records drawn S-HYB / their edges submitted (cumulative), KLEFT skinned records drawn S-CPU while
- * S-HYB is wanted (this frame; not in LEFT: the governor's pending flag waits for rigid conversions only), RROWS hw 60.. rows restored (cumulative). */
+ * S-HYB is wanted, RROWS hw 60.. rows restored (cumulative). */
 u32 seam_hyc[SH_NST];
-u32 seam_hyb;                                 /* every flavour (a word like seam_tcoff): 0 the governor decides, 1 S-CPU, 2 S-HYB */
-u32 seam_hyb_pend;                            /* gov.c: a path switch is pending or the parts are converting: shed nothing first */
+u32 seam_hyb;                                 /* every flavour (a word like seam_tcoff): 0/1 S-CPU (default), 2 S-HYB */
 /* Cost priors: S-CPU 424 us per 1000 candidate edges, S-HYB 8335 us per
  * 1000 nodes, GPU 1060-1275 us per 10k S-HYB vertices. Live meters refine these
  * estimates; seam_hyv pokes GPU us per 10k vertices. */
@@ -38,7 +35,7 @@ u32 seam_hyf, seam_hyv;                       /* telem pokes: the F1 mask (0 = t
 #define SEMH_F1M     0xE0u
 #define SEMH_KV      SEMH_KV0
 #endif
-static u32 semh_want, semh_vs[3], semh_bad, semh_dfr = ~0u, semh_ndead, semh_brate = 77u, semh_vbi, semh_hold, semh_lock, semh_fn;
+static u32 semh_want, semh_vs[3], semh_bad, semh_dfr = ~0u, semh_ndead, semh_brate = 77u, semh_vbi;
 static struct se_vbh semh_vbh[2];
 /* H2 (55 instructions) and H1 (52) resident side by side at slots 68..122 / 16..67, above LV-R (0..15, SetVertexShader's slot 0):
  * a switch between them is a Select. semh_ld bit fmt = loaded; any other load at slot 0 longer than 16 (LV-S, HS) clears it, as does sem_draw's start */

@@ -224,7 +224,7 @@ u32 seam_fcn[2];
 #define SE_PX         seam_px
 #define SE_PY         seam_py
 #define SE_BUD        seam_bud             /* optional triangle cap per frame (0 = unlimited, the default: ) */
-#define SE_BUS        (seam_bus < 1000000u ? seam_bus : 1000000u)  /* optional build time cap per frame, us (gov_tsc_us; 0 = unlimited, the default) */
+#define SE_BUS        (seam_bus < 1000000u ? seam_bus : 1000000u)  /* optional build time cap per frame, us (pf_tsc_us; 0 = unlimited, the default) */
 #define SE_REUSE      seam_reuse
 #define SE_PRE        seam_pre
 #define SE_SWUS       (seam_swus < 1000u ? seam_swus : 1000u)
@@ -368,8 +368,7 @@ static struct se_mc *se_mc;
 static struct gsurf se_sc, se_lut[2];
 static u32 se_ovl;                         /* an overlay is on screen */
 u32 se_vis;                                /* measuring (an overlay on screen): 45_occ_glue part_wrap sets it before the model recording, seam_post again (exported: OCC_se_vis) */
-extern u32 gov_pf_n, gov_seam_fn;         /* gov.c: the frame count; gov_pf_n of the last seam_frame_begin (the S-HYB hook's
-                                           * "SEAM is drawing" freshness, gov_seam_hyw) */
+/* pf.c provides pf_slack_us, pf_fr_us */
 #ifdef TELEM
 u32 seam_sbk;                             /* pool cap % (artificial memory pressure, seam_model.c sem_pcap) */
 #endif
@@ -392,7 +391,7 @@ static u16 *se_cl[SE_NL];
 static float *se_cbp;
 static u8 *se_cbk;
 static u32 *se_cand;                       /* candidate edges (ids; were record addresses) */
-/* (lever 4): the plane-side cache. Per edge of the live set a u16 margin (1/64 units): the edge was rejected by its plane
+/* Plane-side cache. Per edge of the live set a u16 margin (1/64 units): the edge was rejected by its plane
  * tests (signs only) and stays rejected while the camera is within that distance of se_mref (reset when the camera moves > SE_RMAX
  * from it, when H changes, for a new set; an edge that gains a face is cleared in se_edge) */
 #define SE_RMAX       1.5f                                          /* (an edge is skipped while |s| > ~ the moves since and before its store) */
@@ -2119,7 +2118,6 @@ void seam_frame_begin(void)
         if (occ_frame_no % (seam_drop & 255u) < dm) { se_srcmask &= ~ds; seam_dropc++; }
     }
 #endif
-    gov_seam_fn = gov_pf_n;                                           /* SEAM is drawing this frame (the S-HYB hook's freshness) */
     se_model_begin();
     memcpy(se_rows, g_vsm_win, sizeof se_rows); memcpy(se_cam, CAM_POS, 12); se_snapf = occ_frame_no + 1u;
     se_nw[0] = se_nsq(se_rows[0]); se_nw[1] = se_nsq(se_rows[3]);   /* (the window's constants |row0|^2, |row3|^2: once, not per object key) */

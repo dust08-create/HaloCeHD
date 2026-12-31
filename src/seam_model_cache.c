@@ -2,7 +2,7 @@
  * P2b's checksum, 4 KB header, 32 KB slices, exact-size validation; the shared fx layer supplies checked I/O + flush/rename. No runtime
  * pointers. The Z: rules are fsx.c's (fz_mok / fz_mbegin): ONE budget for every mod cache file (.sm + .smm, FZ_BUDGET), one LRU, the
  * 4 MiB free floor; the loaded map's file is PINNED (D-arch-63: never evicted, no 6 MiB cap of its own). D-arch-65: best effort, the
- * module asks only for memory (the governor); it does not know the 64 / 128 MB distinction.
+ * module asks only for memory (the memory manager); it does not know the 64 / 128 MB distinction.
  * , builder 5 - a STREAMED file: header | the tables' payloads (the pool chunks verbatim, 4-aligned) | the directory (one 44 B
  * struct sem_dp per table: identity, counts, payload offset / bytes / checksum). The header names the directory (dir), the file size
  * (bytes) and the directory's checksum (sum).
@@ -25,11 +25,11 @@
  *  - sem_evict returns a saved table's part to state 4: it streams back instead of rebuilding.
  *  - the writer (sem_wstep) appends the tables that are not in the file yet. One step = ONE synchronous call (a write of <= SEM_WCH
  *    bytes gathered in the staging buffer, or the directory scan, the flush, the header). a step NEVER runs in a gameplay
- *    frame (Hardware: , h67t: one step took 9.5 ms in a frame the governor's window called slack - the commit's first step scans D:\aa,
+ *    frame (Hardware: , h67t: one step took 9.5 ms in a frame with slack - the commit's first step scans D:\aa,
  *    asks for the free space and creates / opens the file, none of which can be issued asynchronously): only while the game is paused
  *    or in the SEM_GRACE frames after a map start (where the owner accepts a stutter); never with a table read in flight. A commit
  *    that is under way waits for the next such frame (its tables stay as they are: sem_wpart is not evicted, a rebuild abandons it).
- *    Telem: the poke seam_wmode 1 enables slack-frame commits for A/B (SEM_WSLACK us of gov_slack_us, little build work). A commit starts when unsaved tables exist and SEM_WGAP frames passed since the last one (SEM_WURG after an
+ *    Telem: the poke seam_wmode 1 enables slack-frame commits for A/B (SEM_WSLACK us of pf_slack_us, little build work). A commit starts when unsaved tables exist and SEM_WGAP frames passed since the last one (SEM_WURG after an
  *    unsaved table was evicted). A map change or a rebuild of the table being written abandons it (no file call: nothing committed
  *    changed). Every SEM_SEGS-th commit writes the whole directory as one segment (the chain starts again). */
 #include "helpers.h"
@@ -39,7 +39,7 @@
 #define SEM_SEGS    32u                       /* directory segments in a chain */
 #define SEM_WGAP    300u                      /* frames between commits */
 #define SEM_WURG    30u                       /* ... once an unsaved table was evicted */
-#define SEM_WSLACK  3000u                     /* us of frame slack (gov_slack_us) a writer step needs unless the game is paused */
+#define SEM_WSLACK  3000u                     /* us of frame slack (pf_slack_us) a writer step needs unless the game is paused */
 struct sem_dh { u32 magic, ver, kind, builder, mapsum, count, bytes, sum, hdrsum, dir, gen; };   /* count / sum / dir: the newest segment's entries, checksum, offset; bytes: the committed length */
 struct sem_ds { u32 prev, prevn, prevsum, nseg; };   /* a segment's head: the older segment (offset, entries, checksum; 0 = none), the chain's length */
 struct sem_dp { u32 id, hash, nv, ne, nfnn, kind, amap, emax, bytes, off, sum; };
@@ -52,7 +52,7 @@ static struct { u32 gen, bytes, dir, n, sum, nseg; } sem_c;   /* the committed g
 static u32 sem_diskoff, sem_wfr;
 #ifdef TELEM
 u32 seam_wmode;                               /* (telem poke): 1 = writer steps in slack gameplay frames too (067's rule), for an A/B */
-#define SEM_WPLAY (seam_wmode == 1u && gov_slack_us >= SEM_WSLACK && sem_buildus < 250u)
+#define SEM_WPLAY (seam_wmode == 1u && pf_slack_us >= SEM_WSLACK && sem_buildus < 250u)
 #else
 #define SEM_WPLAY 0
 #endif

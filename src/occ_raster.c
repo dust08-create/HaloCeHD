@@ -21,7 +21,7 @@ u32 occ_wpos, occ_wneg;                   /* screen windings seen this frame (fr
 u32 occ_twosided;                         /* (emulator tests: no back-face skip) */
 static float occ_tiny_min = 0.5f;         /* 0.5 level, 2.0 (1 texel) models */
 #ifdef TELEM
-float occ_tiny_bsp = 0.5f;                /* governor the level value (PC-pokeable float, x2 area units) */
+float occ_tiny_bsp = 0.5f;                /* level tiny-triangle threshold (PC-pokeable float, x2 area units) */
 #else
 #define occ_tiny_bsp 0.5f                 /* #1280 (#136 S2): baked compile-time constant in release/playtest */
 #endif

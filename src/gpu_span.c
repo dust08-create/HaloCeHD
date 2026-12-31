@@ -4,9 +4,9 @@
  * gspan_begin(id) / gspan_end(id) put an NV097 GET_REPORT (0x17D0, type 1: the NV2A's nanosecond timer is stamped into
  * the 16-byte report entry when the GPU reaches it) into the push buffer through gpu_push.c, on report slots
  * of the registry (src/asm/40_gpu_timing.asm):
- *   ids 0..7  = governor (GSPAN_G12(k)): slots GSPAN_G12_SLOT0 0x600 + set * 16 + k * 2 + (0 begin / 1 end), 0x600..0x62F
+ *   ids 0..7  = culler (GSPAN_G12(k)): slots GSPAN_G12_SLOT0 0x600 + set * 16 + k * 2 + (0 begin / 1 end), 0x600..0x62F
  *   ids 8..15 = AA1   (GSPAN_AA1(k)): slots GSPAN_AA1_SLOT0 0x640 + set * 16 + k * 2 + end,                 0x640..0x66F
- * (governor micro-frame fence / marker slots 0x732..0x734 and its query block 0x800..0xBFF stay reserved as they are.)
+ * (micro-frame fence / marker slots 0x732..0x734 and query block 0x800..0xBFF stay reserved as they are.)
  * Three sets rotate per frame like the GPU phase markers (49_gpu_markers.asm): gspan_frame(gcal), called once after
  * every Present, moves to the next set, which holds the spans of two frames ago, reads it without waiting (an entry
  * whose status is still -1 = not reached by the GPU: that span is skipped and counted in gspan_miss), and frees it for

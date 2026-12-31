@@ -1,5 +1,10 @@
 // UDF 1.0x (ECMA-167, OSTA UDF 1.02/1.50), read-only, for DVD-video discs (spec/stock/04d). The CD-ROM mount tries this file system before XDVDFS.
 #include <filesystems/filesystems.h>
+#if H720_BESPOKE
+namespace xk::filesystems {
+NTSTATUS UdfMountVolume(PDEVICE_OBJECT) { return STATUS_UNRECOGNIZED_VOLUME; }
+} // namespace xk::filesystems
+#else
 #include <storage/storage.h>
 #include <runtime/runtime.h>
 #include <io/io.h>
@@ -400,23 +405,23 @@ static NTSTATUS UdfCreate(UDF_VOLUME *v, PIRP Irp, ULONG_PTR *info) {
 
 static NTSTATUS NTAPI UdfFsdCreate(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
     UDF_VOLUME *v = UdfVolume(DeviceObject);
-    KeWaitForSingleObject(&v->Lock, Executive, KernelMode, FALSE, nullptr);
+    core::WaitForObject(&v->Lock);
     ULONG_PTR info = 0;
     NTSTATUS status = UdfCreate(v, Irp, &info);
-    KeSetEvent(&v->Lock, 0, FALSE);
+    core::SignalEvent(&v->Lock);
     return UdfComplete(Irp, status, NT_SUCCESS(status) ? info : 0);
 }
 
 static NTSTATUS NTAPI UdfFsdClose(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
     UDF_VOLUME *v = UdfVolume(DeviceObject);
     PFILE_OBJECT fo = IoGetCurrentIrpStackLocation(Irp)->FileObject;
-    KeWaitForSingleObject(&v->Lock, Executive, KernelMode, FALSE, nullptr);
+    core::WaitForObject(&v->Lock);
     if (auto f = (UDF_FCB *)fo->FsContext)
         UdfFreeFcb(f);
     if (fo->FsContext2)
         ExFreePool(fo->FsContext2);
     fo->FsContext = fo->FsContext2 = nullptr;
-    KeSetEvent(&v->Lock, 0, FALSE);
+    core::SignalEvent(&v->Lock);
     return UdfComplete(Irp, STATUS_SUCCESS);
 }
 
@@ -446,9 +451,9 @@ static NTSTATUS NTAPI UdfFsdRead(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
         length = f->Size - offset.LowPart;
     // As XDVDFS: a non-cached read on an asynchronous file object completes as a pended one (spec/stock/04d, pending).
     bool pend = (fo->Flags & FO_NO_INTERMEDIATE_BUFFERING) && !(fo->Flags & FO_SYNCHRONOUS_IO);
-    KeWaitForSingleObject(&v->Lock, Executive, KernelMode, FALSE, nullptr);
+    core::WaitForObject(&v->Lock);
     NTSTATUS status = UdfReadData(v, f, offset.LowPart, (PUCHAR)Irp->UserBuffer, length, fo->Flags, toEnd);
-    KeSetEvent(&v->Lock, 0, FALSE);
+    core::SignalEvent(&v->Lock);
     if (NT_SUCCESS(status) && (fo->Flags & FO_SYNCHRONOUS_IO))
         fo->CurrentByteOffset.QuadPart = offset.QuadPart + length;
     if (pend) {
@@ -550,7 +555,7 @@ static NTSTATUS NTAPI UdfFsdDirectoryControl(PDEVICE_OBJECT DeviceObject, PIRP I
         first = true;
     }
     ULONG len = s->Parameters.QueryDirectory.Length;
-    KeWaitForSingleObject(&v->Lock, Executive, KernelMode, FALSE, nullptr);
+    core::WaitForObject(&v->Lock);
     PUCHAR data;
     NTSTATUS status = UdfLoadDirectory(v, f, &data);
     ULONG used = 0;
@@ -600,7 +605,7 @@ static NTSTATUS NTAPI UdfFsdDirectoryControl(PDEVICE_OBJECT DeviceObject, PIRP I
         if (data)
             ExFreePool(data);
     }
-    KeSetEvent(&v->Lock, 0, FALSE);
+    core::SignalEvent(&v->Lock);
     if (status == (NTSTATUS)0x80000006 && first)
         status = (NTSTATUS)0xC000000F; // STATUS_NO_SUCH_FILE
     return UdfComplete(Irp, status, used);
@@ -669,6 +674,7 @@ static void NTAPI UdfDeleteVolume(PDEVICE_OBJECT DeviceObject) {
     InvalidateCacheDevice(&v->CacheExtension);
     ExFreePool(v->Block);
     ObfDereferenceObject(v->TargetDevice);
+    ObfDereferenceObject(DeviceObject); // the creation's reference: a delete routine drops it (spec/stock/11 §2)
 }
 
 DRIVER_OBJECT UdfDriverObject = {
@@ -868,3 +874,4 @@ NTSTATUS UdfMountVolume(PDEVICE_OBJECT TargetDevice) {
 }
 
 } // namespace xk::filesystems
+#endif // !H720_BESPOKE

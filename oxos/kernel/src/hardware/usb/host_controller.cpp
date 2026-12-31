@@ -9,6 +9,7 @@
 
 namespace xk::hardware::usb {
 
+#if !H720_BESPOKE
 #pragma code_seg(".xkb")
 #pragma const_seg(".xka$y")
 
@@ -77,9 +78,7 @@ static ULONG PhysicalAddress(const void *p) {
 }
 
 static void SleepMs(ULONG Ms) {
-    LARGE_INTEGER t;
-    t.QuadPart = -10000LL * Ms;
-    KeDelayExecutionThread(KernelMode, FALSE, &t);
+    core::SleepMilliseconds(Ms);
 }
 
 // --- The controller and its root hub
@@ -259,5 +258,6 @@ LONG ReadPipe(ULONG Pipe, PVOID Data, ULONG Size) {
     QueueRead(Pipe, which ^ 1);
     return (LONG)length;
 }
+#endif // !H720_BESPOKE
 
 } // namespace xk::hardware::usb
