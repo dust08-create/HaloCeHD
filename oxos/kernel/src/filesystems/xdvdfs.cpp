@@ -7,6 +7,9 @@
 
 namespace xk::filesystems {
 
+#pragma code_seg(".xkf_dvd$m")
+#pragma const_seg(".xkf_dr")
+
 constexpr ULONG XDVDFS_SECTOR = 0x800, XDVDFS_VOLUME_SECTOR = 32;
 static const char XdvdfsMagic[] = "MICROSOFT*XBOX*MEDIA";
 constexpr ULONG FILE_OPENED = 1;
@@ -289,10 +292,10 @@ static NTSTATUS XdvdfsCreate(XDVDFS_VOLUME *v, PIRP Irp, ULONG_PTR *info) {
 
 static NTSTATUS NTAPI XdvdfsFsdCreate(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
     XDVDFS_VOLUME *v = XdvdfsVolume(DeviceObject);
-    KeWaitForSingleObject(&v->Lock, Executive, KernelMode, FALSE, nullptr);
+    core::WaitForObject(&v->Lock);
     ULONG_PTR info = 0;
     NTSTATUS status = XdvdfsCreate(v, Irp, &info);
-    KeSetEvent(&v->Lock, 0, FALSE);
+    core::SignalEvent(&v->Lock);
     return XdvdfsComplete(Irp, status, NT_SUCCESS(status) ? info : 0);
 }
 
@@ -301,7 +304,7 @@ static NTSTATUS NTAPI XdvdfsFsdCreate(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
 static NTSTATUS NTAPI XdvdfsFsdClose(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
     XDVDFS_VOLUME *v = XdvdfsVolume(DeviceObject);
     PFILE_OBJECT fo = IoGetCurrentIrpStackLocation(Irp)->FileObject;
-    KeWaitForSingleObject(&v->Lock, Executive, KernelMode, FALSE, nullptr);
+    core::WaitForObject(&v->Lock);
     if (auto f = (XDVDFS_FCB *)fo->FsContext) {
         RemoveEntryList(&f->Link);
         ExFreePool(f);
@@ -309,7 +312,7 @@ static NTSTATUS NTAPI XdvdfsFsdClose(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
     if (fo->FsContext2)
         ExFreePool(fo->FsContext2);
     fo->FsContext = fo->FsContext2 = nullptr;
-    KeSetEvent(&v->Lock, 0, FALSE);
+    core::SignalEvent(&v->Lock);
     return XdvdfsComplete(Irp, STATUS_SUCCESS);
 }
 
@@ -348,12 +351,12 @@ static NTSTATUS NTAPI XdvdfsFsdRead(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
     // completion): on an asynchronous file object it completes as a pended one. A synchronous file object gets the final status, as the reference's caller
     // after the I/O manager's wait.
     bool pend = (fo->Flags & FO_NO_INTERMEDIATE_BUFFERING) && !(fo->Flags & FO_SYNCHRONOUS_IO);
-    KeWaitForSingleObject(&v->Lock, Executive, KernelMode, FALSE, nullptr);
+    core::WaitForObject(&v->Lock);
     // Cached reads go through the file system cache (CachedRead decides what is copied from cache buffers).
     NTSTATUS status = (fo->Flags & FO_NO_INTERMEDIATE_BUFFERING)
                           ? XdvdfsReadDirect(v, disc, Irp->UserBuffer, length)
                           : CachedRead(&v->CacheExtension, fo->Flags, disc, length, Irp->UserBuffer, toEnd);
-    KeSetEvent(&v->Lock, 0, FALSE);
+    core::SignalEvent(&v->Lock);
     if (!NT_SUCCESS(status)) {
         XK_SERIAL("xdvdfs: read %#lx at %#lx (file sector %#lx, %s): %#lx\n", length, offset.LowPart, f->StartSector,
                   (fo->Flags & FO_NO_INTERMEDIATE_BUFFERING) ? "non-cached" : "cached", status);
@@ -460,7 +463,7 @@ static NTSTATUS NTAPI XdvdfsFsdDirectoryControl(PDEVICE_OBJECT DeviceObject, PIR
         first = true;
     }
     ULONG len = s->Parameters.QueryDirectory.Length;
-    KeWaitForSingleObject(&v->Lock, Executive, KernelMode, FALSE, nullptr);
+    core::WaitForObject(&v->Lock);
     NTSTATUS status = (NTSTATUS)0x80000006; // STATUS_NO_MORE_FILES
     ULONG used = 0;
     while (f->Size) {
@@ -497,7 +500,7 @@ static NTSTATUS NTAPI XdvdfsFsdDirectoryControl(PDEVICE_OBJECT DeviceObject, PIR
         status = copy < e.NameLength ? (NTSTATUS)0x80000005 : STATUS_SUCCESS;
         break;
     }
-    KeSetEvent(&v->Lock, 0, FALSE);
+    core::SignalEvent(&v->Lock);
     if (status == (NTSTATUS)0x80000006 && first)
         status = (NTSTATUS)0xC000000F; // STATUS_NO_SUCH_FILE
     return XdvdfsComplete(Irp, status, used);
@@ -570,6 +573,7 @@ static void NTAPI XdvdfsDeleteVolume(PDEVICE_OBJECT DeviceObject) {
     InvalidateCacheDevice(&v->CacheExtension);
     ExFreePool(v->Bounce);
     ObfDereferenceObject(v->TargetDevice);
+    ObfDereferenceObject(DeviceObject); // the creation's reference: a delete routine drops it (spec/stock/11 §2)
 }
 
 DRIVER_OBJECT XdvdfsDriverObject = {
@@ -626,5 +630,8 @@ NTSTATUS XdvdfsMountVolume(PDEVICE_OBJECT TargetDevice) {
     TargetDevice->MountedOrSelfDevice = dev;
     return STATUS_SUCCESS;
 }
+
+#pragma code_seg()
+#pragma const_seg()
 
 } // namespace xk::filesystems

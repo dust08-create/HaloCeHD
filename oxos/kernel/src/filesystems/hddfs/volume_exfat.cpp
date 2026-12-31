@@ -11,6 +11,8 @@ EXFAT_DISK *EXFATDisk; // the exFAT disk's state, in pool memory from its first 
 static FSCACHE_EXTENSION EXFATDiskCache;
 
 // --- Allocation bitmap
+#pragma code_seg(".xkf_exf$m")
+#pragma const_seg(".xkf_er")
 
 static NTSTATUS EXFATBitmapByte(HDDFS_VOLUME *v, ULONG Cluster, LONGLONG *Block, PUCHAR *Byte) {
     LONGLONG at = v->EXFATDisk->BitmapByteOffset + ((Cluster - 2) >> 3);
@@ -123,6 +125,7 @@ struct CACHE_PARTITIONS {
 };
 
 #pragma code_seg(".xkb")
+#pragma const_seg(".xka$y")
 void ReadCachePartitions() {
     if (!storage::DiskHasEXFATLayout)
         return;
@@ -140,7 +143,8 @@ void ReadCachePartitions() {
     memcpy(EXFATFormatSerial, saved.Serial, sizeof(EXFATFormatSerial));
     memcpy(EXFATFormatSpc, saved.Spc, sizeof(EXFATFormatSpc));
 }
-#pragma code_seg()
+#pragma code_seg(".xkf_exf$m")
+#pragma const_seg(".xkf_er")
 
 static void WriteCachePartitions() {
     CACHE_PARTITIONS saved = {CACHE_PARTITIONS_MAGIC, CACHE_PARTITIONS_VERSION, {}, {}};
@@ -555,5 +559,8 @@ NTSTATUS EXFATMountVolume(PDEVICE_OBJECT Target, PCSZ Folder) {
     Target->MountedOrSelfDevice = dev;
     return STATUS_SUCCESS;
 }
+
+#pragma code_seg()
+#pragma const_seg()
 
 } // namespace xk::filesystems

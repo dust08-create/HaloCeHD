@@ -29,12 +29,12 @@ constexpr ULONG OPEN_PACKET_PATTERN = 0xBEAA0251;
 
 static void AcquireFileObjectLock(PFILE_OBJECT f) {
     if (__atomic_add_fetch(&f->LockCount, 1, __ATOMIC_SEQ_CST) != 0)
-        KeWaitForSingleObject(&f->Lock, Executive, KernelMode, FALSE, nullptr);
+        core::WaitForObject(&f->Lock);
 }
 
 static void ReleaseFileObjectLock(PFILE_OBJECT f) {
     if (__atomic_sub_fetch(&f->LockCount, 1, __ATOMIC_SEQ_CST) >= 0)
-        KeSetEvent(&f->Lock, 0, FALSE);
+        core::SignalEvent(&f->Lock);
 }
 
 static PIRP AllocateIrpMustSucceed(CCHAR StackSize) {
@@ -42,16 +42,14 @@ static PIRP AllocateIrpMustSucceed(CCHAR StackSize) {
         PIRP irp = IoAllocateIrp(StackSize);
         if (irp)
             return irp;
-        LARGE_INTEGER wait;
-        wait.QuadPart = -10 * 10000;
-        KeDelayExecutionThread(KernelMode, FALSE, &wait);
+        core::SleepMilliseconds(10);
     }
 }
 
 // --- Mounting
 
 static NTSTATUS MountDevice(PDEVICE_OBJECT dev, bool allowRaw) {
-    KeWaitForSingleObject(&dev->DeviceLock, Executive, KernelMode, FALSE, nullptr);
+    core::WaitForObject(&dev->DeviceLock);
     NTSTATUS status = STATUS_SUCCESS;
     if (!dev->MountedOrSelfDevice) {
         IO_MOUNT_ROUTINE fs = dev->DeviceType == FILE_DEVICE_CD_ROM ? RegisteredFileSystems.CdRom : RegisteredFileSystems.Disk;
@@ -59,7 +57,7 @@ static NTSTATUS MountDevice(PDEVICE_OBJECT dev, bool allowRaw) {
         if (!NT_SUCCESS(status) && allowRaw && RegisteredFileSystems.Raw)
             status = RegisteredFileSystems.Raw(dev);
     }
-    KeSetEvent(&dev->DeviceLock, 0, FALSE);
+    core::SignalEvent(&dev->DeviceLock);
     return status;
 }
 
@@ -178,7 +176,7 @@ NTSTATUS NTAPI ParseDevice(PVOID ParseObject, POBJECT_TYPE ObjectType, ULONG Att
     QueueThreadIrp(irp);
     status = IofCallDriver(vol, irp);
     if (status == STATUS_PENDING) {
-        KeWaitForSingleObject(&fo->Event, Executive, KernelMode, FALSE, nullptr);
+        core::WaitForObject(&fo->Event);
         status = iosb.Status;
     } else {
         // Deferred completion of a create: nothing is reported through APCs.
@@ -234,7 +232,7 @@ static void SendCloseIrp(PFILE_OBJECT fo, UCHAR major) {
     stack->FileObject = fo;
     QueueThreadIrp(irp);
     if (IofCallDriver(vol, irp) == STATUS_PENDING)
-        KeWaitForSingleObject(&event, Executive, KernelMode, FALSE, nullptr);
+        core::WaitForObject(&event);
     KIRQL old = KfRaiseIrql(APC_LEVEL);
     RemoveEntryList(&irp->ThreadListEntry);
     KfLowerIrql(old);
@@ -404,14 +402,18 @@ static PIRP AllocateRequestIrp(IOP_REQUEST *r, PIO_STATUS_BLOCK iosb, PIO_APC_RO
     return irp;
 }
 
+// A deferred request that its driver did not leave pending is completed here; any other is completed by the driver's IofCompleteRequest, through the APC.
+// Whether it is deferred is read before the driver gets it: afterwards the request may be gone. The wait is never alertable, whatever ALERTABLE_IO says
+// (spec/stock/11 §5).
 static NTSTATUS SynchronousServiceTail(IOP_REQUEST *r, PIRP irp) {
     QueueThreadIrp(irp);
+    bool deferred = irp->Flags & IRP_DEFER_IO_COMPLETION;
     NTSTATUS status = IofCallDriver(r->Device, irp);
-    if (status != STATUS_PENDING)
+    if (deferred && status != STATUS_PENDING)
         CompleteRequestInline(irp, r->File);
     if (r->Synchronous) {
         if (status == STATUS_PENDING) {
-            KeWaitForSingleObject(&r->File->Event, Executive, KernelMode, (r->File->Flags & FO_ALERTABLE_IO) != 0, nullptr);
+            core::WaitForObject(&r->File->Event);
             status = r->File->FinalStatus;
         }
         ReleaseFileObjectLock(r->File);
@@ -517,6 +519,8 @@ static NTSTATUS ControlFile(HANDLE FileHandle, HANDLE Event, PIO_APC_ROUTINE Apc
     stack->Parameters.DeviceIoControl.InputBufferLength = InputBufferLength;
     stack->Parameters.DeviceIoControl.IoControlCode = Code;
     irp->UserBuffer = OutputBuffer;
+    if (major == IRP_MJ_DEVICE_CONTROL)
+        irp->Flags &= ~IRP_DEFER_IO_COMPLETION; // only NtFsControlFile defers (spec/stock/11 §5)
     ULONG method = Code & 3;
     if ((method == 1 || method == 2) && OutputBuffer && OutputBufferLength)
         LockUserBuffer(irp, OutputBufferLength);
@@ -607,11 +611,11 @@ static NTSTATUS InformationIrp(IOP_REQUEST *r, PIO_STATUS_BLOCK IoStatusBlock, P
     NTSTATUS status = IofCallDriver(r->Device, irp);
     if (status == STATUS_PENDING) {
         if (!r->Synchronous) {
-            KeWaitForSingleObject(&event, Executive, KernelMode, FALSE, nullptr);
+            core::WaitForObject(&event);
             *IoStatusBlock = localIosb;
             return localIosb.Status;
         }
-        KeWaitForSingleObject(&r->File->Event, Executive, KernelMode, FALSE, nullptr);
+        core::WaitForObject(&r->File->Event);
         status = r->File->FinalStatus;
     } else {
         if (!r->Synchronous)

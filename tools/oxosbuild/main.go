@@ -39,6 +39,7 @@ func main() {
 		fs.StringVar(&c.Probe1, "probe1", "0", "H720_PROBE1")
 		fs.StringVar(&c.Level2, "level2", "0", "H720_START_LEVEL2")
 		fs.StringVar(&c.Watchdog, "watchdog", "0", "H720_WATCHDOG")
+		fs.StringVar(&c.Bespoke, "bespoke", "", "H720_BESPOKE (default = probe1)")
 		fs.StringVar(&c.Stamp, "stamp", "", "build stamp")
 		fs.IntVar(&c.Jobs, "j", 8, "parallel compiles")
 		fs.Parse(args)

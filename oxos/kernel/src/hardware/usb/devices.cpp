@@ -7,6 +7,7 @@
 
 namespace xk::hardware::usb {
 
+#if !H720_BESPOKE
 #pragma code_seg(".xkb")
 #pragma const_seg(".xka$y")
 
@@ -25,9 +26,7 @@ static UCHAR LastAddress;         // the last address given
 static DEVICE_FOUND DeviceFound;  // SetUpDevices's caller
 
 static void SleepMs(ULONG Ms) {
-    LARGE_INTEGER wait;
-    wait.QuadPart = -10000LL * Ms;
-    KeDelayExecutionThread(KernelMode, FALSE, &wait);
+    core::SleepMilliseconds(Ms);
 }
 
 static void SetUpDevice(bool LowSpeed, ULONG Depth);
@@ -102,5 +101,6 @@ void SetUpDevices(DEVICE_FOUND Found) {
             SetUpDevice(lowSpeed, 0);
     }
 }
+#endif // !H720_BESPOKE
 
 } // namespace xk::hardware::usb
