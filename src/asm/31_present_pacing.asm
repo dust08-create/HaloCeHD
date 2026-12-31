@@ -101,6 +101,7 @@ present_hook:
     call    fl0_gmark                     ; #1171: GPU timestamp right before D3D_PRESENT (real FLIP wait start)
     call    D3D_PRESENT                   ; stdcall, consumes caller's args
     mov     byte [g_aa1x_pres], 0
+    mov     byte [g_sniper_scope_frame], 0 ; #35: end of frame, drop the sniper-scope latch
     call    pp_gmark                      ; GPU time of Present's copy / flip (+ our overlay)
 %ifdef TELEM
     call    t0d_pr                        ; end-of-frame fence probe (bit 32) right after Present (40_gpu_timing.asm)

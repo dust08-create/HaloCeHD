@@ -39,6 +39,7 @@ meter_return_value:         dd 0
 ; Sniper e20a0 (inner ticks / distance+elevation numbers) wrapper state (#35)
 e20a0_return_addr:          dd 0
 e20a0_return_value:         dd 0
+g_sniper_scope_frame:        db 0, 0, 0, 0     ; #35: scope overlay drawn this frame (cleared in present_hook)
 
 ; Loading screen saved state (v139)
 loading_wrapper_ret:        dd 0

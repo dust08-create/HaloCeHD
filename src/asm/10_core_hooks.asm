@@ -664,6 +664,7 @@ element_wrapper:
     je      .call_original
 
     ; === Sniper scope overlay - apply bounds fix ===
+    mov     byte [g_sniper_scope_frame], 1 ; #35: latch scope-active for 0xE20A0 inner ticks/numbers (zoom_vsc_hook clears OCC_g_zoom_mask early)
 
     ; Pop our return address
     pop     eax
@@ -724,6 +725,7 @@ meter_wrapper:
     jne     .meter_original
 
     ; === Sniper scope overlay - apply bounds fix ===
+    mov     byte [g_sniper_scope_frame], 1 ; #35: latch scope-active for 0xE20A0 inner ticks/numbers (zoom_vsc_hook clears OCC_g_zoom_mask early)
 
     ; Pop our return address
     pop     eax
@@ -777,8 +779,11 @@ meter_wrapper:
 sniper_e20a0_wrapper:
     cmp     byte [g_hd], 0                ; stock pass-through in non-HD modes
     je      .e20a0_original
-    cmp     dword [OCC_g_zoom_mask], 0    ; only while a scope mask is active
+    cmp     byte [g_sniper_scope_frame], 0 ; #35: latched by element/meter wrapper, survives zoom_vsc_hook clearing the mask
+    jne     .e20a0_apply
+    cmp     dword [OCC_g_zoom_mask], 0    ; fallback: mask still bound
     je      .e20a0_original
+.e20a0_apply:
 
     pop     eax
     mov     [e20a0_return_addr], eax
