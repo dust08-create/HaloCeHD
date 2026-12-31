@@ -45,6 +45,7 @@ var (
 	bbMemSettleRe      = sxRe(`\bmem_settle_shrink\s*\(`)
 	bbMemBannedIoCRe   = sxRe(`\bmem_(?:resize|hwm_tick)\s*\(`)
 	bbMemZeroStageRe   = sxRe(`\bmem_elastic_bind\s*\([^,]+,[^,]+,\s*0u?\s*,`)
+	bbMemStaticPerfRe  = sxRe(`\b(?:perf_us_per_\w+|\w*us_per_mb\w*|\w*perf_weight\w*|\w*static_perf\w*|\w*default_cost_us\w*|\w*fallback_cost_us\w*)\b`)
 	bbMemFakeNeedRe    = sxRe(`\bmem_need\s*\([^,]+,\s*[^)]*\b(?:granted(?:_bytes|_b)?|cur_bytes|alloc_bytes)\b`)
 	bbMemRawAllocRe    = sxRe(`(?i)\b(?:ExAllocatePool(?:WithTag)?|MmAllocateContiguousMemory(?:Ex)?|MmAllocateSystemMemory|malloc|calloc|realloc)\s*\(`)
 	bbMemStaticArrRe   = sxRe(`\bstatic\b[^;=\n]*\b(u8|uint8_t|char|u16|uint16_t|u32|uint32_t|int|float)\s+[A-Za-z_][A-Za-z0-9_]*\s*\[\s*(\d+)[uUlL]*\s*\]`)
@@ -73,7 +74,7 @@ func init() {
 		Short:  "backbone memory walls, 4-profile mem_contract_t declarations, and acquire/release pairing",
 		Rule:   "#1153, backbone.md §3.2, §6.3",
 		Needs:  "build",
-		Inputs: sxStrs{"src/**/*.c", "src/**/*.h", "src/**/*.asm", "src/**/*.inc", memExceptions, memContracts},
+		Inputs: sxStrs{"oxos/kernel/modules/mm_v2/*.c", "oxos/kernel/modules/mm_v2/*.h", "src/**/*.c", "src/**/*.h", "src/**/*.asm", "src/**/*.inc", memExceptions, memContracts},
 		Run:    checkBBMemory,
 	})
 }
@@ -840,6 +841,11 @@ func checkBBMemory(ctx xctx, e *Env) (sxFindings, error) {
 		}
 	}
 	bad = append(bad, judgeBBMemFakeNeed(files)...)
+	mmv2, err := bbLoadMMv2(ctx, e)
+	if err != nil {
+		return nil, err
+	}
+	bad = append(bad, judgeBBMemStaticPerf(files, mmv2)...)
 	for _, ch := range e.Changes {
 		if ch.Status == 'D' {
 			continue
@@ -875,6 +881,45 @@ func validateOptimalityLadderRow(client, cls, just string, floorB, ceilB, diskMa
 	return ""
 }
 
+// bbLoadMMv2 loads the OXOS mm_v2 kernel module sources (outside src/, so bbLoadSrc does not see them).
+func bbLoadMMv2(ctx xctx, e *Env) (sxStrMap, error) {
+	t, err := treeOf(ctx, e)
+	if err != nil {
+		return nil, err
+	}
+	paths := t.Under("oxos/kernel/modules/mm_v2", ".c", ".h")
+	if err = t.Prefetch(ctx, paths); err != nil {
+		return nil, err
+	}
+	out := sxStrMap{}
+	for _, p := range paths {
+		if out[p], err = t.Text(ctx, p); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// judgeBBMemStaticPerf (#1380/#1490) is fail-closed: any static performance-weight constant or fallback
+// (perf_us_per_mb, *us_per_mb*, perf_weight*, static_perf*, ...) in oxos/kernel/modules/mm_v2/ or src/memory.*
+// is rejected. Performance-adaptive memory logic must read ONLY the live profiler (pf_cost_us / pf_stage).
+func judgeBBMemStaticPerf(srcFiles, mmv2 sxStrMap) (out sxFindings) {
+	scan := sxStrMap{}
+	for p, s := range mmv2 {
+		scan[p] = s
+	}
+	for p, s := range srcFiles {
+		if hp(p, "src/memory.") {
+			scan[p] = s
+		}
+	}
+	for _, rel := range slices.Sorted(maps.Keys(scan)) {
+		if m := bbMemStaticPerfRe.FindString(bbMemMaskC(scan[rel])); m != "" {
+			out = append(out, *hwFail(rel, "bb-memory/static-perf", "static performance constant '"+m+"' forbidden (#1380/#1490: zero static perf constants)", "delete it; read live profiler cost via pf_stage -> pf_cost_us (oxos_mm_v2_sync_pf_us)"))
+		}
+	}
+	return out
+}
 // judgeBBMemFakeNeed (#1378) bans mem_need() passing granted_bytes/cur_bytes/alloc_bytes
 // across all non-exempt C files repo-wide so idle-decay shrinking can never be defeated.
 func judgeBBMemFakeNeed(files sxStrMap) (out sxFindings) {

@@ -191,17 +191,21 @@ int main(void) {
     cli_state_t st_a   = { 8u<<20,  12u<<20, 0, 0, 0 }; /* Z_LRU, low visual impact, lower perf */
     cli_state_t st_b   = { 8u<<20,  12u<<20, 0, 0, 0 }; /* ELASTIC, slightly higher score */
     cli_state_t st_c   = { 1u<<20,  20u<<20, 0, 0, 0 }; /* greedy inflator consumer */
-    oxos_mm_contract_t c_pin = { 90u<<20, 90u<<20, 0, 0, 0, 1, 0,    MM_CLS_PINNED_DMA,      1, 255, 255, 0,          0,           0,             0,            &st_pin, 0, 0, 0, 0 };
-    oxos_mm_contract_t c_a   = { 64u<<10, 12u<<20, 512u<<10, 0, 4u<<20, 2, 100,  MM_CLS_Z_LRU,   0, 120, 10,  cli_need_cb, cli_grow_cb, cli_shrink_cb, cli_spill_cb, &st_a, 0, 0, 0, 0 };
-    oxos_mm_contract_t c_b   = { 64u<<10, 12u<<20, 512u<<10, 0, 0,      3, 120,  MM_CLS_ELASTIC, 0, 120, 12,  cli_need_cb, cli_grow_cb, cli_shrink_cb, 0,            &st_b, 0, 0, 0, 0 };
-    oxos_mm_contract_t c_c   = { 64u<<10, 24u<<20, 4096u,    0, 0,      4, 500,  MM_CLS_ELASTIC, 0, 150, 80,  cli_need_cb, cli_grow_cb, cli_shrink_cb, 0,            &st_c, 0, 0, 0, 0 };
-    uint32_t hp = 0, ha = 0, hb = 0, hc = 0;
+    /* UCP: cost = LIVE profiler us (pf_stage -> pf_us[] via oxos_mm_v2_sync_pf_us); importance = shared parent-feature rating (no static perf constants) */
+    oxos_mm_contract_t c_pin = { .floor_b = 90u<<20, .ceil_b = 90u<<20, .cls = MM_CLS_PINNED_DMA, .base_prio = 255, .ctx = &st_pin };
+    oxos_mm_contract_t c_a   = { .floor_b = 64u<<10, .ceil_b = 12u<<20, .step_b = 512u<<10, .disk_max_b = 4u<<20, .cls = MM_CLS_Z_LRU,   .base_prio = 120, .pf_stage = 1, .parent_feat = MM_FEAT_UI,
+                                 .live_need = cli_need_cb, .grow = cli_grow_cb, .shrink = cli_shrink_cb, .spill_z = cli_spill_cb, .ctx = &st_a };
+    oxos_mm_contract_t c_b   = { .floor_b = 64u<<10, .ceil_b = 12u<<20, .step_b = 512u<<10, .cls = MM_CLS_ELASTIC, .base_prio = 120, .pf_stage = 2, .parent_feat = MM_FEAT_FB,
+                                 .live_need = cli_need_cb, .grow = cli_grow_cb, .shrink = cli_shrink_cb, .ctx = &st_b };
+    oxos_mm_contract_t c_c   = { .floor_b = 64u<<10, .ceil_b = 24u<<20, .step_b = 4096u, .cls = MM_CLS_ELASTIC, .base_prio = 150, .pf_stage = 3, .parent_feat = MM_FEAT_FB,
+                                 .live_need = cli_need_cb, .grow = cli_grow_cb, .shrink = cli_shrink_cb, .ctx = &st_c };    uint32_t hp = 0, ha = 0, hb = 0, hc = 0;
     assert(ops->bind(&hp, &c_pin, 90u<<20));
     assert(ops->bind(&ha, &c_a, 8u<<20));
     assert(ops->bind(&hb, &c_b, 8u<<20));
     assert(ops->bind(&hc, &c_c, 1u<<20));
 
     ops->set_gov_weights(200u, 100u, 1u);
+    { static const uint32_t live_pf_us[3] = { 100u, 120u, 500u }; oxos_mm_v2_sync_pf_us(live_pf_us, 3u); } /* A < B < C live cost */
     /* First reclaim must hit lower-score Z_LRU client A and invoke spill_z + shrink, never PINNED */
     assert(ops->reclaim_sync(1u<<20, 255u) >= (1u<<20));
     assert(st_a.spills >= 1u && st_a.shrinks >= 1u && st_a.granted == (7u<<20));

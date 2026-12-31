@@ -64,6 +64,7 @@
   ],
   "memory": [
     "src/mem_contract.h",
+    "src/mem_poison.h",
     "src/memory.h",
     "src/memory.c",
     "src/mem_sound.c",

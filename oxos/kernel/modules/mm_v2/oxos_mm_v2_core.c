@@ -184,21 +184,33 @@ static void mm_tlsf_free(void *ptr)
     bin_ins(b);
 }
 
+/* #1380/#1490 parent-feature importance: ONE shared (vis, play) rating per parent feature, 0..10.
+ * PLACEHOLDER ratings: the owner plugs the final numbers into these 6 rows (row order == oxos_mm_parent_feat_t).
+ * No performance constant lives here: the cost term of mm_keep_score() is the LIVE profiler cost (pf_cost_us) only. */
+static const struct { uint8_t vis, play; } mm_feat_imp[MM_FEAT_COUNT] = {
+    /* MM_FEAT_NONE   */ { 0u, 0u },
+    /* MM_FEAT_GEAA   */ { 7u, 2u },   /* placeholder: geometric edge AA is visually loud, barely affects play */
+    /* MM_FEAT_CULLER */ { 2u, 8u },   /* placeholder: occlusion culler is invisible but pays the frame budget */
+    /* MM_FEAT_INTERP */ { 5u, 7u },   /* placeholder: frame interpolation */
+    /* MM_FEAT_UI     */ { 4u, 4u },   /* placeholder: HUD / overlay */
+    /* MM_FEAT_TICK   */ { 1u, 9u },   /* placeholder: 60 Hz tick rate */
+    /* MM_FEAT_FB     */ { 9u, 6u }    /* placeholder: framebuffer / present pool */
+};
+
 static uint32_t mm_keep_score(const mm_slot_t *s)
 {
     uint32_t bn = g_bn_cpu_q8 > g_bn_gpu_q8 ? g_bn_cpu_q8 : g_bn_gpu_q8;
     /* UCP (#1380): marginal utility per reclaimable KiB (lowest = evicted first); one 32-bit divl, no __udivdi3. */
     uint32_t delta_b = s->granted_b > s->c.floor_b ? (s->granted_b - s->c.floor_b) : 4096u;
     uint32_t delta_kb = (delta_b + 1023u) >> 10;
-    uint32_t vi = s->c.vis_impact ? (uint32_t)s->c.vis_impact : (uint32_t)s->c.visual_impact;
-    uint32_t cost_us = s->pf_cost_us ? s->pf_cost_us : (uint32_t)s->c.perf_us_per_mb;
-    uint32_t num = (bn * cost_us)
-                 + ((vi + (uint32_t)s->c.play_impact) << 10)
+    uint32_t pf = s->c.parent_feat < MM_FEAT_COUNT ? s->c.parent_feat : (uint32_t)MM_FEAT_NONE;
+    /* cost = live profiler us (pf_us[pf_stage] via oxos_mm_v2_sync_pf_us); 0 until measured, never a static fallback. */
+    uint32_t num = (bn * s->pf_cost_us)
+                 + (((uint32_t)mm_feat_imp[pf].vis + (uint32_t)mm_feat_imp[pf].play) << 10)
                  + ((uint32_t)s->miss_cnt << 8)
                  + ((uint32_t)s->refault_guard << 11);
     return num / delta_kb;
 }
-
 void oxos_mm_v2_sync_pf_us(const uint32_t *pf_us_tbl, uint32_t pf_n)
 {
     if (!pf_us_tbl || !pf_n) return;

@@ -41,18 +41,29 @@ typedef enum {
     MM_CLS_PINNED_DMA      = 4
 } oxos_mm_cls_t;
 
+/* #1380/#1490 UCP parent features: one shared (vis, play) rating per parent feature (table in oxos_mm_v2_core.c);
+ * a feature's buffers (e.g. GEAA seam_cpu / seam_gpu_wc / seam_build_scratch) share the rating while pf_stage stays per buffer. */
+typedef enum {
+    MM_FEAT_NONE   = 0,
+    MM_FEAT_GEAA,
+    MM_FEAT_CULLER,
+    MM_FEAT_INTERP,
+    MM_FEAT_UI,
+    MM_FEAT_TICK,
+    MM_FEAT_FB,
+    MM_FEAT_COUNT
+} oxos_mm_parent_feat_t;
+
 typedef struct {
-    uint32_t floor_b, ceil_b, step_b, fixed_hdr_b, disk_max_b;
-    uint16_t client_id, perf_us_per_mb;
-    uint8_t  cls, zone, base_prio, visual_impact;
+    uint32_t floor_b, ceil_b, step_b, disk_max_b;
+    uint8_t  cls, base_prio;
+    uint8_t  pf_stage;    /* 1-based (PQ index + 1, 0 = none): live per-frame pf_us[] cost via oxos_mm_v2_sync_pf_us() (no static perf constant) */
+    uint8_t  parent_feat; /* oxos_mm_parent_feat_t: shared vis/play rating via mm_feat_imp[] in oxos_mm_v2_core.c */
     uint32_t (*live_need)(void *ctx);
     uint32_t (*grow)(void *base, uint32_t new_b, void *ctx);
     uint32_t (*shrink)(void *base, uint32_t new_b, void *ctx);
     uint32_t (*spill_z)(void *base, uint32_t bytes, void *ctx);
     void    *ctx;
-    /* #1380 UCP 4-factor keep score (appended at the tail so positional initialisers stay valid; 0 = unset).
-     * pf_stage is 1-based (PQ index + 1, 0 = none) -> per-frame pf_us[] cost via oxos_mm_v2_sync_pf_us(). */
-    uint8_t  pf_stage, vis_impact, play_impact, _pad;
 } oxos_mm_contract_t;
 
 typedef struct {

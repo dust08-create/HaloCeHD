@@ -394,3 +394,25 @@ func TestBBMemZeroVetoAndShrinkOnly(t *testing.T) {
 		t.Fatalf("comment mention must not trip the veto: %+v", clean)
 	}
 }
+
+func TestBBMemRejectsStaticPerfConstants(t *testing.T) {
+	bad := sxStrMap{
+		"oxos/kernel/modules/mm_v2/oxos_mm_v2.h":      "typedef struct { uint16_t perf_us_per_mb; } c_t;\n",
+		"oxos/kernel/modules/mm_v2/oxos_mm_v2_core.c": "uint32_t f(void){ return s->pf_cost_us ? s->pf_cost_us : s->c.perf_us_per_mb; }\n",
+	}
+	src := sxStrMap{"src/memory.c": "static u32 mem_perf_weight_default;\n", "src/memory.h": "/* perf_us_per_mb was deleted */\n", "src/other.c": "u32 perf_us_per_mb;\n"}
+	got := judgeBBMemStaticPerf(src, bad)
+	want := map[string]bool{"oxos/kernel/modules/mm_v2/oxos_mm_v2.h": true, "oxos/kernel/modules/mm_v2/oxos_mm_v2_core.c": true, "src/memory.c": true}
+	if len(got) != len(want) {
+		t.Fatalf("want %d static-perf findings, got %d: %+v", len(want), len(got), got)
+	}
+	for _, f := range got {
+		if !want[f.File] || f.Rule != "bb-memory/static-perf" {
+			t.Fatalf("unexpected finding %+v", f)
+		}
+	}
+	clean := sxStrMap{"oxos/kernel/modules/mm_v2/oxos_mm_v2_core.c": "uint32_t f(void){ return s->pf_cost_us; } /* no perf_us_per_mb */\n"}
+	if got := judgeBBMemStaticPerf(sxStrMap{"src/memory.c": "u32 x = pf_us[PQ_SEAM];\n"}, clean); len(got) != 0 {
+		t.Fatalf("live-profiler-only code must pass, got %+v", got)
+	}
+}
