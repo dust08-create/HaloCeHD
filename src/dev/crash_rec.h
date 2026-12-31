@@ -80,7 +80,10 @@ struct h7_crash_record {
     struct h7_crumb crumbs[H7_CRUMB_N];  /* 0x0D0 oldest first */
     u32 stack[64];                       /* 0x1D0 */
     u32 wd_last_kick_ms, wd_deadline_ms, wd_period_ms; /* 0x2D0 */
-    u32 reserved[73];                    /* 0x2DC zero */
+    u8  eip_bytes[16];                   /* 0x2DC faulting EIP opcodes (#1473/#1476) */
+    u8  eip_bytes_len;                   /* 0x2EC 0..16 valid bytes */
+    u8  eip_pad[3];                      /* 0x2ED zero */
+    u32 reserved[68];                    /* 0x2F0 zero */
 };
 
 _Static_assert(sizeof(struct h7_crumb) == 16, "h7_crumb must be 16 B");
@@ -90,7 +93,9 @@ _Static_assert(offsetof(struct h7_crash_record, trigger) == 0x010, "crc range st
 _Static_assert(offsetof(struct h7_crash_record, stack_valid_mask) == 0x0C8, "mask offset");
 _Static_assert(offsetof(struct h7_crash_record, crumbs) == 0x0D0, "crumbs offset");
 _Static_assert(offsetof(struct h7_crash_record, stack) == 0x1D0, "stack offset");
-_Static_assert(offsetof(struct h7_crash_record, reserved) == 0x2DC, "reserved offset");
+_Static_assert(offsetof(struct h7_crash_record, eip_bytes) == 0x2DC, "eip_bytes offset");
+_Static_assert(offsetof(struct h7_crash_record, eip_bytes_len) == 0x2EC, "eip_bytes_len offset");
+_Static_assert(offsetof(struct h7_crash_record, reserved) == 0x2F0, "reserved offset");
 
 extern struct h7_crumb g_h7_crumbs[H7_CRUMB_N];
 extern volatile u32 g_h7_crumb_head;     /* total pushes, monotonic */

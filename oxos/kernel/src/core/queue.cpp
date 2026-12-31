@@ -106,9 +106,19 @@ XBAPI BOOLEAN NTAPI KeInsertByKeyDeviceQueue(PKDEVICE_QUEUE DeviceQueue, PKDEVIC
     BOOLEAN inserted = DeviceQueue->Busy;
     if (inserted) {
         PLIST_ENTRY e = DeviceQueue->DeviceListHead.Flink;
+#if H720_WATCHDOG
+        ULONG guard = 0;
+#endif
         while (e != &DeviceQueue->DeviceListHead &&
-               CONTAINING_RECORD(e, KDEVICE_QUEUE_ENTRY, DeviceListEntry)->SortKey <= SortKey)
+               CONTAINING_RECORD(e, KDEVICE_QUEUE_ENTRY, DeviceListEntry)->SortKey <= SortKey) {
+#if H720_WATCHDOG
+            if (++guard > 512u) {
+                restore_flags(flags);
+                KeBugCheckEx(0x4Eu, 2u, (ULONG)DeviceQueue, (ULONG)e, SortKey); // #1476 Hole D: cyclic device queue under cli
+            }
+#endif
             e = e->Flink;
+        }
         InsertTailList(e, &Entry->DeviceListEntry);
     } else {
         DeviceQueue->Busy = TRUE;
@@ -139,9 +149,19 @@ XBAPI PKDEVICE_QUEUE_ENTRY NTAPI KeRemoveByKeyDeviceQueue(PKDEVICE_QUEUE DeviceQ
         DeviceQueue->Busy = FALSE;
     } else {
         PLIST_ENTRY e = DeviceQueue->DeviceListHead.Flink;
+#if H720_WATCHDOG
+        ULONG guard = 0;
+#endif
         while (e != &DeviceQueue->DeviceListHead &&
-               CONTAINING_RECORD(e, KDEVICE_QUEUE_ENTRY, DeviceListEntry)->SortKey < SortKey)
+               CONTAINING_RECORD(e, KDEVICE_QUEUE_ENTRY, DeviceListEntry)->SortKey < SortKey) {
+#if H720_WATCHDOG
+            if (++guard > 512u) {
+                restore_flags(flags);
+                KeBugCheckEx(0x4Eu, 3u, (ULONG)DeviceQueue, (ULONG)e, SortKey); // #1476 Hole D: cyclic device queue under cli
+            }
+#endif
             e = e->Flink;
+        }
         if (e == &DeviceQueue->DeviceListHead)
             e = DeviceQueue->DeviceListHead.Flink;
         RemoveEntryList(e);
