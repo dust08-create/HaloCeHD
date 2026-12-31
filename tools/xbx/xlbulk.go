@@ -288,9 +288,7 @@ func bulkStall(what string, at, nblk int, lastProg, deadline xtm, stall xdur) er
 
 func (x *XL) openSink(dataName, reqName string, buf int) (sink *bulkSink, closeFn func(), err error) {
 	defer catch(&err)
-	dataOp := try(x.op(dataName))
-	reqOp := try(x.op(reqName))
-	sink = &bulkSink{dataOp, reqOp, make(chan bulkPkt, buf)}
+	sink = &bulkSink{try(x.op(dataName)), try(x.op(reqName)), make(chan bulkPkt, buf)}
 	x.sink.Store(sink)
 	return sink, func() { x.sink.Store(nil) }, nil
 }
@@ -299,23 +297,20 @@ func (x *XL) getStream(id uint32, total, bs int, cfg bulkCfg, consume func(xbs) 
 	defer catch(&err)
 	sink, closeSink := try2(x.openSink("getdata", "getreq", 8192))
 	defer closeSink()
-	dataOp, reqOp := sink.dataOp, sink.reqOp
-	nblk := (total + bs - 1) / bs
-	blocks := make([]xbs, cfg.WinMax)
-	W, ack := cfg.WinInit, 0
-	lastProg := xnow()
+	nblk, blocks := (total+bs-1)/bs, make([]xbs, cfg.WinMax)
+	W, ack, lastProg := cfg.WinInit, 0, xnow()
 	var txd uint32
 	timer := time.NewTimer(time.Hour)
 	defer timer.Stop()
 	askAck := func(first, cnt int) {
-		x.sendRaw(reqOp, appendU32(nil, id, uint32(first), uint32(uint16(cnt)), uint32(ack)))
+		x.sendRaw(sink.reqOp, appendU32(nil, id, uint32(first), uint32(uint16(cnt)), uint32(ack)))
 	}
 	for ack < nblk {
 		end := min(ack+W, nblk)
 		clear(blocks[:end-ack])
 		st.win(W)
 		st.Rounds++
-		lossy, short := false, false
+		var lossy, short bool
 		for attempt := 0; ; attempt++ {
 			var miss []int
 			for b := ack; b < end; b++ {
@@ -328,7 +323,7 @@ func (x *XL) getStream(id uint32, total, bs int, cfg bulkCfg, consume func(xbs) 
 			}
 			tryOK(bulkStall("get", ack, nblk, lastProg, deadline, cfg.Stall))
 			tReq, txdBefore := xnow(), txd
-			next, inflight := 0, 0
+			var next, inflight int
 			sendMore := func() {
 				for next < len(miss) && inflight < cfg.Inflight {
 					j := next + 1
@@ -369,11 +364,10 @@ func (x *XL) getStream(id uint32, total, bs int, cfg bulkCfg, consume func(xbs) 
 						return net.ErrClosed
 					}
 				}
-				switch {
-				case p.op == dataOp && len(p.p) >= 12 && le32(p.p, 0) == id:
-					b := int(le32(p.p, 4))
-					txd = le32(p.p, 8)
-					if b < 0 || b >= nblk || len(p.p)-12 != min(bs, total-b*bs) {
+				switch d := p.p; {
+				case p.op == sink.dataOp && len(d) >= 12 && le32(d, 0) == id:
+					b := int(le32(d, 4))
+					if txd = le32(d, 8); b < 0 || b >= nblk || len(d)-12 != min(bs, total-b*bs) {
 						continue
 					}
 					if first {
@@ -381,33 +375,28 @@ func (x *XL) getStream(id uint32, total, bs int, cfg bulkCfg, consume func(xbs) 
 						first = false
 					}
 					if b >= ack && b < end && blocks[b-ack] == nil {
-						blocks[b-ack] = p.p[12:]
+						blocks[b-ack], lastProg = d[12:], xnow()
 						got++
-						inflight--
-						if inflight <= cfg.Refill {
+						if inflight--; inflight <= cfg.Refill {
 							sendMore()
 						}
-						lastProg = xnow()
 					}
 					dl = xnow().Add(cfg.Quiet)
-				case p.op == reqOp && len(p.p) >= 4:
-					switch s := le32(p.p, 0); {
-					case s == stNoJob:
+				case p.op == sink.reqOp && len(d) >= 4:
+					switch le32(d, 0) {
+					case stNoJob:
 						return xef("get: the console has no such job any more (it ended or timed out)")
-					case s == stNotReady && len(p.p) >= 24:
-						notrdy = true
-						prod = le32(p.p, 8)
-						txd = le32(p.p, 16)
-						if le32(p.p, 20) != 0 {
-							short = true
-						}
-						if d := xnow().Add(20 * xms); d.Before(dl) {
-							dl = d
+					case stNotReady:
+						if len(d) >= 24 {
+							notrdy, prod, txd, short = true, le32(d, 8), le32(d, 16), short || le32(d, 20) != 0
+							if q := xnow().Add(20 * xms); q.Before(dl) {
+								dl = q
+							}
 						}
 					}
 				}
 			}
-			still, stillAny := 0, 0
+			var still, stillAny int
 			for _, b := range miss {
 				if blocks[b-ack] == nil {
 					stillAny++
@@ -424,9 +413,7 @@ func (x *XL) getStream(id uint32, total, bs int, cfg bulkCfg, consume func(xbs) 
 				xslp(cfg.NotReady)
 				continue
 			}
-			if txd != txdBefore || short {
-				short = true // the console's own transmit pool ran dry: not path loss
-			} else {
+			if short = short || txd != txdBefore; !short {
 				lossy = true
 			}
 		}
@@ -462,10 +449,8 @@ func (x *XL) putStream(id uint32, src io.ReaderAt, total, bs, ring int, cfg bulk
 	defer catch(&err)
 	dataOp := try(x.op("putdata"))
 	nblk := (total + bs - 1) / bs
-	have := make([]bool, nblk)
-	rxc, comm, W := 0, 0, cfg.WinInit
-	lastProg := xnow()
-	buf := make(xbs, 8+bs)
+	have, buf := make([]bool, nblk), make(xbs, 8+bs)
+	rxc, comm, W, lastProg := 0, 0, cfg.WinInit, xnow()
 	sync := func() (xbs, error) {
 		d := xnow().Add(cfg.SyncWait)
 		if !deadline.IsZero() && deadline.Before(d) {
