@@ -528,6 +528,7 @@ static __attribute__((unused)) u32 fz_wend(void *h, const char *leaf, u32 ok, u3
 
 /* #1379: Standardized Z:\h720_lru.dat 4 KiB-sector-aligned fixed-slot disk LRU slab I/O.
  * Reuses fsx.c guards (fz_loading precache interlock, fx_corrupt, fz_init Halo 5-slot protection, FZ_FLOOR). */
+#define FZ_LRU_MAX_SLOTS 131072u /* 512 MiB cap (< 750 MiB Z:, strictly < 0xFFFFFu 32-bit (slot+1)<<12 wrap) */
 static const char fz_lru_path[] = "\\??\\Z:\\h720_lru.dat";
 static void *fz_lru_h;
 static u32   fz_lru_bytes;
@@ -565,9 +566,10 @@ static u32 fz_lru_ensure(u32 need_end)
 
 static int fz_lru_write_4k(u32 slot_idx, const void *buf4k)
 {
-    u32 at[2];
-    u32 end_b = (slot_idx + 1u) << 12;
-    if (!buf4k || !fz_lru_ensure(end_b)) return -1;
+    u32 at[2], end_b;
+    if (!buf4k || slot_idx >= FZ_LRU_MAX_SLOTS) return -1;
+    end_b = (slot_idx + 1u) << 12;
+    if (!fz_lru_ensure(end_b)) return -1;
     at[0] = slot_idx << 12;
     at[1] = 0u;
     if (!fx_io(fz_lru_h, 1u, (void *)buf4k, 4096u, at)) {
@@ -582,7 +584,7 @@ static int fz_lru_write_4k(u32 slot_idx, const void *buf4k)
 static int fz_lru_read_4k(u32 slot_idx, void *buf4k)
 {
     u32 at[2];
-    if (!buf4k || !fz_lru_h || fz_loading() || fx_corrupt || (fz_state & FZ_OFF)) return -1;
+    if (!buf4k || slot_idx >= FZ_LRU_MAX_SLOTS || !fz_lru_h || fz_loading() || fx_corrupt || (fz_state & FZ_OFF)) return -1;
     at[0] = slot_idx << 12;
     at[1] = 0u;
     return fx_io(fz_lru_h, 0u, buf4k, 4096u, at) ? 0 : -1;
