@@ -12,7 +12,7 @@ import (
 // holds no hash of h7.exe (#873), so a change to these files that alters the bytes needs a hand bump of cacheVersion.
 const (
 	cacheDigestFor = 14
-	cacheDigest    = "837fa617919e0255" // #1470: removed rating build variant + base-recipe fix in build.go/recipe.go
+	cacheDigest    = "4cafc1f5fb10b047" // #1068: xbepack/build.go Go AST token compaction (identical output bytes)
 )
 
 func byteProducers(t *testing.T) string {
