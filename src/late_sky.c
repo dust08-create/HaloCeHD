@@ -90,12 +90,13 @@ static u32 lsky_saved_vsm[32];
 static struct gpu_ctx lsky_ctx;
 #endif
 
-static inline u32 late_sky_gate_eval(u8 enable, u8 sky_on, u16 is_mirror, u32 bink_handle)
+static inline u32 late_sky_gate_eval(u8 enable, u8 sky_on, u16 is_mirror, u32 bink_handle, u8 bsp1_en)
 {
     if (!enable) return 0u;
     if (!sky_on) return 0u;
     if (is_mirror != 0u) return 0u;
     if (bink_handle != 0u) return 0u;
+    if (!bsp1_en) return 0u;
     return 1u;
 }
 
@@ -465,7 +466,13 @@ void late_sky_on_wb(void)
 
 void late_sky_begin_early(void)
 {
-    if (late_sky_gate_eval(g_late_sky, LSKY_SKY_ON, LSKY_IS_MIRROR, LSKY_BINK_HANDLE)) {
+    if (late_sky_gate_eval(g_late_sky, LSKY_SKY_ON, LSKY_IS_MIRROR, LSKY_BINK_HANDLE,
+#ifdef H7_LATE_SKY_HOSTTEST
+                           1u
+#else
+                           *(volatile const u8 *)0x2D2B80u
+#endif
+                           )) {
 #ifndef H7_LATE_SKY_HOSTTEST
         late_sky_update_enclosed();
 #endif
