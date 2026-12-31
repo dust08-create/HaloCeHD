@@ -484,6 +484,12 @@ typedef void(NTAPI *PKSYSTEM_ROUTINE)(PVOID StartRoutine, PVOID StartContext);
 namespace xk::core {
 PKTHREAD CreateSystemThread(void(NTAPI *StartRoutine)(PVOID), PVOID Context, ULONG StackSize, LONG Priority);
 void TerminateThread() __attribute__((noreturn));
+// The calling thread sleeps for Milliseconds (a wait in kernel mode that nothing alerts; 0 yields): the kernel's own pauses, in one place.
+void SleepMilliseconds(ULONG Milliseconds);
+// The kernel's own waits and signals, in one place each (a call with one argument where the exports take five and three): a wait for Object with no
+// time limit, in kernel mode, that nothing alerts; and Event set with no priority boost.
+NTSTATUS WaitForObject(PVOID Object);
+void SignalEvent(PKEVENT Event);
 // The priority floor of the file system lock's owner (thread.cpp, priority_floor.h); callers are at DISPATCH_LEVEL.
 constexpr ULONG FLOOR_RAISED = 1; // the floor changed the thread's priorities
 constexpr ULONG FLOOR_BUSY = 2;   // refused: another thread has the floor (its owner never reached Leave)
@@ -529,6 +535,9 @@ XBAPI LARGE_INTEGER NTAPI KeQueryPerformanceCounter();
 XBAPI LARGE_INTEGER NTAPI KeQueryPerformanceFrequency();
 namespace xk::core {
 void InitializeSystemTime();
+#if H720_WATCHDOG
+ULONG WatchdogNowTicks(); // #1476: strictly monotonic 1 kHz IRQ0 counter (never goes backwards when ClockInterrupt is deferred)
+#endif
 extern LONGLONG HandedSystemTime; // the host kernel's system time from a version 4 hand-over record (titles/kernel_from_disk.cpp); 0 = none
 void PerfCounterOverflow();
 void CalibrateStall(); // H720 probe 1b: measure the stall loop against the PM timer (clock.cpp)
@@ -568,6 +577,7 @@ namespace xk::core {
 // Diagnostics: the last fatal exception (core/startup.cpp), interrupt counts (core/interrupts.cpp), a title's debug output (core/debug.cpp). The debug log
 // itself, the start-up marks and the last-words records are in diagnostics/diagnostics.h.
 extern volatile ULONG LastExceptionVector, LastExceptionCode, LastExceptionEip, LastExceptionEsp;
+extern volatile bool BugCheckInProgress; // KeBugCheckEx has begun: a page fault from then on is dispatched as an exception, never a second bug check
 #if H720_PROBE1 && H720_WATCHDOG
 extern KTRAP_FRAME_XK LastExceptionFrame;
 extern volatile ULONG LastExceptionHasFrame;

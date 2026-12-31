@@ -213,6 +213,8 @@ static NTSTATUS FinishWait(PKTHREAD t, NTSTATUS status, bool unlocked = false) {
 }
 
 XBAPI NTSTATUS NTAPI KeWaitForSingleObject(PVOID Object, KWAIT_REASON WaitReason, KPROCESSOR_MODE WaitMode, BOOLEAN Alertable, PLARGE_INTEGER Timeout) {
+    if (KiPcr.Irql == PASSIVE_LEVEL)
+        WdCheckPassiveIf(0x12u);
     PKTHREAD t = Prcb.CurrentThread;
     auto o = (DISPATCHER_HEADER *)Object;
     KiTimeout timeout(Timeout);
@@ -254,6 +256,8 @@ XBAPI NTSTATUS NTAPI KeWaitForSingleObject(PVOID Object, KWAIT_REASON WaitReason
 
 XBAPI NTSTATUS NTAPI KeWaitForMultipleObjects(ULONG Count, PVOID Object[], WAIT_TYPE WaitType, KWAIT_REASON WaitReason, KPROCESSOR_MODE WaitMode,
                                               BOOLEAN Alertable, PLARGE_INTEGER Timeout, PKWAIT_BLOCK WaitBlockArray) {
+    if (KiPcr.Irql == PASSIVE_LEVEL)
+        WdCheckPassiveIf(0x13u);
     KWAIT_BLOCK local[THREAD_WAIT_OBJECTS];
     if (!WaitBlockArray) {
         if (Count > THREAD_WAIT_OBJECTS)
@@ -312,6 +316,7 @@ XBAPI NTSTATUS NTAPI KeWaitForMultipleObjects(ULONG Count, PVOID Object[], WAIT_
 }
 
 XBAPI NTSTATUS NTAPI KeDelayExecutionThread(KPROCESSOR_MODE WaitMode, BOOLEAN Alertable, PLARGE_INTEGER Interval) {
+    WdCheckPassiveIf(0x14u);
     PKTHREAD t = Prcb.CurrentThread;
     KiTimeout timeout(Interval);
     for (;;) {
@@ -342,9 +347,25 @@ XBAPI NTSTATUS NTAPI KeDelayExecutionThread(KPROCESSOR_MODE WaitMode, BOOLEAN Al
     }
 }
 
+NTSTATUS WaitForObject(PVOID Object) {
+    return KeWaitForSingleObject(Object, Executive, KernelMode, FALSE, nullptr);
+}
+
+void SignalEvent(PKEVENT Event) {
+    KeSetEvent(Event, 0, FALSE);
+}
+
+void SleepMilliseconds(ULONG Milliseconds) {
+    LARGE_INTEGER interval;
+    interval.QuadPart = -10000LL * Milliseconds;
+    KeDelayExecutionThread(KernelMode, FALSE, &interval);
+}
+
 // --- Queue removal (a wait with queue concurrency control)
 
 XBAPI PLIST_ENTRY NTAPI KeRemoveQueue(PKQUEUE Queue, KPROCESSOR_MODE WaitMode, PLARGE_INTEGER Timeout) {
+    if (KiPcr.Irql == PASSIVE_LEVEL)
+        WdCheckPassiveIf(0x15u);
     PKTHREAD t = Prcb.CurrentThread;
     KiTimeout timeout(Timeout);
     bool first = true;

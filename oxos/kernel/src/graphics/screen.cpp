@@ -8,7 +8,17 @@
 #include <storage/storage.h>
 
 namespace xk::graphics {
-
+#if H720_BESPOKE && !H720_WATCHDOG
+void FillRectangle(ULONG *, ULONG, ULONG, ULONG, ULONG, ULONG) {}
+void ClearRectangle(ULONG *, ULONG, ULONG, ULONG, ULONG) {}
+void DrawLargeDigit(ULONG *, ULONG, ULONG, ULONG) {}
+void DrawCentredText(ULONG *, ULONG, const char *, ULONG, ULONG) {}
+void StartScreen(ULONG *) {}
+void DrawScreenTitle(ULONG *, ULONG, const char *) {}
+ULONG *OpenScreen() { return nullptr; }
+void ShowScreen(ULONG) {}
+void CloseScreen(ULONG **Screen) { if (Screen) *Screen = nullptr; }
+#else
 // Seven-segment digits, our own layout: bit 0 top, 1 upper right, 2 lower right, 3 bottom, 4 lower left, 5 upper left, 6 middle.
 static const UCHAR DigitSegments[10] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};
 
@@ -84,5 +94,6 @@ void CloseScreen(ULONG **Screen) {
     MmFreeContiguousMemory(*Screen);
     *Screen = nullptr;
 }
+#endif // !(H720_BESPOKE && !H720_WATCHDOG)
 
 } // namespace xk::graphics

@@ -8,6 +8,9 @@
 
 namespace xk::diagnostics {
 
+#if H720_BESPOKE && !H720_WATCHDOG
+extern "C" void KiQuickRebootMark() {}
+#else
 volatile BOOLEAN BootMarksOn;
 static ULONG BootMarkCount;
 #if XK_DEBUG_SERIAL // the previous start's record is only reported on the serial port (ReportPreviousBootMarks); the hang block has what the PC reads
@@ -101,6 +104,19 @@ void BootMarkWatchdog(ULONG Eip, UCHAR Irql, [[maybe_unused]] bool Idle) {
                 hardware::chipset::WriteCmos(0x72, now >> 12 > 255 ? 255 : (UCHAR)(now >> 12));
             }
         }
+#if H720_PROBE1 && H720_WATCHDOG
+        else if (TitleRunning && now >= 64u && now < 4096u && !(now & 0x3Fu)) {
+            // #1476: sub-4 s early-boot EIP + IRQL|Idle trace in Cerbios-safe CMOS 0x68..0x6D (64 ms cadence).
+            if (hardware::chipset::ReadCmos(0x70) != 'T')
+                TitleRunning = FALSE;
+            else {
+                for (int i = 0; i < 4; i++)
+                    hardware::chipset::WriteCmos((UCHAR)(0x68 + i), (UCHAR)(Eip >> (8 * i)));
+                hardware::chipset::WriteCmos(0x6C, (UCHAR)(now >> 6));
+                hardware::chipset::WriteCmos(0x6D, (UCHAR)((Irql & 0x7Fu) | (Idle ? 0x80u : 0u)));
+            }
+        }
+#endif
         return;
     }
     if (now - LastMarkTick < 3000)
@@ -111,6 +127,13 @@ void BootMarkWatchdog(ULONG Eip, UCHAR Irql, [[maybe_unused]] bool Idle) {
     hardware::chipset::WriteCmos(0x7C, Irql);
     ULONG s = (now - LastMarkTick) / 1000;
     hardware::chipset::WriteCmos(0x7D, (UCHAR)(s > 255 ? 255 : s));
+#if H720_PROBE1 && H720_WATCHDOG && !defined(XK_HOST_TEST)
+    if (now - LastMarkTick >= 10000u) {
+        // #1476 Hole #3a: recover automatically if OXOS boot or title shutdown stalls >= 10 s with IRQs alive.
+        WdNoteColdReset('W', LastStep, Eip);
+        KiQuickReboot();
+    }
+#endif
 }
 
 #if H720_PROBE1
@@ -161,6 +184,8 @@ void BootMarksDone() {
     hardware::chipset::WriteCmos(0x72, 0);
 #if H720_PROBE1 && H720_WATCHDOG
     hardware::chipset::WriteCmos(0x60, 0);
+    hardware::chipset::WriteCmos(0x6C, 0);
+    hardware::chipset::WriteCmos(0x6D, 0);
 #endif
     hardware::chipset::WriteCmos(0x70, 'T');
     TitleRunning = TRUE;
@@ -176,6 +201,7 @@ XK_PERSIST H720_HANG_BLOCK H720Hang; // kept across quick reboots (in the persis
 XK_PERSIST wd_hb_t H720WdHb; // #763 slice 2 (wd_rb.h): the heartbeat block beside H7RB, kept across quick reboots like H720Hang
 XK_PERSIST ULONG H720H7Rb[4]; // #763 / #987 dedicated 16 B H7RB carrier (export 450 oxos_h7rb; never aliases wd_rb_t 448)
 XK_PERSIST UCHAR H720H7Pk[2048]; // #763 / #987 dedicated 2048 B H7PK carrier (export 451 oxos_h7pk; survives warm reboot without LaunchDataPage)
+XK_PERSIST UCHAR H720Cmos60[16]; // #1476 raw Cerbios-safe CMOS 0x60..0x6F snapshot taken at STEP_ENTRY before any clear
 #endif
 
 void BootStep(ULONG Step) {
@@ -271,6 +297,8 @@ void TakePreviousBootMarks() {
     }
     b.BootSeq++;
 #if H720_WATCHDOG
+    for (int i = 0; i < 16; i++)
+        H720Cmos60[i] = hardware::chipset::ReadCmos((UCHAR)(0x60 + i));
     WdHbBootInit(&H720WdHb); // #763 slice 2: a cold start's block is made; a quick reboot keeps a latched record for the game to take
 #endif
     UCHAR last = hardware::chipset::ReadCmos(0x70);
@@ -298,6 +326,17 @@ void TakePreviousBootMarks() {
             b.HungIdle = HangUnpackIdle(at);
             b.HungSamples = b.HungRun > 3 ? 3 : b.HungRun;
         }
+#if H720_WATCHDOG
+        else {
+            UCHAR earlyTicks = hardware::chipset::ReadCmos(0x6C);
+            if (earlyTicks) {
+                b.HungEip[0] = Cmos32(0x68);
+                b.HungSamples = 1;
+                b.HungPad = earlyTicks; // 256 ms ticks before < 4 s lockup (#1476)
+                hardware::chipset::WriteCmos(0x6C, 0);
+            }
+        }
+#endif
 #endif
     }
     if (last == 'P' || last == 'X' || last == 'Y' || last == 'B')
@@ -305,9 +344,9 @@ void TakePreviousBootMarks() {
     else
         b.CleanSince++;
 #if H720_PROBE1 && H720_WATCHDOG
-    { // Capture Cerbios-safe cold-reset / trap reason from CMOS 0x61..0x67 (#763).
+    { // Capture Cerbios-safe cold-reset / trap reason from CMOS 0x61..0x67 (#763 / #1476).
         UCHAR cr = hardware::chipset::ReadCmos(0x61);
-        if (cr == 'E' || cr == 'F' || cr == 'S' || cr == 'G' || cr == 'R' || cr == 'P') {
+        if (cr == 'E' || cr == 'F' || cr == 'S' || cr == 'G' || cr == 'R' || cr == 'P' || cr == 'W') {
             H720_HANG_RECORD r = {};
             r.Seq = b.BootSeq;
             r.Kind = cr;
@@ -360,5 +399,6 @@ void ReportPreviousBootMarks() {
     }
 #endif
 }
+#endif // !(H720_BESPOKE && !H720_WATCHDOG)
 
 } // namespace xk::diagnostics

@@ -62,25 +62,19 @@ func exeName(n string) string {
 }
 
 // toolchainBin finds toolchain/bin: H720_TOOLCHAIN, else the first one above the current directory or this program.
+var pj = filepath.Join
+
 func toolchainBin() (string, error) {
-	if d, ok := os.LookupEnv("H720_TOOLCHAIN"); ok && d != "" {
+	if d := os.Getenv("H720_TOOLCHAIN"); d != "" {
 		return d, nil
 	}
-	var starts []string
-	if wd, err := os.Getwd(); err == nil {
-		starts = append(starts, wd)
-	}
-	if exe, err := os.Executable(); err == nil {
-		starts = append(starts, filepath.Dir(exe))
-	}
-	for _, s := range starts {
-		for a := s; ; a = filepath.Dir(a) {
-			c := filepath.Join(a, "toolchain", "bin")
-			if _, err := os.Stat(filepath.Join(c, exeName("i686-elf-gcc"))); err == nil {
+	wd, _ := os.Getwd()
+	exe, _ := os.Executable()
+	for _, s := range []string{wd, exe} {
+		for a, prev := s, ""; a != "" && a != prev; prev, a = a, filepath.Dir(a) {
+			c := pj(a, "toolchain", "bin")
+			if _, err := os.Stat(pj(c, exeName("i686-elf-gcc"))); err == nil {
 				return c, nil
-			}
-			if filepath.Dir(a) == a {
-				break
 			}
 		}
 	}
@@ -130,12 +124,8 @@ func run(name string, args ...string) (string, error) {
 // Prog describes one loader program: its own directory (layout.h, imports.h, tramp.asm, <name>.ld, its C files) and the C files it shares
 // from loader/common, in link order (the trampoline's object first).
 type Prog struct {
-	Name   string   // "probe0", "probe1": names the linker script and the ELF
-	Src    string   // the program's directory
-	Common string   // loader/common
-	C      []string // C files in link order: a bare name is taken from Src unless it starts with "common/"
-	Defs   []string // -D options
-	Inc    []string // extra include directories (the generated expect.h of probe1)
+	Name, Src, Common string
+	C, Defs, Inc      []string
 }
 
 // Probe0 is the program of #776; the two files built from it must stay byte for byte what the owner already ran.
@@ -144,7 +134,7 @@ func Probe0(srcDir string, jump bool) Prog {
 	if jump {
 		j = "1"
 	}
-	return Prog{Name: "probe0", Src: srcDir, Common: filepath.Join(srcDir, "..", "common"), C: []string{"common/hw", "common/gfx", "main"}, Defs: []string{"-DPROBE_JUMP=" + j}}
+	return Prog{"probe0", srcDir, pj(srcDir, "..", "common"), []string{"common/hw", "common/gfx", "main"}, []string{"-DPROBE_JUMP=" + j}, nil}
 }
 
 // BuildELF compiles and links probe0 into dir/probe0.elf (jump selects the build with the countdown and dry jump).
@@ -171,29 +161,23 @@ func BuildProg(t Tools, p Prog, dir string) (string, error) {
 		return "", err
 	}
 	objs = append(objs, tr)
+	base := append(append(strings.Fields("-std=gnu11 -O2 -Wall -Wextra -Werror -ffreestanding -fno-pic -fno-pie -fno-stack-protector -fno-asynchronous-unwind-tables -fno-builtin -fno-tree-loop-distribute-patterns -march=i686 -mno-mmx -mno-sse -mno-sse2 -mno-80387"), p.Defs...), "-I", p.Src, "-I", p.Common)
+	for _, d := range p.Inc {
+		base = append(base, "-I", d)
+	}
 	for _, c := range p.C {
-		path := filepath.Join(p.Src, c+".c")
-		if strings.HasPrefix(c, "common/") {
-			path = filepath.Join(p.Common, strings.TrimPrefix(c, "common/")+".c")
+		path := pj(p.Src, c+".c")
+		if s, ok := strings.CutPrefix(c, "common/"); ok {
+			path = pj(p.Common, s+".c")
 		}
-		o := filepath.Join(dir, filepath.Base(c)+".o")
-		args := []string{"-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", "-ffreestanding", "-fno-pic", "-fno-pie", "-fno-stack-protector",
-			"-fno-asynchronous-unwind-tables", "-fno-builtin", "-fno-tree-loop-distribute-patterns",
-			"-march=i686", "-mno-mmx", "-mno-sse", "-mno-sse2", "-mno-80387"}
-		args = append(args, p.Defs...)
-		args = append(args, "-I", p.Src, "-I", p.Common)
-		for _, d := range p.Inc {
-			args = append(args, "-I", d)
-		}
-		args = append(args, "-c", "-o", o, path)
-		if _, err := run(t.CC, args...); err != nil {
+		o := pj(dir, filepath.Base(c)+".o")
+		if _, err = run(t.CC, append(base[:len(base):len(base)], "-c", "-o", o, path)...); err != nil {
 			return "", err
 		}
 		objs = append(objs, o)
 	}
-	elfPath := filepath.Join(dir, p.Name+".elf")
-	args := append([]string{"-m", "elf_i386", "-T", filepath.Join(p.Src, p.Name+".ld"), "-nostdlib", "-z", "max-page-size=0x1000", "-o", elfPath}, objs...)
-	if _, err := run(t.LD, args...); err != nil {
+	elfPath := pj(dir, p.Name+".elf")
+	if _, err = run(t.LD, append(append(strings.Fields("-m elf_i386 -T"), pj(p.Src, p.Name+".ld"), "-nostdlib", "-z", "max-page-size=0x1000", "-o", elfPath), objs...)...); err != nil {
 		return "", err
 	}
 	return elfPath, nil
@@ -212,13 +196,7 @@ func simdLine(l string) bool {
 	for len(f) > 0 && (f[0] == "lock" || strings.HasPrefix(f[0], "rep") || f[0] == "data16" || f[0] == "addr16") {
 		f = f[1:]
 	}
-	if len(f) == 0 {
-		return false
-	}
-	if strings.HasPrefix(f[0], "f") || strings.HasPrefix(f[0], "emms") {
-		return true
-	}
-	return simdRe.MatchString(strings.Join(f[1:], " "))
+	return len(f) > 0 && (f[0][0] == 'f' || strings.HasPrefix(f[0], "emms") || simdRe.MatchString(strings.Join(f[1:], " ")))
 }
 
 // CheckNoSIMD disassembles the linked file and reports any x87, MMX or SSE instruction or register. A real check of the output.
@@ -268,7 +246,7 @@ func CheckNoSIMDExcept(t Tools, elfPath, allowSym, allowOp string) error {
 // Probe1 is the program of #780: the loader that reads our kernel file and starts it. The generated expect.h (ExpectH) is found in incDir.
 func Probe1(srcDir, incDir string) Prog {
 	return Prog{Name: "probe1", Src: srcDir, Common: filepath.Join(srcDir, "..", "common"),
-		C: []string{"common/hw", "common/gfx", "common/check", "common/live", "kfile", "parts", "game", "stage", "main"}, Inc: []string{incDir}}
+		C: []string{"common/hw", "common/gfx", "common/check", "common/live", "kfile", "parts", "game", "media_probe", "stage", "main"}, Inc: []string{incDir}}
 }
 
 // Probe1Dry is the same program built with PROBE_DRY=1 (#780 level 2): it asks the host kernel for its partitions, shows them and writes a small result block
