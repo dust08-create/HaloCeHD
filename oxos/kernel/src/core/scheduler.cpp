@@ -5,6 +5,7 @@
 #include <arch/arch.h>
 #include <hardware/chipset/chipset.h>
 #include <memory/memory.h>
+#include <diagnostics/diagnostics.h>
 
 namespace xk::core {
 
@@ -112,8 +113,39 @@ bool SelectYieldThread(PKTHREAD Current) {
     return Prcb.NextThread != nullptr;
 }
 
+#if H720_WATCHDOG && !defined(XK_HOST_TEST)
+[[gnu::noinline]] static void WdBugCheckCliLeak(ULONG Tag, ULONG Flags) {
+    // Walk up to 32 dwords on the current thread stack for the first title return address (< 0x800000)
+    // so both CMOS last-words (P1) and H7CR.cr2 immediately identify the title caller that leaked IF=0 (#1476 Hole F).
+    ULONG caller = (ULONG)__builtin_return_address(0);
+    ULONG sp;
+    __asm__ volatile("mov %%esp, %0" : "=r"(sp));
+    PKTHREAD cur = Prcb.CurrentThread;
+    ULONG limit = cur ? (ULONG)cur->StackBase : (sp + 128u);
+    for (ULONG i = 0; i < 64u && sp + i * 4u + 4u <= limit; i++) {
+        ULONG v = *(const volatile ULONG *)(sp + i * 4u);
+        if (v >= 0x11000u && v < 0x800000u && MmIsAddressValid((PVOID)(v - 6u)) && MmIsAddressValid((PVOID)v)) {
+            const UCHAR *c = (const UCHAR *)v;
+            if (c[-5] == 0xE8u || (c[-6] == 0xFFu && c[-5] == 0x15u) || (c[-2] == 0xFFu && ((c[-1] >> 3) & 7u) == 2u)) {
+                caller = v;
+                break;
+            }
+        }
+    }
+    KeBugCheckEx(0x4Eu, caller, Tag, Flags, KiPcr.Irql);
+}
+
+void WdCheckPassiveIf(ULONG Tag) {
+    ULONG flags;
+    __asm__ volatile("pushfl; popl %0" : "=r"(flags));
+    if (!(flags & 0x200u) && diagnostics::WdIsArmed())
+        WdBugCheckCliLeak(Tag, flags);
+}
+#endif
+
 // Switch from the current thread to Next. Caller is at DISPATCH_LEVEL, not in a DPC, and has already set the old thread's state (Ready/Waiting/Terminated).
 static void SwapToThread(PKTHREAD Old, PKTHREAD Next) {
+    WdCheckPassiveIf(0x11u);
     if (Prcb.DpcRoutineActive)
         KeBugCheck(0xB8); // ATTEMPTED_SWITCH_FROM_DPC
     Prcb.CurrentThread = Next;
@@ -173,6 +205,7 @@ XBAPI void FASTCALL KiUnlockDispatcherDatabase(KIRQL OldIrql) {
 // is none.
 NTSTATUS YieldExecution() {
     constexpr NTSTATUS STATUS_NO_YIELD_PERFORMED = 0x40000024;
+    WdCheckPassiveIf(0x10u);
     if (!ReadySummary)
         return STATUS_NO_YIELD_PERFORMED;
     PKTHREAD t = Prcb.CurrentThread;
