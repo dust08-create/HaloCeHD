@@ -70,7 +70,7 @@ static void ab_pt_step(int delta)
     ab_osd_timer = (idx == 0u) ? 180u : 0xFFFFFFFFu;
 }
 
-static static void ab_osd_tick(void)
+static void ab_osd_tick(void)
 {
     if (ab_osd_timer && ab_osd_timer != 0xFFFFFFFFu) {
         ab_osd_timer--;
