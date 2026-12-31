@@ -510,14 +510,12 @@ SE_NI u32 se_mm_blk_slot(void)
     return SE_MM_MAX_BLK;
 }
 
-/* #1485/#1378: true live allocated bytes inside extent ei (never granted_bytes). */
+static u32 se_mm_ext_live_b[SE_MM_MAX_EXT];
+
+/* #1485/#1378: O(1) true live allocated bytes inside extent ei (never granted_bytes). */
 SE_NI u32 se_mm_ext_live(u32 ei)
 {
-    u32 i, sum = 0u;
-    for (i = 0u; i < SE_MM_MAX_BLK; i++)
-        if (se_mm_blks[i].size && se_mm_blks[i].used && se_mm_blks[i].ext == (u8)ei)
-            sum += se_mm_blks[i].size;
-    return sum;
+    return se_mm_ext_live_b[ei];
 }
 
 /* #1485: call once per active seam_post() frame (only when g_seam_on != 0) to keep live extents resident. */
@@ -553,14 +551,16 @@ SE_NI u32 se_mm_alloc(u32 n, u32 prot)
             }
         }
         se_mm_blks[best].used = 1u;
-        se_mm_exts[se_mm_blks[best].ext].live_cnt++;
-        mem_need(&se_mm_exts[se_mm_blks[best].ext].h, se_mm_ext_live(se_mm_blks[best].ext));
+        ei = se_mm_blks[best].ext;
+        se_mm_exts[ei].live_cnt++;
+        se_mm_ext_live_b[ei] += se_mm_blks[best].size;
+        mem_need(&se_mm_exts[ei].h, se_mm_ext_live_b[ei]);
         return se_mm_blks[best].va;
     }
     for (ei = 0u; ei < SE_MM_MAX_EXT && se_mm_exts[ei].used; ei++) {}
     bi = se_mm_blk_slot();
     if (ei >= SE_MM_MAX_EXT || bi >= SE_MM_MAX_BLK) return 0u;
-    min_e = wc ? (128u << 10) : (256u << 10);
+    min_e = 64u << 10;
     ext_sz = n < min_e ? min_e : n;
     cap = wc ? SE_MM_GPU_MAX_B : SE_MM_CPU_MAX_B;
     if (seam_mm_bytes[wc] + ext_sz > cap) {
@@ -607,20 +607,23 @@ SE_NI u32 se_mm_alloc(u32 n, u32 prot)
             se_mm_blks[bi].size = n;
         }
     }
-    mem_need(&se_mm_exts[ei].h, se_mm_ext_live(ei));
+    se_mm_ext_live_b[ei] = se_mm_blks[bi].size;
+    mem_need(&se_mm_exts[ei].h, se_mm_ext_live_b[ei]);
     return se_mm_blks[bi].va;
 }
 
 SE_NI void se_mm_free(u32 va)
 {
-    u32 i, j, ei, chg;
+    u32 i, j, ei, fsz;
     if (!va) return;
     for (i = 0u; i < SE_MM_MAX_BLK; i++) {
         if (se_mm_blks[i].size && se_mm_blks[i].used && se_mm_blks[i].va == va) break;
     }
     if (i >= SE_MM_MAX_BLK) return;
     ei = se_mm_blks[i].ext;
+    fsz = se_mm_blks[i].size;
     se_mm_blks[i].used = 0u;
+    se_mm_ext_live_b[ei] = se_mm_ext_live_b[ei] > fsz ? se_mm_ext_live_b[ei] - fsz : 0u;
     if (se_mm_exts[ei].live_cnt) se_mm_exts[ei].live_cnt--;
     if (!se_mm_exts[ei].live_cnt) {
         u8 wc = se_mm_exts[ei].wc;
@@ -630,23 +633,22 @@ SE_NI void se_mm_free(u32 va)
         seam_mm_bytes[wc] = seam_mm_bytes[wc] > gb ? seam_mm_bytes[wc] - gb : 0u;
         mem_release(&se_mm_exts[ei].h);
         se_mm_exts[ei].used = 0u; se_mm_exts[ei].wc = 0u;
+        se_mm_ext_live_b[ei] = 0u;
         return;
     }
-    for (chg = 1u; chg; ) {
-        chg = 0u;
-        for (i = 0u; i < SE_MM_MAX_BLK; i++) {
-            if (!se_mm_blks[i].size || se_mm_blks[i].used || se_mm_blks[i].ext != (u8)ei) continue;
-            for (j = 0u; j < SE_MM_MAX_BLK; j++) {
-                if (i == j || !se_mm_blks[j].size || se_mm_blks[j].used || se_mm_blks[j].ext != (u8)ei) continue;
-                if (se_mm_blks[i].va + se_mm_blks[i].size == se_mm_blks[j].va) {
-                    se_mm_blks[i].size += se_mm_blks[j].size;
-                    se_mm_blks[j].size = 0u;
-                    chg = 1u;
-                }
-            }
+    /* O(N) single-pass neighbor merge (at most 1 left + 1 right free neighbor). */
+    for (j = 0u; j < SE_MM_MAX_BLK; j++) {
+        if (j == i || !se_mm_blks[j].size || se_mm_blks[j].used || se_mm_blks[j].ext != (u8)ei) continue;
+        if (se_mm_blks[j].va + se_mm_blks[j].size == se_mm_blks[i].va) {
+            se_mm_blks[j].size += se_mm_blks[i].size;
+            se_mm_blks[i].size = 0u;
+            i = j;
+        } else if (se_mm_blks[i].va + se_mm_blks[i].size == se_mm_blks[j].va) {
+            se_mm_blks[i].size += se_mm_blks[j].size;
+            se_mm_blks[j].size = 0u;
         }
     }
-    mem_need(&se_mm_exts[ei].h, se_mm_ext_live(ei));
+    mem_need(&se_mm_exts[ei].h, se_mm_ext_live_b[ei]);
 }
 
 /* Transient single-call geometry bake scratch (MEM_LIFE_FRAME, 0 B outside active bake). */

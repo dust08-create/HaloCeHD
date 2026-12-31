@@ -178,6 +178,7 @@ uint32_t mem_shrink_sync_v2(uint32_t need_b, uint8_t max_prio);
 int      mem_disk_store_v2(uint32_t h, uint32_t key, const void *buf, uint32_t len);
 uint32_t mem_disk_fetch_v2(uint32_t h, uint32_t key, void *dst, uint32_t cap);
 uint32_t mem_unaccounted_v2(void);
+uint32_t mem_v2_free_bytes(void);
 void     mem_zram_stats_v2(oxos_zram_stats_t *out);
 #if defined(TELEM) || defined(PLAYTEST) || defined(H7_MEMORY_HOSTTEST)
 uint32_t mem_sim64_pressure_pg(uint32_t est_rel_kb);

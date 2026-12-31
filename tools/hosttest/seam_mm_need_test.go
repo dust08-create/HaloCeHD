@@ -44,7 +44,7 @@ int main(void) {
     u32 a = se_mm_alloc(4096u, 0x004u);
     if (!a) return 1;
     u32 id = se_mm_exts[0].h.id;
-    if (!id || se_mm_exts[0].h.granted_bytes < (256u << 10)) return 2;
+    if (!id || se_mm_exts[0].h.granted_bytes < (64u << 10)) return 2;
     if (mock_last_need[id] != 4096u || mock_last_need[id] == se_mm_exts[0].h.granted_bytes) return 3;
 
     u32 b = se_mm_alloc(8192u, 0x004u);
