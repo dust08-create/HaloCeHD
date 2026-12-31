@@ -39,7 +39,12 @@ meter_return_value:         dd 0
 ; Sniper e20a0 (inner ticks / distance+elevation numbers) wrapper state (#35)
 e20a0_return_addr:          dd 0
 e20a0_return_value:         dd 0
+e16b0_return_addr:          dd 0
+e16b0_return_value:         dd 0
 g_sniper_scope_frame:        db 0, 0, 0, 0     ; #35: scope overlay drawn this frame (cleared in present_hook)
+; #35 hardware diagnostics (xbx peek): +0 reserved, +4 E1A60 tag3, +8 E1A60 slot6/7, +12 E20A0, +16 E16B0,
+; +20 E1A60 left stock while the scope was latched
+g_sniper_dbg:                dd 0, 0, 0, 0, 0, 0, 0, 0
 
 ; Loading screen saved state (v139)
 loading_wrapper_ret:        dd 0

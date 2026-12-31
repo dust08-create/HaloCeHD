@@ -722,10 +722,29 @@ meter_wrapper:
     je      .meter_original
     ; Check if this is the sniper scope overlay (element count = 3)
     cmp     dword [ebx + 0x60], 3
-    jne     .meter_original
+    je      .meter_tag3
+    ; #35: number elements bound to state slot 6/7 (distance / elevation to target, filled by
+    ; hud_overlay_render @0xDBD90..0xDBDD1) are scope readouts in ANY wphi, not only the
+    ; 3-static one: the child hud is drawn before its parent, so the tag-shape test alone
+    ; misses them.  arg2 = element + 0x24, state slot = word [element + 0].
+    mov     eax, [esp + 0x0C]
+    movsx   eax, word [eax - 0x24]
+    sub     eax, 6
+    cmp     eax, 1
+    jbe     .meter_slot
+    cmp     byte [g_sniper_scope_frame], 0
+    je      .meter_original
+    inc     dword [g_sniper_dbg + 20]     ; scope latched but number left stock (diagnostic)
+    jmp     .meter_original
+.meter_slot:
+    inc     dword [g_sniper_dbg + 8]
+    jmp     .meter_apply
+.meter_tag3:
+    inc     dword [g_sniper_dbg + 4]
+.meter_apply:
 
     ; === Sniper scope overlay - apply bounds fix ===
-    mov     byte [g_sniper_scope_frame], 1 ; #35: latch scope-active for 0xE20A0 inner ticks/numbers (zoom_vsc_hook clears OCC_g_zoom_mask early)
+    mov     byte [g_sniper_scope_frame], 1 ; #35: latch scope-active for the 0xE20A0 meters and 0xE16B0 crosshair overlays of the same hud_overlay_render pass
 
     ; Pop our return address
     pop     eax
@@ -771,19 +790,25 @@ meter_wrapper:
     mov     eax, HUD_BITMAP_RENDER
     jmp     eax
 
-; #35: q_render_hud_element_e20a0 (0xE20A0, ESI=element, 7 stack args, ret 0x1C) is called from
-; q_render_hud_elements (0xDCC40) at 0xDD2EA, 0xDD52E, 0xDD97B (sniper inner ticks and
-; distance/elevation numbers).  Wrap it with the same 640x480 bounds + viewport_sniper as the
-; outer ticks while a scope mask is bound.  zoom_hud_push/pop are reentrant.
+; #35: hud_overlay_render (0xDB5D0) walks the weapon hud (wphi) blocks in this order:
+;   +0x60 static elements  (0xB4 B) -> hud_element_render        0xE1830 @0xDBE9F  (element_wrapper)
+;   +0x6C meter elements   (0xB4 B) -> hud_element_e20a0         0xE20A0 @0xDBF0E  (sniper_e20a0_wrapper)
+;   +0x78 number elements  (0xA0 B) -> hud_bitmap_element_render 0xE1A60 @0xDC011/0xDC0F0 (meter_wrapper)
+;   +0x90 crosshairs       (0x68 B) -> hud_crosshair_overlays    0xE16B0 @0xDC09C  (sniper_e16b0_wrapper)
+; The three 0xE20A0 calls in q_render_hud_elements (0xDCC40 @0xDD2EA/0xDD52E/0xDD97B) belong to
+; the unit hud (shield/health/aux meters), not the scope, and stay stock.  The scope's meters and
+; crosshair overlays (black inner ticks) were never wrapped, so they were drawn through the full
+; 720p bounds/viewport.  Wrap them with the same 640x480 bounds + viewport_sniper as the outer
+; ticks once the scope statics have latched g_sniper_scope_frame for this window.
+; zoom_hud_push/pop are reentrant.
 %define HUD_ELEM_E20A0      0x000E20A0
+%define HUD_ELEM_E16B0      0x000E16B0
 sniper_e20a0_wrapper:
     cmp     byte [g_hd], 0                ; stock pass-through in non-HD modes
     je      .e20a0_original
-    cmp     byte [g_sniper_scope_frame], 0 ; #35: latched by element/meter wrapper, survives zoom_vsc_hook clearing the mask
-    jne     .e20a0_apply
-    cmp     dword [OCC_g_zoom_mask], 0    ; fallback: mask still bound
+    cmp     byte [g_sniper_scope_frame], 0 ; latched by element/meter wrapper earlier in this hud_overlay_render pass
     je      .e20a0_original
-.e20a0_apply:
+    inc     dword [g_sniper_dbg + 12]
 
     pop     eax
     mov     [e20a0_return_addr], eax
@@ -817,6 +842,50 @@ sniper_e20a0_wrapper:
 
 .e20a0_original:
     mov     eax, HUD_ELEM_E20A0
+    jmp     eax
+
+; #35: hud_crosshair_overlays (0xE16B0, 7 stack args, ret 0x1C, no register inputs) draws the
+; crosshair overlay bitmaps (the scope's black inner ticks / crosshair bars) from
+; hud_overlay_render @0xDC09C.  Same scoped bounds + viewport as the other scope elements.
+sniper_e16b0_wrapper:
+    cmp     byte [g_hd], 0                ; stock pass-through in non-HD modes
+    je      .e16b0_original
+    cmp     byte [g_sniper_scope_frame], 0 ; only after the scope statics latched this window
+    je      .e16b0_original
+    inc     dword [g_sniper_dbg + 16]
+
+    pop     eax
+    mov     [e16b0_return_addr], eax
+
+    push    ecx
+    push    edx
+    call    OCC_zoom_hud_push
+    pop     edx
+    pop     ecx
+
+    push    viewport_sniper
+    mov     eax, D3D_SetViewport
+    call    eax
+
+    mov     eax, HUD_ELEM_E16B0           ; callee pops its 0x1C bytes of args
+    call    eax
+    mov     [e16b0_return_value], eax
+
+    push    ecx
+    push    edx
+    call    OCC_zoom_hud_pop
+    pop     edx
+    pop     ecx
+
+    push    dword [hud_vp_restore]
+    mov     eax, D3D_SetViewport
+    call    eax
+
+    mov     eax, [e16b0_return_value]
+    jmp     [e16b0_return_addr]
+
+.e16b0_original:
+    mov     eax, HUD_ELEM_E16B0
     jmp     eax
 
 
