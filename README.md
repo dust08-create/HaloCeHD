@@ -1,4 +1,4 @@
-# Halo720
+# Halo CE HD
 
 Original Xbox Halo: Combat Evolved 720p mod, tools, and embedded **OXOS** kernel integration.
 

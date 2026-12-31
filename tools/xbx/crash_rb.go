@@ -7,9 +7,12 @@ import "hash/crc32"
 // is rl_boot's kernel_init copy (previous boot); wrong magic = zero. Constants mirror kern.c.
 
 const (
-	rbMagic   = 0x42523748 // 'H7RB' (RL_RBMAGIC)
-	rbL5Fails = 3          // RL_L5_MAX_FAILS: fails >= 3 parks the dev flavour in the recovery shell
-	rbWords   = 4
+	rbMagic      = 0x42523748 // 'H7RB' (RL_RBMAGIC)
+	rbL5Fails    = 3          // RL_L5_MAX_FAILS: fails >= 3 parks the dev flavour in the recovery shell
+	rbWords      = 4
+	crashMagic   = 0x52433748 // 'H7CR'
+	crashVersion = 1
+	crashSize    = 1024
 )
 
 type RBInfo struct {
@@ -37,11 +40,11 @@ func decodeRB(w [rbWords]uint32) RBInfo {
 	if w[0] != rbMagic {
 		return RBInfo{L5: "normal"}
 	}
-	r := RBInfo{true, w[1], w[2] & 0xFFFF, w[2] >> 16, w[3] == 1, "normal"}
-	if r.Fails >= rbL5Fails {
-		r.L5 = "shell"
+	l5 := "normal"
+	if w[1] >= rbL5Fails {
+		l5 = "shell"
 	}
-	return r
+	return RBInfo{true, w[1], w[2] & 0xFFFF, w[2] >> 16, w[3] == 1, l5}
 }
 
 // crashName: |-table lookup; empty/out-of-range reads as unknown.
@@ -97,12 +100,6 @@ func (r CrashReport) text() string {
 
 // #987 S4: offline H7CR crash-record reader (layout mirrors src/dev/crash_rec.h;
 // telem[6] is the crumb head, so valid crumbs = min(head, 16), oldest first).
-const (
-	crashMagic   = 0x52433748 // 'H7CR'
-	crashVersion = 1
-	crashSize    = 1024
-)
-
 type Crumb struct {
 	MS    uint32 `json:"ms"`
 	Stage uint16 `json:"stage"`
@@ -127,6 +124,7 @@ type CrashDump struct {
 	Crumbs   []Crumb    `json:"crumbs"`
 	Stack    xus        `json:"stack_valid_words"`
 	Watchdog [3]uint32  `json:"wd_last_kick_deadline_period_ms"`
+	EipBytes []byte     `json:"eip_bytes,omitempty"`
 }
 
 var regNames = xsplit("eax|ebx|ecx|edx|esi|edi|ebp|esp|eip|eflags", "|")
@@ -134,19 +132,21 @@ var regNames = xsplit("eax|ebx|ecx|edx|esi|edi|ebp|esp|eip|eflags", "|")
 func decodeCrashDump(b xbs) (d CrashDump, err error) {
 	defer catch(&err)
 	if len(b) < crashSize {
-		bail("crash dump: %d bytes, want at least %d", len(b), crashSize)
+		bail("crash dump: %d bytes, want at least 1024", len(b))
 	}
 	b = b[:crashSize]
 	if m := le32(b, 0); m != crashMagic {
-		bail("crash dump: bad magic 0x%08x, want H7CR (0x%08x)", m, crashMagic)
+		bail("crash dump: bad magic 0x%08x, want H7CR (0x52433748)", m)
 	}
 	if v, sz := le16(b, 4), le16(b, 6); v != crashVersion || sz != crashSize {
-		bail("crash dump: version %d size %d, want version %d size %d", v, sz, crashVersion, crashSize)
+		bail("crash dump: version %d size %d, want version 1 size 1024", v, sz)
 	}
 	if got, want := crc32.ChecksumIEEE(b[0x10:]), le32(b, 8); got != want {
 		bail("crash dump: crc32 0x%08x, record says 0x%08x (torn or corrupt record)", got, want)
 	}
-	d.Flags, d.Trigger, d.Vector, d.ErrCode, d.BootID, d.UptimeMS = le32(b, 0xC), le32(b, 0x10), le32(b, 0x14), le32(b, 0x18), le32(b, 0x1C), le32(b, 0x20)
+	for i, p := range []*uint32{&d.Flags, &d.Trigger, &d.Vector, &d.ErrCode, &d.BootID, &d.UptimeMS} {
+		*p = le32(b, 0xC+4*i)
+	}
 	d.BuildTag = xtrr(string(b[0x24:0x34]), "\x00")
 	fill := func(dst xus, o int) {
 		for i := range dst {
@@ -170,6 +170,12 @@ func decodeCrashDump(b xbs) (d CrashDump, err error) {
 		if mask>>i&1 != 0 {
 			d.Stack = append(d.Stack, le32(b, 0x1D0+4*i))
 		}
+	}
+	if n := int(b[0x2EC]); n > 0 {
+		if n > 16 {
+			n = 16
+		}
+		d.EipBytes = append([]byte(nil), b[0x2DC:0x2DC+n]...)
 	}
 	return
 }
@@ -196,6 +202,13 @@ func (d CrashDump) text() string {
 	}
 	w := d.Watchdog
 	s += xsp("\nwatchdog last_kick=%d deadline=%d period=%d ms\n", w[0], w[1], w[2])
+	if len(d.EipBytes) > 0 {
+		s += xsp("eip_bytes[%d]", len(d.EipBytes))
+		for _, v := range d.EipBytes {
+			s += xsp(" %02x", v)
+		}
+		s += "\n"
+	}
 	for i, cr := range d.Crumbs {
 		s += xsp("crumb %d: %d ms stage %d flags 0x%x arg0 0x%x arg1 0x%x\n", i, cr.MS, cr.Stage, cr.Flags, cr.Arg0, cr.Arg1)
 	}
