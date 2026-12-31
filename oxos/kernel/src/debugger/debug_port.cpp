@@ -14,9 +14,14 @@ namespace xk::debugger {
 static_assert(sizeof(OXOS_TRAP_FRAME) == sizeof(core::KTRAP_FRAME_XK));
 static_assert(__builtin_offsetof(OXOS_TRAP_FRAME, Eip) == __builtin_offsetof(core::KTRAP_FRAME_XK, Eip));
 
-constexpr NTSTATUS STATUS_DEVICE_BUSY_ = (NTSTATUS)0x80000011; // another debugger or transport is there
-
 const OXOS_DEBUGGER *volatile AttachedDebugger;              // the attached debugger, or null
+#if H720_BESPOKE
+void AttachKernelDebugger(const OXOS_DEBUGGER *) {}
+void ForgetExtensionDebugger() {}
+const OXOS_DEBUG_PORT *GetDebugPort() { return nullptr; }
+void WaitAfterBugCheck() { for (;;) halt(); }
+#else
+constexpr NTSTATUS STATUS_DEVICE_BUSY_ = (NTSTATUS)0x80000011; // another debugger or transport is there
 static bool KernelDebugger;                                 // AttachedDebugger is a GDB=1 kernel's own (it stays)
 static const OXOS_DEBUG_TRANSPORT *RegisteredTransport;     // the transport an extension registered, or null
 
@@ -161,5 +166,6 @@ void WaitAfterBugCheck() {
             halt();
     }
 }
+#endif // !H720_BESPOKE
 
 } // namespace xk::debugger

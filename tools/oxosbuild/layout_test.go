@@ -60,6 +60,60 @@ func TestLayoutPasses(t *testing.T) {
 	}
 }
 
+func TestLayoutXkfReclaimRules(t *testing.T) {
+	// synthPE headers (0x170..0x200) hold up to 3 sections; test alignment, overlap, map markers, xkfPadAsm, and llvm-nm caller guard.
+	okExe := layoutKernel(withTitleCall, synthSection{name: ".xkf_dvd", va: 0x1000, vsize: 0x1000, raw: 0x1000, fill: 0x90})
+	okMap := layoutMapOK + " 0003:00000000 00001000H .xkf_dvd$a              CODE\n 0003:00000000       _xkf_dvd_start 0000000080011000     xkf_sections.obj\n 0003:00001000       _xkf_dvd_end 0000000080012000     xkf_sections.obj\n"
+	if sum, err := runLayout(t, okExe, okMap, nil, ""); err != nil || !strings.Contains(sum, "1 reclaimable .xkf_* pages") {
+		t.Fatalf("aligned .xkf_dvd failed: %v\n%s", err, sum)
+	}
+	// Unaligned .xkf_dvd and page-sharing with .data both fail closed.
+	badExe := layoutKernel(withTitleCall, synthSection{name: ".xkf_dvd", va: 0x620, vsize: 0x1000, raw: 0x1000, fill: 0x90})
+	if _, err := runLayout(t, badExe, layoutMapOK, nil, ""); err == nil || !strings.Contains(err.Error(), "not 4 KB page-aligned") || !strings.Contains(err.Error(), "shares a 4 KB page") {
+		t.Fatalf("unaligned/aliasing .xkf_dvd was accepted: %v", err)
+	}
+	// Overlapping .xkf_dvd and .xkf_exf fail closed.
+	ovPE, err := parsePE("ov", synthPE(0x80010000, 0x200, 0x4000, []synthSection{
+		{name: ".text", va: 0x200, vsize: 0x100, raw: 0x100},
+		{name: ".xkf_dvd", va: 0x1000, vsize: 0x2000, raw: 0x2000},
+		{name: ".xkf_exf", va: 0x2000, vsize: 0x1000, raw: 0x1000},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if xErrs, _, err := xkfErrors(&layoutConfig{}, ovPE, nil); err != nil || !strings.Contains(strings.Join(xErrs, "\n"), "overlaps") {
+		t.Fatalf("overlapping .xkf_* not rejected: %v %v", err, xErrs)
+	}
+	// Unaligned _xkf_dvd_end map marker fails closed.
+	badMap := layoutMapOK + " 0003:00000000 00001000H .xkf_dvd$a              CODE\n 0003:00000000       _xkf_dvd_start 0000000080011000     xkf_sections.obj\n 0003:00000f80       _xkf_dvd_end 0000000080011f80     xkf_sections.obj\n"
+	if _, err := runLayout(t, okExe, badMap, nil, ""); err == nil || !strings.Contains(err.Error(), "_xkf_dvd_start.._xkf_dvd_end") {
+		t.Fatalf("unaligned _xkf_dvd_end was accepted: %v", err)
+	}
+	// xkfPadAsm returns empty when .xkf_* sections are absent, and exact 4 KB pads when present.
+	dir := t.TempDir()
+	noXkf := filepath.Join(dir, "noxkf.exe")
+	os.WriteFile(noXkf, synthKernel(), 0o644)
+	if asm, err := xkfPadAsm(noXkf); err != nil || asm != "" {
+		t.Fatalf("xkfPadAsm without xkf: %q %v", asm, err)
+	}
+	// Guarded caller check via real llvm-nm: unallowlisted object referencing a .xkf_dvd symbol fails closed (<=8-char name for coffObject).
+	nm := findNm(t)
+	os.WriteFile(filepath.Join(dir, "bad_caller.obj"), coffObject("_xkf_fn1"), 0o644)
+	os.WriteFile(filepath.Join(dir, "dvd_drive.obj"), coffObject("_xkf_fn1"), 0o644)
+	cMap := okMap + " 0003:00000010       _xkf_fn1 0000000080011010     dvd_drive.obj\n"
+	c := layoutConfig{Exe: filepath.Join(dir, "k.exe"), Map: filepath.Join(dir, "k.map"), Nm: nm, Dir: dir, BootObjs: []string{"splash.obj"}, DataCopy: 0x520}
+	os.WriteFile(c.Exe, okExe, 0o644)
+	os.WriteFile(c.Map, []byte(cMap), 0o644)
+	c.Objects = []string{"dvd_drive.obj"}
+	if _, err := checkLayout(&c); err != nil {
+		t.Fatalf("allowlisted caller failed: %v", err)
+	}
+	c.Objects = []string{"bad_caller.obj"}
+	if _, err := checkLayout(&c); err == nil || !strings.Contains(err.Error(), "referenced outside guarded wrappers") {
+		t.Fatalf("unguarded caller accepted: %v", err)
+	}
+}
+
 func TestLayoutFaults(t *testing.T) {
 	crossing := strings.Replace(layoutMapOK, "0000000080010100", "000000008001fff0", 1)
 	cases := []struct {

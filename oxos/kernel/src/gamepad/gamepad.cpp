@@ -11,6 +11,15 @@ namespace xk::gamepad {
 #pragma code_seg(".xkb")
 #pragma const_seg(".xka$y")
 
+volatile ULONG XButtonPressed;
+volatile ULONG BButtonPressed;
+volatile ULONG ControllersFound;
+#if H720_BESPOKE
+void StartWatchingControllers() {}
+void PollControllers() {}
+void StopWatchingControllers() {}
+void WaitForXButton() {}
+#else
 // XID (the Xbox input device class): the interface class, and GET_REPORT, a class request to the interface.
 constexpr UCHAR CLASS_XBOX_INPUT = 0x58;
 constexpr UCHAR FROM_INTERFACE_CLASS = 0xA1, REQUEST_GET_REPORT = 1;
@@ -20,9 +29,6 @@ constexpr USHORT REPORT_INPUT = 0x0100;
 constexpr ULONG REPORT_B = 5, REPORT_X = 6;
 constexpr UCHAR BUTTON_PRESSED = 0x80; // pressed at least halfway
 
-volatile ULONG XButtonPressed;
-volatile ULONG BButtonPressed;
-volatile ULONG ControllersFound;
 static bool UsbRunning; // the controller was started (stopped again by StopWatchingControllers)
 
 // A report from a pad: X or B pressed?
@@ -95,12 +101,11 @@ void WaitForXButton() {
         StartWatchingControllers();
         for (ULONG ms = 0; !XButtonPressed && (ControllersFound || ms < 3000); ms += 10) {
             PollControllers();
-            LARGE_INTEGER t;
-            t.QuadPart = -10000LL * 10;
-            KeDelayExecutionThread(KernelMode, FALSE, &t);
+            core::SleepMilliseconds(10);
         }
         StopWatchingControllers();
     }
 }
+#endif // !H720_BESPOKE
 
 } // namespace xk::gamepad

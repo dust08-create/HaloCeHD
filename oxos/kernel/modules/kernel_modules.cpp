@@ -7,6 +7,9 @@
 namespace {
 
 const XK_KERNEL_MODULES Table = {
+#if H720_BESPOKE
+    nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+#else
     xk::extensions::LoadListedExtensions,
     xk::modules::ReadColdBootSwitches,
     xk::modules::FindLaunchRedirect,
@@ -16,6 +19,7 @@ const XK_KERNEL_MODULES Table = {
     xk::modules::RestoreSoundRecoveryLaunch,
     xk::modules::ReadKernelFromDiskSettings,
     xk::modules::WriteBootInfo,
+#endif
 };
 
 } // namespace
