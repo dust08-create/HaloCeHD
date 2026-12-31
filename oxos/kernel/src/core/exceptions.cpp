@@ -175,6 +175,10 @@ void ForgetTrapHandler() {
 }
 
 extern "C" void KiDispatchTrap(KTRAP_FRAME_XK *Frame) {
+    // #1489: Capture %cr2 immediately on #PF entry (IF=0) before hooks, the interrupt re-enable, or nested faults can clobber it.
+    ULONG faultCr2 = 0;
+    if (Frame->Vector == 14)
+        __asm__ volatile("mov %%cr2, %0" : "=r"(faultCr2));
     auto handler = TrapHandler;
     if ((Frame->Vector == 14 || Frame->Vector == 1) && handler && handler(reinterpret_cast<OXOS_TRAP_FRAME *>(Frame), TrapContext))
         return; // an extension's (spec/oxos_internal/50 §4.1): a page fault on a page it took away, the single step after it
@@ -188,9 +192,7 @@ extern "C" void KiDispatchTrap(KTRAP_FRAME_XK *Frame) {
     if (Frame->Vector == 14 && !BugCheckInProgress) {
         KIRQL irql = KeGetCurrentIrql();
         if (!(Frame->EFlags & 0x200) || irql >= DISPATCH_LEVEL) {
-            ULONG cr2;
-            __asm__ volatile("mov %%cr2, %0" : "=r"(cr2));
-            KeBugCheckEx(0x0A, cr2, Frame->EFlags & 0x200 ? irql : 0xFF, (Frame->ErrorCode >> 1) & 1, Frame->Eip);
+            KeBugCheckEx(0x0A, faultCr2, Frame->EFlags & 0x200 ? irql : 0xFF, (Frame->ErrorCode >> 1) & 1, Frame->Eip);
         }
     }
     EXCEPTION_RECORD record = {};
@@ -235,12 +237,10 @@ extern "C" void KiDispatchTrap(KTRAP_FRAME_XK *Frame) {
         record.ExceptionInformation[1] = 0xFFFFFFFF;
         break;
     case 14: {
-        ULONG cr2;
-        __asm__ volatile("mov %%cr2, %0" : "=r"(cr2));
         record.ExceptionCode = STATUS_ACCESS_VIOLATION_;
         record.NumberParameters = 2;
         record.ExceptionInformation[0] = (Frame->ErrorCode >> 1) & 1; // 1 = write
-        record.ExceptionInformation[1] = cr2;
+        record.ExceptionInformation[1] = faultCr2;
         break;
     }
     case 16:
