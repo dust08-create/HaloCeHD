@@ -1245,6 +1245,12 @@ static void mem_ioc_decay_all(void)
                 floor_u = el->target_b;
             if (mem_pending_shrink(el->hptr) && mem_ack_shrink(el->hptr, (u16)MEM_REPORT_NONE) <= (u32)MEM_ST_DEGRADED) {
                 if (el->on_rebind) el->on_rebind((void *)(uintptr_t)el->hptr->base_addr, el->hptr->granted_bytes, el->ctx);
+            } else if (!(mem_sl[i].flags & MEM_FL_USAGE_FLOOR) && !mem_pressure_active()
+                       && el->target_b > mem_sl[i].size
+                       && (s32)(mem_frame_seq - mem_sl[i].dwell_until) >= 0) {
+                /* #1380 IoC bidirectional recovery: once pressure clears, regrow shrunk caches back toward target_b. */
+                if (mem_resize(el->hptr, el->target_b) <= (u32)MEM_ST_DEGRADED && el->on_rebind)
+                    el->on_rebind((void *)(uintptr_t)el->hptr->base_addr, el->hptr->granted_bytes, el->ctx);
             }
             if (mem_hwm_tick(el->hptr, floor_u, 15u) && el->on_rebind)
                 el->on_rebind((void *)(uintptr_t)el->hptr->base_addr, el->hptr->granted_bytes, el->ctx);
