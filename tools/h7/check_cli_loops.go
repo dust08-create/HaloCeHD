@@ -65,9 +65,17 @@ func init() {
 }
 
 func checkCLILoops(ctx xctx, e *Env) (sxFindings, error) {
-	paths, err := gatePaths(ctx, e)
-	if err != nil {
-		return nil, err
+	var paths []string
+	for _, ch := range e.Changes {
+		if ch.Status != 'D' {
+			paths = append(paths, ch.Path)
+		}
+	}
+	if len(paths) == 0 {
+		var err error
+		if paths, err = gatePaths(ctx, e); err != nil {
+			return nil, err
+		}
 	}
 	bodies, err := e.ReadMany(ctx, paths)
 	if err != nil {
@@ -109,7 +117,7 @@ func scanCLILoops(path, text string) sxStrs {
 		} else {
 			l, inBlk = stripCComments(l, inBlk)
 		}
-		if xtr(l) == "" {
+		if xtr(l) == "" || (!isAsm && hp(xtr(l), "#")) {
 			continue
 		}
 		if checkMMIO && !S.Contains(raw, "mmio-safe:") && reLiveMMIO.MatchString(l) {
