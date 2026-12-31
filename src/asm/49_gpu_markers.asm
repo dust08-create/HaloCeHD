@@ -123,7 +123,6 @@ lm_gmark:
 ; gpu_mark: EAX = marker (all registers preserved).
 gpu_mark:
 %ifdef TELEM
-    mov     [tl_dc_phase], eax                ; draw-call counter phase
     cmp     eax, GM_PRESENT                   ; render-target map probe window (62_telem.asm rt74_frame)
     jne     .r74
     push    eax

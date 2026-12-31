@@ -40,6 +40,8 @@ static u32 sc_trimax, sc_vmax, sc_vert_off, sc_ovmax, sc_tri_bytes, sc_scr_peak;
 static u32 sc_used, sv_used;               /* triangles / vertices allocated in the pool */
 u32 sc_lru_evicts, sc_lru_compacts;        /* RAM LRU stats */
 static mem_handle_t sc_h_tri, sc_h_scr, sc_h_dch;
+static u32 dch_frame_seen;
+static inline u32 occ_dch_live_need(u32 seen);
 static struct scen *sc_cur;                /* object being drawn (render_objects) */
 static u32 sc_cur_sig, sc_cur_build, sc_cur_tri0, sc_cur_n, sc_cur_ok, sc_cur_v0, sc_cur_nv;
 /* build: part vertex index -> object vertex, open hash of (key << 16 | value), ~0 = empty;
@@ -126,7 +128,7 @@ static __attribute__((unused)) void occ_scenery_mem_release(void)
     mem_release(&sc_h_tri);
     mem_release(&sc_h_scr);
     mem_release(&sc_h_dch);
-    occ_sctri = 0; occ_sc_scr = 0; sc_trimax = 0; sc_vmax = 0; sc_ovmax = 0; sc_used = 0; sv_used = 0;
+    occ_sctri = 0; occ_sc_scr = 0; sc_trimax = 0; sc_vmax = 0; sc_ovmax = 0; sc_used = 0; sv_used = 0; dch_frame_seen = 0;
 }
 MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 64u << 10, 240u << 10, 384u << 10, 0u, MEM_FLAG_BACK_Z_LRU | 115u, 0u, PQ_CULL_SC_MISS);
 
@@ -144,8 +146,6 @@ static void sc_tri_rebind(void *base, uint32_t granted, void *ctx)
     for (i = 0; i < SC_N; i++) { sc[i].ntri = 0; sc[i].nv = 0; sc[i].state = SC_ST_EMPTY; if (sc[i].datum) sc[i].need = 1; }
     sc_used = 0; sv_used = 0;
 }
-static u32 dch_frame_seen;
-static u32 occ_dch_live_need(u32 seen);
 static void occ_scenery_mem_init(void)
 {
     if (!occ_sctri) {
@@ -507,16 +507,19 @@ struct dch { u32 k[7]; float b[6]; };     /* 52 B. k[6] = count | st<<16: 1=vali
 #define DCH_ST(c)       ((c)->k[6] >> 16)
 #define DCH_SETST(c, v) ((c)->k[6] = ((c)->k[6] & 0xFFFFu) | ((u32)(v) << 16))
 typedef char dch_size_check[(sizeof(struct dch) == 52) ? 1 : -1];
+/* #1378: live byte demand for dch_t (2x load factor, no DEC_STACK aux); 0 when idle so mem_frame_tick() decays to min_bytes (13 KiB). */
+/* OCC_DCH_LIVE_NEED_BEGIN */
+static inline u32 occ_dch_live_need(u32 seen)
+{
+    u32 b;
+    if (!seen) return 0u;
+    b = seen * 2u * (u32)sizeof(struct dch);
+    return b > (52u << 10) ? (52u << 10) : b;
+}
+/* OCC_DCH_LIVE_NEED_END */
 static struct dch *dch_t;
 static u32 dch_mask;
 u32 dch_hit, dch_miss, dch_off;                    /* dch_off: PC poke 1 = cache bypassed (A/B) */
-static u32 occ_dch_live_need(u32 seen)
-{
-    u32 need;
-    if (!seen) return 0u;
-    need = seen * 2u * (u32)sizeof(struct dch);
-    return need > (76u << 10) ? (76u << 10) : need;
-}
 static void dch_apply(void)                        /* lay the cache out in the granted bytes (cold: every box is rebuilt on its first miss) */
 {
     u32 i, n;
@@ -526,13 +529,14 @@ static void dch_apply(void)                        /* lay the cache out in the g
     dch_mask = n - 1u;
     dch_t = (struct dch *)(uintptr_t)sc_h_dch.base_addr;
     for (i = 0; i < n; i++) dch_t[i].k[6] = 0;
+    dch_frame_seen = 0;
 }
-MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 34u << 10, 48u << 10, 76u << 10, 0u, 120u, 0u, PQ_CULL_SC_MISS);
+MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 13u << 10, 26u << 10, 52u << 10, 0u, 120u, 0u, PQ_CULL_SC_MISS);
 
 static void dch_rebind(void *base, uint32_t granted, void *ctx)
 {
     (void)ctx;
-    if (!base || !granted) { dch_t = 0; return; }
+    if (!base || !granted) { dch_t = 0; dch_frame_seen = 0; return; }
     dch_apply();
 }
 static u32 dch_alloc(void)
@@ -541,7 +545,7 @@ static u32 dch_alloc(void)
     {
         static const mem_client_desc_t d = {
             .contract = {
-                .req = { 0xC109u, 64u, 34u << 10, 48u << 10, 76u << 10, 120u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
+                .req = { 0xC109u, 64u, 13u << 10, 26u << 10, 52u << 10, 120u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
                 .step_bytes = 0u, .profile = (u8)MEM_PROFILE_CONTINUOUS, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
             },
             .fixed_hdr_bytes = 0u, .elem_bytes = 1u, .grow_quantum = 16u << 10, .disk_max_bytes = 0u,
@@ -571,10 +575,10 @@ u32 occ_decal(const u8 *d, u32 first, u32 count)
     struct dch *ce = 0;
     T0D_EV(12);
     if (!d || !occ_valid) return 0;
-    dch_frame_seen++;
     key[0] = (u32)(*(const u16 *)d); key[1] = *(const u32 *)(d + 0x2C); key[2] = *(const u32 *)(d + 0x08);
     key[3] = *(const u32 *)(d + 0x0C); key[4] = *(const u32 *)(d + 0x10); key[5] = first; key[6] = count;
     if (!dch_off) ce = dch_slot(d);
+    if (ce) dch_frame_seen++;
     if (ce && count <= 4096u && DCH_ST(ce) && ce->k[0] == key[0] && ce->k[1] == key[1] && ce->k[2] == key[2]
         && ce->k[3] == key[3] && ce->k[4] == key[4] && ce->k[5] == key[5] && (ce->k[6] & 0xFFFFu) == key[6]) {
         dch_hit++;

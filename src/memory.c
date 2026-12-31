@@ -1266,6 +1266,7 @@ void *mem_need(mem_handle_t *h, uint32_t need_elems)
     if (need_b > el->frame_used) el->frame_used = need_b;
     if (need_b > sl->size) {
         u32 req_b = el->grow_q ? mem_up(need_b, el->grow_q) : need_b;
+        if (req_b > sl->max_b && need_b <= sl->max_b) req_b = sl->max_b;
         prev_b = h->granted_bytes; prev_va = h->base_addr;
         if (mem_ensure(h, req_b) > (u32)MEM_ST_DEGRADED) return 0;
         if (el->on_rebind && (h->granted_bytes != prev_b || h->base_addr != prev_va))
