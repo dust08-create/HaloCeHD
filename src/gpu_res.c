@@ -124,6 +124,7 @@ void GC_FAST at_hook_c(u32 restore_only)
  * copies (c0/c1 == 1.0f bitwise) and stages without a bound mask bitmap.
  * ------------------------------------------------------------------------- */
 u8    g_zoom_mask[4];
+u32   g_zoom_param1;   /* zoom_geometry param_1 (set by geom_conditional): stage bitmaps at +0x08/+0x28/+0x34 */
 float g_ana_ik = 1.0f;
 float g_ana_k = 1.0f;
 float g_ana_1mik = 0.0f;
@@ -157,17 +158,42 @@ void zoom_compute_mask_scale(u32 res_cur, s32 w, s32 h, s32 physW, s32 physH, fl
     *out_ky = ky;
 }
 
+/* #35: linear (non-swizzled, flag 0x10) scope masks use unnormalized texel coordinates, so
+ * zoom_geometry gives them c0 = c1 = 1.0 exactly - the same bits as the screen-copy / dummy stage.
+ * Those rows were skipped and the mask (the scope's black inner ticks) stayed at 480/physH of the
+ * size of the swizzled mask and the blue HUD ticks.  mask[s] == 2 marks a real linear bitmap stage:
+ * scale it even though c0/c1 == 1.0.  Stage 0 can still be the screen-sized dummy (zoom_geometry
+ * substitutes it for the real bitmap in plain zoom): identity rows are c0 = c1 = 1.0 and
+ * c3 = 0.5 + bounds origin, so those are left alone.  lin[s] = bitmap flags & 0x10 of stage s's
+ * real bitmap (0 when the stage has none or uses the dummy: stages 1/2 when byte [param1+0x23] == 0).
+ * x0/y0 = screen bounds origin. */
+void zoom_mark_linear_masks(u8 mask[4], const float *rows, const u8 lin[3], float x0, float y0)
+{
+    u32 s;
+    for (s = 0; s < 3u; s++, rows += 8) {
+        float du, dv;
+        if (mask[s] != 1u || !lin[s]) continue;
+        if (fbits_m(&rows[0]) != 0x3F800000u || fbits_m(&rows[5]) != 0x3F800000u) continue;
+        if (s == 0u) {
+            du = rows[3] - (0.5f + x0);
+            dv = rows[7] - (0.5f + y0);
+            if (du > -0.015625f && du < 0.015625f && dv > -0.015625f && dv < 0.015625f) continue;
+        }
+        mask[s] = 2u;
+    }
+}
+
 void zoom_apply_mask_rows(float *rows, const u8 mask[4], float xc, float yc, float kx, float ky)
 {
     u32 s;
     if (fbits_m(&kx) == 0x3F800000u && fbits_m(&ky) == 0x3F800000u) return;
     for (s = 0; s < 3u; s++, rows += 8) {
         if (!mask[s]) continue;
-        if (fbits_m(&rows[0]) != 0x3F800000u) {               /* u: c3 += c0*xc*(1-kx); c0 *= kx */
+        if (mask[s] == 2u || fbits_m(&rows[0]) != 0x3F800000u) { /* u: c3 += c0*xc*(1-kx); c0 *= kx */
             rows[3] += (1.0f - kx) * rows[0] * xc;
             rows[0] *= kx;
         }
-        if (fbits_m(&rows[5]) != 0x3F800000u) {               /* v: c3 += c1*yc*(1-ky); c1 *= ky */
+        if (mask[s] == 2u || fbits_m(&rows[5]) != 0x3F800000u) { /* v: c3 += c1*yc*(1-ky); c1 *= ky */
             rows[7] += (1.0f - ky) * rows[5] * yc;
             rows[5] *= ky;
         }
@@ -214,7 +240,21 @@ void GC_FAST zoom_scale_c(float *rows)
     if (fbits_m(&kx) == 0x3F800000u && fbits_m(&ky) == 0x3F800000u) return;
     xc = (float)((s32)b[1] + (s32)b[3]) * 0.5f;
     yc = (float)((s32)b[0] + (s32)b[2]) * 0.5f;
-    zoom_apply_mask_rows(rows, g_zoom_mask, xc, yc, kx, ky);
+    {
+        static const u8 boff[3] = { 0x08u, 0x28u, 0x34u };   /* stage 0/1/2 bitmap pointers in param_1 */
+        const u8 *p1 = (const u8 *)g_zoom_param1;
+        u8 m[4], lin[3];
+        u32 s;
+        for (s = 0u; s < 4u; s++) m[s] = g_zoom_mask[s];
+        for (s = 0u; s < 3u; s++) {
+            const u8 *bmp = 0;
+            lin[s] = 0u;
+            if (p1 && (s == 0u || p1[0x23])) bmp = (const u8 *)(*(const u32 *)(p1 + boff[s]));
+            if (bmp && (bmp[0x0E] & 0x10u)) lin[s] = 1u;
+        }
+        zoom_mark_linear_masks(m, rows, lin, (float)b[1], (float)b[0]);
+        zoom_apply_mask_rows(rows, m, xc, yc, kx, ky);
+    }
 }
 
 /* #55 Wave 1A: retired src/asm/48_alpha_test.asm and src/asm/50_zoom.asm trampolines.

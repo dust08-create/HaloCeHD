@@ -30,8 +30,20 @@ func TestSniperScopeLatchResetAtWindowBegin(t *testing.T) {
 	if !strings.Contains(pres, "mov     byte [g_sniper_scope_frame], 0") {
 		t.Fatal("present hook no longer clears g_sniper_scope_frame")
 	}
-	if n := strings.Count(core, "mov     byte [g_sniper_scope_frame], 1"); n != 2 {
-		t.Fatalf("expected exactly 2 latch sites (element + meter wrapper), got %d", n)
+	if n := strings.Count(core, "mov     byte [g_sniper_scope_frame], 1"); n != 1 {
+		t.Fatalf("expected exactly 1 latch store (sniper_scope_latch; sniper_scope_active latches via the same flag), got %d", n)
+	}
+	// the scope-active latch is single-sourced: element/meter wrappers go through the helpers
+	if n := strings.Count(core, "call    sniper_scope_latch"); n != 3 {
+		t.Fatalf("expected element wrapper, meter wrapper and sniper_scope_active to call sniper_scope_latch, got %d", n)
+	}
+	if !strings.Contains(core, "call    sniper_scope_active") {
+		t.Fatal("element 0 (range text labels) must follow sniper_scope_active")
+	}
+	for _, h := range []string{"\nsniper_scope_latch:", "\nsniper_scope_active:"} {
+		if !strings.Contains(core, h) {
+			t.Fatalf("%s missing", strings.TrimSpace(h))
+		}
 	}
 }
 
@@ -52,14 +64,13 @@ func TestSniperScopeHooksCoverOverlayPass(t *testing.T) {
 		"rel32\t0xDBEA0:0xE1830:element_wrapper",
 		"rel32\t0xDBF0F:0xE20A0:sniper_e20a0_wrapper",
 		"rel32\t0xDC012:0xE1A60:meter_wrapper",
-		"rel32\t0xDC09D:0xE16B0:sniper_e16b0_wrapper",
 		"rel32\t0xDC0F1:0xE1A60:meter_wrapper",
 	} {
 		if !strings.Contains(img, h) {
 			t.Errorf("image.tsv missing scope hook %q", h)
 		}
 	}
-	for _, bad := range []string{"0xDD2EB:", "0xDD52F:", "0xDD97C:"} {
+	for _, bad := range []string{"0xDD2EB:", "0xDD52F:", "0xDD97C:", "sniper_e16b0_wrapper", "0xDC09D:"} {
 		if strings.Contains(img, bad) {
 			t.Errorf("image.tsv wraps unit-hud 0xE20A0 call site %s (not the sniper scope)", bad)
 		}
@@ -71,21 +82,18 @@ func TestSniperScopeHooksCoverOverlayPass(t *testing.T) {
 		t.Fatal("meter_wrapper not found")
 	}
 	mw := core[mi:me]
-	for _, want := range []string{"cmp     dword [ebx + 0x60], 3", "mov     eax, [esp + 0x0C]", "movsx   eax, word [eax - 0x24]", "sub     eax, 6", "cmp     eax, 1", "jbe     .meter_slot"} {
+	for _, want := range []string{"cmp     dword [ebx + 0x60], 3", "mov     eax, [esp + 0x0C]", "movsx   eax, word [eax - 0x24]", "sub     eax, 6", "cmp     eax, 1", "ja      .meter_original"} {
 		if !strings.Contains(mw, want) {
 			t.Errorf("meter_wrapper lost slot-6/7 number gate: missing %q", want)
 		}
 	}
-	// the new wrappers must be latch-gated, balanced push/pop, reentrant-safe and tail-return
-	for _, name := range []string{"sniper_e20a0_wrapper", "sniper_e16b0_wrapper"} {
+	// the e20a0 wrapper must be latch-gated, balanced push/pop, reentrant-safe and tail-return
+	for _, name := range []string{"sniper_e20a0_wrapper"} {
 		i := strings.Index(core, "\n"+name+":")
 		if i < 0 {
 			t.Fatalf("%s missing", name)
 		}
 		body := core[i+1:]
-		if k := strings.Index(body, "\n; #35: hud_crosshair_overlays"); k > 0 && name == "sniper_e20a0_wrapper" {
-			body = body[:k]
-		}
 		if k := strings.Index(body, "\n; ===="); k > 0 {
 			body = body[:k]
 		}
@@ -102,9 +110,14 @@ func TestSniperScopeHooksCoverOverlayPass(t *testing.T) {
 			t.Errorf("%s viewport set/restore not paired", name)
 		}
 	}
-	for _, sym := range []string{"e16b0_return_addr:", "e16b0_return_value:", "g_sniper_dbg:"} {
+	for _, sym := range []string{"e20a0_return_addr:", "e20a0_return_value:", "g_sniper_scope_frame:"} {
 		if !strings.Contains(data, sym) {
 			t.Errorf("80_data.asm missing %s", sym)
+		}
+	}
+	for _, dead := range []string{"e16b0_return_addr", "e16b0_return_value", "g_sniper_dbg"} {
+		if strings.Contains(data, dead) || strings.Contains(core, dead) {
+			t.Errorf("dead scope diagnostic %s still present", dead)
 		}
 	}
 }

@@ -82,6 +82,36 @@ int main(void)
         check_near("unbound_v", rows[21], c0, 1e-7f);
     }
 
+    /* #35: linear scope masks (flag 0x10) have c0 = c1 = 1.0 exactly - they must still scale about the
+     * centre; the screen-sized dummy stage 0 (identity rows c3 = 0.5 + bounds origin) must not. */
+    {
+        const float xc = 640.0f, yc = 360.0f;
+        float rows[24];
+        u8 mask[4] = { 1u, 1u, 1u, 0u };
+        u8 lin[3] = { 1u, 1u, 0u };
+        for (i = 0u; i < 24u; i++) rows[i] = 0.0f;
+        /* stage 0: dummy identity (x0 = 0, y0 = 0 bounds origin); stage 1: real 400x300 linear mask
+         * centred on the bounds; stage 2: swizzled (lin == 0) so its 1.0 rows are the screen copy */
+        rows[0] = 1.0f; rows[3] = 0.5f; rows[5] = 1.0f; rows[7] = 0.5f;
+        rows[8] = 1.0f; rows[11] = 0.5f + (200.0f - xc); rows[13] = 1.0f; rows[15] = 0.5f + (150.0f - yc);
+        rows[16] = 1.0f; rows[19] = 0.5f; rows[21] = 1.0f; rows[23] = 0.5f;
+        zoom_mark_linear_masks(mask, rows, lin, 0.0f, 0.0f);
+        if (mask[0] != 1u || mask[1] != 2u || mask[2] != 1u) {
+            fprintf(stderr, "FAIL linear_mark: %u %u %u\n", mask[0], mask[1], mask[2]);
+            fails++;
+        }
+        zoom_apply_mask_rows(rows, mask, xc, yc, 2.0f / 3.0f, 2.0f / 3.0f);
+        check_near("dummy_u", rows[0], 1.0f, 1e-7f);
+        check_near("dummy_c3", rows[3], 0.5f, 1e-7f);
+        check_near("lin_u_scale", rows[8], 2.0f / 3.0f, 1e-6f);
+        check_near("lin_v_scale", rows[13], 2.0f / 3.0f, 1e-6f);
+        /* the mask centre pixel keeps its texel; the mask edge (200 px from centre) now sits at 133 px */
+        check_near("lin_center_u", rows[8] * xc + rows[11], 0.5f + 200.0f, 1e-3f);
+        check_near("lin_edge_u", rows[8] * (xc + 300.0f) + rows[11], 0.5f + 400.0f, 1e-3f);
+        check_near("lin_center_v", rows[13] * yc + rows[15], 0.5f + 150.0f, 1e-3f);
+        check_near("swz_screen_u", rows[16], 1.0f, 1e-7f);
+    }
+
     if (fails) return 1;
     puts("zoom_scale_test: PASS");
     return 0;

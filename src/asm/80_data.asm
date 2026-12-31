@@ -36,15 +36,10 @@ meter_saved_bounds_1:       dd 0
 meter_return_addr:          dd 0
 meter_return_value:         dd 0
 
-; Sniper e20a0 (inner ticks / distance+elevation numbers) wrapper state (#35)
+; Sniper e20a0 (scope meters) wrapper state (#35)
 e20a0_return_addr:          dd 0
 e20a0_return_value:         dd 0
-e16b0_return_addr:          dd 0
-e16b0_return_value:         dd 0
-g_sniper_scope_frame:        db 0, 0, 0, 0     ; #35: scope overlay drawn this frame (cleared in present_hook)
-; #35 hardware diagnostics (xbx peek): +0 reserved, +4 E1A60 tag3, +8 E1A60 slot6/7, +12 E20A0, +16 E16B0,
-; +20 E1A60 left stock while the scope was latched
-g_sniper_dbg:                dd 0, 0, 0, 0, 0, 0, 0, 0
+g_sniper_scope_frame:        db 0, 0, 0, 0     ; #35: scope overlay drawn this window (cleared per window and in present_hook)
 
 ; Loading screen saved state (v139)
 loading_wrapper_ret:        dd 0
@@ -142,6 +137,10 @@ viewport_full:
 
 ; --- Wrapper ---
 geom_conditional:
+    push    eax                           ; #35: publish param1 (the zoom/screen-effect struct) for
+    mov     eax, [esp + 8]                ; zoom_scale_c, which reads each mask stage's bitmap
+    mov     [OCC_g_zoom_param1], eax      ; flags (linear masks carry c0 == 1.0, not 1/size)
+    pop     eax
     cmp     byte [g_hd], 0                ; stock pass-through in non-HD modes
     jne     .hd
     test    dword [g_cur_ms], 0x3000      ; ... except with MSAA (stock 480P +
