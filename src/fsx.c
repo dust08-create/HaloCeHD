@@ -328,7 +328,7 @@ static u32 fz_is_tracked(const char *leaf, u32 nl)
 
 static u32 fz_is_temp(const char *leaf, u32 nl)
 {
-    return fz_sfx(leaf, nl, ".s~") || fz_sfx(leaf, nl, ".o~");
+    return fz_sfx(leaf, nl, ".s~") | fz_sfx(leaf, nl, ".o~");
 }
 
 static u32 fz_slot_for_leaf(const char *leaf)
@@ -348,8 +348,8 @@ static u32 fz_stem_eq(const char *a, const char *b)
     if (na != nb) return 0u;
     for (i = 0u; i < na; i++) {
         char ca = a[i], cb = b[i];
-        if (ca >= 'A' && ca <= 'Z') ca = (char)(ca | 0x20);
-        if (cb >= 'A' && cb <= 'Z') cb = (char)(cb | 0x20);
+        ca = (char)(ca + (char)((u8)((u8)(ca - 'A') < 26u) << 5));
+        cb = (char)(cb + (char)((u8)((u8)(cb - 'A') < 26u) << 5));
         if (ca != cb) return 0u;
     }
     return 1u;
