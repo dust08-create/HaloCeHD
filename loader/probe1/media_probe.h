@@ -38,5 +38,8 @@ int  media_validate_xdvdfs_pvd(const u8 *sec32, u32 sec32_len, u32 *out_root_sec
 void media_probe_classify(const char *path, int is_cdrom_dev,
                           const u8 *head4, const u8 *sec32, u32 sec32_len,
                           struct media_probe_res *out);
+/* Extracted-folder boot: rejects .cci on the folder path, then classifies exe_name (e.g. "default.xbe") + its first 4 bytes. */
+void media_probe_classify_folder(const char *folder, const char *exe_name, const u8 *head4,
+                                 struct media_probe_res *out);
 
 #endif

@@ -77,6 +77,23 @@ int main(void) {
     media_probe_classify("E:\\Games\\Halo\\halo.iso", 0, junk, pvd, sizeof(pvd), &r);
     eq("pvd_low_rsec", r.kind, MEDIA_ERR_INVALID);
 
+    /* 6. Folder-boot (main.c path): bare folder + GAME_NAME + magic; .cci folder rejected */
+    media_probe_classify_folder("E:\\Games\\Halo", "default.xbe", xbeh, &r);
+    eq("fb_ok", r.kind, MEDIA_FOLDER);
+    media_probe_classify_folder("\\Device\\Harddisk0\\Partition1\\Games\\Halo", "default.xbe", xbeh, &r);
+    eq("fb_hdd_ok", r.kind, MEDIA_FOLDER);
+    media_probe_classify_folder("E:\\Games\\Halo", "default.xbe", junk, &r);
+    eq("fb_bad_magic", r.kind, MEDIA_ERR_INVALID);
+    media_probe_classify_folder("E:\\Games\\Halo", "default.xbe", 0, &r);
+    eq("fb_no_magic", r.kind, MEDIA_ERR_INVALID);
+    media_probe_classify_folder("E:\\Games\\Halo", "default.xbe", ccim, &r);
+    eq("fb_ccim_magic", r.kind, MEDIA_ERR_CCI);
+    media_probe_classify_folder("E:\\Games\\halo.CCI", "default.xbe", xbeh, &r);
+    eq("fb_cci_path", r.kind, MEDIA_ERR_CCI);
+    /* the old main.c bug: bare folder to media_probe_classify must NOT be what folder boot relies on */
+    media_probe_classify("E:\\Games\\Halo", 0, xbeh, 0, 0, &r);
+    eq("bare_folder_not_xbe", r.kind, MEDIA_ERR_INVALID);
+
     if (fails) return 1;
     printf("OK launcher_media_probe\n");
     return 0;

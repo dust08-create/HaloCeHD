@@ -87,3 +87,11 @@ void media_probe_classify(const char *path, int is_cdrom_dev,
         return;
     }
 }
+
+void media_probe_classify_folder(const char *folder, const char *exe_name, const u8 *head4,
+                                 struct media_probe_res *out) {
+    media_probe_classify(folder, 0, 0, 0, 0, out); /* .cci suffix on the folder/path: MEDIA_ERR_CCI */
+    if (!out || out->kind == MEDIA_ERR_CCI)
+        return;
+    media_probe_classify(exe_name, 0, head4, 0, 0, out); /* .xbe suffix + XBEH (or CCIM) magic */
+}

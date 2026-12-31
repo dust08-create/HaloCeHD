@@ -318,7 +318,7 @@ void __attribute__((noreturn)) probe_main(void) {
             s_("CANNOT READ "); s_(GAME_NAME); s_(" STATUS "); h_(st, 8);
             refuse_ln();
         }
-        media_probe_classify(S.game, 0, got == 4 ? magic : 0, 0, 0, &mr);
+        media_probe_classify_folder(S.game, GAME_NAME, got == 4 ? magic : 0, &mr);
         if (mr.kind == MEDIA_ERR_CCI)
             refuse("CCI COMPRESSED ISO UNSUPPORTED");
         if (mr.kind != MEDIA_FOLDER)
