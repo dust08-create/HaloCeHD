@@ -96,7 +96,7 @@ struct mem_slot {
 };
 /* tools/xbx/cmd_floor_crush.go reads mem_sl[] raw off the console with these exact offsets (#1490) */
 _Static_assert(sizeof(struct mem_slot) == 40u && __builtin_offsetof(struct mem_slot, size) == 8u &&
-               __builtin_offsetof(struct mem_slot, min_b) == 12u && __builtin_offsetof(struct mem_slot, profile) == 32u,
+               __builtin_offsetof(struct mem_slot, min_b) == 12u && __builtin_offsetof(struct mem_slot, max_b) == 16u && __builtin_offsetof(struct mem_slot, profile) == 32u,
                "struct mem_slot layout is read by xbx floor-crush");
 struct mem_retire_ent {
     u32 base, size;
