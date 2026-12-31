@@ -44,8 +44,8 @@ type StreamField struct {
 
 // Width is the bytes of one element (a text field counts as one element of Size bytes).
 func (f StreamField) Width() int {
-	if w := map[int]int{xtU8: 1, xtU16: 2, xtU32: 4, xtS32: 4, xtF32: 4}[f.Type]; w > 0 {
-		return w
+	if f.Type >= xtU8 && f.Type <= xtF32 {
+		return [...]int{0, 1, 2, 4, 4, 4}[f.Type]
 	}
 	return f.Size
 }
@@ -59,12 +59,12 @@ func (f StreamField) Count() int {
 }
 
 func (f StreamField) TypeName() string {
-	n := map[int]string{xtU8: "u8", xtU16: "u16", xtU32: "u32", xtS32: "s32", xtF32: "f32"}[f.Type]
 	if f.Type == xtStr {
 		return xsp("text[%d]", f.Size)
 	}
-	if n == "" {
-		n = xsp("type%d", f.Type)
+	n := xsp("type%d", f.Type)
+	if f.Type >= xtU8 && f.Type <= xtF32 {
+		n = [...]string{"", "u8", "u16", "u32", "s32", "f32"}[f.Type]
 	}
 	if c := f.Count(); c > 1 {
 		return xsp("%s[%d]", n, c)
@@ -83,7 +83,10 @@ type StreamInfo struct {
 }
 
 func (s StreamInfo) KindName() string {
-	return map[int]string{xkSnap: "snapshot", xkRing: "ring", xkCtr: "counters"}[s.Kind]
+	if s.Kind >= xkSnap && s.Kind <= xkCtr {
+		return [...]string{"", "snapshot", "ring", "counters"}[s.Kind]
+	}
+	return ""
 }
 
 // Field finds a field by name.
@@ -109,8 +112,7 @@ func (s StreamInfo) Num(name string, rec xbs) (float64, bool) {
 	if !ok || f.Count() != 1 || f.Type == xtStr {
 		return 0, false
 	}
-	v := decodeElem(f.Type, s.fieldBytes(f, rec))
-	switch n := v.(type) {
+	switch n := decodeElem(f.Type, s.fieldBytes(f, rec)).(type) {
 	case uint64:
 		return float64(n), true
 	case int64:
@@ -122,16 +124,19 @@ func (s StreamInfo) Num(name string, rec xbs) (float64, bool) {
 }
 
 func decodeElem(typ int, b xbs) any {
-	switch {
-	case typ == xtU8 && len(b) >= 1:
+	if w := (StreamField{Type: typ}).Width(); len(b) < w || w == 0 {
+		return nil
+	}
+	switch typ {
+	case xtU8:
 		return uint64(b[0])
-	case typ == xtU16 && len(b) >= 2:
+	case xtU16:
 		return uint64(le16(b, 0))
-	case typ == xtU32 && len(b) >= 4:
+	case xtU32:
 		return uint64(le32(b, 0))
-	case typ == xtS32 && len(b) >= 4:
+	case xtS32:
 		return int64(int32(le32(b, 0)))
-	case typ == xtF32 && len(b) >= 4:
+	case xtF32:
 		return float64(math.Float32frombits(le32(b, 0)))
 	}
 	return nil
@@ -214,11 +219,15 @@ func (x *XL) StreamInfoAt(idx int, deadline xtm) (si StreamInfo, nstreams int, e
 			bail("sinfo of stream %q sent no fields from %d of %d", si.Name, first, nf)
 		}
 		for i, o := 0, sinfoHead; i < cnt; i++ {
-			if o+5 > len(p) || o+5+int(p[o+4]) > len(p) {
+			nl := 0
+			if o+5 <= len(p) {
+				nl = int(p[o+4])
+			}
+			if o+5 > len(p) || o+5+nl > len(p) {
 				bail("sinfo of stream %q is cut off in field %d", si.Name, first+i)
 			}
-			si.Fields = append(si.Fields, StreamField{string(p[o+5 : o+5+int(p[o+4])]), int(le16(p, o)), int(p[o+2]), int(p[o+3])})
-			o += 5 + int(p[o+4])
+			si.Fields = append(si.Fields, StreamField{string(p[o+5 : o+5+nl]), int(le16(p, o)), int(p[o+2]), int(p[o+3])})
+			o += 5 + nl
 		}
 		first += cnt
 	}
