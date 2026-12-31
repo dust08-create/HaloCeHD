@@ -90,12 +90,13 @@ static u32 lsky_saved_vsm[32];
 static struct gpu_ctx lsky_ctx;
 #endif
 
-static inline u32 late_sky_gate_eval(u8 enable, u8 sky_on, u16 is_mirror, u32 bink_handle)
+static inline u32 late_sky_gate_eval(u8 enable, u8 sky_on, u16 is_mirror, u32 bink_handle, u8 bsp1_en)
 {
     if (!enable) return 0u;
     if (!sky_on) return 0u;
     if (is_mirror != 0u) return 0u;
     if (bink_handle != 0u) return 0u;
+    if (!bsp1_en) return 0u;
     return 1u;
 }
 
@@ -307,15 +308,10 @@ static void late_sky_update_enclosed(void)
             sh_tag = *(const u8 *const *)(tag_arr + (sh_ref & 0xFFFFu) * 0x20u + 0x14u);
             if (!sh_tag) continue;
             sh_type = *(const s16 *)(sh_tag + 0x24u);
-            /* Accept opaque senv/soso (3/4) and non-alpha-tested alpha_blend sky shaders (5/6/7: sotr/schi/scex). */
-            if (sh_type == 3 || sh_type == 4) {
-                /* opaque */
-            } else if (sh_type >= 5 && sh_type <= 7) {
-                if ((*(const u16 *)(sh_tag + 0x28u) & 1u) != 0u) continue; /* skip alpha-tested cutouts */
-                if (*(const u16 *)(sh_tag + 0x2Au) != 0u) continue;        /* skip non-opaque/additive blends */
-            } else {
-                continue;
-            }
+            /* #1496: Only truly opaque shaders (3=senv, 4=soso) overwrite every pixel unconditionally.
+             * Transparent sky shaders (5=sotr, 6=schi, 7=scex) read destination color (additive/alpha-blend,
+             * e.g. a10 space starfield/nebula) and MUST NEVER mark the skybox enclosed (causes white blowout). */
+            if (sh_type != 3 && sh_type != 4) continue;
             prim   = (u32)*(const u16 *)(part + 0x44u);  /* Xbox modl: 0=trilist, 1=tristrip (src/seam_model.c:915) */
             ni     = *(const u32 *)(part + 0x48u);       /* triangle count */
             ib_hdr = *(const u32 *)(part + 0x50u);       /* 12 B index-buffer descriptor -> +4 = u16* indices */
@@ -465,7 +461,13 @@ void late_sky_on_wb(void)
 
 void late_sky_begin_early(void)
 {
-    if (late_sky_gate_eval(g_late_sky, LSKY_SKY_ON, LSKY_IS_MIRROR, LSKY_BINK_HANDLE)) {
+    if (late_sky_gate_eval(g_late_sky, LSKY_SKY_ON, LSKY_IS_MIRROR, LSKY_BINK_HANDLE,
+#ifdef H7_LATE_SKY_HOSTTEST
+                           1u
+#else
+                           *(volatile const u8 *)0x2D2B80u
+#endif
+                           )) {
 #ifndef H7_LATE_SKY_HOSTTEST
         late_sky_update_enclosed();
 #endif
