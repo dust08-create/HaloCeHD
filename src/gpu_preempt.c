@@ -268,23 +268,6 @@ static inline u32 gp_arm_vp_ok(u32 vx, u32 vy, u32 vw, u32 vh, u32 cw, u32 ch, u
 }
 /* GP_ARM_GUARD_END */
 
-/* GP_ZETA_GUARD_BEGIN (tools/hosttest/limit_zeta_1492_test.go compiles this block as is) */
-/* #1492: DMA_ZETA limit is 128 MiB (0x08000000) on 128 MB Xbox (Halo's 720p Z buffer lives at ~0x077EC000);
- * Z surface offset + pitch*height must stay inside 128 MiB, else the restored ZETA binding makes the next
- * 0x1D94 CLEAR_SURFACE raise NV_PGRAPH_NSOURCE_LIMIT_ZETA (0x20). */
-static inline u32 gp_zoff_ok(u32 zoff, u32 zpitch, u32 zh)
-{
-    u32 ext = zpitch * zh;
-    return (u32)(zoff < 0x08000000u) & (u32)(zh <= 0xFFFFu) & (u32)(ext <= 0x08000000u - zoff);
-}
-
-/* Last-pixel clip coordinate (CLEAR_SURFACE 0x1D98/0x1D9C); vw/vh == 0 yields an empty rect instead of 0xFFFF wrap. */
-static inline u32 gp_clip_last(u32 v0, u32 vlen)
-{
-    return (v0 + vlen - (u32)(vlen != 0u)) & 0xFFFFu;
-}
-/* GP_ZETA_GUARD_END */
-
 u32 gp_arm(u32 tag)
 {
     volatile u32 *dev = (volatile u32 *)PBJ_DEV;
@@ -349,7 +332,7 @@ u32 gp_arm(u32 tag)
             if (!cfmt || !zfmt) { GP_SF(7); return GP_SID_NONE; }
             cpitch = ((csz >> 24) + 1u) * 64u;
             zpitch = ((zsz >> 24) + 1u) * 64u;
-            if ((u32)(zpitch < 64u) | (u32)!gp_zoff_ok(zoff, zpitch, zh)) { GP_SF(8); return GP_SID_NONE; }
+            if (zpitch < 64u) { GP_SF(8); return GP_SID_NONE; }
             fs.clip_h     = (vw << 16) | (vx & 0xFFFFu);
             fs.clip_v     = (vh << 16) | (vy & 0xFFFFu);
             fs.surf_fmt   = 0x100u | zfmt | cfmt;
@@ -463,8 +446,8 @@ __attribute__((optimize("O2"))) u32 *gp_emit_epilogue(u32 *p, u32 sid)
     *p++ = fs->clip_h; *p++ = fs->clip_v; *p++ = fs->surf_fmt;
     *p++ = fs->surf_pitch; *p++ = fs->col_off; *p++ = fs->z_off;
     *p++ = 0x00081D98u;
-    *p++ = (gp_clip_last(vx, vw) << 16) | vx;
-    *p++ = (gp_clip_last(vy, vh) << 16) | vy;
+    *p++ = (((vx + vw - 1u) & 0xFFFFu) << 16) | vx;
+    *p++ = (((vy + vh - 1u) & 0xFFFFu) << 16) | vy;
     *p++ = 0x00100A20u; for (i = 0u; i < 4u; i++) *p++ = fs->vp_off[i];
     *p++ = 0x00100AF0u; for (i = 0u; i < 4u; i++) *p++ = fs->vp_scale[i];
     *p++ = 0x00080394u; *p++ = fs->clip_min; *p++ = fs->clip_max;
