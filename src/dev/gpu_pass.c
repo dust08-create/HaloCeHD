@@ -1,5 +1,5 @@
 /* gpu_pass.c - (6): the EMPTY PASS (debug builds only: #included by occ.c under TELEM), the
- * shared hardware gate of AA1 stage S and governor M1's lock test. All of the 007 plumbing on one frame path, with no
+ * shared hardware gate of AA1 stage S and M1's lock test. All of the 007 plumbing on one frame path, with no
  * visible effect: at gm_post (40_gpu_timing.asm, end of the 3D of every 3D window, before sun glow / HUD), when the
  * PC poke gpass_on != 0:
  *     gpu_ctx_save -> gspan_begin(GSPAN_G12(0)) -> SetRenderTarget(own 256x144 R5G6B5 + LIN_D16, permanent, gpu_surf.c)
@@ -11,7 +11,7 @@
  * gspan_us[0] (two frames later; gspan_valid bit 0, gspan_miss), passes run in gpass_n, failed target allocations in
  * gpass_nomem (the pass is then skipped).
  * Targets: dv_contig_alloc(2 x 72 KB, WC) on the first pass that runs, never freed (survives mode switches and map
- * loads by design, governor r1 §4.2); gpass_va = their VA (0 = not allocated yet).
+ * loads by design, r1 §4.2); gpass_va = their VA (0 = not allocated yet).
  * Release builds: none of this exists (the poke is telem-only;  "Empty pass"). */
 #define GP_W              256u
 #define GP_H              144u

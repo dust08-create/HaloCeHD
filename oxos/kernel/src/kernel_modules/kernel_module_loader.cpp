@@ -12,6 +12,13 @@ namespace xk::kernel_modules {
 
 const XK_KERNEL_MODULES *Modules;
 
+#if H720_BESPOKE
+#pragma code_seg(".xkb")
+void WriteKernelModulesCache() {}
+#pragma code_seg()
+bool LoadKernelModules() { return false; }
+void UnloadKernelModules() {}
+#else
 namespace {
 
 constexpr char CACHE_PATH[] = "\\Device\\Harddisk0\\Partition2\\OXOS\\cache\\oxos_kernel.cache";
@@ -138,5 +145,6 @@ void UnloadKernelModules() {
     ImageTable = nullptr;
     ImagePages = nullptr;
 }
+#endif // !H720_BESPOKE
 
 } // namespace xk::kernel_modules

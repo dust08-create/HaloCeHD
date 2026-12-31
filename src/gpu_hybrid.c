@@ -1,4 +1,4 @@
-/* gpu_hybrid.c - the hybrid: 480P WIDE / DYNAMIC resolution (the 3D view at internal resolution, HUD and menus at 720p) and the 480P ANA viewport map
+/* gpu_hybrid.c - the hybrid: 480P WIDE hybrid (the 3D view at internal resolution, HUD and menus at 720p) and the 480P ANA viewport map
  * (gpu module; #included by occ.c after gpu_resolve.c). Ported from 35_hybrid_480w.asm (#408, slice A3a of #55, D-arch-118; #409, A3b: the temp, the
  * render-to-temp and the upscale). Per frame, GPU work (D3D's AA-copy protocol, no clears, no waits):
  *   hybrid_alloc / hybrid_free   the pass-1 temp from the fb pool, after / before every mode switch (32_res_switch.asm; IR modes without MSAA; with
@@ -16,7 +16,7 @@
  * x * 640 / 854 (vp_halo, called from the asm stub at the SetViewport call 0x7E98D). hybrid_end (once per frame, from the present hook) puts the logical
  * state back. cine_overlay (CALL 0x11A3A0 @0x5D3CF, the letterbox bars and chapter title, no HUD) applies the UI state, or re-applies the scaled one.
  * Deleted with #409 (D-arch-122 / 128): hy_direct (the single-pass copy into the next front), the swizzled temp (g_hy_swz, the normalized texcoords), the
- * governor experiment switches g_hy_exp / g_hy_mark_at and the dead stats words g_hy_ran / g_hy_last.
+ * experiment switches g_hy_exp / g_hy_mark_at and the dead stats words g_hy_ran / g_hy_last.
  *
  * hy_at (the first asm_tab, D-arch-118, with no new asm label, D-arch-129): the asm stubs in 35_hybrid_480w.asm build on the stack, for the call, a table of
  * the asm data and code C cannot see (the resolution values, the mod's viewports, the AA present parameters and the scale, the addresses of res_compute /
@@ -37,7 +37,6 @@
 #define HYU_WIDE_MODE    2u                   /* 480P WIDE: the hybrid */
 #define HYU_720_MODE     3u                   /* the 720P hook variables the HUD is drawn with */
 #define HYU_ANA_UI_MODE  5u                   /* ANA UI state: 854x480 layout */
-#define HYU_DYN_MODE     6u                   /* dynamic resolution: the same path as 480P WIDE */
 #define HYU_1080F_MODE   7u                   /* #1189: 1080I FIELD (1920x540 -> 2x vertical TV stretch) */
 #define HYU_1080F_UI     8u                   /* #1189: 1080I FIELD UI state: 960x540 layout stretched 2x X */
 #define HYU_SPLIT_MAX    2                    /* single player window only: the local player count word is < 2 */
@@ -59,7 +58,6 @@ u32 g_hy_pitch;                               /* its pitch */
 u32 g_hy_active;                              /* the UI state is on this frame (hybrid_begin .. hybrid_end) */
 u32 g_hy_surf[6];                             /* the temp's D3DSurface header */
 u32 g_vp_on;                                  /* ANA: Halo viewports are mapped x * g_vp_num / g_vp_den */
-float g_hy_ou, g_hy_ov, g_hy_k;               /* hy_upscale's pass 2 correction: the u / v offset (dynamic resolution) and the scale about the centre */
 u32 g_rtt_count;                              /* render-to-temp frames since boot (telemetry) */
 #ifdef TELEM
 u8  g_hy_rtt = 1;                             /* render the 3D directly into the temp (PC poke; default on) */
@@ -161,7 +159,7 @@ static void hybrid_hud_720(void)
     hy_enter();
 }
 
-/* ---- the pass-1 temp (the fb pool; 480P WIDE / DYN without MSAA: with MSAA the resolve surface serves, no extra 1.6 MB and no extra copy) ---- */
+/* ---- the pass-1 temp (the fb pool; 480P WIDE without MSAA: with MSAA the resolve surface serves, no extra 1.6 MB and no extra copy) ---- */
 
 /* After every res_switch and on a Halo-side mode change (the stub passes g_ir, g_res_W, g_res_H). The temp keeps the front surface's pitch (a valid NV2A tile pitch:
  * 0x1400 at 720p), not W * 4: the stretch from a linear temp of another pitch cost 5.1 ms (hardware), pass 1 2.3 ms at 832x468. */
@@ -200,7 +198,7 @@ void hy_rtt_begin(void)
     u32 w = (u32)g_res_W, h = (u32)g_res_H, mode = g_res_cur;
     volatile u32 *d;
     if (!g_hy_rtt || g_rtt_on || !g_ir || !g_hy_va || g_resolve_va) return;   /* no MSAA: the AA path resolves into its own surface */
-    if (mode != HYU_DYN_MODE && mode != HYU_WIDE_MODE) return;
+    if (mode != HYU_WIDE_MODE) return;
     if (fc_players(0) >= HYU_SPLIT_MAX) return;   /* single player window only */
     if (w == (u32)g_res_physW && h == (u32)g_res_physH) return;   /* at the max size: no upscale, render normally */
     if (hy_zoomed()) return;                  /* scope convolution reads the back buffer: no render-to-temp this frame (the two-pass path) */
@@ -235,26 +233,17 @@ static void hy_rtt_end(void)
  * protocol: SaveState, AA-copy setup, StartPush, one quad, RestoreState per pass; VSK_KEEP / VSK_FIX once around both (pass 1's restore leaves D3D's shader,
  * its program shadow, Halo's word and the hw 0-1 shadow as pass 2's save finds them). */
 
-/* Dynamic resolution only (fixed modes unchanged): the measured sub-pixel error of the upscale (dyn sweep shots, ECC on the 3D scene vs native 720): content
- * offset d = A + B s output px, s = phys / logical. 1x: A -0.5 B 0 (both axes). Multisample (1021 / 1022): x A +0.30 B -1.0, y A +0.17 B -1.0. Correction in
- * source texels: u += A (W / physW) + B. Table: Ax, Bx, Ay, By. Then the uniform scale residual per level H = 720 - 36 i (average of 6 x / y fits, identical in
- * x / y and in every AA mode, measured on the dyn7 sweeps): k = 1 + table[i]. */
-static const float hy_dc_1x[4] = { -0.5f, 0.0f, -0.5f, 0.0f };
-static const float hy_dc_ms[4] = { -0.35f, -0.35f, -0.48f, -0.35f };   /* from UNZOOMED sweeps (zoom path fixed in msaa_resolve) */
-static const float hy_dc_scale[11] = { 0.0f, -0.000645f, 0.000261f, 0.001517f, -0.001259f, 0.000068f, 0.001417f, -0.001994f, -0.000305f, 0.001075f, 0.000004f };
-#define HY_DC_SSO 0.53125f                    /* the 3D itself lands +0.53125 internal px off at W 640 / 960 and H 360 (D3D's screen-space offset; every AA mode) */
-
 u32 hy_upscale(void)
 {
     u32 *tmp, *dst, src, ms = g_pp[4], aa = ms & 0x3000u, filter, q, e, i;
-    s32 fx = 1, fy = 1, w = g_res_W, h = g_res_H, size_save, sz, cu = w >> 1, cv = h >> 1, rect[4];
+    s32 fx = 1, fy = 1, w = g_res_W, h = g_res_H, size_save, sz, rect[4];
     float tsx, tsy, psx = 1.0f, psy = 1.0f, bbx = g_bbscale_x, bby = g_bbscale_y, *f;
     u32 pass;                                 /* this frame's HUD goes into the 1x composite S (the old aa1x_use: S exists, with MSAA, and the temp is the resolve surface) */
-    if (w == g_res_physW && h == g_res_physH) return 1;   /* dynamic res at max = no scaling */
+    if (w == g_res_physW && h == g_res_physH) return 1;   /* at the max size = no scaling */
     tmp = g_resolve_va ? g_resolve_surf : g_hy_surf;   /* temp = the resolve surface under MSAA */
     if (!g_resolve_va && !g_hy_va) return 0;
-    /* the temp's Size = the CURRENT W x H for the pass (pitch kept): D3D's copy covers the whole target surface, not just the rect (hardware: pass 1 into a
-     * 1280x720 temp at H 468 = 10.1 ms, into a 832x468-sized one 2.4 ms; the MSAA resolve temp the same). Restored after pass 2 (the resolve surface is used full-size). */
+    /* the temp's Size = the CURRENT W x H for the pass (pitch kept): D3D's copy covers the whole target surface, not just the rect.
+     * Restored after pass 2 (the resolve surface is used full-size). */
     sz = size_save = (s32)tmp[4];
     if (sz) tmp[4] = ((u32)sz & 0xFF000000u) | ((u32)(h - 1) << 12) | (u32)(w - 1);   /* (Size 0 = swizzled: dims fixed by Format) */
     rect[0] = rect[1] = 0; rect[2] = w; rect[3] = h;   /* pass 1 region = the logical 3D view */
@@ -271,17 +260,6 @@ u32 hy_upscale(void)
     } else if (ms & 0x1000u) {
         psx = 1.0f / (float)fx;
         psy = 1.0f / (float)fy;
-    }
-    g_hy_ou = g_hy_ov = 0.0f;
-    g_hy_k = 1.0f;
-    if (g_res_cur == HYU_DYN_MODE) {
-        const float *c = (!pass && (ms & 0x1000u)) ? hy_dc_ms : hy_dc_1x;   /* the 1x composite = the 1x chain */
-        u32 d = (u32)(720 - h), lv = d / 36u;
-        g_hy_ou = c[0] * bbx + c[1];
-        g_hy_ov = c[2] * bby + c[3];
-        if (w == 640 || w == 960) g_hy_ou += HY_DC_SSO;
-        if (h == 360) g_hy_ov += HY_DC_SSO;
-        if (h < 720 && d % 36u == 0 && lv <= 10u) g_hy_k = 1.0f + hy_dc_scale[lv];
     }
     gown_begin(GOR_HYUP);                     /* one gpu_own.c region (both passes; hy_gmark's report is inside it, in hybrid_begin) */
     gpu_vs_keep(&g_vsk);
@@ -306,8 +284,8 @@ u32 hy_upscale(void)
         for (i = RS_QUAD_UV0; i < RS_QUAD_UV0 + 12u; i += 4u) {
             f[i] *= psx;
             f[i + 1] *= psy;
-            f[i + 2] = (f[i + 2] * tsx + g_hy_ou - (float)cu) * g_hy_k + (float)cu;   /* scale k about the centre */
-            f[i + 3] = (f[i + 3] * tsy + g_hy_ov - (float)cv) * g_hy_k + (float)cv;
+            f[i + 2] *= tsx;
+            f[i + 3] *= tsy;
         }
     }
     GC_D(STK_DEV_PUT) = e;
@@ -334,7 +312,7 @@ void hybrid_begin(void)
     if (g_hy_active) return;
     if (fc_players(0) >= HYU_SPLIT_MAX) return;   /* single player window only */
     if (mode == HYU_ANA_MODE || mode == HYU_1080F_MODE || mode == 4u) { hybrid_hud_720(); return; }
-    if (mode != HYU_DYN_MODE && mode != HYU_WIDE_MODE) return;
+    if (mode != HYU_WIDE_MODE) return;
     if (!g_ir) return;
     if (g_gm_ctx) hy_gmark_c(g_gm_ctx, 0u);   /* GPU time of the upscale (two report slots) */
     ok = hy_upscale();
@@ -350,13 +328,6 @@ void hybrid_begin(void)
         volatile u16 *p = hy_pair(i);
         hy_scale_short(p, yn, yd);
         hy_scale_short(p + 1, xn, xd);
-    }
-    if (mode == HYU_DYN_MODE) {               /* title-safe rect straight from the physical size */
-        volatile u16 *s = (volatile u16 *)HYU_SAFE;
-        s[0] = (u16)((u32)g_res_physH * 3u / 40u);        /* y0 */
-        s[1] = (u16)((u32)g_res_physW * 3u / 40u);        /* x0 */
-        s[2] = (u16)((u32)g_res_physH * 37u / 40u);       /* y1 */
-        s[3] = (u16)((u32)g_res_physW * 37u / 40u);       /* x1 */
     }
     res_compute(HYU_720_MODE);                /* 720P hook variables (before the snapshot below and the viewport: it rewrites both) */
     g_resolve_push = 0;                       /* the resolve surface serves as the temp */

@@ -118,9 +118,9 @@ func TestRelint(t *testing.T) {
 
 func TestOwners(t *testing.T) {
 	t.Parallel()
-	mods := `{"gpu": ["src/gpu_*.c", "src/asm/3*.asm"], "gov": ["src/gov.c", "src/asm/*.asm"], "dev": ["src/dev/*"]}`
-	fs := judgeOwners([]string{"src/gpu_a.c", "src/gov.c", "src/orphan.c", "src/asm/30_x.asm", "src/dev/deep/x.c"}, mods, "gpu = [\"a\"]\ngov = [\n  \"b\", # c\n]\n")
-	fatalIf(t, fileNames(fs) != "src/orphan.c src/asm/30_x.asm" || !strings.Contains(fs[1].Msg, "2 module owners (gpu, gov)"), "%+v", fs)
+	mods := `{"gpu": ["src/gpu_*.c", "src/asm/3*.asm"], "frame": ["src/frame.c", "src/asm/*.asm"], "dev": ["src/dev/*"]}`
+	fs := judgeOwners([]string{"src/gpu_a.c", "src/frame.c", "src/orphan.c", "src/asm/30_x.asm", "src/dev/deep/x.c"}, mods, "gpu = [\"a\"]\nframe = [\n  \"b\", # c\n]\n")
+	fatalIf(t, fileNames(fs) != "src/orphan.c src/asm/30_x.asm" || !strings.Contains(fs[1].Msg, "2 module owners (gpu, frame)"), "%+v", fs)
 	if fs := judgeOwners(nil, mods, "ghost = []\n"); len(fs) != 1 || !strings.Contains(fs[0].Msg, "module ghost") {
 		t.Fatalf("%+v", fs)
 	}
@@ -155,9 +155,8 @@ func TestBackboneSync(t *testing.T) {
 		{"src/kio.h", "docs/modules/backbone.md"},               // backbone doc syncs any backbone header
 		{"src/fctx.h", "docs/modules/frame.md"},                 // owning module doc syncs its header
 		{"src/seam.h"},                                          // non-backbone header
-		{"src/gov.c"},                                           // not a header
+		{"src/frame.c"},                                         // not a header
 		{"docs/modules/entries.toml", "docs/modules/memory.md"}, // a backbone module doc syncs metadata
-		{"docs/modules/knobs.tsv", "docs/modules/backbone.md"},
 		{}, // full-tree mode: no changes, no findings
 	} {
 		errIf(t, len(judgeBackbone(ch(paths...), mods)) != 0, "%v must pass", paths)
@@ -167,7 +166,6 @@ func TestBackboneSync(t *testing.T) {
 		{"src/dev/crash_rec.h"},                // recovery header under src/dev/
 		{"src/hal/x.h"},                        // hal header under src/hal/
 		{"docs/modules/modules.json"},          // contract metadata without a doc
-		{"docs/modules/knobs.tsv"},
 	} {
 		errIf(t, len(judgeBackbone(ch(paths...), mods)) != 1, "%v must fail", paths)
 	}
@@ -181,7 +179,7 @@ func TestStaticSelection(t *testing.T) {
 		"stack":  {"src/asm/a.asm", "src/dev/x.inc", stackBaseline},
 		"meter":  {"src/a.c", "src/stock/b.h", "tools/h7/data/meter_exceptions.tsv", "src/asm/x.asm"},
 		"relint": {"re/names.tsv", "src/stock/stock.h"},
-		"owners": {"src/a.c", "docs/modules/modules.json", "docs/modules/entries.toml", "docs/modules/knobs.tsv"},
+		"owners": {"src/a.c", "docs/modules/modules.json", "docs/modules/entries.toml"},
 	}
 	for id, paths := range want {
 		for _, p := range paths {

@@ -1,7 +1,7 @@
 /* camo.c - the active-camo test switch (issue #51, D-proc-75). TELEM builds only (dev): #included by occ.c
  * after telem.c; release and playtest have none of it.
  *
- * BACK + L3 (41_clear.asm popts_hotkey, any pad) or a PC poke cm_req = 1 asks for a toggle; cm_frame runs once per Present
+ * BACK + L3 (41_clear.asm ab_hotkey, any pad) or a PC poke cm_req = 1 asks for a toggle; cm_frame runs once per Present
  * (31_present_pacing.asm present_hook, after D3D Present) and applies it:
  *   off -> on   Halo's own hs cheat_active_camouflage body 0x109A80 (first player with a unit 0x1099A0 -> [unit+0x32C] = 1.0,
  *               [unit+0x1B4] |= 0x10). Writing those two fields from here does NOT give camo (Halo never draws it and the

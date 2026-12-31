@@ -342,6 +342,20 @@ XBAPI NTSTATUS NTAPI KeDelayExecutionThread(KPROCESSOR_MODE WaitMode, BOOLEAN Al
     }
 }
 
+NTSTATUS WaitForObject(PVOID Object) {
+    return KeWaitForSingleObject(Object, Executive, KernelMode, FALSE, nullptr);
+}
+
+void SignalEvent(PKEVENT Event) {
+    KeSetEvent(Event, 0, FALSE);
+}
+
+void SleepMilliseconds(ULONG Milliseconds) {
+    LARGE_INTEGER interval;
+    interval.QuadPart = -10000LL * Milliseconds;
+    KeDelayExecutionThread(KernelMode, FALSE, &interval);
+}
+
 // --- Queue removal (a wait with queue concurrency control)
 
 XBAPI PLIST_ENTRY NTAPI KeRemoveQueue(PKQUEUE Queue, KPROCESSOR_MODE WaitMode, PLARGE_INTEGER Timeout) {

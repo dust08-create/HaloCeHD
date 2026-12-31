@@ -17,13 +17,13 @@ Files: `src/dev/ea_skin.c`, `src/seam.c`, `src/seam_ctr.c`, `src/seam_hyb.c`, `s
 ## Does NOT own
 
 The culler owns visibility verdicts; GPU owns D3D state restoration; memory owns the separate offscreen block.
-Governor levels select eligible reductions but do not redefine AA eligibility (`sb_obj`, `sc_bcls`).
+AA eligibility is defined by `sb_obj` and `sc_bcls`.
 
 ## Entry points and who calls them
 
 `gm_post` calls `fa_s_seam`, which calls `seam_post`; `seam_bsp_loaded`, `se_bulk`, `se_bdone` manage BSP input/build completion.
 `seam_rec_part` and `seam_rec_fp` record model and first-person parts; `se_model_begin` and `sem_draw` manage their edge work.
-`seam_hyb_path` exposes the execution-path choice to `gov.c`; `sc_post` builds the contrast input (`seam_ctr.c`).
+`seam_hyb_path` exposes the execution-path choice; `sc_post` builds the contrast input (`seam_ctr.c`).
 
 ## Budgets
 
@@ -42,7 +42,7 @@ Per-frame GPU work is scene-dependent; the comparison table below preserves the 
 - D-geaa-5b: test each proposed edge source and maintain one quality, CPU/GPU time and memory comparison matrix. [no check yet]
 - D-geaa-6: retain load-time reservation, table caching, streaming and LRU eviction for operation within 64 MB. [no check yet]
 - D-arch-64 / D-arch-63: the model cache `.smm` is `Z:\h720\seam\<map>.smm` (it was `D:\aa`), under the one shared Z: budget of the filesystem module with the free-space floor; the loaded map's file is pinned (never evicted, no 6 MiB `.smm` cap). A release build writes nothing to D: but the screenshots and the ini. [no check yet]
-- D-arch-65: the model cache is a best-effort disk-backed LRU before the deadline; GEAA asks the memory manager and the governor for memory only and does not know the 64 / 128 MB distinction. [no check yet]
+- D-arch-65: the model cache is a best-effort disk-backed LRU before the deadline; GEAA asks the memory manager for memory only and does not know the 64 / 128 MB distinction. [no check yet]
 - D-geaa-7: target edge data in the visibility frame or at most one frame later; report provisional cache waits and evictions without failing WIP acceptance. [no check yet]
 
 ## Design

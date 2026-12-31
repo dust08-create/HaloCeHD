@@ -77,24 +77,30 @@ static void tf_stage(u32 s, u32 tex, u32 filt)
 
 /* TEXTURE FILTER (#1124/#1286/#1353/#1374): D3D deferred texture-stage states (0x18F180 + stage * 0x80,
  * verified re asm 0x1862B0: MAGFILTER 13, MINFILTER 14, MIPFILTER 15, MIPMAPLODBIAS 16, MAXANISOTROPY 18).
- * Supports both manual (ANISO x TEX FILTER) and governor-driven 7-rung ADAPTIVE QUALITY on stage 0 only
- * for swizzled 2D non-cube mipmapped (>1 mip) textures. Swapped in only around flush and restored after.
+ * Applies manual ANISO (OFF/2X/4X/8X) on stage 0 for swizzled 2D non-cube mipmapped (>1 mip) textures.
+ * Swapped in only around flush and restored after.
  * Integer only (general-regs-only): asm hooks save no XMM state. */
 #include "texfilter_modes.h"
 #ifndef H7_TFL_HOSTTEST
 #define TFL_GRO           __attribute__((target("general-regs-only"), optimize("Os")))
 #define TFL_REG           __attribute__((regparm(2)))
+#define TFL_STD           GC_STD
 #define TFL_TSS(s)        ((volatile u32 *)(0x18F180u + (s) * 0x80u))
 #define TFL_DEVTEX(s)     (*(volatile const u32 *)((u32)(GC_DEV) + 0xBA0u + (s) * 4u))
 #define TFL_DIRTY         (*(u32 *)((u32)(GC_DEV) + 8u))
 #define TFL_DEV_LODBIAS   (*(volatile u32 *)((u32)(GC_DEV) + 0x50Cu)) /* re 0x1863c5: fadd [edx+0x50c] */
 #define TFL_ATEST_ON()    (GC_RS[TF_RS_ATEST] != 0u)
+#define TFL_WATER_DRAW(g) ((void (GC_STD *)(void *))0x00064F90u)(g)
 typedef u32 tfl_ptr_t;
 #else
 #define TFL_GRO
 #define TFL_REG
+#define TFL_STD
 #ifndef TFL_ATEST_ON
 #define TFL_ATEST_ON()    (0u)
+#endif
+#ifndef TFL_WATER_DRAW
+#define TFL_WATER_DRAW(g) ((void)(g))
 #endif
 #endif
 extern u32 g_res_cur;                                         /* #1393: 0..8 mode index (DynRes 6 != Field 7/8) */
@@ -118,7 +124,7 @@ static inline u8 tfl_mode_active(u32 a, u32 tier)
     return (u8)any;
 }
 
-/* Sync g_tfl_cur / g_tfl_eff from governor GL_TFILT rung 0..5 (also covers manual 1X..8X via rungs 3..0). */
+/* Sync g_tfl_cur / g_tfl_eff from manual ANISO rung 0..3 (1X..8X via rungs 3..0). */
 void tfl_sync_rung(u8 rung)
 {
     if (rung >= TFL_RUNG_COUNT) rung = TFL_RUNG_STOCK;
@@ -127,8 +133,15 @@ void tfl_sync_rung(u8 rung)
     g_tfl_need_settex = (u8)((g_tfl_cur.s0 > 1u) | (g_tfl_s1_delta[tfl_res_bucket(g_res_cur)][g_tfl_cur.bias_idx] != 0u));
 }
 
+/* Calibrated texture-filtering cost factor (Q8) for pf.c PQ_TFILT_GPU readout. */
+u32 tfl_cur_q8(void)
+{
+    static const u8 an_q8[5] = { 36u, 36u, 58u, 88u, 124u };
+    return (((u32)an_q8[g_tfl_cur.s0] + (u32)an_q8[g_tfl_cur.s1]) >> 1) + (g_tfl_cur.tri ? 18u : 0u);
+}
+
 #ifdef H7_TFL_HOSTTEST
-/* Hosttest alias matching gov.c's manual set_aniso (0..3 -> rungs 3..0) mapping. */
+/* Hosttest alias matching pf.c's manual set_aniso (0..3 -> rungs 3..0) mapping. */
 static inline void tfl_sync_manual(u8 aniso_idx)
 {
     tfl_sync_rung((u8)(3u - (aniso_idx & 3u)));
@@ -172,7 +185,7 @@ TFL_GRO TFL_REG void tfl_flush(u32 mode)
         if (d[14] == 2u) {                                    /* bilinear minification only; never touch MAGFILTER (13) */
             {
                 u32 rb = (u32)tfl_res_bucket(g_res_cur);
-                u32 tier = (u32)(g_tfl_cur.bias_idx & 3u);
+                u32 tier = (u32)(g_tfl_cur.bias_idx & 1u);
                 u32 atest = (u32)(TFL_ATEST_ON() != 0u);
                 u32 bits = g_tfl_bias[rb][atest][tier];
                 a = (u32)g_tfl_cur.s0;
@@ -212,6 +225,27 @@ TFL_GRO TFL_REG void tfl_settex(tfl_ptr_t tex, u32 stage)
     } else if (st == 1u) {
         u8 el = (u8)tfl_eligible(tex);
         if (el != tfl_elig1) { tfl_elig1 = el; TFL_DIRTY |= 0x10u; }
+    }
+}
+
+/* #1449: Pin shader_transparent_water (0x64F90, sole caller 0x66510 @0x68266) at stock filtering
+ * & 0.0f global LOD bias across all manual AF modes and display modes. water_draw runs up to 4
+ * textured passes (0x64A20 RT6 ripple gen on Stages 0..3, base alpha/color on Stage 0, and
+ * reflection+ripple using 4-mip swizzled RT6 on Stage 0 + reflection cubemap on Stage 3 with
+ * shader+0xE0 Stage-0 MIPMAPLODBIAS). Clearing g_tfl_eff and dirtying TFL_DIRTY bit 0x10 on entry
+ * flushes clean stock NV2A registers (preventing prior-draw AF/+bias leakage), and restoring
+ * g_tfl_eff + dirtying bit 0x10 on exit re-arms manual AF for the next non-water draw. Zero RAM. */
+TFL_GRO void TFL_STD tfl_water_draw(void *group)
+{
+    u8 saved = g_tfl_eff;
+    if (saved) {
+        g_tfl_eff = 0u;
+        TFL_DIRTY |= 0x10u;
+    }
+    TFL_WATER_DRAW(group);
+    if (saved) {
+        g_tfl_eff = saved;
+        TFL_DIRTY |= 0x10u;
     }
 }
 

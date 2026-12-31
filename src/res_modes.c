@@ -53,7 +53,7 @@ typedef uintptr_t rm_uptr;
 
 /* Mode table (10 dwords per row):
  *   physW, physH, present_flags, hd, effective, logW, logH, ir, capbit, ana
- * Row 6 (DYNAMIC) logW/logH are updated live by dyn_res.c. */
+ * Row 6 is reserved (720P fallback; keeps 1080I FIELD at canonical index 7 and 1080F UI at 8). */
 u32 res_modes[9 * RM_MODE_DWORDS] = {
      640u,  480u, 0x41u, 0u, 0u,  640u,  480u, 0u, 0x80000u, 0u, /* 0 480P (stock) */
      640u,  480u, 0x51u, 1u, 1u,  640u,  480u, 0u, 0x80000u, 1u, /* 1 480P ANA (anamorphic 16:9) */
@@ -61,7 +61,7 @@ u32 res_modes[9 * RM_MODE_DWORDS] = {
     1280u,  720u, 0x51u, 1u, 3u, 1280u,  720u, 0u, 0x20000u, 0u, /* 3 720P */
     1920u, 1080u, 0x31u, 1u, 4u, 1920u, 1080u, 0u, 0x40000u, 0u, /* 4 1080I */
      640u,  480u, 0x51u, 1u, 1u,  854u,  480u, 0u, 0x80000u, 0u, /* 5 ANA UI state (internal) */
-    1280u,  720u, 0x51u, 1u, 6u, 1280u,  720u, 1u, 0x20000u, 0u, /* 6 DYNAMIC */
+    1280u,  720u, 0x51u, 1u, 3u, 1280u,  720u, 0u, 0x20000u, 0u, /* 6 reserved (720P) */
     1920u,  540u, 0x31u, 1u, 7u, 1920u,  540u, 0u, 0x40000u, 2u, /* 7 1080I FIELD (#1189) */
     1920u,  540u, 0x31u, 1u, 7u,  960u,  540u, 0u, 0x40000u, 0u, /* 8 1080F UI state (internal) */
 };
@@ -531,7 +531,6 @@ RM_NO_SSE void res_request_for_map(void) {
         res_idx = RES_BOOT_MODE;
     }
     eff = res_modes[res_idx * RM_MODE_DWORDS + 4u];
-    eff = dyn_request_c(eff);
     caps = ((u32 (__attribute__((stdcall)) *)(void))0x189F80u)(); /* D3D_GETDISPCAPS */
     g_res_caps = caps;
     if ((caps & 0xFFu) == 4u) {
@@ -561,7 +560,7 @@ RM_NO_SSE u32 __attribute__((stdcall)) aa_copy_hook(u32 push, u32 sx, u32 sy, co
     return ret;
 }
 
-/* #1189: q_check_view_frustum_culling (0x05C03A) portal X-aspect hook — multiply (H/W)/tan_y by g_ana_k. */
+/* #1189: q_check_view_frustum_culling (0x05C03A) portal X-aspect hook â€” multiply (H/W)/tan_y by g_ana_k. */
 __asm__(".text\n"
         ".globl ana_portal_rect_hook\n"
         "ana_portal_rect_hook:\n"

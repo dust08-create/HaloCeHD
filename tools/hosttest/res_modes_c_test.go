@@ -121,19 +121,12 @@ int main(void) {
     res_compute(4u);
     if (g_res_msidx != RM_SEAM_IDX || g_res_ms != 0u || g_seam_on != 1u || g_seam_menu != 1u) return 44;
 
-    /* 6. Mode 6: DYN (stepped to 832x468 inside 1280x720) */
+    /* 6. Mode 6: reserved (#1470 retired DYNAMIC resolution): 720P fallback, no internal-resolution scaling */
     g_req_msaa = 0u;
-    res_modes[6u * RM_MODE_DWORDS + 5u] = 832u;
-    res_modes[6u * RM_MODE_DWORDS + 6u] = 468u;
     res_compute(6u);
-    if (g_res_physW != 1280 || g_res_physH != 720 || g_res_W != 832 || g_res_H != 468) return 50;
-    if (g_ir != 1u || !feq(g_bbscale_x, 832.0f / 1280.0f) || !feq(g_bbscale_y, 468.0f / 720.0f)) return 51;
+    if (g_res_physW != 1280 || g_res_physH != 720 || g_res_W != 1280 || g_res_H != 720) return 50;
+    if (g_ir != 0u || !feq(g_bbscale_x, 1.0f) || !feq(g_bbscale_y, 1.0f)) return 51;
     if (viewport_sniper[3] != 480u || viewport_sniper_numbers[3] != 480u) return 52;
-    /* When g_ir_flip == 0 and ms == 0 in IR mode, falls back to 0x2011 */
-    g_ir_flip = 0u;
-    res_compute(6u);
-    if (g_res_ms != 0x2011u) return 53;
-    g_ir_flip = 1u;
 
     /* 7. Mode 7: 1080I FIELD (#1189: 1920x540, ana=2 -> 2.0f, D3D AA clamped, SEAM preserved) */
     g_req_msaa = 1u;

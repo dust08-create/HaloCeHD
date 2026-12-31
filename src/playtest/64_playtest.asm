@@ -18,7 +18,7 @@
 ;   reported), every write checked (bytes written, short write = disk full flagged); then state.txt
 ;   is rewritten with the results and "BUG SNAPSHOT NNNN SAVED" (or "WRITE FAILED") shows for 2 s.
 ; Per-frame cost while idle: pt_tick (2 instructions), pt_overlay_flags (~12), the loading flag
-; copy (3), pt_frame in gov_frame (C, 3 stores). No file I/O unless something happens.
+; copy (3), pt_frame in pf_frame_tick (C, 3 stores). No file I/O unless something happens.
 ; ============================================================================
 PT_CHUNK        equ 0x10000               ; core.bin copy: bytes per frame
 PT_REGION       equ 0x8000                ; text buffer: the snapshot's state.txt
@@ -333,10 +333,6 @@ pt_put_settings:                          ; mod menu settings, as the ini (key=l
     mov     al, '='
     stosb
     movzx   eax, word [g_shot_custom]
-    call    put_dec_a
-    mov     esi, s_pt_pdis
-    call    str_copy
-    movzx   eax, byte [g_popts_dis]
     call    put_dec_a
     call    crlf
     pop     ebx
@@ -817,7 +813,6 @@ s_pt_core:      db 'core.bin', 0
 s_core_src:     db '\??\D:\core\core.bin', 0
 s_pt_head:      db 'HALO HD STATE (', BUILD_TAG, ')', 13, 10, 0
 s_pt_settings:  db 'settings: ', 0
-s_pt_pdis:      db ' perf_disable=', 0
 s_pt_snap:      db 'snapshot ', 0
 s_pt_shotok:    db ': screen.bmp capture=', 0                     ; 0 none, 1 direct, 2 GPU copy
 s_core_copied:  db 'core.bin: copied ', 0

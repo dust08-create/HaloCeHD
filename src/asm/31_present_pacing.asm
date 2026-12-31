@@ -1,7 +1,7 @@
 ; PRESENT PACING: the C side (#55)
 ; The logic is src/present_pacing.c (frame module): the overlay CPU bracket, the debug-overlay draw decision,
 ; late_upscale, vsync_apply, the vblank stamp, the Present post-flip pieces and the interpolation wrap bodies
-; (option bytes, governor meter, pool allocation). This file keeps the hook entry points the patch table names,
+; (option bytes, PQ_IP profiler meter, pool allocation). This file keeps the hook entry points the patch table names,
 ; the exact call order around D3D_PRESENT, the stdcall stack dances, occ_xsave / occ_xrest around the SSE
 ; interpolation bodies, the CR0.WP code patch of the AA flip argument, and the `equ` aliases for the C-owned
 ; cells sibling asm files read (47 waits, 60 debug tools, 62 telem; the #370 pattern). The C is integer-only
@@ -9,6 +9,7 @@
 ; bodies kept (pushfd / cld around each C call, DF restored by popfd).
 
 g_pw_wait               equ OCC_g_pw_wait       ; limiter / vblank waits (present_pacing.c; 47 / 60 / 62 read it)
+ab_slots                equ OCC_ab_slots        ; A/B hotkey slots (present_pacing.c)
 g_vbl_tsc               equ OCC_g_vbl_tsc       ; last vblank TSC (62 telem reads it)
 g_vbl_per               equ OCC_g_vbl_per       ; refresh period (62 telem reads it)
 g_vbl_lim               equ OCC_g_vbl_lim       ; SOFT tear window
@@ -59,7 +60,7 @@ present_hook:
     DEV_BEGIN dev_overlay
     call    dbg_overlay_late              ; stats / capture prompt on top of everything
     pushfd                                    ; bracket close: net of the GPU waits inside it, booked to
-    cld                                       ; OVL_CPU and published in g_ovl_fr (governors exclude it)
+    cld                                       ; OVL_CPU and published in g_ovl_fr (profiler excludes it)
     push    eax
     push    ecx
     push    edx
@@ -75,8 +76,8 @@ present_hook:
     call    ovl_gmark                         ; GPU time after the overlay
     call    late_upscale                  ; split screen 480W + MSAA
     call    vsync_apply                   ; VSYNC: right before the flip
-    call    OCC_hy_rtt_present_hook       ; governor 3D still in the temp (no HUD hook this frame) -> stretch now
-    call    OCC_aa1x_present_hook         ; governor AA + dyn: targets back, Present copies the 1x composite
+    call    OCC_hy_rtt_present_hook       ; 3D still in the temp (no HUD hook this frame) -> stretch now
+    call    OCC_aa1x_present_hook         ; AA: targets back, Present copies the 1x composite
 %ifdef TELEM
     call    cv0_p0                        ; culler v2 V0 fence right before the flip (40_gpu_timing.asm)
 %endif
@@ -96,7 +97,7 @@ present_hook:
     call    fl0_gmark                     ; #1171: GPU timestamp right before D3D_PRESENT (real FLIP wait start)
     call    D3D_PRESENT                   ; stdcall, consumes caller's args
     mov     byte [OCC_g_aa1x_pres], 0
-    call    pp_gmark                      ; governor GPU time of Present's copy / flip (+ our overlay)
+    call    pp_gmark                      ; GPU time of Present's copy / flip (+ our overlay)
 %ifdef TELEM
     call    t0d_pr                        ; end-of-frame fence probe (bit 32) right after Present (40_gpu_timing.asm)
 %endif
@@ -148,7 +149,6 @@ present_hook:
     call    OCC_res_switch_c
     add     esp, 4
 .x: call    tsc_calibrate                 ; CPU clock measured from boot on
-    call    dyn_tick                      ; dynamic resolution controller
     call    OCC_sync_screen_alias
 %ifdef PLAYTEST
     mov     al, [OCC_g_loading_seen]
@@ -272,7 +272,7 @@ vbl_hook:
     jmp     0x0BB4E5
 
 ; INTERPOLATION (src/interp.c). CALL 0x109760 @0xFAB11 (one game tick, no register args):
-; snapshot the state the tick replaces. The option byte, the governor meter
+; snapshot the state the tick replaces. The option byte, the PQ_IP meter
 ; and the ip_tick call are C (pp_ip_tick_c); occ_xsave / occ_xrest stay here
 ; around the SSE body, and the attribution tail is unchanged.
 ip_tick_wrap:
@@ -280,7 +280,7 @@ ip_tick_wrap:
     pushfd
     cld
     call    occ_xsave
-    movzx   eax, byte [IP_EN_SRC]         ; g_ip_en, or the rating build's byte (recipe define)
+    movzx   eax, byte [IP_EN_SRC]         ; g_ip_en (recipe define)
     push    eax
     call    OCC_pp_ip_tick_c
     add     esp, 4
@@ -323,3 +323,19 @@ ip_render_wrap:
     ret
 ALIGN 4
 ip_ret:          dd 0
+
+; per-frame profiler tick (dbg_present_tick): brackets pf_frame_tick with occ_xsave / occ_xrest
+g_tsc_per_us equ OCC_pf_tsc_us            ; single C time base pf_tsc_us (src/pf.c)
+tsc_calibrate:
+    pushad
+    call    OCC_pf_cal_tick
+    popad
+    ret
+
+pf_tick:
+    pushad
+    call    occ_xsave
+    call    OCC_pf_frame_tick
+    call    occ_xrest
+    popad
+    ret

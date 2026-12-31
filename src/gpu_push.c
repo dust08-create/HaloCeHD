@@ -1,6 +1,6 @@
 /* gpu_push.c - (3): bounded-chunk push-buffer writer on top of D3D's MakeSpace (R-B6; #included by
  * occ.c after gpu_surf.c, release and dev builds; in normal play called by seam.c, ). Every raw push in the mod's
- * new GPU code (governor / AA1 / the span meter) goes through it.
+ * new GPU code (mod passes / AA1 / the span meter) goes through it.
  *
  * Contract (RE §2f): MakeSpace 0x188680 stdcall(dev, n) guarantees n dwords at the returned Put (it may wrap the ring
  * with a JUMP, wait on GET, insert a fence and kick off; it does not re-check n), so:

@@ -1,7 +1,6 @@
 // File system cache (spec/stock/16 §Fsc): one pool of 4 KB buffers shared by FATX, XDVDFS and UDF, in the reference's structure. Each buffer is a page of
 // system memory counted as file-cache pages (MmQueryStatistics), mapped read-only except while a caller writes it, described by a 20-byte element; the elements
-// form one most-recently- used list, and a 128-bucket hash index over (extension, block) finds an element without walking that list (the list still decides
-// eviction). 16 pages at boot; FscSetCacheSize changes it (the dashboard asks for 256).
+// form one most-recently-used list. 16 pages at boot; FscSetCacheSize changes it (the dashboard asks for 256).
 #include <filesystems/filesystems.h>
 #include <io/io.h>
 #include <core/core.h>
@@ -24,12 +23,6 @@ static_assert(sizeof(FSC_ELEMENT) == 0x14);
 
 static FSC_ELEMENT *CacheElementArray; // one element per cache page
 static ULONG CachePages;
-// Hash index over the non-empty elements: bucket heads here, one next link per element beside the element array (element indices, 0xFFFF = none; at most
-// 0x800 pages). Kept in step with every identity change below, all under CacheLock.
-constexpr ULONG CACHE_HASH_BUCKETS = 128;
-constexpr USHORT CACHE_HASH_NONE = 0xFFFF;
-static USHORT CacheHashHeads[CACHE_HASH_BUCKETS];
-static USHORT *CacheHashNext;    // CachePages entries, in the same allocation as CacheElementArray, just past it
 static LIST_ENTRY CacheLruList;  // every element, least recently used first
 static KEVENT CacheLock;         // the list and elements (callers run at passive level)
 static KEVENT CacheBufferFree;   // notification: set when a buffer may have become idle
@@ -37,11 +30,11 @@ static KEVENT CacheReadComplete; // notification: set when a read finishes
 static KEVENT CacheSizeLock;     // serialises FscSetCacheSize
 
 static void Lock() {
-    KeWaitForSingleObject(&CacheLock, Executive, KernelMode, FALSE, nullptr);
+    core::WaitForObject(&CacheLock);
 }
 
 static void Unlock() {
-    KeSetEvent(&CacheLock, 0, FALSE);
+    core::SignalEvent(&CacheLock);
 }
 
 static inline ULONG CacheUsage(FSC_ELEMENT *e) {
@@ -76,44 +69,15 @@ ULONG *CachePte(ULONG elementIndex) {
     return memory::PteAddress(CacheVirtualAddress(&CacheElementArray[elementIndex]));
 }
 
-static ULONG CacheHash(FSCACHE_EXTENSION *ext, ULONG block) {
-    return (block ^ (block >> 8) ^ ((ULONG)ext >> 4)) & (CACHE_HASH_BUCKETS - 1);
-}
-
-// Index a non-empty element under its current (extension, block).
-static void CacheHashInsert(FSC_ELEMENT *e) {
-    ULONG i = (ULONG)(e - CacheElementArray), bucket = CacheHash(e->CacheExtension, e->BlockNumber);
-    CacheHashNext[i] = CacheHashHeads[bucket];
-    CacheHashHeads[bucket] = (USHORT)i;
-}
-
-// Unindex an element; call before its identity is cleared or reassigned. An empty element is not indexed, so this is a no-op for one.
-static void CacheHashRemove(FSC_ELEMENT *e) {
-    if (!e->CacheExtension)
-        return;
-    ULONG i = (ULONG)(e - CacheElementArray);
-    USHORT *link = &CacheHashHeads[CacheHash(e->CacheExtension, e->BlockNumber)];
-    while (*link != CACHE_HASH_NONE && *link != i)
-        link = &CacheHashNext[*link];
-    if (*link == i)
-        *link = CacheHashNext[i];
-    CacheHashNext[i] = CACHE_HASH_NONE;
-}
-
-// Rebuild the list and the hash index from scratch, after the element array has moved or changed size (GrowCache, ShrinkCache): empty elements at the head,
-// the rest after them and indexed.
+// Rebuild the list: empty elements at the head, the rest after them.
 static void RebuildCacheList() {
-    memset(CacheHashHeads, 0xFF, sizeof(CacheHashHeads)); // every head CACHE_HASH_NONE
     InitializeListHead(&CacheLruList);
     for (ULONG i = 0; i < CachePages; i++) {
         FSC_ELEMENT *e = &CacheElementArray[i];
-        CacheHashNext[i] = CACHE_HASH_NONE;
-        if (e->CacheExtension) {
+        if (e->CacheExtension)
             InsertTailList(&CacheLruList, &e->ListEntry);
-            CacheHashInsert(e);
-        } else {
+        else
             InsertHeadList(&CacheLruList, &e->ListEntry);
-        }
     }
 }
 
@@ -127,10 +91,12 @@ static void MoveToCacheTail(FSC_ELEMENT *e) {
     InsertTailList(&CacheLruList, &e->ListEntry);
 }
 
-// Through the hash index (only non-empty elements are indexed); a hit still becomes most recently used.
+// Most recently used first; the walk stops at the first empty element.
 static FSC_ELEMENT *LookUpCacheBlock(FSCACHE_EXTENSION *ext, ULONG block) {
-    for (USHORT i = CacheHashHeads[CacheHash(ext, block)]; i != CACHE_HASH_NONE; i = CacheHashNext[i]) {
-        FSC_ELEMENT *e = &CacheElementArray[i];
+    for (PLIST_ENTRY l = CacheLruList.Blink; l != &CacheLruList; l = l->Blink) {
+        auto e = CONTAINING_RECORD(l, FSC_ELEMENT, ListEntry);
+        if (!e->CacheExtension)
+            return nullptr;
         if (e->CacheExtension == ext && e->BlockNumber == block) {
             MoveToCacheTail(e);
             return e;
@@ -151,7 +117,7 @@ static FSC_ELEMENT *TakeIdleCacheBlock() {
         }
         KeResetEvent(&CacheBufferFree);
         Unlock();
-        KeWaitForSingleObject(&CacheBufferFree, Executive, KernelMode, FALSE, nullptr);
+        core::WaitForObject(&CacheBufferFree);
         Lock();
     }
 }
@@ -171,7 +137,7 @@ NTSTATUS MapCacheBuffer(FSCACHE_EXTENSION *ext, LONGLONG offset, BOOLEAN writabl
             e->CacheBuffer |= FSC_READ_WAITERS;
             KeResetEvent(&CacheReadComplete);
             Unlock();
-            KeWaitForSingleObject(&CacheReadComplete, Executive, KernelMode, FALSE, nullptr);
+            core::WaitForObject(&CacheReadComplete);
             Lock();
             continue;
         }
@@ -183,11 +149,9 @@ NTSTATUS MapCacheBuffer(FSCACHE_EXTENSION *ext, LONGLONG offset, BOOLEAN writabl
                 Unlock();
                 return STATUS_NO_MEMORY;
             }
-            CacheHashRemove(e); // evicting its old block, if any
             e->BlockNumber = block;
             e->CacheExtension = ext;
             e->CacheBuffer = CacheVirtualAddress(e) | FSC_READ_IN_PROGRESS | 1;
-            CacheHashInsert(e); // before the lock drops, so a waiter finds the read in progress
             MoveToCacheTail(e);
             Unlock();
             // The last block of the device is read only up to its end.
@@ -200,13 +164,12 @@ NTSTATUS MapCacheBuffer(FSCACHE_EXTENSION *ext, LONGLONG offset, BOOLEAN writabl
             bool waiters = e->CacheBuffer & FSC_READ_WAITERS;
             e->CacheBuffer &= ~(FSC_READ_IN_PROGRESS | FSC_READ_WAITERS);
             if (waiters)
-                KeSetEvent(&CacheReadComplete, 0, FALSE);
+                core::SignalEvent(&CacheReadComplete);
             if (!NT_SUCCESS(status)) {
                 e->CacheBuffer = CacheVirtualAddress(e);
-                CacheHashRemove(e);
                 e->CacheExtension = nullptr;
                 MoveToCacheHead(e);
-                KeSetEvent(&CacheBufferFree, 0, FALSE);
+                core::SignalEvent(&CacheBufferFree);
                 Unlock();
                 return status;
             }
@@ -236,11 +199,9 @@ NTSTATUS MapEmptyCacheBuffer(FSCACHE_EXTENSION *ext, LONGLONG offset, PVOID *buf
             Unlock();
             return STATUS_NO_MEMORY;
         }
-        CacheHashRemove(e); // evicting its old block, if any
         e->BlockNumber = block;
         e->CacheExtension = ext;
         e->CacheBuffer = CacheVirtualAddress(e) | 1;
-        CacheHashInsert(e);
         MoveToCacheTail(e);
     }
     SetCacheWritable(CacheVirtualAddress(e), true);
@@ -258,7 +219,7 @@ void UnmapCacheBuffer(PVOID buffer) {
         e->CacheBuffer--;
     if (!CacheUsage(e)) { // read-only again once nobody has it mapped (the reference: at every unmap)
         SetCacheWritable(va, false);
-        KeSetEvent(&CacheBufferFree, 0, FALSE);
+        core::SignalEvent(&CacheBufferFree);
     }
     Unlock();
 }
@@ -270,10 +231,9 @@ void DiscardCacheBuffer(PVOID buffer) {
     SetCacheWritable(va, false);
     FSC_ELEMENT *e = CacheElementOf(va);
     e->CacheBuffer = va | (e->CacheBuffer & FSC_DISCARDING);
-    CacheHashRemove(e);
     e->CacheExtension = nullptr;
     MoveToCacheHead(e);
-    KeSetEvent(&CacheBufferFree, 0, FALSE);
+    core::SignalEvent(&CacheBufferFree);
     Unlock();
 }
 
@@ -301,12 +261,11 @@ static void InvalidateCacheBlocks(FSCACHE_EXTENSION *ext, ULONG firstBlock, ULON
         // A mapped block is taken out of lookups too (its holders keep the memory; it is free once unmapped).
         // Deviation: the reference skips mapped blocks, but its file systems unmap at once; our FATX holds blocks while its lock is held.
         if (e->CacheExtension == ext && e->BlockNumber >= firstBlock && e->BlockNumber <= lastBlock && !(e->CacheBuffer & FSC_READ_IN_PROGRESS)) {
-            CacheHashRemove(e);
             e->CacheExtension = nullptr;
             MoveToCacheHead(e);
         }
     }
-    KeSetEvent(&CacheBufferFree, 0, FALSE);
+    core::SignalEvent(&CacheBufferFree);
     Unlock();
 }
 
@@ -402,15 +361,14 @@ static void WaitForCacheReads() {
         reading->CacheBuffer |= FSC_READ_WAITERS;
         KeResetEvent(&CacheReadComplete);
         Unlock();
-        KeWaitForSingleObject(&CacheReadComplete, Executive, KernelMode, FALSE, nullptr);
+        core::WaitForObject(&CacheReadComplete);
         Lock();
     }
 }
 
 static NTSTATUS GrowCache(ULONG pages) {
     WaitForCacheReads();
-    // The elements and their hash links in one allocation, the links just past the elements.
-    auto elements = (FSC_ELEMENT *)ExAllocatePoolWithTag(pages * (sizeof(FSC_ELEMENT) + sizeof(USHORT)), 'AcsF');
+    auto elements = (FSC_ELEMENT *)ExAllocatePoolWithTag(pages * sizeof(FSC_ELEMENT), 'AcsF');
     if (!elements)
         return STATUS_INSUFFICIENT_RESOURCES;
     ULONG added = pages - CachePages;
@@ -425,18 +383,19 @@ static NTSTATUS GrowCache(ULONG pages) {
         elements[i] = {0, nullptr, va, {}};
         SetCacheIndex(va, i);
     }
-    if (CacheElementArray)
-        ExFreePool(CacheElementArray); // its hash links go with it
-    CacheElementArray = elements;
-    CacheHashNext = (USHORT *)(elements + pages);
+    FSC_ELEMENT *old = CacheElementArray;
+    CacheElementArray = elements; // before the count and before the old one is freed: CachePte reads both without the lock
+    __asm__ volatile("" ::: "memory");
     CachePages = pages;
+    if (old)
+        ExFreePool(old);
     RebuildCacheList();
     return STATUS_SUCCESS;
 }
 
 // Shrinking discards unmapped buffers (waiting for mapped ones to be released) and frees their pages.
 static NTSTATUS ShrinkCache(ULONG pages) {
-    auto elements = pages ? (FSC_ELEMENT *)ExAllocatePoolWithTag(pages * (sizeof(FSC_ELEMENT) + sizeof(USHORT)), 'AcsF') : nullptr;
+    auto elements = pages ? (FSC_ELEMENT *)ExAllocatePoolWithTag(pages * sizeof(FSC_ELEMENT), 'AcsF') : nullptr;
     if (pages && !elements)
         return STATUS_INSUFFICIENT_RESOURCES;
     ULONG excess = CachePages - pages;
@@ -445,37 +404,38 @@ static NTSTATUS ShrinkCache(ULONG pages) {
             FSC_ELEMENT *e = &CacheElementArray[i];
             if (!CacheUsage(e) && !(e->CacheBuffer & (FSC_READ_IN_PROGRESS | FSC_DISCARDING))) {
                 e->CacheBuffer |= FSC_DISCARDING;
-                CacheHashRemove(e); // lookups while the shrink waits must not find a block being discarded
                 e->CacheExtension = nullptr;
-                MoveToCacheHead(e); // empty elements first, as everywhere else
+                MoveToCacheHead(e); // lookups and invalidations stop at the first empty element, and may run while the shrink waits
                 excess--;
             }
         }
         if (excess) {
             KeResetEvent(&CacheBufferFree);
             Unlock();
-            KeWaitForSingleObject(&CacheBufferFree, Executive, KernelMode, FALSE, nullptr);
+            core::WaitForObject(&CacheBufferFree);
             Lock();
         }
     }
     WaitForCacheReads(); // the lock is not dropped again until the array has moved
-    ULONG kept = 0;
-    for (ULONG i = 0; i < CachePages; i++) {
-        FSC_ELEMENT *e = &CacheElementArray[i];
-        if (e->CacheBuffer & FSC_DISCARDING) {
-            MmFreeSystemMemory((PVOID)CacheVirtualAddress(e), PAGE_SIZE);
-            continue;
+    FSC_ELEMENT *old = CacheElementArray;
+    ULONG count = CachePages, kept = 0;
+    KIRQL irql = KeRaiseIrqlToDpcLevel(); // page relocation (CachePte) sees the old indexes with the old array or the new with the new
+    for (ULONG i = 0; i < count; i++) {
+        if (!(old[i].CacheBuffer & FSC_DISCARDING)) {
+            elements[kept] = old[i];
+            SetCacheIndex(CacheVirtualAddress(&old[i]), kept++);
         }
-        elements[kept] = *e;
-        SetCacheIndex(CacheVirtualAddress(e), kept);
-        kept++;
     }
-    ExFreePool(CacheElementArray); // its hash links go with it
     CacheElementArray = elements;
-    CacheHashNext = elements ? (USHORT *)(elements + pages) : nullptr;
     CachePages = pages;
-    RebuildCacheList(); // compaction renumbered the elements, so the index is rebuilt with the list
-    KeSetEvent(&CacheBufferFree, 0, FALSE);
+    KfLowerIrql(irql);
+    for (ULONG i = 0; i < count; i++) {
+        if (old[i].CacheBuffer & FSC_DISCARDING)
+            MmFreeSystemMemory((PVOID)CacheVirtualAddress(&old[i]), PAGE_SIZE);
+    }
+    ExFreePool(old);
+    RebuildCacheList();
+    core::SignalEvent(&CacheBufferFree);
     return STATUS_SUCCESS;
 }
 
@@ -486,7 +446,7 @@ XBAPI ULONG NTAPI FscGetCacheSize() {
 XBAPI NTSTATUS NTAPI FscSetCacheSize(ULONG NumberOfCachePages) {
     if (NumberOfCachePages > 0x800)
         return STATUS_INVALID_PARAMETER;
-    KeWaitForSingleObject(&CacheSizeLock, Executive, KernelMode, FALSE, nullptr);
+    core::WaitForObject(&CacheSizeLock);
     // #790: a shrink waits for the file system's readers to leave (each holds a block and may wait for a second one) and keeps the lock until the readers' limit
     // follows the new size; a growth only raises the limit. Both before CacheSizeLock is released, so two callers cannot store the limit out of order.
     bool shrinking = NumberOfCachePages < CachePages;
@@ -504,7 +464,7 @@ XBAPI NTSTATUS NTAPI FscSetCacheSize(ULONG NumberOfCachePages) {
         HDDFSShrinkEnd(pages);
     else
         HDDFSLimitShared(pages);
-    KeSetEvent(&CacheSizeLock, 0, FALSE);
+    core::SignalEvent(&CacheSizeLock);
     return status;
 }
 
@@ -514,12 +474,11 @@ XBAPI void NTAPI FscInvalidateIdleBlocks() {
     for (ULONG i = 0; i < CachePages; i++) {
         FSC_ELEMENT *e = &CacheElementArray[i];
         if (e->CacheExtension && !CacheUsage(e) && !(e->CacheBuffer & FSC_READ_IN_PROGRESS)) {
-            CacheHashRemove(e);
             e->CacheExtension = nullptr;
             MoveToCacheHead(e);
         }
     }
-    KeSetEvent(&CacheBufferFree, 0, FALSE);
+    core::SignalEvent(&CacheBufferFree);
     Unlock();
 }
 
@@ -529,9 +488,7 @@ void InitCache() {
     KeInitializeEvent(&CacheBufferFree, NotificationEvent, FALSE);
     KeInitializeEvent(&CacheReadComplete, NotificationEvent, FALSE);
     CacheElementArray = nullptr;
-    CacheHashNext = nullptr;
     CachePages = 0;
-    memset(CacheHashHeads, 0xFF, sizeof(CacheHashHeads));
     InitializeListHead(&CacheLruList);
     FscSetCacheSize(16);
 }

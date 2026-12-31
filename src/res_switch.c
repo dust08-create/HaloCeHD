@@ -22,17 +22,13 @@
 
 #define RES_SW_D3D_DEV        0x18F800u
 #define RES_SW_D3D_MINIPORT   (RES_SW_D3D_DEV + 0x2308u)
-#define RES_SW_DYN_MODE       6u
 #define RES_SW_FALLBACK_MODE  3u
 
 /* C-owned mode-switch state (retired from src/asm/32_res_switch.asm). */
 u32 g_res_switch_mode;
-u32 g_cur_dynmax;
-u32 g_cur_dynH;
 u32 g_res_depth_desc;
 u32 g_res_did_reset;
 u32 g_force_reset;
-u8  g_halo_noq;
 
 /* Defined in src/res_modes.c (included right after this file in occ.c). */
 extern u32 g_res_ms, g_res_bbcount, g_cur_physW, g_cur_physH, g_res_flags, g_cur_flags;
@@ -432,7 +428,7 @@ static u32 RES_SW_ATTR tb_should_skip_lim(u32 on, u32 fps60, u32 num_bufs, u32 i
     /* #1381: Stock D3D_INITFB (0x188D7D) already sets WRITE=1, MODULO=3 (2-in-flight triple buffering),
      * and Halo's 0x0BB060 frame limiter exits with 0 ms wait whenever below target FPS (vblank >= target-1).
      * Never skip 0x0BB060: at 60 FPS cap it prevents 2-frame-ahead VSync wall queuing (+16.7 ms lag,
-     * live scanout buffer races on late VBlank, and fake WL_W3 overload in the governor). */
+     * live scanout buffer races on late VBlank, and fake WL_W3 overload). */
     (void)on; (void)fps60; (void)num_bufs; (void)is_aa; (void)phys_h; (void)inflight; (void)loading;
     return 0u;
 }
@@ -532,7 +528,7 @@ int RES_SW_ATTR res_gpu_idle_c(void)
 }
 
 /* Halo window/title-safe globals, screen/depth/RT7 descriptors, quarter-size
- * texture (unless g_halo_noq) and the resolution site table. */
+ * texture and the resolution site table. */
 void RES_SW_ATTR res_halo_apply_c(void)
 {
     volatile u16 *win = (volatile u16 *)0x1F8C5C;
@@ -597,8 +593,8 @@ void RES_SW_ATTR res_halo_apply_c(void)
         RES_SW_U32P(a)[4] = dd;
     }
 
-    /* quarter-size effect texture: recreate at W/2 x H/2 (unless g_halo_noq) */
-    if (g_halo_noq == 0 && arena_switch(w, h) == 0) {
+    /* quarter-size effect texture: recreate at W/2 x H/2 */
+    if (arena_switch(w, h) == 0) {
         if ((a = rh[6]) != 0) res_d3d_release(a);
         if ((a = rh[4]) != 0) res_d3d_release(a);
         rh[4] = 0;
@@ -609,6 +605,25 @@ void RES_SW_ATTR res_halo_apply_c(void)
 
     /* --- code/data sites under CR0.WP off / CLI */
     res_apply_sites_wp(0u);
+}
+
+/* new frame buffers come from the pool and hold garbage: zero the flip-chain surfaces by their real size (retired from dyn_res.c, #1470) */
+static void RES_SW_ATTR res_clear_front_c(void)
+{
+    u32 s;
+    for (s = 0; s < 3u; s++) {
+        const volatile u32 *surf = (const volatile u32 *)(0x18F800u + 0x2150u + s * 0x18u);
+        u32 data = surf[1];
+        u32 size, count, i;
+        volatile u32 *p;
+        if (!data || data >= 0x07FE0000u) continue;
+        size = surf[4];
+        if (!size) continue;
+        count = ((((size >> 24) + 1u) << 4) * (((size >> 12) & 0xFFFu) + 1u));
+        if (count > 0x00400000u || (count << 2) > (0x07FE0000u - data)) continue;
+        p = (volatile u32 *)(data | 0x80000000u);
+        for (i = 0; i < count; i++) p[i] = 0;
+    }
 }
 
 void RES_SW_ATTR res_switch_c(u32 mode)
@@ -625,11 +640,7 @@ void RES_SW_ATTR res_switch_c(u32 mode)
     } else if (mode != g_res_cur) {
         /* .changed: same frame buffers? -> skip the D3D reset */
         do_reset = ((u32)g_res_physW != g_cur_physW || (u32)g_res_physH != g_cur_physH || g_res_flags != g_cur_flags);
-    } else if (mode == RES_SW_DYN_MODE && g_dyn_maxH != g_cur_dynmax) {
-        /* Changing dynamic-resolution bounds requires a full reset. */
-        do_reset = 1;
-    } else if (!(mode == RES_SW_DYN_MODE && g_dyn_H != g_cur_dynH) &&
-               arena_on == arena_app) {
+    } else if (arena_on == arena_app) {
         return;
     }
 
@@ -674,7 +685,7 @@ void RES_SW_ATTR res_switch_c(u32 mode)
 
         /* #1335: release quarter-size effect texture BEFORE fb_pool_resize so its D3D contiguous
          * surface never pins upper 64 MB during a 720P -> 1080I pool grow (recreated in res_halo_apply_c). */
-        if (g_halo_noq == 0 && arena_on == 0) {
+        if (arena_on == 0) {
             volatile u32 *rh = RES_SW_U32P(0x2E359Cu);
             u32 qa;
             if ((qa = rh[6]) != 0) res_d3d_release(qa);
@@ -754,7 +765,7 @@ void RES_SW_ATTR res_switch_c(u32 mode)
                     : 0;
         res_d3d_set_rt(depth);
         res_d3d_clear_bb();
-        dyn_clear_front_c();
+        res_clear_front_c();
         resolve_alloc(pp[4]);
         hybrid_alloc(g_ir, (u32)g_res_W, (u32)g_res_H);
 
@@ -763,7 +774,6 @@ void RES_SW_ATTR res_switch_c(u32 mode)
         g_cur_flags = pp[0x28 / 4];
         g_cur_bbcount = pp[0x0C / 4];
         g_cur_ms = pp[0x10 / 4];
-        g_cur_dynmax = g_dyn_maxH;
     } else {
         /* .halo */
         if (g_ir != 0) {
@@ -776,7 +786,6 @@ void RES_SW_ATTR res_switch_c(u32 mode)
 
     aa1x_alloc(g_ir);
     res_halo_apply_c();
-    g_cur_dynH = g_dyn_H;
     sm = g_res_switch_mode;
     g_res_cur = sm;
     g_res_switches++;

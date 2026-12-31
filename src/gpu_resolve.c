@@ -9,7 +9,7 @@
  * aa1x_*: AA + dynamic resolution composite (g_aa1x_en): the upscale lands in a 1x physical-size surface S, the HUD is drawn into S and
  * Present's copy reads S 1:1 (filter 2, factors 1): no stretch into the AA back buffer and no second filtering (~4.5 ms at 2x, 6 ms at 4x).
  * C owns the data; the asm keeps `equ` aliases (34_msaa_resolve.asm) and stubs where it calls with live registers. The tile regions the
- * old resolve / hybrid temp could take (governor A/B, never on) are gone (D-arch-122). Integer-only (no SSE / MMX): the u / v fix is
+ * old resolve / hybrid temp could take (A/B, never on) are gone (D-arch-122). Integer-only (no SSE / MMX): the u / v fix is
  * x87 (6 ops) like the asm. SIMD: rejected (24 B header copy; SSE would need an fxsave mid-frame). */
 #include "stock/stock.h"
 #pragma GCC push_options
@@ -24,8 +24,6 @@
 #define RS_TA_TEXTURE     2u                  /* D3DTA_TEXTURE */
 #define RS_TOP_SELECTARG1 2u                  /* D3DTOP_SELECTARG1 */
 #define RS_FILTER         2u                  /* linear, as Present */
-#define RS_UV_OFF         0.65f               /* dynamic res: the copy lands -0.65 internal px off */
-#define RS_DYN_MODE       6u                  /* g_res_cur: dynamic resolution */
 #define RS_QUAD_DWORDS    0x26u               /* the AA-copy quad of a plain copy: 38 dwords */
 #define RS_QUAD_UV0       0x18u               /* its three vertices' u / v at dword 0x18 + 4 k + 2 / 3 */
 #define RS_REFCOUNT       0x100u              /* refcount high word: D3D's AddRef / Release around SetRenderTarget never destroys it */
@@ -135,8 +133,7 @@ void resolve_free(void)
 void msaa_resolve(u32 ms, u32 w, u32 h)
 {
     s32 sx = (s32)((ms >> 4) & 0xFu), sy = (s32)(ms & 0xFu), rect[4];
-    u32 old, q, e, i;
-    float *f;
+    u32 old, q, e;
     rect[0] = rect[1] = 0; rect[2] = (s32)w; rect[3] = (s32)h;
     gown_begin(GOR_RESOLVE);
     gpu_vs_keep(&g_vsk);
@@ -148,13 +145,6 @@ void msaa_resolve(u32 ms, u32 w, u32 h)
     RS_FLUSH();                                   /* setup already flushed once; re-emit the combiner */
     q = RS_STARTPUSH(GC_DEV);
     e = RS_AA_QUAD(q, (u32)sx, (u32)sy, rect);
-    if (g_res_cur == RS_DYN_MODE && e == q + RS_QUAD_DWORDS * 4u) {     /* dynamic res only: u -= 0.65 sx, v -= 0.65 sy */
-        f = (float *)q;
-        for (i = RS_QUAD_UV0; i < RS_QUAD_UV0 + 12u; i += 4u) {
-            f[i + 2] -= (float)sx * RS_UV_OFF;
-            f[i + 3] -= (float)sy * RS_UV_OFF;
-        }
-    }
     GC_D(STK_DEV_PUT) = e;
     RS_STATE_RESTORE(g_resolve_state);
     GC_SETTSS(0, RS_TSS_ALPHAARG1, old);

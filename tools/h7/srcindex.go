@@ -749,13 +749,13 @@ type sxKnob struct {
 }
 
 var sxExplicit = setOf("nmx_on", "obi_on", "ip_on", "ip_lazy_n", "seam_src", "g_occ_on",
-	"g_gov_en", "seam_mbat", "seam_mbud", "seam_arkb", "seam_pkb")
+	"seam_mbat", "seam_mbud", "seam_arkb", "seam_pkb")
 
-var sxExcluded = setOf("lsc_cone_e", "g_force_plain", "m64_on", "gov_res_steps", "gov_res_maxH", "gcs_rest",
-	"gcs_room", "g_cap_state", "st_sm_adv", "g_pt_loading", "fx_ini_status", "set_texfilt", "set_fps",
+var sxExcluded = setOf("lsc_cone_e", "g_force_plain", "m64_on",
+	"g_cap_state", "st_sm_adv", "g_pt_loading", "fx_ini_status", "set_fps",
 	"set_vsync", "cv0_held", "gocc_cva", "hyb_bva", "occ_vcount", "dch_hit", "dch_miss", "se_abud",
-	"se_dc1", "se_dc2", "sls_bad", "sls_ph", "sls_v", "sem_c", "gov_gpu_lim", "gcs_lever",
-	"gov_unr_n", "arena_act", "arena_app", "gov_shd_lv", "gov_hy_us", "g_ini_loaded", "g_tl_bin",
+	"se_dc1", "se_dc2", "sls_bad", "sls_ph", "sls_v", "sem_c",
+	"arena_act", "arena_app", "g_ini_loaded", "g_tl_bin",
 	"g_seam_on", "g_seam_menu")
 
 var (

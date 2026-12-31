@@ -110,11 +110,12 @@ CXXFLAGS := $(EXTRA_FLAGS) $(TARGET) $(ARCH) -std=c++23 -ffreestanding -fno-exce
             -Wall -Wextra -Werror -Wno-unused-parameter -Isrc -Imodules/mm_v2 -DXK_BOOT_SELFTEST=$(SELFTEST) -DXK_RETAIL_MEDIA_POLICY=$(RETAIL_MEDIA_POLICY) -DXK_TRACE_IMPORTS=$(TRACE_IMPORTS) -DXK_DEBUG_SERIAL=$(SERIAL) -DXK_STATEDUMP=$(STATEDUMP) -DXK_REBOOT_TEST=$(REBOOT_TEST) -DXK_GDB=$(GDB) -DXK_GDB_WAIT=$(GDB_WAIT)
 ASFLAGS := $(EXTRA_FLAGS) $(TARGET) $(ARCH) -Isrc $(if $(filter 1,$(DEBUG)),-g -gdwarf-4 -DXK_DEBUG_INFO=1)
 H720_WATCHDOG ?= 0
-CXXFLAGS += -DH720_WATCHDOG=$(H720_WATCHDOG)
+H720_BESPOKE ?= 0
+CXXFLAGS += -DH720_WATCHDOG=$(H720_WATCHDOG) -DH720_BESPOKE=$(H720_BESPOKE)
 CFLAGS_MM_V2 := $(EXTRA_FLAGS) $(TARGET) $(ARCH) -std=c11 -ffreestanding -fno-builtin \
                 -fno-stack-protector -fno-omit-frame-pointer -nostdlib $(OPT) \
                 -Wall -Wextra -Werror -Wno-unused-parameter -Isrc -Imodules/mm_v2 -DOXOS_KERNEL \
-                -DH720_WATCHDOG=$(H720_WATCHDOG)
+                -DH720_WATCHDOG=$(H720_WATCHDOG) -DH720_BESPOKE=$(H720_BESPOKE)
 CFLAGS_MM_V2_P3 := $(subst $(ARCH),-march=pentium3 -mmmx -msse -mno-sse2,$(CFLAGS_MM_V2))
 # The version on the boot splash and the error screens (graphics/text.cpp): vX.Y.Z when built for a release (make release VERSION=X.Y.Z), else DEV (and
 # XK_VERSION_NUMBER the same without the v, for titles and extensions: export 445 oxos_version_text, spec/oxos_internal/34 §9.1;
@@ -203,6 +204,7 @@ BOOT_ENTRIES := $(BOOT_ENTRIES),hardware::ide::HostAdoptLayout,hardware::ide::Ho
 BOOT_ENTRIES := $(BOOT_ENTRIES),hardware::chipset::InitRtc,hardware::chipset::InitRtcLate,hardware::chipset::InitPit
 BOOT_ENTRIES := $(BOOT_ENTRIES),hardware::chipset::InitPci,hardware::chipset::InitAcpiPm,hardware::video::InitGraphicsEngine
 BOOT_ENTRIES := $(BOOT_ENTRIES),hardware::chipset::DetectHardware,hardware::chipset::InitSmcColdBoot,core::CalibrateStall
+BOOT_ENTRIES := $(BOOT_ENTRIES),hardware::video::InitVideo,hardware::ide::CountDiskPowerCycle
 # The quick-reboot copy of the initialised .data (src/arch/entry.S).
 KI_DATA_COPY_SIZE := $(shell sed -n 's/^\#define KI_DATA_COPY_SIZE \(0x[0-9A-Fa-f]*\).*/\1/p' src/arch/entry.S)
 

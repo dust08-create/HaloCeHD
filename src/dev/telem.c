@@ -1,8 +1,8 @@
 /* telem.c - TELEMETRY (dev builds only: h7 build --dev -> -DTELEM / %define TELEM). #included by occ.c
- * after gov.c, so it reads the governor's statics directly.
+ * after pf.c, so it reads the profiler's statics directly.
  *
- * Streams one 64-byte record per frame (what the governor saw and decided), one record per
- * governor window (0.5 s: the decision and its inputs) and event records, in 1040-byte batches, over UDP to
+ * Streams one 64-byte record per frame, one record per
+ * profiler window (0.5 s) and event records, in 1040-byte batches, over UDP to
  * a PC receiver. Discovery is zero-config: the PC broadcasts 'HTLMH' hellos to port
  * TL_PORT every second; the console answers the first one it hears and streams to that address from then on.
  * The same packets also carry commands (slow-down factor, A/B slot toggles, capture on/off), so A/B tests
@@ -24,10 +24,10 @@
 
 #define TL_PORT     7720
 #define TL_MAGIC    0x4D4C5448u           /* 'HTLM' little-endian */
-#define TL_VER      5                     /* GL_N 8 (+ GL_SEAM): frame lv[8] (target_us is a u16 now, after pb_ema_us), window: SEAM step in probe bits 1-3 */
+#define TL_VER      5                     /* frame/window wire format v5 (64 B records preserved) */
 #define TL_VER_V4   4                     /* TLR_CPU map[4] + observer forward / fov */
-#define TL_VER_V3   3                     /* governor GL_N 7 (+ GL_SHD); frame map -> late bits 6-7; window probe_shed | probe_ok << 4 */
-#define TL_VER_OLD  2                     /* GL_N 6 (+ GL_RES), frame slow8 dropped (TLR_CPU has it), window res fields */
+#define TL_VER_V3   3                     /* frame map -> late bits 6-7 */
+#define TL_VER_OLD  2                     /* frame slow8 dropped (TLR_CPU has it) */
 #define TL_RECN     16                    /* records per batch */
 #define TL_RING     256                   /* batches in the ring (266 KB, ~70 s at 60 fps) */
 #define TL_HELLO_US 5000000u              /* client forgotten after 5 s without a packet */
@@ -59,32 +59,32 @@ struct ws_sockaddr_in { u16 family; u16 port; u32 addr; u8 zero[8]; };
 #define TLR_FRAME 1
 #define TLR_WIN   2
 #define TLR_EV    3
-#define TLR_PH    4                       /* per window: the 25 GPU phase averages (us) the governor saw */
+#define TLR_PH    4                       /* per window: the 25 GPU phase averages (us) */
 #define TLR_CPU   5                       /* per frame: game tick, CPU busy / burn / PMC of the last frame */
-struct tl_frame {                         /* every frame, what gov_frame saw + Present state */
-    u8  type, pace_n, late, flags;        /* flags: b0 active, b1 cpu_bound, b2-3 bn (1 CPU 2 GPU), b4 occ_on, b5-6 reserved (zero), b7 gov_en */
+struct tl_frame {                         /* every frame, what pf_frame_tick saw + Present state */
+    u8  type, pace_n, late, flags;        /* flags: b0 active, b1-3 reserved (zero), b4 occ_on, b5-7 reserved (zero) */
     u32 seq;                              /* frame counter since boot */
     u32 frame_us, cpu_us, gpu_wait_us, gpu_us;
     u32 wait_us;                          /* every wait this frame (frame - cpu = waits; here from g_wait_all delta) */
     u32 lim_us;                           /* limiter + vblank waits (g_pw_wait) */
     u16 pb_pm, pb_ema_us;                 /* retired pacing slots, always zero */
-    u16 target_us;                        /* TL_VER 5: u16 microseconds (16667 / 33333), leaving room for lv[8] */
-    u8  lv[GL_N], allow;                  /* lever levels (GL_RES = steps below the max height; GL_SEAM = SEAM ADAPTIVE step until , the GEAA budget lever band since ), allow mask (low byte of gov_allow; bit 0 = GL_SEAM allowed, GL_OCC's bit is reserved) (map type: late bits 6-7) */
+    u16 target_us;                        /* TL_VER 5: u16 microseconds (16667 / 33333) */
+    u8  lv[8], allow;                     /* retired slots (zeroed; wire layout preserved) */
     u8  pad;
-    u16 met0, met1;                       /* CPU us of the culler / light clip (gov meters) */
+    u16 met0, met1;                       /* CPU us of the culler / light clip */
     float cam[3];                         /* observer 0 position */
 };
-struct tl_win {                           /* each governor window close */
-    u8  type, bn, state, lever;           /* state = gov_last_state; lever = gov_last_lever (0xFF none) */
+struct tl_win {                           /* each 0.5 s profiler window close */
+    u8  type, bn, state, lever;           /* retired fields (0, 0, 0xFF) */
     u32 seq;
     u32 cpu_us, gpu_us, lim_us, target_us;
-    u32 se_us, base_us;                   /* standard error; probe base limit (0 if no probe judged) */
-    u8  lv[GL_N - 1], probe, under_s, policy; /* lv: GL_SEAM (the last lever) rides in probe bits 1-3 (TL_VER 5). (policy: low nibble gov_policy, high nibble governor CPU stage level) levels AFTER the decision; probe: shed? | judged (kept?) + 1 << 4; UNDER seconds x2; gov_policy */
-    u16 met[2];                           /* CPU us of the CPU lever meters (culler, light clip) */
+    u32 se_us, base_us;                   /* retired fields (zero) */
+    u8  lv[7], probe, under_s, policy;    /* retired fields (zero) */
+    u16 met[2];                           /* CPU us of the culler / light clip */
     u16 ph_lgt, ph_dec, ph_spl, ph_all;   /* GPU us of the linked phases, total */
-    u16 probes, kept;                     /* probe / kept counters (wrap) */
-    u16 res_h, res_f;                     /* render height now (0 = no resolution lever), model F x 1000 */
-    u16 res_n;                            /* resolution changes (wrap) */
+    u16 probes, kept;                     /* retired fields (zero) */
+    u16 res_h, res_f;                     /* retired fields (zero) */
+    u16 res_n;                            /* retired field (zero) */
 };
 struct tl_ev {
     u8  type, ev, a, b;                   /* ev: 1 capture on, 2 capture off, 3 client, 4 slow set, 5 ab toggle, 6 socket, 7 boot */
@@ -92,7 +92,7 @@ struct tl_ev {
     u32 v0, v1;
     char text[48];
 };
-struct tl_ph { u8 type, pad[3]; u32 seq; u16 ph[GPH_N]; u16 pad2[3]; };
+struct tl_ph { u8 type, pad[3]; u32 seq; u16 ph[25]; u16 pad2[3]; };
 struct tl_cpu {
     u8  type, pts, mode, slow8;           /* burn points that burnt, g_slow_mode, slow factor x8 */
     u32 seq, tick;                        /* frame counter (= TLR_FRAME seq), game tick */
@@ -113,7 +113,7 @@ typedef char tl_sz_batch[sizeof(struct tl_batch) == 1040 ? 1 : -1];
 
 /* ---- asm-side sources (addresses written once by telem_boot in the asm) ---- */
 struct tl_src {
-    u8 *reserved_n, *late, *cpu_bound, *occ_on, *reserved_en, *gov_en;
+    u8 *reserved_n, *late, *reserved_cb, *occ_on, *reserved_en, *reserved_g;
     u32 *reserved_pm, *reserved_ema, *tsc_per_us, *wait_all, *pw_wait, *slow_pm, *reserved_slk;
     u16 *map_type;
     u8 *ab[4];                            /* A/B slot on/off bytes (0 = none) */
@@ -137,7 +137,7 @@ u8  telem_pc_mac[8];                      /* its MAC (ethernet source) */
 u8  telem_pc_mac_ok;
 u32 telem_tx_uni, telem_tx_bc;            /* datagrams sent unicast to the PC / broadcast (tl_ipout) */
 u8  telem_reboot_req, telem_shot_req;     /* PC cmd 5 / 6 -> asm telem_file_tick: cold reboot (-> dashboard) / screenshot */
-/* governor (GPU occluder study): CPU read speed of a 72 KB region (cmd 17 = its VA): [0] plain MOVQ cold, [1] again (warm if
+/* GPU occluder study: CPU read speed of a 72 KB region (cmd 17 = its VA): [0] plain MOVQ cold, [1] again (warm if
  * cacheable), [2] with PREFETCHNTA 256 B ahead (cold for a WC / UC region), [3] = region bytes, [4] runs. TSC cycles. */
 u32 telem_mbench_va, telem_mbench[5];
 static u32 tl_mb_read(const u8 *p, u32 n, u32 pf)
@@ -193,7 +193,7 @@ static u32 tl_vp_age;
 static u8 *tl_rx;                         /* receive buffer (title heap; 1 KB, the old upload chunk size) */
 static struct tl_batch tl_cur;            /* batch being filled */
 static struct tl_batch *tl_ring;
-static u32 tl_bseq, tl_fseq, tl_wait_prev, tl_gov_win_prev;
+static u32 tl_bseq, tl_fseq, tl_wait_prev;
 static u32 tl_wait_pending;               /* waits of this frame not yet consumed */
 
 static void tl_zero(void *p, u32 n) { u8 *d = p; while (n--) *d++ = 0; }
@@ -662,7 +662,7 @@ static void tl_pong(struct ws_sockaddr_in *to)
     tl_send(rep, sizeof rep, to);
 }
 
-/* governor COLLISION SELF-TEST (PC poke cbsp_req = number of rays): random segments around the camera through
+/* COLLISION SELF-TEST (PC poke cbsp_req = number of rays): random segments around the camera through
  * collision_bsp_test_vector (0x88E90, the call site in 0x1721B0 as template) with the stock x87 node test and the
  * SSE one (cbsp_sse 0 / 1); every result byte compared, TSC per call summed for both. */
 u32 cbsp_req, cbsp_flags = 0x1F, cbsp_n, cbsp_bad_ret, cbsp_bad_frac, cbsp_bad_other, cbsp_cyc[2], cbsp_first[8], cbsp_err;
@@ -733,7 +733,7 @@ void cbsp_selftest(u32 n)
     }
     cbsp_sse = save;
 }
-#include "prof.c"                       /* governor sampling profiler */
+#include "prof.c"                       /* sampling profiler */
 #include "disk_sim.c"                   /* #254: read-only HDD / DVD driver + timer probe behind the ds_req poke; #258: the slow-disk simulation (dk_*) */
 #include "xl/xl.c"                      /* #626: the xl link, UDP 7721 (receive hook in XNet's ip_input, own transmit pool) */
 #include "psub.c"                     /* #268: half-step player biped measurement behind the psub_cmd poke (run-time patches) */
@@ -834,7 +834,7 @@ void telem_net_tick(void)
     H7_FLIGHT_LOG(H7_FLIGHT_CAT_FRAME, 8u, telem_presents, telem_rx, pf_now());
     telem_where = 0;                              /* back in Halo's code */
 }
-/* per frame, from gov_frame (same arguments) */
+/* per frame, from pf_frame_tick */
 static void telem_frame_b(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)
 { DEV_SCOPE();
     u32 i, wa, w0;
@@ -866,16 +866,15 @@ static void telem_frame_b(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us,
         struct tl_frame *f = tl_rec();
         f->type = TLR_FRAME; f->seq = tl_fseq;
         f->pace_n = 0; /* retired cadence slot, TL_VER 5 layout preserved */ f->late = tl_src.late ? *tl_src.late : 0;
-        f->flags = (active ? 1u : 0u) | ((tl_src.cpu_bound && *tl_src.cpu_bound) ? 2u : 0u) | ((gov_last_bn & 3u) << 2)
-                 | ((tl_src.occ_on && *tl_src.occ_on) ? 16u : 0u) | ((tl_src.gov_en && *tl_src.gov_en) ? 128u : 0u);
+        f->flags = (active ? 1u : 0u) | ((tl_src.occ_on && *tl_src.occ_on) ? 16u : 0u);
         f->frame_us = frame_us; f->cpu_us = cpu_us; f->gpu_wait_us = gpu_wait_us; f->gpu_us = gpu_us; f->target_us = (u16)target_us;
         f->wait_us = tl_us(tl_wait_pending);
         f->lim_us = tl_src.pw_wait ? tl_us(*tl_src.pw_wait) : 0;
         f->pb_pm = f->pb_ema_us = 0; /* retired pacing fields */
-        for (i = 0; i < GL_N; i++) f->lv[i] = (u8)gov_lv[i];
-        f->allow = (u8)((gov_allow & 0xFEu) | ((gov_allow >> 8) & 1u)); f->pad = 0;   /* (bit 0: GL_SEAM's allow bit 0x100) */
+        for (i = 0; i < 8u; i++) f->lv[i] = 0u;
+        f->allow = 0u; f->pad = 0u;
         f->late = (u8)((f->late & 0x3Fu) | ((tl_src.map_type ? (u8)*tl_src.map_type & 3u : 0u) << 6));
-        f->met0 = (u16)pf_us[PQ_CULL]; f->met1 = (u16)gov_meter[1];
+        f->met0 = (u16)pf_us[PQ_CULL]; f->met1 = (u16)g_lgt_last_us;
         f->cam[0] = IP_OBS[0]; f->cam[1] = IP_OBS[1]; f->cam[2] = IP_OBS[2];
     }
     if (tl_src.cpu_last) {
@@ -904,28 +903,28 @@ static void telem_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u
     dt = rdtsc32() - t0; xs_wlast = dt; xs_wn[w]++; xs_wsum[w] += dt; if (dt > xs_wmax[w]) xs_wmax[w] = dt;
 }
 
-/* at a window close, after gov_frame decided (called from the gov_frame wrapper) */
-static void telem_window(u32 judged, u32 ok, u32 shed, u32 base)
+/* at a 0.5 s profiler window close (called from pf_frame_tick) */
+static void telem_window(void)
 { DEV_SCOPE();
     struct tl_win *w; u32 i;
     if (!telem_on) return;
     w = tl_rec(); w->type = TLR_WIN; w->seq = tl_fseq;
-    w->bn = (u8)gov_last_bn; w->state = (u8)gov_last_state; w->lever = (u8)gov_last_lever;
-    w->cpu_us = gov_last_cpu; w->gpu_us = gov_last_gpu; w->lim_us = gov_last_lim; w->target_us = gov_last_target;
-    w->se_us = gov_last_se; w->base_us = judged ? base : 0;
-    for (i = 0; i < GL_N - 1; i++) w->lv[i] = (u8)gov_lv[i];
-    w->met[0] = (u16)gov_last_met[0]; w->met[1] = (u16)gov_last_met[1]; w->policy = (u8)((gov_policy & 15u) | (gov_cs_lv << 4));   /* governor CPU stage level in the high nibble */
-    w->res_h = gov_res_steps ? (u16)(gov_res_maxH - gov_lv[GL_RES] * GR_STEP) : 0; w->res_f = (u16)gov_res_F; w->res_n = (u16)gov_res_changes;
-    w->probe = (u8)((shed ? 1u : 0u) | ((gov_lv[GL_SEAM] & 7u) << 1) | (judged ? (ok + 1u) << 4 : 0u));   /* (bits 1-3: the GL_SEAM step, ; the GEAA lever since , max 7) */
-    w->under_s = (u8)(gw_under / 500000u);
-    w->ph_lgt = (u16)gph_avg[GM_LGT_]; w->ph_dec = (u16)(gph_avg[GM_DC1_] + gph_avg[GM_DC2_]); w->ph_spl = (u16)gph_avg[GM_SPL_];
-    { u32 s = 0; for (i = 0; i < GPH_N; i++) s += gph_avg[i]; w->ph_all = s > 65535u ? 65535u : (u16)s; }
-    w->probes = (u16)gov_probes; w->kept = (u16)gov_kept;
+    w->bn = 0u; w->state = 0u; w->lever = 0xFFu;
+    w->cpu_us = pf_cpu_us; w->gpu_us = pf_gpu_us; w->lim_us = pf_cpu_us > pf_gpu_us ? pf_cpu_us : pf_gpu_us; w->target_us = pf_cap;
+    w->se_us = 0u; w->base_us = 0u;
+    for (i = 0; i < 7u; i++) w->lv[i] = 0u;
+    w->met[0] = (u16)pf_mean[PQ_CULL]; w->met[1] = (u16)pf_mean[PQ_LCLIP]; w->policy = 0u;
+    w->res_h = 0u; w->res_f = 0u; w->res_n = 0u;
+    w->probe = 0u;
+    w->under_s = 0u;
+    w->ph_lgt = (u16)pf_wph_us[6]; w->ph_dec = (u16)(pf_wph_us[7] + pf_wph_us[9]); w->ph_spl = (u16)pf_wph_us[10];
+    { u32 s = 0; for (i = 0; i < 25u; i++) s += pf_wph_us[i]; w->ph_all = s > 65535u ? 65535u : (u16)s; }
+    w->probes = 0u; w->kept = 0u;
     { struct tl_ph *p = tl_rec(); p->type = TLR_PH; p->seq = tl_fseq;
-      p->pad2[0] = (u16)(gov_gpu_span_last > 65535u ? 65535u : gov_gpu_span_last); p->pad2[1] = (u16)(gov_gpu_busy_last > 65535u ? 65535u : gov_gpu_busy_last); p->pad2[2] = (u16)gov_gpu_meas; p->pad[0] = (u8)(gov_hy_us / 100u > 255u ? 255u : gov_hy_us / 100u); p->pad[1] = (u8)(gov_pp_us / 100u > 255u ? 255u : gov_pp_us / 100u);
-      for (i = 0; i < GPH_N; i++) p->ph[i] = gph_avg[i] > 65535u ? 65535u : (u16)gph_avg[i]; }
+      p->pad2[0] = (u16)(pf_gpu_span_last > 65535u ? 65535u : pf_gpu_span_last); p->pad2[1] = (u16)(pf_gpu_busy_last > 65535u ? 65535u : pf_gpu_busy_last); p->pad2[2] = (u16)pf_gpu_meas; p->pad[0] = (u8)(pf_hy_us / 100u > 255u ? 255u : pf_hy_us / 100u); p->pad[1] = (u8)(pf_pp_us / 100u > 255u ? 255u : pf_pp_us / 100u);
+      for (i = 0; i < 25u; i++) p->ph[i] = pf_wph_us[i] > 65535u ? 65535u : (u16)pf_wph_us[i]; }
 }
-/* governor tick meter (dynamic per-object tick): cycles of object_update's node-matrix call
+/* tick meter (per-object tick): cycles of object_update's node-matrix call
  * (0x8DDF0 @0x8FC07: animation + node hierarchy) and map reconnect (0x8D760 @0x8FC46), bucketed by
  * [drawn in the last 2 frames][distance from camera 0: < 5 / < 15 / < 40 / >= 40 world units] and object type. */
 u32 nm_n[2][4], nm_cyc[2][4], nm_tn[12], nm_tc[12], nm_rn[2][4], nm_rc[2][4];

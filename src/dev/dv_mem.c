@@ -77,11 +77,16 @@ void WS_STDCALL dv_pool_free(void *p, u32 n)                       /* n = the si
 }
 u32 WS_STDCALL dv_contig_alloc(u32 n, u32 lo, u32 hi, u32 align, u32 prot)
 {
-    u32 sz = DV_PG(n), va;
+    u32 sz = DV_PG(n), va, req_hi = hi;
     if (sz < n) { __atomic_fetch_add(&dv_refused, 1u, __ATOMIC_RELAXED); return 0; }
     if (!dv_take(sz)) return 0;
     if (hi > 0x04FFFFFFu) hi = 0x04FFFFFFu;                        /* #1335/#1381: keep top 48 MiB unfragmented for elastic fb_pool */
     va = dv_kmem(0, n, lo, hi, align, prot);
+    if (!va) {                                                     /* #95: release idle MEM_ZONE_GENERAL chunks hoarded below 0x04FFFFFF */
+        mem_trim_all_idle();
+        va = dv_kmem(0, n, lo, hi, align, prot);
+        if (!va && req_hi > hi) va = dv_kmem(0, n, lo, req_hi, align, prot);
+    }
     if (!va) dv_book(-(s32)sz);                                    /* (rolled back: the same brief over-booking as dv_pool_alloc) */
     return va;
 }

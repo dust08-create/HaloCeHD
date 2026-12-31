@@ -20,8 +20,8 @@
  *    view, behind an occluder: it arrives when the occluder moves): class 3. (A partly occluded object, drawn with a scissor, has no visible
  *    verdict either: it counts as occluded - its walk finds nothing to do.)
  *  - the parts (sem_pfobj): render_model_parts 0xA2380's walk - each region's permutation (datum +0x130), the LOD Halo picks for the size
- *    (render_model 0xA26B0: 0x5A430's 2 K r / depth, K [0x2FED6C], depth the render camera's row 0x2FEC00.., x gov_lod_k as the asm lever
- *    does; the model's cutoffs +8..; under cutoff 0 nothing is drawn), and the LOD of the PREDICTED centre when it differs (an approaching
+ *    (render_model 0xA26B0: 0x5A430's 2 K r / depth, K [0x2FED6C], depth the render camera's row 0x2FEC00..;
+ *    the model's cutoffs +8..; under cutoff 0 nothing is drawn), and the LOD of the PREDICTED centre when it differs (an approaching
  *    object's next LOD part: each Halo LOD switch is a first-appearance build), the geometry's parts (0x68 B, flags bit 0 = not drawn),
  *    the part's shader under sem_record's own rule (sem_shk). Each part goes through sem_find in PREFETCH mode (sem_pfm = the class): no
  *    wait stamp, no queue offer, LRU / priority untouched, no S-HYB conversion; admitted only if the table fits leaving 1/4 of the pool free
@@ -61,7 +61,7 @@ PF_CO u32 sem_pflod(u32 mdl, const float *c, float r)
     float d = v[3] * c[0] + v[6] * c[1] + v[9] * c[2] + v[12], e = *(const float *)0x1F0AC4, sz; u32 i;
     if (d < 0.0f) d = -d;
     if (d <= e) d = e;
-    sz = 2.0f * (*(const float *)0x2FED6C / d) * r * gov_lod_k;
+    sz = 2.0f * (*(const float *)0x2FED6C / d) * r;
     if (!(*(const float *)(mdl + 8u) <= sz)) return 5u;
     for (i = 4u; i && !(*(const float *)(mdl + 8u + 4u * i) <= sz); i--) ;
     return i;
@@ -161,7 +161,7 @@ PF_CO void sem_pf(const struct se_fr *world)
     if (!seam_pf_on) return;
     sem_pfdrop();
     if (sem_buildus < sem_bcap() && arr && (hdr = *(const u32 *)(arr + 0x34u)) != 0u) {
-        (void)fc_pred_extrap_rows(world->R, occ_frame_no, gov_fr_us, R);
+        (void)fc_pred_extrap_rows(world->R, occ_frame_no, pf_fr_us, R);
         sem_pfrows(&f[0], (const float (*)[4])R, 1.0f); sem_pfrows(&f[1], world->R, SEM_PFK); sem_pfrows(&f[2], (const float (*)[4])R, SEM_PFK);
         hw = *(const u16 *)(arr + 0x2Eu); if (hw > 2048u) hw = 2048u;
         k = *(const u16 *)(arr + 0x32u); d = (k - sem_pfsalt) & 0x7FFFu; lo = sem_pfsalt; sem_pfsalt = k;
