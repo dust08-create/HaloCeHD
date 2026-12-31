@@ -197,13 +197,14 @@ func (r HWBankResult) Line() string {
 
 // ToolBankInput is one PC tool executable judgement input.
 type ToolBankInput struct {
-	Tool                 string
-	BaseCode, HeadCode   int64
-	BaseCPUMs, HeadCPUMs int64
-	BaseRSSKB, HeadRSSKB int64
-	BankPts              int64
-	BugIssue, Waived     bool
-	PctBandBps           int64 // 0 = default 200
+	Tool                   string
+	BaseCode, HeadCode     int64
+	BaseCPUMs, HeadCPUMs   int64
+	BaseRSSKB, HeadRSSKB   int64
+	NoiseCPUMs, NoiseRSSKB int64
+	BankPts                int64
+	BugIssue, Waived       bool
+	PctBandBps             int64 // 0 = default 200
 }
 
 // ToolBankResult is the per-tool judgement.
@@ -240,9 +241,20 @@ func JudgeToolBank(in ToolBankInput) ToolBankResult {
 	}
 	r.Key = ToolBankPrefix + in.Tool
 	band := bankOr(in.PctBandBps, DefaultToolPctBandBps)
+	cpuBand, rssBand := band, band
+	if in.BaseCPUMs > 0 && in.NoiseCPUMs > 0 {
+		if nb := (2 * in.NoiseCPUMs * 10000) / in.BaseCPUMs; nb > cpuBand {
+			cpuBand = nb
+		}
+	}
+	if in.BaseRSSKB > 0 && in.NoiseRSSKB > 0 {
+		if nb := (2 * in.NoiseRSSKB * 10000) / in.BaseRSSKB; nb > rssBand {
+			rssBand = nb
+		}
+	}
 	r.CodePts = pctPts(in.BaseCode, in.HeadCode)
-	r.CPUPts = bandClamp(pctPts(in.BaseCPUMs, in.HeadCPUMs), band)
-	r.RSSPts = bandClamp(pctPts(in.BaseRSSKB, in.HeadRSSKB), band)
+	r.CPUPts = bandClamp(pctPts(in.BaseCPUMs, in.HeadCPUMs), cpuBand)
+	r.RSSPts = bandClamp(pctPts(in.BaseRSSKB, in.HeadRSSKB), rssBand)
 	r.NetPts = r.CodePts + r.CPUPts + r.RSSPts
 	r.Verdict, r.Fee, r.BankDelta, r.ShortfallPts = settle(r.NetPts, in.BankPts, in.BugIssue, in.Waived, false)
 	r.NewBank = in.BankPts + r.BankDelta

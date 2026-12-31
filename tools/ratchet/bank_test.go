@@ -366,3 +366,26 @@ func TestHWBankNoiseDeadzone(t *testing.T) {
 		t.Fatalf("real win outside noise band should credit, got %+v", r2)
 	}
 }
+
+func TestToolBankNoiseDeadzone(t *testing.T) {
+	// #1502: ab-tool CPU/RSS deltas inside 2*MAD noise band must clamp to 0 pts.
+	r := JudgeToolBank(ToolBankInput{
+		Tool: "h7", BankPts: 173, BugIssue: true,
+		BaseCode: 100000, HeadCode: 100000,
+		BaseCPUMs: 200000, HeadCPUMs: 230000, NoiseCPUMs: 20000,
+		BaseRSSKB: 350000, HeadRSSKB: 450000, NoiseRSSKB: 60000,
+	})
+	if r.CPUPts != 0 || r.RSSPts != 0 || r.NetPts != 0 || r.Verdict != "PASS" {
+		t.Fatalf("sub-noise tool jitter must clamp to 0, got %+v", r)
+	}
+	// Real regression outside 2*MAD noise still penalizes.
+	r2 := JudgeToolBank(ToolBankInput{
+		Tool: "h7", BankPts: 173, BugIssue: true,
+		BaseCode: 100000, HeadCode: 100000,
+		BaseCPUMs: 200000, HeadCPUMs: 260000, NoiseCPUMs: 5000,
+		BaseRSSKB: 350000, HeadRSSKB: 350000, NoiseRSSKB: 5000,
+	})
+	if r2.CPUPts >= 0 || r2.Verdict != "FAIL" {
+		t.Fatalf("real regression outside noise band must fail, got %+v", r2)
+	}
+}

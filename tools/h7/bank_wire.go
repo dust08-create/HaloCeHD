@@ -260,6 +260,7 @@ func judgeToolBanks(touchedPkgs []string, head, base map[string]int64, approvals
 			if tr, _, err := readToolReceipt(x, headSHA); err == nil && toolReceiptOK(&tr, x, mb, headSHA, wl[0], toolArgvHash(wl[0], wl[1:]...)) {
 				in.BaseCPUMs, in.HeadCPUMs = int64(tr.BaseCPUMS+0.5), int64(tr.HeadCPUMS+0.5)
 				in.BaseRSSKB, in.HeadRSSKB = int64(tr.BaseRSSKB+0.5), int64(tr.HeadRSSKB+0.5)
+				in.NoiseCPUMs, in.NoiseRSSKB = int64(tr.NoiseCPUMS+0.5), int64(tr.NoiseRSSKB+0.5)
 			}
 		}
 		out = append(out, ratchet.JudgeToolBank(in))
