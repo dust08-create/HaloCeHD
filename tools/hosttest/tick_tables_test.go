@@ -117,6 +117,7 @@ int main(void)
             check("slot_continuous", sl->profile == (u8)MEM_PROFILE_CONTINUOUS && sl->step_b == 0u);
             sl->flags |= MEM_FL_SHRINK;
             sl->want_size = 0u;
+            mem_shrink_pend++;
         }
         check("shrink_drops_nmx", tick_tables_ensure() == 0);
         check("shrink_nmx_null", nmx_t == 0 && nmx_fck == 0 && nmx_nn == 0 && tick_h_tbl.base_addr == 0u);

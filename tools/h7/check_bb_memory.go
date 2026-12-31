@@ -27,7 +27,7 @@ const (
 
 var (
 	bbMemModule = setOf(
-		"src/memory.c", "src/memory.h", "src/mem_contract.h",
+		"src/memory.c", "src/memory.h", "src/mem_contract.h", "src/mem_poison.h",
 		"src/fb_pool.c", "src/gpu_arena.c",
 		"oxos/kernel/modules/mm_v2/oxos_mm_v2.h", "oxos/kernel/modules/mm_v2/oxos_mm_v2_core.c",
 		"src/dev/dv_mem.c", "src/dev/dv_mem.h",
