@@ -58,7 +58,8 @@ int main(void) {
 	eq("cs_off", OFF(cs), 104); eq("telem_off", OFF(telem), 116);
 	eq("nv2a_off", OFF(nv2a), 148); eq("mask_off", OFF(stack_valid_mask), 200);
 	eq("crumbs_off", OFF(crumbs), 208); eq("stack_off", OFF(stack), 464);
-	eq("wd_off", OFF(wd_last_kick_ms), 720); eq("res_off", OFF(reserved), 732);
+	eq("wd_off", OFF(wd_last_kick_ms), 720); eq("eip_off", OFF(eip_bytes), 732);
+	eq("eip_len_off", OFF(eip_bytes_len), 748); eq("res_off", OFF(reserved), 752);
 	eq("crumb_arg1_off", (u32)offsetof(struct h7_crumb, arg1), 12);
 
 	for (i = 0; i < 3; i++) h7_crumb_push(100 + i, (u16)i, (u16)(0x8000 + i), i * 10, ~i);
@@ -108,7 +109,9 @@ int main(void) {
 	  eq("seal_telem_frame", r.telem[H7_TELEM_FRAME], 42);
 	  eq("seal_telem_head", r.telem[H7_TELEM_CRUMB_HEAD], g_h7_crumb_head);
 	  eq("seal_pad0", r.pad0, 0); eq("seal_res0", r.reserved[0], 0);
-	  eq("seal_res72", r.reserved[72], 0);
+	  eq("seal_res67", r.reserved[67], 0);
+	  eq("seal_eip_clamp", r.eip_bytes_len, 16);
+	  eq("seal_eip_pad0", r.eip_pad[0], 0);
 	  eq("seal_crumb0_ms", r.crumbs[0].ms, 104); /* snapshot of pushes 4..19 */
 	  eq("seal_crumb15_ms", r.crumbs[15].ms, 119);
 	  h7_crash_seal(0); h7_crash_set_stack(0, sp, 3); /* null no-ops */

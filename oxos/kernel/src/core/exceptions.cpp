@@ -1,6 +1,8 @@
 // Structured exception handling: trap translation, handler dispatch, raise, unwind, stack walks (spec/stock/14).
 #include <core/core.h>
 #include <diagnostics/diagnostics.h>
+#include <memory/memory.h>
+#include <hardware/chipset/chipset.h>
 #include <arch/arch.h>
 #include <runtime/runtime.h>
 #include <debugger/debug_port.h>
@@ -83,9 +85,24 @@ static ULONG __cdecl UnwindGuard(PEXCEPTION_RECORD Record, PVOID Frame, PCONTEXT
 static BOOLEAN DispatchException(PEXCEPTION_RECORD Record, PCONTEXT Context) {
     ExceptionsDispatched = ExceptionsDispatched + 1;
     EXCEPTION_REGISTRATION *nested = nullptr; // the highest frame whose handler was running when this one was raised
+#if H720_WATCHDOG
+    EXCEPTION_REGISTRATION *prev = nullptr;
+    ULONG steps = 0;
+#endif
     for (EXCEPTION_REGISTRATION *r = ExceptionListHead(); r && r != EXCEPTION_CHAIN_END; r = r->Next) {
+#if H720_WATCHDOG
+        if (++steps > 32 || r == prev || ((ULONG)r & 3) || (ULONG)r < 0x10000)
+            break; // corrupt, cyclic, or runaway SEH chain (#1476)
+#ifndef XK_HOST_TEST
+        if (!MmIsAddressValid(r) || !MmIsAddressValid((UCHAR *)r + sizeof(EXCEPTION_REGISTRATION) - 1) ||
+            (ULONG)r->Handler < 0x10000u || !MmIsAddressValid((PVOID)r->Handler))
+            break;
+#endif
+        prev = r;
+#else
         if (((ULONG)r & 3) || (ULONG)r < 0x10000)
             break; // corrupt chain
+#endif
         EXCEPTION_REGISTRATION *dispatcherContext = nullptr;
         ULONG disposition = KiExecuteHandler(Record, r, Context, &dispatcherContext, ExceptionGuard);
         if (r == nested) { // past the frames of the handler this exception was raised in
@@ -158,6 +175,10 @@ void ForgetTrapHandler() {
 }
 
 extern "C" void KiDispatchTrap(KTRAP_FRAME_XK *Frame) {
+    // #1489: Capture %cr2 immediately on #PF entry (IF=0) before hooks, the interrupt re-enable, or nested faults can clobber it.
+    ULONG faultCr2 = 0;
+    if (Frame->Vector == 14)
+        __asm__ volatile("mov %%cr2, %0" : "=r"(faultCr2));
     auto handler = TrapHandler;
     if ((Frame->Vector == 14 || Frame->Vector == 1) && handler && handler(reinterpret_cast<OXOS_TRAP_FRAME *>(Frame), TrapContext))
         return; // an extension's (spec/oxos_internal/50 §4.1): a page fault on a page it took away, the single step after it
@@ -171,9 +192,7 @@ extern "C" void KiDispatchTrap(KTRAP_FRAME_XK *Frame) {
     if (Frame->Vector == 14 && !BugCheckInProgress) {
         KIRQL irql = KeGetCurrentIrql();
         if (!(Frame->EFlags & 0x200) || irql >= DISPATCH_LEVEL) {
-            ULONG cr2;
-            __asm__ volatile("mov %%cr2, %0" : "=r"(cr2));
-            KeBugCheckEx(0x0A, cr2, Frame->EFlags & 0x200 ? irql : 0xFF, (Frame->ErrorCode >> 1) & 1, Frame->Eip);
+            KeBugCheckEx(0x0A, faultCr2, Frame->EFlags & 0x200 ? irql : 0xFF, (Frame->ErrorCode >> 1) & 1, Frame->Eip);
         }
     }
     EXCEPTION_RECORD record = {};
@@ -218,12 +237,10 @@ extern "C" void KiDispatchTrap(KTRAP_FRAME_XK *Frame) {
         record.ExceptionInformation[1] = 0xFFFFFFFF;
         break;
     case 14: {
-        ULONG cr2;
-        __asm__ volatile("mov %%cr2, %0" : "=r"(cr2));
         record.ExceptionCode = STATUS_ACCESS_VIOLATION_;
         record.NumberParameters = 2;
         record.ExceptionInformation[0] = (Frame->ErrorCode >> 1) & 1; // 1 = write
-        record.ExceptionInformation[1] = cr2;
+        record.ExceptionInformation[1] = faultCr2;
         break;
     }
     case 16:
@@ -233,8 +250,11 @@ extern "C" void KiDispatchTrap(KTRAP_FRAME_XK *Frame) {
         UnexpectedException(vector, Frame->ErrorCode, Frame->Eip); // machine check, reserved vectors
     }
     DispatchDepth = DispatchDepth + 1;
-    if (DispatchDepth > 8)
+    if (DispatchDepth > 8) {
+        WD_SAVE_TRAP_FRAME(Frame);
+        LastExceptionEsp = (ULONG)(&Frame->EFlags + 1);
         KiUnhandled(&record, vector, Frame->ErrorCode);
+    }
     if (Frame->EFlags & 0x200)
         sti(); // handlers run with interrupts as the faulting code had them
 
@@ -252,7 +272,25 @@ extern "C" void KiDispatchTrap(KTRAP_FRAME_XK *Frame) {
     context.EFlags = Frame->EFlags;
     context.Esp = (ULONG)(&Frame->EFlags + 1);
     context.SegSs = 0x10;
-    BOOLEAN handled = DispatchException(&record, &context);
+    BOOLEAN handled = FALSE;
+#if H720_WATCHDOG
+    // #1476 Hole C: a fault inside an IF=0 (cli) window must never invoke title SEH with interrupts disabled.
+    if (Frame->EFlags & 0x200)
+        handled = DispatchException(&record, &context);
+    if (handled && context.Eip == Frame->Eip) {
+        static ULONG LastContVec, LastContEip, LastContCount;
+        if (vector == LastContVec && Frame->Eip == LastContEip) {
+            if (++LastContCount > 4u)
+                handled = FALSE; // #1476 Hole C: break infinite SEH ExceptionContinueExecution re-fault loop
+        } else {
+            LastContVec = vector;
+            LastContEip = Frame->Eip;
+            LastContCount = 1u;
+        }
+    }
+#else
+    handled = DispatchException(&record, &context);
+#endif
     DispatchDepth = DispatchDepth - 1;
     if (!handled) {
         // A debugger stops at the faulting instruction first; it resumes there (with what gdb changed), or the bug check follows when gdb detached.
@@ -264,7 +302,17 @@ extern "C" void KiDispatchTrap(KTRAP_FRAME_XK *Frame) {
                   record.ExceptionInformation[1]);
         XK_SERIAL("    eax %08lx ebx %08lx ecx %08lx edx %08lx esi %08lx edi %08lx ebp %08lx esp %08lx efl %08lx\n", Frame->Eax, Frame->Ebx, Frame->Ecx,
                   Frame->Edx, Frame->Esi, Frame->Edi, Frame->Ebp, context.Esp, Frame->EFlags);
-        [[maybe_unused]] auto code = (const UCHAR *)Frame->Eip;
+#if XK_DEBUG_SERIAL
+        UCHAR code[12] = {};
+#ifndef XK_HOST_TEST
+        for (ULONG i = 0; i < 12u; i++) {
+            ULONG va = Frame->Eip + i;
+            if (va < 0x10000u || va < Frame->Eip || !MmIsAddressValid((PVOID)va))
+                break;
+            code[i] = *(const volatile UCHAR *)va;
+        }
+#endif
+#endif
         ULONG cr0, cr4;
         __asm__ volatile("mov %%cr0, %0" : "=r"(cr0));
         __asm__ volatile("mov %%cr4, %0" : "=r"(cr4));
@@ -310,9 +358,24 @@ extern "C" [[noreturn]] void KiUnwind(EXCEPTION_REGISTRATION *TargetFrame, PVOID
     }
     Record->ExceptionFlags |= EXCEPTION_UNWINDING | (TargetFrame ? 0 : EXCEPTION_EXIT_UNWIND);
     EXCEPTION_REGISTRATION *r = ExceptionListHead();
+#if H720_WATCHDOG
+    EXCEPTION_REGISTRATION *prev = nullptr;
+    ULONG steps = 0;
+#endif
     while (r && r != EXCEPTION_CHAIN_END && r != TargetFrame) { // cli-bounded: KiUnwind runs outside trap-epilogue cli window
+#if H720_WATCHDOG
+        if (++steps > 32 || r == prev || ((ULONG)r & 3) || (ULONG)r < 0x10000)
+            break;
+#ifndef XK_HOST_TEST
+        if (!MmIsAddressValid(r) || !MmIsAddressValid((UCHAR *)r + sizeof(EXCEPTION_REGISTRATION) - 1) ||
+            (ULONG)r->Handler < 0x10000u || !MmIsAddressValid((PVOID)r->Handler))
+            break;
+#endif
+        prev = r;
+#else
         if (((ULONG)r & 3) || (ULONG)r < 0x10000)
             break;
+#endif
         EXCEPTION_REGISTRATION *dispatcherContext = nullptr;
         ULONG disposition = KiExecuteHandler(Record, r, Context, &dispatcherContext, UnwindGuard);
         if (disposition == ExceptionCollidedUnwind) {
@@ -326,6 +389,11 @@ extern "C" [[noreturn]] void KiUnwind(EXCEPTION_REGISTRATION *TargetFrame, PVOID
     if (TargetIp)
         Context->Eip = (ULONG)TargetIp;
     Context->Eax = (ULONG)ReturnValue;
+#if H720_WATCHDOG
+    DispatchDepth = 0; // #1476 Hole C: unwind exits KiDispatchTrap via KiContinueContext; never leave DispatchDepth stuck elevated
+    if (Context->Eip < 0x80000000u)
+        Context->EFlags |= 0x200u; // never unwind back into title code with IF=0
+#endif
     KiContinueContext(Context);
 }
 
