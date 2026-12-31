@@ -185,16 +185,16 @@ static void mm_tlsf_free(void *ptr)
 }
 
 /* #1380/#1490 parent-feature importance: ONE shared (vis, play) rating per parent feature, 0..10.
- * PLACEHOLDER ratings: the owner plugs the final numbers into these 6 rows (row order == oxos_mm_parent_feat_t).
+ * #1380 UCP owner-rated parent-feature (vis, play) impact table (0..10, row order == oxos_mm_parent_feat_t).
  * No performance constant lives here: the cost term of mm_keep_score() is the LIVE profiler cost (pf_cost_us) only. */
 static const struct { uint8_t vis, play; } mm_feat_imp[MM_FEAT_COUNT] = {
-    /* MM_FEAT_NONE   */ { 0u, 0u },
-    /* MM_FEAT_GEAA   */ { 7u, 2u },   /* placeholder: geometric edge AA is visually loud, barely affects play */
-    /* MM_FEAT_CULLER */ { 2u, 8u },   /* placeholder: occlusion culler is invisible but pays the frame budget */
-    /* MM_FEAT_INTERP */ { 5u, 7u },   /* placeholder: frame interpolation */
-    /* MM_FEAT_UI     */ { 4u, 4u },   /* placeholder: HUD / overlay */
-    /* MM_FEAT_TICK   */ { 1u, 9u },   /* placeholder: 60 Hz tick rate */
-    /* MM_FEAT_FB     */ { 9u, 6u }    /* placeholder: framebuffer / present pool */
+    /* MM_FEAT_NONE   */ {  0u,  0u },
+    /* MM_FEAT_GEAA   */ {  8u,  0u },   /* owner-rated: visual AA quality only, 0 gameplay */
+    /* MM_FEAT_CULLER */ {  0u,  0u },   /* owner-rated: pure profiler-driven perf optimization */
+    /* MM_FEAT_INTERP */ {  4u,  2u },   /* owner-rated: 60 Hz smoothing & mild feel on >184 objs */
+    /* MM_FEAT_UI     */ { 10u, 10u },   /* owner-rated: 0 B in gameplay; protect Main Menu UI */
+    /* MM_FEAT_TICK   */ {  0u,  0u },   /* owner-rated: pure profiler-driven exact-skip optimization */
+    /* MM_FEAT_FB     */ { 10u, 10u }    /* owner-rated: static within mode; absolute last resort */
 };
 
 static uint32_t mm_keep_score(const mm_slot_t *s)
