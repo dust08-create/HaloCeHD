@@ -172,3 +172,19 @@ func TestAllCheckFilesRegistered(t *testing.T) {
 		}
 	}
 }
+
+func TestScanCLILoopsSkipsPreprocessor(t *testing.T) {
+	src := `void f(void) {
+	unsigned f = save_flags_cli();
+#if defined(TELEM) && !defined(PLAYTEST)
+#define LOCAL_HELPER(x) (x)
+	kio_out8(0x80, 1);
+#elif defined(DEBUG)
+	kio_out8(0x80, 2);
+#endif
+	restore_flags(f);
+}`
+	if got := scanCLILoops("src/foo.c", src); len(got) != 0 {
+		t.Fatalf("expected 0 findings for preprocessor directives, got: %v", got)
+	}
+}
