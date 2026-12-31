@@ -664,7 +664,7 @@ uint32_t mem_acquire(const mem_contract_t *c, mem_handle_t *out)
 {
     u32 i, want, got = 0, va = 0, al;
     u8 chunk = 0xFFu, st = (u8)MEM_ST_REFUSED;
-    u8 caller_prio;
+    u8 caller_prio, press_clamp = 0u;
 #ifdef MEM_SIM64_EN
     u32 sim64_rel_before = 0u;
 #endif
@@ -678,6 +678,13 @@ uint32_t mem_acquire(const mem_contract_t *c, mem_handle_t *out)
     if (mem_inj_mode == 2u && c->profile != (u8)MEM_PROFILE_FIXED)
         want = mem_clamp_step(c->req.min_bytes, c->req.min_bytes, c->req.max_bytes, c->step_bytes, c->profile, al);
 #endif
+    /* #1380 zero-veto: a MEM_LIFE_FRAME ARENA slot is wiped at every mem_frame_tick() (before any reclaim) and its bump
+     * block cannot be shrunk while the client is using it, so under pressure the FLOOR is enforced at grant time:
+     * min_bytes instead of target_bytes. (No latch refresh for this deliberate clamp, or pressure could never clear.) */
+    if (c->profile == (u8)MEM_PROFILE_ARENA && mem_pressure_active()) {
+        u32 mn = mem_clamp_step(c->req.min_bytes, c->req.min_bytes, c->req.max_bytes, c->step_bytes, c->profile, al);
+        if (mn < want) { want = mn; press_clamp = 1u; }
+    }
     for (i = 0; i < MEM_MAX_SLOTS && mem_sl[i].id; i++) {}
     if (i >= MEM_MAX_SLOTS) return mem_fail(out, (u8)MEM_ST_REFUSED);
     if (c->profile == (u8)MEM_PROFILE_FIXED) caller_prio = (u8)MEM_PRIO_FIXED;
@@ -735,7 +742,7 @@ uint32_t mem_acquire(const mem_contract_t *c, mem_handle_t *out)
     if (!va)
         return mem_fail(out, c->req.oom_policy == (u8)MEM_OOM_BLOCK ? (u8)MEM_ST_BLOCKED : (u8)MEM_ST_REFUSED);
     st = got < c->req.target_bytes ? (u8)MEM_ST_DEGRADED : (u8)MEM_ST_GRANTED;
-    if (st == (u8)MEM_ST_DEGRADED) { mem_st_own.degraded_count++; mem_press_latch = MEM_PRESS_FRAMES; }
+    if (st == (u8)MEM_ST_DEGRADED) { mem_st_own.degraded_count++; if (!press_clamp) mem_press_latch = MEM_PRESS_FRAMES; }
     if (!++mem_next_id) mem_next_id = 1u;
     mem_sl[i].id = mem_next_id;
     mem_sl[i].base = va; mem_sl[i].size = got;

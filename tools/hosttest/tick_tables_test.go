@@ -129,6 +129,8 @@ int main(void)
     mem_frame_tick(); /* frame of mem_need: keeps 44 KiB, resets frame_used = 0 */
     mem_frame_tick(); /* next frame under pressure with frame_used == 0: drops 44 KiB -> 0 B */
     check("press_tick_drops_to_zero", tick_h_tbl.granted_bytes == 0u && tick_h_tbl.base_addr == 0u && nmx_t == 0);
+    mem_press_latch = 4u;
+    check("press_no_regrow_nmx", tick_tables_ensure() == 0 && tick_h_tbl.granted_bytes == 0u && nmx_t == 0);  /* #1380 floor-crush: no 44 KiB regrow while pressured */
     mem_press_latch = 0u;
     check("press_regrow_nmx", tick_tables_ensure() == 1 && tick_h_tbl.granted_bytes == TICK_NMX_BYTES && nmx_t != 0);
 

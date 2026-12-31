@@ -128,6 +128,19 @@ int main(void){
     chk("rbc_regrow_152k", h_rbc.granted_bytes == (152u << 10), h_rbc.granted_bytes, 152u << 10);
     chk("dch_regrow_52k",  h_dch.granted_bytes == (52u << 10),  h_dch.granted_bytes, 52u << 10);
 
+    /* 3b. #1380 floor-crush: under pressure a busy frame still demands 0 B -> dch_t is driven to its 13 KiB floor and stays there. */
+    mem_press_latch = 4u;
+    chk("dch_need_zero_under_pressure", occ_dch_live_need(512u) == 0u, occ_dch_live_need(512u), 0u);
+    for (u32 f = 0; f < 3u; f++) {
+        mem_press_latch = 4u;
+        (void)mem_need(&h_dch, occ_dch_live_need(512u));
+        mem_frame_tick();
+    }
+    chk("dch_crush_13k", h_dch.granted_bytes == (13u << 10), h_dch.granted_bytes, 13u << 10);
+    mem_press_latch = 0u;
+    (void)mem_need(&h_dch, occ_dch_live_need(512u));
+    (void)mem_need(&h_rbc, occ_rbc_live_need(1000u));
+
     /* 4. Negative control: passing fake granted_bytes under pressure traps rbc at 152 KiB (proving the bug). */
     mem_press_latch = 4u;
     (void)mem_need(&h_rbc, h_rbc.granted_bytes);

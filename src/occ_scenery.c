@@ -524,7 +524,7 @@ typedef char dch_size_check[(sizeof(struct dch) == 52) ? 1 : -1];
 static inline u32 occ_dch_live_need(u32 seen)
 {
     u32 b;
-    if (!seen) return 0u;
+    if (!seen || mem_pressure_active()) return 0u;   /* #1380 zero-veto: under pressure dch_t sits at its 13 KiB floor (256 entries) */
     b = seen * 2u * (u32)sizeof(struct dch);
     return b > (52u << 10) ? (52u << 10) : b;
 }
