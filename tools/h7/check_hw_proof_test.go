@@ -40,10 +40,11 @@ const testMotionJSON = `"motion_profile":"walk_strafe_pan_v1","motion_phases":["
 
 func TestJudgeHWProof_RuntimePass(t *testing.T) {
 	in := hwProofInput{
-		Paths:    []string{"src/pf_ov.c"},
-		Message:  "Closes #987\nCaller: src/pf_ov.c:pf_ov_draw\nHW-Receipt: receipts/987.json\nVisual-Shot: receipts/987.png\n",
-		HeadSHA:  "662084aa11223344556677889900aabbccddeeff",
-		HeadTree: "deadbeef11223344556677889900aabbccddeeff",
+		Paths:      []string{"src/pf_ov.c"},
+		Message:    "Closes #987\nCaller: src/pf_ov.c:pf_ov_draw\nHW-Receipt: receipts/987.json\nVisual-Shot: receipts/987.png\n",
+		HeadSHA:    "662084aa11223344556677889900aabbccddeeff",
+		HeadTree:   "deadbeef11223344556677889900aabbccddeeff",
+		PlaytestOK: true,
 		ReadFile: memReader(map[string]string{
 			"receipts/987.json": `{"verdict":"PASS","commit":"662084aa","tree":"deadbeef","hit_blocks":["src/pf_ov.c:10"],"missed_blocks":[],` + testMotionJSON + `}`,
 			"receipts/987.png":  "PNG",
@@ -214,6 +215,7 @@ func TestJudgeHWProof_CrashCloseoutRequiresDecodedDumps(t *testing.T) {
 
 	// Valid decoded dump passes.
 	inOK := base
+	inOK.PlaytestOK = true
 	inOK.ReadFile = memReader(map[string]string{
 		"receipts/763.json": `{"verdict":"PASS","commit":"662084aa","coverage":{"rl_fault":1},"assertions":[{"name":"recovered","ok":true}],"crash_dumps":[{"case":"pf_null","file":"crash/pf.bin","decoded":true,"crc_ok":true,"vector":14,"eip":"0x00123456","map_name":"ui"}]}`,
 	})
@@ -234,11 +236,44 @@ func TestJudgeHWProof_ReceiptRejectsTraversal(t *testing.T) {
 	}
 }
 
+func TestJudgeHWProof_PlaytestOK(t *testing.T) {
+	base := hwProofInput{
+		Paths:    []string{"src/pf_ov.c"},
+		Message:  "Closes #1480\nCaller: src/pf_ov.c:pf_ov_draw\nHW-Receipt: receipts/1480.json\nVisual-Shot: receipts/1480.png\n",
+		HeadSHA:  "662084aa11223344556677889900aabbccddeeff",
+		HeadTree: "deadbeef11223344556677889900aabbccddeeff",
+		ReadFile: memReader(map[string]string{
+			"receipts/1480.json": `{"verdict":"PASS","commit":"662084aa","tree":"deadbeef","hit_blocks":["src/pf_ov.c:10"],"missed_blocks":[],` + testMotionJSON + `}`,
+			"receipts/1480.png":  "PNG",
+		}),
+	}
+	if fs := judgeHWProof(base); !hasRule(fs, "hw-proof/playtest-ok") {
+		t.Fatalf("expected playtest-ok failure when missing, got %+v", fs)
+	}
+	okCarry := base
+	okCarry.PlaytestOK = true
+	if fs := judgeHWProof(okCarry); len(fs) != 0 {
+		t.Fatalf("expected pass with verified playtest-ok tree match, got %+v", fs)
+	}
+	mismatch := base
+	mismatch.Paths = []string{"src/pf_ov.c", "tools/hosttest/x_test.go"}
+	mismatch.PlaytestOK = false
+	if fs := judgeHWProof(mismatch); !hasRule(fs, "hw-proof/playtest-ok") {
+		t.Fatalf("expected strict fail-closed on tree mismatch, got %+v", fs)
+	}
+	slice := base
+	slice.Message = "Parent: #1480\nCaller: src/pf_ov.c:pf_ov_draw\nHW-Receipt: receipts/1480.json\nVisual-Shot: receipts/1480.png\n"
+	if fs := judgeHWProof(slice); hasRule(fs, "hw-proof/playtest-ok") {
+		t.Fatalf("expected Parent slice exemption, got %+v", fs)
+	}
+}
+
 func branchCovInput(msg string, paths []string, approvals []string, receipts map[string]string) hwProofInput {
 	return hwProofInput{
 		Paths:          paths,
 		Message:        msg,
 		HeadSHA:        "662084aa11223344556677889900aabbccddeeff",
+		PlaytestOK:     true,
 		OwnerApprovals: approvals,
 		ReadFile:       memReader(receipts),
 	}

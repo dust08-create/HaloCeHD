@@ -708,7 +708,7 @@ nm_rwrap:
 nm_t0:  dd 0
 nm_t1:  dd 0
 nm_h:   dd 0
-tl_dc_phase:    dd 0
+tl_dc_phase     equ OCC_tl_dc_phase           ; C-owned (src/gpu_markers.c, #1455)
 tl_dc_n:        times 26 dd 0
 tl_dc_idx:      times 26 dd 0
 tl_dc_vn:       times 26 dd 0

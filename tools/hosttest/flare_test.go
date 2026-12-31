@@ -31,6 +31,9 @@ typedef int32_t  s32;
 
 typedef u32 flr_rep_t; /* 1-based slot+1 token (0 = none / Hi-Z occluded) */
 
+#define GOR_FLR   27u
+#define GO_REPORT 0x08u
+
 static s32  host_queue_n;
 static u32  pbc_mapgen;
 static u32  occ_valid;
@@ -48,10 +51,33 @@ static u32  host_mem_acq_cnt;
 static u32  host_kicks;
 static u32  host_emit_cnt;
 static u32  host_emit_fail;
+static u32  host_push_fail;
+static u32  host_endvis_fb;
 static u32  host_slot_landed[1024];
 static u32  host_slot_passed[1024];
 static u32  host_slot_armed[1024];
 static u32  host_slot_overwrites;
+
+/* Trace of production flr_emit_quad() event ordering & emitted NV2A pushbuffer dwords */
+enum {
+    EV_BEG_VIS = 1u,
+    EV_D3D_BEG = 2u,
+    EV_D3D_V4F = 3u,
+    EV_D3D_END = 4u,
+    EV_REPORT  = 5u,
+    EV_PUSH    = 6u,
+    EV_END_VIS = 7u
+};
+static u32  host_ev[64];
+static u32  host_ev_n;
+static u32  host_pb_words[64];
+static u32  host_pb_n;
+static u32  host_pb_expect;
+static u32  host_pb_cur;
+static u32  host_gown_open;
+static u32  host_gown_end_cls;
+static float host_last_quad[8];
+static u32  host_v4f_idx;
 
 static u32  host_proj_ok = 1u;
 static float host_proj_ctr[3] = { 640.0f, 360.0f, 0.5f };
@@ -62,8 +88,20 @@ static float host_last_box[5];
 #define FLR_QUEUE_N             host_queue_n
 #define FLR_ENTRY_PB_BY_IDX(i)  (host_queue_pb[(i)])
 #define FLR_REP_PASSED(e)       (host_slot_passed[(e) - 1u])
+#define FLR_BEG_VIS()           host_beg_vis()
+#define FLR_END_VIS(s)          host_end_vis((s))
+#define FLR_D3D_BEG(t)          host_d3d_beg((t))
+#define FLR_D3D_V4F(r,x,y,z,w)  host_d3d_v4f((r),(x),(y),(z),(w))
+#define FLR_D3D_END()           host_d3d_end()
+#define PUSH_HDR(m, c)          host_push_emit(((u32)(c) << 18) | (u32)(m))
+#define PUSH_EMIT(v)            host_push_emit((u32)(v))
 
 static inline int floori(float v) { int i = (int)v; return i - (v < (float)i); }
+
+static void host_ev_push(u32 ev)
+{
+    if (host_ev_n < 64u) host_ev[host_ev_n++] = ev;
+}
 
 uint32_t mem_acquire(const mem_contract_t *c, mem_handle_t *h)
 {
@@ -76,6 +114,51 @@ uint32_t mem_acquire(const mem_contract_t *c, mem_handle_t *h)
 }
 
 static u32 gown_landed(flr_rep_t e) { return e ? host_slot_landed[e - 1u] : 0u; }
+static u32 gown_rawok(void) { return 1u; }
+static void gown_begin(u32 region) { (void)region; host_gown_open++; }
+static void gown_end(u32 region, u32 cls) { (void)region; host_gown_open--; host_gown_end_cls = cls; }
+static flr_rep_t gown_report(u32 slot)
+{
+    host_ev_push(EV_REPORT);
+    if (host_emit_fail || slot >= 1024u) return 0u;
+    if (host_slot_armed[slot] && !host_slot_landed[slot]) host_slot_overwrites++;
+    host_slot_armed[slot] = 1u;
+    host_slot_landed[slot] = 0u;
+    /* Match real 0x181080: ONLY arms e[3] = -1; leaves stale e[2] (host_slot_passed[slot]) untouched! */
+    host_emit_cnt++;
+    return slot + 1u;
+}
+static void host_beg_vis(void) { host_ev_push(EV_BEG_VIS); host_v4f_idx = 0u; }
+static void host_d3d_beg(u32 t) { (void)t; host_ev_push(EV_D3D_BEG); }
+static void host_d3d_v4f(u32 r, float x, float y, float z, float w)
+{
+    (void)r; (void)z; (void)w;
+    host_ev_push(EV_D3D_V4F);
+    if (host_v4f_idx < 4u) {
+        host_last_quad[host_v4f_idx * 2u + 0u] = x;
+        host_last_quad[host_v4f_idx * 2u + 1u] = y;
+    }
+    host_v4f_idx++;
+}
+static void host_d3d_end(void) { host_ev_push(EV_D3D_END); }
+static void host_end_vis(u32 slot) { (void)slot; host_endvis_fb++; host_ev_push(EV_END_VIS); }
+static u32 *push_begin(u32 n)
+{
+    if (host_push_fail) return 0;
+    host_pb_expect = n;
+    host_pb_cur = 0u;
+    return host_pb_words;
+}
+static void host_push_emit(u32 v)
+{
+    if (host_pb_n < 64u) host_pb_words[host_pb_n++] = v;
+    host_pb_cur++;
+}
+static int push_end(void)
+{
+    host_ev_push(EV_PUSH);
+    return host_pb_cur == host_pb_expect;
+}
 static void push_kick(void) { host_kicks++; }
 static int box_hidden(float x0, float y0, float x1, float y1, float qn)
 {
@@ -93,17 +176,6 @@ static u32 flr_project(const float *pos, float radius, float ctr[3], float half[
 static void flr_viewport(s32 *vx, s32 *vy, s32 *vw, s32 *vh)
 {
     *vx = host_vp[0]; *vy = host_vp[1]; *vw = host_vp[2]; *vh = host_vp[3];
-}
-static flr_rep_t flr_emit_quad(u32 slot, s32 x0, s32 y0, s32 x1, s32 y1, float z)
-{
-    (void)x0; (void)y0; (void)x1; (void)y1; (void)z;
-    if (host_emit_fail || slot >= 1024u) return 0u;
-    if (host_slot_armed[slot] && !host_slot_landed[slot]) host_slot_overwrites++;
-    host_slot_armed[slot] = 1u;
-    host_slot_landed[slot] = 0u;
-    host_slot_passed[slot] = 0u;
-    host_emit_cnt++;
-    return slot + 1u;
 }
 
 /* On 64-bit hosts, mem_handle_t.base_addr is u32, so keep flr_ring pre-pointed at host_ring_mem. */
@@ -128,8 +200,9 @@ static void host_reset_all(void)
     flr_rd = 0u; flr_wr = 0u; flr_pending_n = 0u; flr_open_bank = -1;
     flr_batch_emitted = 0u; flr_mapgen_seen = pbc_mapgen;
     flr_st_tested = flr_st_gpu = flr_st_hiz = flr_st_drained = 0u;
-    flr_bank_busy = flr_overflow = flr_emit_fail = flr_map_flushes = 0u;
-    host_kicks = host_emit_cnt = host_slot_overwrites = host_emit_fail = 0u;
+    flr_bank_busy = flr_overflow = flr_emit_fail = flr_map_flushes = flr_partial_wait = 0u;
+    host_kicks = host_emit_cnt = host_slot_overwrites = host_emit_fail = host_push_fail = host_endvis_fb = 0u;
+    host_ev_n = host_pb_n = host_gown_open = host_gown_end_cls = 0u;
     host_proj_ok = 1u; host_box_hid = 0; occ_valid = 0u; flr_hiz_on = 1u;
     host_proj_ctr[0] = 640.0f; host_proj_ctr[1] = 360.0f; host_proj_ctr[2] = 0.5f;
     host_proj_half[0] = 10.0f; host_proj_half[1] = 10.0f;
@@ -313,6 +386,106 @@ int main(void)
     flr_ring_ensure_xbox();
     eq("acq_cnt", host_mem_acq_cnt, 1u);
     eq("acq_bytes", flr_h_ring.granted_bytes, FLR_CONTRACT_BYTES);
+
+    /* 8. #1459 regression: partial-landing bank with stale e[2]==0 on camera pan must NOT snap *pb=0! */
+    host_reset_all();
+    host_pb_pool[1] = 255u; /* 343 Guilty Spark in open air */
+    host_pb_pool[2] = 255u; /* world flare in open air */
+    host_queue_pb[0] = &host_pb_pool[1];
+    host_queue_pb[1] = &host_pb_pool[2];
+    /* Pre-seed slot 0 with stale e[2]=0 from an occluded flare 3 frames ago (0x181080 leaves e[2] untouched!). */
+    host_slot_passed[0] = 0u;
+    host_slot_passed[1] = 400u;
+    flr_update();
+    flr_batch_begin();
+    (void)flr_test_c(0u, p_far, 0.5f); /* slot 0 -> pb[1] */
+    (void)flr_test_c(1u, p_far, 0.5f); /* slot 1 (last_entry) -> pb[2] */
+    flr_batch_end();
+
+    /* Simulate out-of-order retirement: last_entry (slot 1) lands first while slot 0 is still e[3]==-1 (stale e[2]==0). */
+    host_slot_landed[1] = 1u;
+    host_slot_landed[0] = 0u;
+    flr_update();
+    eq("p1459_hold_pb1", host_pb_pool[1], 255u);       /* MUST NOT snap to 0 from stale e[2]==0! */
+    eq("p1459_hold_pend", flr_pending_n, 1u);          /* Bank 0 MUST remain pinned until slot 0 lands! */
+    eq("p1459_partial_cnt", flr_partial_wait, 1u);     /* Diagnostic counter recorded partial wait */
+    /* Now slot 0 finishes retiring with passed=400 -> drain succeeds with *pb==255 intact. */
+    host_slot_passed[0] = 400u;
+    host_slot_landed[0] = 1u;
+    flr_update();
+    eq("p1459_land_pb1", host_pb_pool[1], 255u);
+    eq("p1459_land_pb2", host_pb_pool[2], 255u);
+    eq("p1459_land_pend", flr_pending_n, 0u);
+
+    /* 9. #1459 regression: exact flr_emit_quad() NV2A pushbuffer ordering & WAIT_FOR_IDLE bracketing. */
+    host_reset_all();
+    host_queue_pb[0] = &host_pb_pool[3];
+    flr_update();
+    flr_batch_begin();
+    (void)flr_test_c(0u, p_far, 0.5f);
+    flr_batch_end();
+    /* Order: BEG_VIS, D3D_BEG, 4x D3D_V4F, D3D_END, REPORT (after D3D_END like 0x181C30!), PUSH (WFI+ZPASS=0+GET_REPORT+WFI) */
+    eq("p1459_ev_n", host_ev_n, 9u);
+    eq("p1459_ev0_begvis", host_ev[0], EV_BEG_VIS);
+    eq("p1459_ev1_d3dbeg", host_ev[1], EV_D3D_BEG);
+    eq("p1459_ev6_d3dend", host_ev[6], EV_D3D_END);
+    eq("p1459_ev7_report", host_ev[7], EV_REPORT);
+    eq("p1459_ev8_push",   host_ev[8], EV_PUSH);
+    eq("p1459_gown_bal",   host_gown_open, 0u);
+    eq("p1459_gown_cls",   host_gown_end_cls, GO_REPORT);
+    eq("p1459_pb_n",       host_pb_n, 7u);
+    eq("p1459_pb0_wfi1",   host_pb_words[0], (1u << 18) | 0x0110u);
+    eq("p1459_pb1_z",      host_pb_words[1], 0u);
+    eq("p1459_pb2_zpass",  host_pb_words[2], (2u << 18) | 0x17CCu);
+    eq("p1459_pb3_off",    host_pb_words[3], 0u);
+    eq("p1459_pb4_getrep", host_pb_words[4], (1u & 0x02FFFFFFu) | 0x01000000u);
+    eq("p1459_pb5_wfi2",   host_pb_words[5], (1u << 18) | 0x0110u);
+    eq("p1459_pb6_z2",     host_pb_words[6], 0u);
+    eq("p1459_no_fb",      host_endvis_fb, 0u);
+
+    /* Verify push failure and report failure both fall back to FLR_END_VIS cleanly. */
+    host_reset_all();
+    host_push_fail = 1u;
+    host_queue_pb[0] = &host_pb_pool[3];
+    flr_update(); flr_batch_begin(); (void)flr_test_c(0u, p_far, 0.5f); flr_batch_end();
+    eq("p1459_pushfail_fb", host_endvis_fb, 1u);
+
+    host_reset_all();
+    host_emit_fail = 1u;
+    host_queue_pb[0] = &host_pb_pool[3];
+    flr_update(); flr_batch_begin(); (void)flr_test_c(0u, p_far, 0.5f); flr_batch_end();
+    eq("p1459_repfail_cnt", flr_emit_fail, 1u);
+    eq("p1459_repfail_fb",  host_endvis_fb, 1u);
+    eq("p1459_repfail_bal", host_gown_open, 0u);
+
+    /* 10. #1459 regression: stock 0x63C00 floor(v) (not floor(v+0.5)) and half<1.0f clamping (even negative half). */
+    host_reset_all();
+    host_queue_pb[0] = &host_pb_pool[4];
+    host_proj_ctr[0] = 100.7f; host_proj_ctr[1] = 200.8f; host_proj_ctr[2] = 0.5f;
+    host_proj_half[0] = 1.2f;  host_proj_half[1] = -0.5f; /* half[1] < 1.0f clamps to 1.0f, NOT rejected! */
+    flr_update();
+    flr_batch_begin();
+    /* x0=floor(99.5)=99, x1=floor(101.9)=101 (dx=2); y0=floor(199.8)=199, y1=floor(201.8)=201 (dy=2) -> area=4 */
+    eq("p1459_floor_area", (u32)flr_test_c(0u, p_far, 0.5f), 4u);
+    eq("p1459_floor_x0", (u32)(s32)host_last_quad[0], 99u);
+    eq("p1459_floor_y0", (u32)(s32)host_last_quad[1], 199u);
+    eq("p1459_floor_x1", (u32)(s32)host_last_quad[4], 101u);
+    eq("p1459_floor_y1", (u32)(s32)host_last_quad[5], 201u);
+    flr_batch_end();
+
+    /* 11. #1459 regression: mirror-opened bank does not block main-window flr_batch_begin() from draining newly landed bank. */
+    host_reset_all();
+    host_pb_pool[8] = 100u;
+    host_queue_pb[0] = &host_pb_pool[8];
+    flr_update(); flr_batch_begin(); (void)flr_test_c(0u, p_far, 0.5f); flr_batch_end(); /* bank 0 issued */
+    flr_update(); /* bank 0 pending (not landed yet) */
+    flr_batch_begin(); /* mirror pass opens bank 1 (count=0) */
+    flr_batch_end();
+    land_bank(0u, 400u); /* bank 0 lands between mirror pass and main window */
+    flr_batch_begin(); /* main window must still drain bank 0 even though flr_open_bank == 1! */
+    eq("p1459_mirror_drain_pb", host_pb_pool[8], 138u);
+    eq("p1459_mirror_drain_pend", flr_pending_n, 0u);
+    flr_batch_end();
 
     if (fails) return 1;
     puts("ok");

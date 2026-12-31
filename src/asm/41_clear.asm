@@ -19,17 +19,6 @@ clr_hook:
     pop     ecx
 .r: ret
 
-; Pure trampoline (NO_OP_TRAMPOLINE candidate for #1072):
-clr_fix:
-    cmp     dword [OCC_gown_clr_pend], 0
-    je      .x
-    pushad
-    call    occ_xsave
-    call    OCC_gown_clrfix
-    call    occ_xrest
-    popad
-.x: ret
-
 ab_hotkey:
     pushad
     call    OCC_pf_stats_tier

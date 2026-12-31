@@ -103,6 +103,7 @@
     X(PTL_GPU,   REL,  SPAN,  NONE)    /* #1286 S2: isolated GPU particle pass span (GSPAN_G12(2), frame-2 readback), us per sample */ \
     X(TRS_GPU,   REL,  SPAN,  NONE)    /* #1298 S1: isolated GPU sorted transparent geometry (0x5E270 pre+post water via GSPAN_G12(3)+GSPAN_G12(4)) */ \
     X(TFILT_GPU, REL,  SPAN,  NONE)    /* #1286: calibrated real-time GPU texture-filtering overhead (derived from textured phases + rung factor) */ \
+    X(SHD_GPU,   REL,  SPAN,  NONE)    /* #1455: isolated GPU object-shadow pass (0x5B710 via GM_OSH_SLOT0 0x460..0x462), us per sample */ \
     /* ---- the marker: the rows above have a writer ---- */ \
     X(LIVE,      REL,  COUNT, NONE) \
     X(CULL_CAT,  DEV,  IDX,   CULL)    /* the CV_* categories of occ.c (22 + reserved): still cv0.c's exclusive scopes (S6) */ \
