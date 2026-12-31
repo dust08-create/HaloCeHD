@@ -32,9 +32,6 @@ const (
 	jobRunning
 	jobDone
 	jobFailed
-)
-
-const (
 	stBusy     = 0x30
 	stNoJob    = 0x31
 	stNotReady = 0x32
@@ -42,17 +39,11 @@ const (
 	stProt     = 0x46
 )
 
-var stNames = map[uint32]string{
-	0x30: "busy (a job is running)", 0x31: "no such job", 0x32: "not ready", 0x33: "no worker thread (the console could not start it)",
-	0x40: "no space (the disk keeps 64 MiB free)", 0x41: "folder full (700 entries)", 0x42: "bad name", 0x43: "crc mismatch (nothing was written)",
-	0x44: "stalled 60 s", 0x45: "core save/load busy", 0x46: "protected name", 0x47: "bad stream", 0x48: "aborted", 0x49: "read error",
-	0x4A: "write error", 0x4B: "bad command",
-	0xC0000034: "file not found", 0xC000003A: "path not found", 0xC0000103: "not a folder", 0xC0000035: "name collision", 0xC0000101: "folder not empty",
-	0xC0000022: "access denied", 0xC0000043: "file in use",
-}
+const stTab = "|30=busy (a job is running)|31=no such job|32=not ready|33=no worker thread (the console could not start it)|40=no space (the disk keeps 64 MiB free)|41=folder full (700 entries)|42=bad name|43=crc mismatch (nothing was written)|44=stalled 60 s|45=core save/load busy|46=protected name|47=bad stream|48=aborted|49=read error|4a=write error|4b=bad command|c0000034=file not found|c000003a=path not found|c0000103=not a folder|c0000035=name collision|c0000101=folder not empty|c0000022=access denied|c0000043=file in use"
 
 func stText(s uint32) string {
-	if n, ok := stNames[s]; ok {
+	if _, r, ok := xcut(stTab, xsp("|%x=", s)); ok {
+		n, _, _ := xcut(r, "|")
 		return xsp("%s (%#x)", n, s)
 	}
 	return xsp("status %#x", s)
@@ -175,22 +166,21 @@ func (x *XL) Submit(id uint32, cmd uint16, a0, a1 uint32, names xss, cfg bulkCfg
 			}
 			return err
 		}
-		st := uint32(0)
+		var st uint32
 		if len(res.Payload) >= 4 {
 			st = le32(res.Payload, 0)
 		}
-		switch st {
-		case 0:
+		if st == 0 {
 			return nil
-		case stBusy:
-			sawBusy = true
-			if !xnow().Add(cfg.BusyEvery).Before(deadline) {
-				return errBusySlot
-			}
-			xslp(cfg.BusyEvery)
-		default:
+		}
+		if st != stBusy {
 			return xef("submit: %s", stText(st))
 		}
+		sawBusy = true
+		if !xnow().Add(cfg.BusyEvery).Before(deadline) {
+			return errBusySlot
+		}
+		xslp(cfg.BusyEvery)
 	}
 }
 

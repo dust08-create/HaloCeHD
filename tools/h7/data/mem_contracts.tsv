@@ -13,7 +13,7 @@ occ_rbc	src/occ_level.c	CONTINUOUS	92	152	152	NONE	0	b30 live 1798/2048 rbox slo
 occ_rbc_aux	src/occ_level.c	CONTINUOUS	96	384	512	Z_LRU	512	b30 live 256/256KB saturated (72 tv_resets, +0.8ms CULL); static AABBs in <map>.occ	#1206
 occ_pcache	src/occ_objects.c	CONTINUOUS	16	16	64	Z_LRU	64	22k-frame b30 live peak 7.9KB (253/512 slots); warm-loaded from <map>.occ	#1342
 occ_pbj	src/occ_pbj.c	CONTINUOUS	512	1024	1536	NONE	0	b30 live 1024/1024KB at t=211s (853k hits); LOW_DMA RAM-only LRU (no Z: disk)	#1206
-dch_t	src/occ_scenery.c	CONTINUOUS	34	48	76	NONE	0	b30 live 99.9% hit (1.72M hits / 1050 misses); includes 20KB stacking grid+arrays (retires occ_scenery.c BSS)	#1342
+dch_t	src/occ_scenery.c	CONTINUOUS	13	26	52	NONE	0	b30 live 99.9% hit (1.72M hits / 1050 misses); 256/512/1024 x 52B dch (no DEC_STACK aux, #1470/#1378)	#1342
 occ_hyb_depth	src/occ_hyb.c	FIXED	144	144	144	NONE	0	2x 256x144x2 LIN_D16 ping-pong GPU occlusion depth targets (lazy-acquired on GPU path, fence-idle released on CPU dwell/pressure)	#1206
 occ_hyb_push	src/occ_hyb.c	STEPPED	64	128	128	NONE	0	LOW_DMA <64MB WC slot body (~30k-60k indices; lazy-acquired on slot fill, released once GPU GET past hy_body_rlin)	#1206
 flr_ring	src/flare.c	FIXED	12	12	12	NONE	0	3x340x12B = 12,240B 3-bank async flare visibility ring (a10_owner1 peak 145 flares/fr, 2.3x headroom, 1020<=1024 NV2A slots)	#1213

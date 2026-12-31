@@ -61,6 +61,7 @@ u8  g_ip_low = 1;                         /* constant-lag interpolation (always 
 u8  g_pffix = 1;                          /* per-frame nodes follow the blended root */
 u32 pp_flip_arg;                          /* the AA/copy flip argument vsync_apply chose (0x300 immediate / 0x304 on vblank); the stub patches it into stock code */
 u8  ip_alloc_failed;                      /* an interpolation pool allocation failed once: never retry */
+u8  g_f540_late_seen;                     /* #1453: latched 1 on any late/immediate flip; consumed by gm_wb_c */
 
 /* defined by later includes of this TU */
 extern u32 g_res_cur, g_res_pending;      /* gpu_res.c */
@@ -194,6 +195,7 @@ void pp_vsync_apply_c(u32 phys_h, u32 boot_interval, u8 *tl_late)
     soft_lim = g_vbl_lim;
     tear = pp_vsync_tear_c(phys_h, g_res_cur, mode, late,
                            (u32)(soft_lim != 0u) & (u32)((pf_now() - g_vbl_tsc) < soft_lim));
+    if (late | tear) g_f540_late_seen = 1u;
     if (tear) {
         PF_COUNT(TEAR);
         interval = 0x80000000;
