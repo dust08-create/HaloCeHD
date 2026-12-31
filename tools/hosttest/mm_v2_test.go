@@ -454,3 +454,88 @@ func TestMmInflateRespectsZeroLiveNeed(t *testing.T) {
 		t.Fatalf("test failed: %v\n%s", err, out)
 	}
 }
+
+const mmV2StepRollbackDriverC = `
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include "oxos_mm_v2_core.c"
+
+typedef struct { uint32_t granted, grows, cap_b; } p168_cli_t;
+static uint32_t p168_grow(void *base, uint32_t new_b, void *ctx) {
+    (void)base;
+    p168_cli_t *c = (p168_cli_t *)ctx;
+    c->grows++;
+    uint32_t got = new_b <= c->cap_b ? new_b : c->cap_b;
+    if (got > c->granted) c->granted = got;
+    return c->granted;
+}
+
+int main(void) {
+    static uint8_t tlsf_pool[64u << 10];
+    const oxos_mm_v2_api_t *api = oxos_mm_v2_ops();
+    assert(api != NULL);
+    oxos_mm_v2_init(tlsf_pool, sizeof(tlsf_pool), (128u << 10) + OXOS_MM_RESERVE_MAX);
+
+    /* Pin 32 KiB so avail == 32 KiB (< 64 KiB step_b of high-prio client A). */
+    oxos_mm_contract_t cpin;
+    memset(&cpin, 0, sizeof(cpin));
+    cpin.cls = (uint8_t)MM_CLS_PINNED_DMA; cpin.base_prio = 255u;
+    cpin.floor_b = 32u << 10; cpin.ceil_b = 32u << 10;
+    uint32_t hpin = 0u;
+    assert(api->bind(&hpin, &cpin, 32u << 10) == 1u);
+
+    /* 1. step_b > avail starvation: high-prio A (step=64K) must not starve low-prio B (step=0). */
+    p168_cli_t cliA = {0u, 0u, 128u << 10}, cliB = {0u, 0u, 128u << 10};
+    oxos_mm_contract_t cA = {0}, cB = {0};
+    cA.cls = (uint8_t)MM_CLS_ELASTIC; cA.base_prio = 90u; cA.ceil_b = 128u << 10; cA.step_b = 64u << 10; cA.grow = p168_grow; cA.ctx = &cliA;
+    cB.cls = (uint8_t)MM_CLS_ELASTIC; cB.base_prio = 50u; cB.ceil_b = 128u << 10; cB.step_b = 0u;        cB.grow = p168_grow; cB.ctx = &cliB;
+    uint32_t hA = 0u, hB = 0u;
+    assert(api->bind(&hA, &cA, 0u) == 1u && api->bind(&hB, &cB, 0u) == 1u);
+    g_slots[hA - 1u].live_need_b = 64u << 10;
+    g_slots[hB - 1u].live_need_b = 32u << 10;
+    assert(mm_inflate_free() == (32u << 10));
+    assert(cliA.granted == 0u && g_slots[hA - 1u].granted_b == 0u);
+    assert(cliB.granted == (32u << 10) && g_slots[hB - 1u].granted_b == (32u << 10));
+    assert(g_free_b == OXOS_MM_RESERVE_MAX);
+    api->unbind(hA); api->unbind(hB); api->unbind(hpin);
+
+    /* 2. grow() OOM (0 B) and partial-grant (8 KiB of 32 KiB) rollback in mm_need & mm_inflate_free. */
+    p168_cli_t cliC = {0u, 0u, 0u};
+    oxos_mm_contract_t cC = {0};
+    cC.cls = (uint8_t)MM_CLS_ELASTIC; cC.base_prio = 80u; cC.ceil_b = 64u << 10; cC.grow = p168_grow; cC.ctx = &cliC;
+    uint32_t hC = 0u;
+    assert(api->bind(&hC, &cC, 0u) == 1u);
+    uint32_t free0 = g_free_b;
+    assert(api->need(hC, 32u << 10) == 0u && g_slots[hC - 1u].granted_b == 0u && g_free_b == free0);
+    assert(mm_inflate_free() == 0u && g_free_b == free0);
+    cliC.cap_b = 8u << 10;
+    assert(mm_inflate_free() == (8u << 10));
+    assert(g_slots[hC - 1u].granted_b == (8u << 10) && g_free_b == free0 - (8u << 10));
+    cliC.cap_b = 12u << 10;
+    assert(api->need(hC, 32u << 10) == (12u << 10));
+    assert(g_slots[hC - 1u].granted_b == (12u << 10) && g_free_b == free0 - (12u << 10));
+    api->unbind(hC);
+    puts("PASS TestMmV2StepStarvationAndGrowRollback");
+    return 0;
+}
+`
+
+func TestMmV2StepStarvationAndGrowRollback(t *testing.T) {
+	root := filepath.Join("..", "..")
+	tmp := t.TempDir()
+	src, bin := filepath.Join(tmp, "p168_test.c"), filepath.Join(tmp, "p168_test")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
+	if err := os.WriteFile(src, []byte(mmV2StepRollbackDriverC), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	inc := filepath.Join(root, "oxos", "kernel", "modules", "mm_v2")
+	if out, err := exec.Command("gcc", "-O2", "-msse", "-mno-sse2", "-Wall", "-Wextra", "-Werror", "-I", inc, src, "-o", bin).CombinedOutput(); err != nil {
+		t.Fatalf("gcc failed: %v\n%s", err, out)
+	}
+	if out, err := exec.Command(bin).CombinedOutput(); err != nil || !strings.Contains(string(out), "PASS") {
+		t.Fatalf("test failed: %v\n%s", err, out)
+	}
+}
