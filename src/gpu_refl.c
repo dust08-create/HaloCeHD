@@ -48,7 +48,7 @@
 #define REFL_PITCH_PX_ALN        32u   /* 32 px * 2 Bpp = 64 B NV2A linear pitch alignment */
 #define REFL_MIN_PITCH_W         (((REFL_MIN_W + REFL_PAD_PX) + (REFL_PITCH_PX_ALN - 1u)) & ~(REFL_PITCH_PX_ALN - 1u))
 #define REFL_Z_PAGE_ALN          4096u /* 4 KiB page alignment for Z_refl base inside refl_rt */
-#define REFL_TARGET_BYTES        (256u << 10)   /* 256 KiB target grant */
+#define REFL_TARGET_BYTES        (1440u << 10)  /* 1,440 KiB target (640x360 D24S8 parity = 1435.5 KiB; floor remains 0 B) */
 #define REFL_MAX_BYTES           (5632u << 10)  /* 5,632 KiB max (covers 1280x720+4 @ 6 Bpp = 5,568 KiB) */
 #define REFL_IDLE_RELEASE_FRAMES 60u            /* release to 0 B after 60 frames with 0 visible mirrors */
 #define REFL_RETIRE_FRAMES       3u             /* 3-frame GPU drain (covers 2-in-flight triple buffering) */
@@ -341,9 +341,9 @@ REFL_GR static inline void refl_bayer_step(struct refl_ctrl *st, u32 res_cur, u3
         st->bayer_dy = 0u;
         return;
     }
-    st->bayer_dx = st->bayer_phase & 3u;
-    st->bayer_dy = (st->bayer_phase >> 2) & 3u;
-    st->bayer_phase = (st->bayer_phase + 1u) & 15u;
+    st->bayer_dx = 0u; /* NV2A linear tex base is 64B-aligned: vertical dy only (exact via refl_tex_bayer_va) */
+    st->bayer_dy = st->bayer_phase & 3u;
+    st->bayer_phase = (st->bayer_phase + 1u) & 3u;
 }
 
 /* Convert Q4 mip LOD bias (e.g. 16 = +1.0f, 20 = +1.25f, 24 = +1.5f; clamped to NV2A [0..15.9375])
@@ -586,18 +586,16 @@ REFL_X87 REFL_X87_FN u32 refl_portal_clip_project(const float *verts_xyz, u32 n_
         float inv_w = 1.0f / cl_c[i][3];
         float sx = fx0 + (0.5f + 0.5f * (cl_c[i][0] * inv_w)) * fw;
         float sy = fy0 + (0.5f - 0.5f * (cl_c[i][1] * inv_w)) * fh;
-        if (sx < fx0) sx = fx0;
-        if (sx > fx1) sx = fx1;
-        if (sy < fy0) sy = fy0;
-        if (sy > fy1) sy = fy1;
         if (out_xy) {
             out_xy[i * 2u + 0u] = sx;
             out_xy[i * 2u + 1u] = sy;
         }
-        if (sx < bmin_x) bmin_x = sx;
-        if (sx > bmax_x) bmax_x = sx;
-        if (sy < bmin_y) bmin_y = sy;
-        if (sy > bmax_y) bmax_y = sy;
+        float cx = sx < fx0 ? fx0 : (sx > fx1 ? fx1 : sx);
+        float cy = sy < fy0 ? fy0 : (sy > fy1 ? fy1 : sy);
+        if (cx < bmin_x) bmin_x = cx;
+        if (cx > bmax_x) bmax_x = cx;
+        if (cy < bmin_y) bmin_y = cy;
+        if (cy > bmax_y) bmax_y = cy;
     }
     if (out_min_x) *out_min_x = (u32)(s32)bmin_x;
     if (out_min_y) *out_min_y = (u32)(s32)bmin_y;
@@ -850,9 +848,7 @@ REFL_GR u32 refl_prepare(u32 has_mirror, u32 vis_w, u32 vis_h, u32 main_w, u32 m
         if (mem_bind_client(&refl_h, &refl_mem_desc) > (u32)MEM_ST_DEGRADED || !refl_va) return 0u;
     }
     need_kb = (need_b + 1023u) >> 10;
-    if (refl_lf.retire_left == 0u && idle_now) {
-        (void)mem_need(&refl_h, need_kb);
-    }
+    (void)mem_need(&refl_h, need_kb);
     if (!refl_va || !refl_granted) return 0u;
     if (!refl_calc_rt_size(refl_granted, main_w, main_h, g_res_cur,
                            zf, (u32)refl_parity_mode, &refl_lay)) {
@@ -912,6 +908,7 @@ REFL_GR u32 refl_portal_mask_begin(u32 clear_color_too)
     GC_SETRT((u32)&refl_col_surf, (u32)&refl_z_surf);
     GC_SETVIEWPORT(cmd.vp);
     GO_CLEAR(0u, 0, cmd.clear_mask, 0u, cmd.clear_z_bits, 0u);
+    GC_SETRS(TF_RS_CULL, 0u); /* D3DCULL_NONE: never back-face cull double-sided mirror portals (c40 doors) */
     GC_SETRS(TF_RS_SEN, 0u);
     GC_SETRS(TF_RS_CWRITE, cmd.rs_cwrite);
     GC_SETRS(TF_RS_ZEN, cmd.rs_zen);
@@ -931,6 +928,7 @@ REFL_GR u32 refl_world_draw_begin(void)
         return 0u;
     }
     GC_SETVIEWPORT(cmd.vp);
+    GC_SETRS(TF_RS_CULL, refl_ctx.rs[TF_RS_CULL]);
     GC_SETRS(TF_RS_SEN, 0u);
     GC_SETRS(TF_RS_CWRITE, cmd.rs_cwrite);
     GC_SETRS(TF_RS_ZEN, cmd.rs_zen);

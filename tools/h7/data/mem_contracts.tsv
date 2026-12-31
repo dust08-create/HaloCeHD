@@ -20,4 +20,4 @@ flr_ring	src/flare.c	FIXED	12	12	12	NONE	0	3x340x12B = 12,240B 3-bank async flar
 gpu_preempt	src/gpu_preempt.c	FIXED	5	5	5	NONE	0	128x32B gp_slots (4096B) + 8x128B gp_fsnap (1024B) = 5,120B fixed GPU preemption tables	#1171
 fb_pool	src/fb_pool.c	STEPPED	18944	18944	43520	NONE	0	#1335/#1189 mode-sized FB/Z/AA pool: 720P/480W/GEAA 18.5 MiB (+24 MiB reclaimed), 720P 2x MSAA 30 MiB (+12.5 MiB), 1080I/4x MSAA 42.5 MiB	#1189
 ip_pools	src/present_pacing.c	CONTINUOUS	160	160	676	NONE	0	#1344 continuous usage-floored interp pools (138KB fixed incl ip_seen + 112B/node scalable pool; 4-scene live max 184 nodes <= 160KB min, saves ~611KB)	#1344
-refl_rt	src/gpu_refl.c	CONTINUOUS	0	256	5632	NONE	0	#1004 Slice 3 continuous LIN_R5G6B5+Z_refl LOW_DMA FENCE_DEFER (0B no-mirror; 160x96 min=116KB@6Bpp/80KB@4Bpp; 640x360 720p parity=1440KB@6Bpp/960KB@4Bpp; 1280x720 max=5568KB<=5632KB)	#1004
+refl_rt	src/gpu_refl.c	CONTINUOUS	0	1440	5632	NONE	0	#1004 Slice 3 continuous LIN_R5G6B5+Z_refl LOW_DMA FENCE_DEFER (0B no-mirror; 160x96 min=116KB@6Bpp/80KB@4Bpp; 640x360 720p parity=1440KB@6Bpp/960KB@4Bpp; 1280x720 max=5568KB<=5632KB)	#1004

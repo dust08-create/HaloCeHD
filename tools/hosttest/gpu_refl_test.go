@@ -216,13 +216,13 @@ int main(void) {
     u32 seen[16];
     memset(seen, 0, sizeof seen);
 
-    /* Progressive 720p: cycles all 16 Bayer (dx, dy) pairs cleanly over 16 frames. */
-    for (u32 f = 0u; f < 16u; f++) {
+    /* Progressive 720p: cycles all 4 vertical Bayer dy phases (dx=0 for 64B NV2A linear pitch alignment). */
+    for (u32 f = 0u; f < 4u; f++) {
         refl_bayer_step(&st, 3u, 1u, 0u);
-        if (st.bayer_dx > 3u || st.bayer_dy > 3u) return 1;
-        seen[st.bayer_dy * 4u + st.bayer_dx]++;
+        if (st.bayer_dx != 0u || st.bayer_dy > 3u) return 1;
+        seen[st.bayer_dy]++;
     }
-    for (u32 k = 0u; k < 16u; k++) {
+    for (u32 k = 0u; k < 4u; k++) {
         if (seen[k] != 1u) {
             printf("FAIL bayer coverage slot %u=%u\n", k, seen[k]);
             return 2;
@@ -244,7 +244,7 @@ int main(void) {
     refl_bayer_step(&st, 7u, 1u, 0u);
     if (st.bayer_dx != 0u || st.bayer_dy != 0u || st.bayer_phase != 1u) return 6;
     refl_bayer_step(&st, 7u, 1u, 0u);
-    if (st.bayer_dx != 1u || st.bayer_dy != 0u || st.bayer_phase != 2u) return 7;
+    if (st.bayer_dx != 0u || st.bayer_dy != 1u || st.bayer_phase != 2u) return 7;
     refl_bayer_step(&st, 7u, 0u, 0u); /* missed VBlank -> immediate (0,0) lock */
     if (st.bayer_dx != 0u || st.bayer_dy != 0u || st.bayer_phase != 2u) return 8;
 
@@ -419,10 +419,7 @@ int main(void) {
         printf("FAIL straddling clip n=%u\n", n);
         return 3;
     }
-    for (u32 i = 0u; i < n; i++) {
-        float sx = out_xy[i * 2u + 0u], sy = out_xy[i * 2u + 1u];
-        if (sx < 0.0f || sx > 640.0f || sy < 3.0f || sy > 363.0f) return 4;
-    }
+    if (x0 > 640u || x1 > 640u || y0 < 3u || y1 > 363u) return 4;
 
     /* 3. Entirely behind camera (z=-2) -> rejected (returns 0). */
     const float q_behind[12] = {
