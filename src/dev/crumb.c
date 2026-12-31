@@ -76,7 +76,12 @@ void h7_crash_seal(struct h7_crash_record *r)
     h7_crumb_snapshot(r->crumbs);
     r->telem[H7_TELEM_CRUMB_HEAD] = g_h7_crumb_head;
     r->pad0 = 0;
-    for (i = 0; i < 73u; i++)
+    if (r->eip_bytes_len > 16u)
+        r->eip_bytes_len = 16u;
+    for (i = r->eip_bytes_len; i < 16u; i++)
+        r->eip_bytes[i] = 0;
+    r->eip_pad[0] = r->eip_pad[1] = r->eip_pad[2] = 0;
+    for (i = 0; i < 68u; i++)
         r->reserved[i] = 0;
     r->version = H7_CRASH_VERSION;
     r->size = H7_CRASH_SIZE;

@@ -403,4 +403,68 @@ static inline unsigned WdHbTakePrevious(volatile wd_hb_t *h, wd_hb_t *Out)
     return 1u;
 }
 
+/* #1476 Hole #1: arm H7HB immediately before CallTitleEntry() with WD_HB_STAGE_LOAD (12 s)
+ * so early-boot hangs before the title's first Present/beat are caught. When ClearLatched != 0
+ * (H7PK already persisted the previous hang), clears stale WD_HB_F_LATCHED so a prior hang
+ * never leaves the next boot blind. */
+static inline void WdHbArmEarly(volatile wd_hb_t *h, wd_u32 Now, wd_u32 Thread, int ClearLatched)
+{
+    if (!h || h->magic != WD_HB_MAGIC || h->version != WD_HB_VERSION)
+        return;
+    if (ClearLatched) {
+        h->cause = (wd_u8)WD_CAUSE_NONE;
+        h->flags = 0u;
+    }
+    if (h->flags & WD_HB_F_LATCHED)
+        return;
+    h->mode = (wd_u8)(h->mode | WD_HB_MODE_RECOVER);
+    h->stage = (wd_u8)WD_HB_STAGE_LOAD;
+    h->thread = Thread;
+    h->seen_beat = h->beat;
+    h->beat_tick = Now;
+    h->flags = (wd_u8)((h->flags | WD_HB_F_ARMED) & ~WD_HB_F_PAUSED);
+}
+
+/* Return 1 when path names default.xbe (case-insensitive basename after '\', ';', or '/'). */
+static inline int wd_path_is_default_xbe(const char *path)
+{
+    static const char def[] = "default.xbe";
+    const char *base = path;
+    const char *p;
+    wd_u32 i;
+    if (!path || !path[0])
+        return 0;
+    for (p = path; *p; p++) {
+        if (*p == '\\' || *p == ';' || *p == '/')
+            base = p + 1;
+    }
+    for (i = 0; def[i]; i++) {
+        char c = base[i];
+        if (c >= 'A' && c <= 'Z')
+            c = (char)(c + ('a' - 'A'));
+        if (c != def[i])
+            return 0;
+    }
+    return base[i] == '\0';
+}
+
+/* #1476 Hole #2: prevent infinite crash-loops on a broken scratch XBE (e.g. h720dev\xbx\*.xbe).
+ * Fall back directly to <game_folder>\default.xbe (preserving H7PK / CRASH.BIN) whenever a
+ * non-default XBE failed during early boot (last_stage <= WD_STAGE_GAME_INIT) or hit
+ * fails >= WD_RB_MAX_FAILS / WD_MODE_RECOVERY_SHELL. */
+static inline int wd_should_fallback_default(const char *relaunch_path, const wd_rb_t *rb, wd_u32 last_stage)
+{
+    if (!relaunch_path || !relaunch_path[0] || !rb || !wd_rb_valid(rb))
+        return 0;
+    if (wd_path_is_default_xbe(relaunch_path))
+        return 0;
+    if (rb->fails == 0u)
+        return 0;
+    if (last_stage <= WD_STAGE_GAME_INIT)
+        return 1;
+    if (rb->fails >= (wd_u8)WD_RB_MAX_FAILS || rb->mode == (wd_u8)WD_MODE_RECOVERY_SHELL)
+        return 1;
+    return 0;
+}
+
 #endif /* H7_WD_RB_H */

@@ -76,12 +76,18 @@ static KDPC WatchdogDpc;
 static volatile bool WatchdogDpcQueued, WatchdogDpcRan;
 static volatile bool WatchdogQueuePending, WatchdogIsrRecoverPending;
 static ULONG WatchdogLatchTick;
+static volatile ULONG WatchdogIrq0Ticks;
+
+ULONG WatchdogNowTicks() {
+    return WatchdogIrq0Ticks;
+}
 
 static void WatchdogRecover(UCHAR How) {
     auto &h = diagnostics::H720WdHb;
     h.flags = (UCHAR)(h.flags | How);
     wd_u32 ring[8];
     WdHbRingOrdered(&h, ring);
+    diagnostics::SaveBugCheckLastWords(WD_HB_BUGCHECK, h.hang_ms, ring[7]);
 #if H720_PROBE1
     // Slice 1's L1 handoff: H7RB records the hang (cause WD_CAUSE_HANG, code H7WD, the newest EIP, the stale time in cr2, stage and path in extra), counts
     // the fail toward the recovery shell, and relaunches. H7HB keeps the whole ring.
@@ -96,21 +102,28 @@ static void NTAPI WatchdogRecoverDpc(PKDPC, PVOID, PVOID, PVOID) {
     WatchdogRecover(WD_HB_F_DPC);
 }
 
-void WatchdogTick(ULONG Eip) {
+bool WatchdogTick(ULONG Eip, bool DeferredClock) {
+    ULONG now = WatchdogIrq0Ticks + 1;
+    WatchdogIrq0Ticks = now;
     auto &h = diagnostics::H720WdHb;
-    ULONG now = KeTickCount;
     if (WdHbTick(&h, now, Eip, WatchdogThreadSuspended)) {
         if (!(h.mode & WD_HB_MODE_RECOVER))
-            return; // record only (the default): the block stays latched for xbx peek and the game's next take
+            return false; // record only (the default): the block stays latched for xbx peek and the game's next take
         WatchdogLatchTick = now;
         WatchdogDpcRan = false;
-        WatchdogQueuePending = true; // deferred until IRQ0 epilogue (after SendEoi + KiPcr.Irql restored): no synchronous DPC dispatch inside IRQ prologue
-        return;
+        if (DeferredClock) {
+            WatchdogDpcQueued = true; // cannot queue DPC at IRQL >= CLOCK_LEVEL; wait WD_HB_DPC_GRACE_MS then recover from ISR (#1476 Hole B)
+        } else {
+            WatchdogQueuePending = true; // deferred until IRQ0 epilogue (after SendEoi + KiPcr.Irql restored)
+        }
+        return false;
     }
     if (WatchdogDpcQueued && !WatchdogDpcRan && now - WatchdogLatchTick >= WD_HB_DPC_GRACE_MS) {
         WatchdogDpcQueued = false;
         WatchdogIsrRecoverPending = true; // deferred until after SendEoi in IRQ0 epilogue
+        return true;
     }
+    return false;
 }
 
 // Called from KiDispatchHardwareInterrupt after SendEoi, ClockInterrupt, and restoring KiPcr.Irql (interrupts disabled).

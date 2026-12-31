@@ -21,13 +21,13 @@ var (
 
 // cliLoopAllow lists pre-existing known-safe cli and cli-call sites (shrink-only).
 var cliLoopAllow = map[string]bool{
-	"src/kern.c:110": true, "src/kern.c:263": true, "src/dev/swap_hw.c:182": true, "src/ui_inject.c:343": true,
+	"src/kern.c:110": true, "src/kern.c:263": true, "src/dev/swap_hw.c:182": true,
 	"src/asm/30_res_modes.asm:372": true, "src/asm/30_res_modes.asm:374": true,
 	"src/asm/32_res_switch.asm:131":   true,
 	"oxos/kernel/src/arch/entry.S:34": true, "oxos/kernel/src/arch/kernel_from_disk.S:80": true,
 	"oxos/kernel/src/arch/quick_reboot.S:7": true, "oxos/kernel/src/core/bugcheck.cpp:26": true,
-	"oxos/kernel/src/core/exceptions.cpp:269": true, "oxos/kernel/src/core/interrupts.cpp:46": true,
-	"oxos/kernel/src/core/interrupts.cpp:298": true, "oxos/kernel/src/core/startup.cpp:232": true,
+	"oxos/kernel/src/core/exceptions.cpp:317": true, "oxos/kernel/src/core/interrupts.cpp:47": true,
+	"oxos/kernel/src/core/interrupts.cpp:314": true, "oxos/kernel/src/core/startup.cpp:232": true,
 	"oxos/kernel/src/titles/kernel_from_disk.cpp:329": true, "oxos/kernel/src/titles/title_tracer.cpp:32": true,
 }
 
@@ -111,6 +111,10 @@ func scanCLILoops(path, text string) sxStrs {
 			continue
 		}
 		if !inCLI {
+			continue
+		}
+		if !isAsm && S.TrimRight(raw, "\r") == "}" && cliAllowed {
+			inCLI = false
 			continue
 		}
 		if reCLIEnd.MatchString(l) {
