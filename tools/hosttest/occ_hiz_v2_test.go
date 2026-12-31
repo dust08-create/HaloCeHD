@@ -21,7 +21,7 @@ import (
 //   (c) Pure Z_LRU occ_v2_cache (0..512 KiB RAM / 4 MiB Z:\h720\occ\<map>.occ, zero
 //       transient rng/fxs, zero MEM_FLAG_FENCE_DEFER): 0 B menu -> Ring-0 grow (0 L1 binds)
 //       -> direct synchronous reclaim shrink-to-0 & Z: spill -> inflate & Z: reload -> 0 B
-//       menu -> Cerbios L1 fallback -> 0 B.
+//       menu; stock kernel (!v2) -> no cache, no legacy L1 plumbing.
 //   (d) i686-elf-gcc -m32 -march=pentium3 -Os -mno-sse2: 0 __udivdi3, 0 SSE2 instructions.
 
 const occHiZV2TestDriver = `
@@ -31,57 +31,9 @@ const occHiZV2TestDriver = `
 #include "memory.h"
 #include "occ_hiz_v2.h"
 
-/* ---- Real host-RAM L1 memory shim + real Ring-0 oxos_mm_v2_core.c forwarding ---- */
-static uint8_t  host_cache_ram[HIZ_CACHE_CEIL_BYTES];
-static uint32_t host_next_id = 1u;
-static uint32_t host_l1_binds = 0u;
+/* ---- Real Ring-0 oxos_mm_v2_core.c forwarding (no legacy L1 shim: occ_hiz_v2.c must not link mem_bind_client/mem_need) ---- */
 static uint32_t host_v2_active = 1u;
-static mem_rebind_fn host_rebind[4];
-static void    *host_rebind_ctx[4];
-static uint32_t host_granted[4];
 static const oxos_mm_v2_api_t *g_v2_api;
-
-uint32_t mem_bind_client(mem_handle_t *h, const mem_client_desc_t *d)
-{
-    uint32_t id = host_next_id++;
-    uint32_t sz = d->contract.req.target_bytes;
-    host_l1_binds++;
-    h->id = id;
-    h->base_addr = (uint32_t)(uintptr_t)host_cache_ram;
-    h->granted_bytes = sz;
-    h->peak_bytes = sz;
-    h->status = (uint8_t)MEM_ST_GRANTED;
-    h->lifetime = d->contract.req.lifetime;
-    host_rebind[id & 3u] = d->on_rebind;
-    host_rebind_ctx[id & 3u] = d->ctx;
-    host_granted[id & 3u] = sz;
-    if (d->on_rebind) d->on_rebind(host_cache_ram, sz, d->ctx);
-    return (uint32_t)MEM_ST_GRANTED;
-}
-
-void *mem_need(mem_handle_t *h, uint32_t need_elems)
-{
-    uint32_t s = h->id & 3u;
-    if (!h->id) return 0;
-    if (need_elems > HIZ_CACHE_CEIL_BYTES) need_elems = HIZ_CACHE_CEIL_BYTES;
-    if (need_elems != host_granted[s]) {
-        host_granted[s] = need_elems;
-        h->granted_bytes = need_elems;
-        if (host_rebind[s]) host_rebind[s](host_cache_ram, need_elems, host_rebind_ctx[s]);
-    }
-    return host_cache_ram;
-}
-
-void mem_release(mem_handle_t *h)
-{
-    uint32_t s = h->id & 3u;
-    mem_rebind_fn cb = h->id ? host_rebind[s] : 0;
-    void *ctx = host_rebind_ctx[s];
-    host_rebind[s] = 0;
-    host_granted[s] = 0u;
-    memset(h, 0, sizeof(*h));
-    if (cb) cb(0, 0u, ctx);
-}
 
 uint32_t mem_v2_is_active(void) { return host_v2_active; }
 void    *mem_tlsf_alloc_v2(uint32_t bytes) { return host_v2_active ? g_v2_api->tlsf_alloc(bytes) : 0; }
@@ -289,7 +241,6 @@ int main(void)
 
     /* Activate on map 0xB30 with 128 KiB priors — MUST allocate ONLY via Ring-0 oxos_mm_v2 (0 legacy L1 binds!). */
     check("active_bind_ok", hiz_v2_mem_sync(1u, 0xB30u, 131072u) == 1u);
-    check("no_double_alloc_when_v2_active", host_l1_binds == 0u);
     check("active_cache_128k", g_hiz_v2.cache_buf != 0 && g_hiz_v2.cache_bytes == 131072u && g_hiz_v2.cache_slot.granted_b == 131072u);
 
     /* Stamp visibility prior payload at offset 0 of occ_v2_cache -> Ring-0 direct synchronous reclaim -> Z: spill & TLSF free! */
@@ -310,7 +261,6 @@ int main(void)
         uint32_t regrown = g_v2_api->inflate_free_pages();
         check("inflate_regrew_cache", regrown >= 131072u);
         check("inflate_rebound_ptr", g_hiz_v2.cache_buf != 0);
-        check("inflate_still_zero_l1_binds", host_l1_binds == 0u);
 
         memset(rd, 0, sizeof(rd));
         uint32_t got = hiz_v2_cache_fetch_z(0xB30u, rd, sizeof(rd));
@@ -327,12 +277,10 @@ int main(void)
         check("menu_final_tlsf_zero", led.tlsf_used_b == 0u);
     }
 
-    /* Verify Cerbios/stock kernel fallback (!mem_v2_is_active): binds ONLY via legacy L1, then releases cleanly to 0 B. */
+    /* Stock kernel (!mem_v2_is_active): single v2 path only -> no cache, no allocation, clean 0 B. */
     host_v2_active = 0u;
-    check("cerbios_fallback_bind_ok", hiz_v2_mem_sync(1u, 0xC40u, HIZ_CACHE_TARGET_BYTES) == 1u);
-    check("cerbios_fallback_used_l1", host_l1_binds == 1u && g_hiz_v2.cache_buf != 0);
-    check("cerbios_fallback_release_ok", hiz_v2_mem_sync(0u, 0u, 0u) == 0u);
-    check("cerbios_fallback_cleared", g_hiz_v2.cache_buf == 0);
+    check("stock_kernel_no_cache", hiz_v2_mem_sync(1u, 0xC40u, HIZ_CACHE_TARGET_BYTES) == 0u && g_hiz_v2.cache_buf == 0);
+    check("stock_kernel_release_ok", hiz_v2_mem_sync(0u, 0u, 0u) == 0u && g_hiz_v2.cache_buf == 0);
 
     if (fails) return 1;
     puts("ok");

@@ -206,8 +206,6 @@ OCC_HOT_END
 #pragma GCC optimize("Os", "no-tree-vectorize")
 #endif
 
-static mem_handle_t occ_h_cache_v2;
-
 MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 0u, HIZ_CACHE_TARGET_BYTES, HIZ_CACHE_CEIL_BYTES,
                  0u, MEM_FLAG_BACK_Z_LRU | 40u, 0u, PQ_CULL);
 
@@ -220,19 +218,6 @@ static void hiz_v2_cache_rebind(void *base, uint32_t granted, void *ctx)
     g_hiz_v2.cache_bytes = granted & (0u - ok);
 }
 
-static const mem_client_desc_t k_cache_l1_desc = {
-    .contract = {
-        .req = { HIZ_V2_ID_CACHE, 64u, 0u, HIZ_CACHE_TARGET_BYTES, HIZ_CACHE_CEIL_BYTES,
-                 MEM_FLAG_BACK_Z_LRU | 40u, (uint8_t)MEM_LIFE_MAP,
-                 (uint8_t)MEM_CLASS_CPU, (uint8_t)MEM_OOM_DEGRADE, 0u },
-        .step_bytes = 0u, .profile = (uint8_t)MEM_PROFILE_CONTINUOUS,
-        .zone = (uint8_t)MEM_ZONE_GENERAL, .reserved = 0u
-    },
-    .fixed_hdr_bytes = 0u, .elem_bytes = 1u, .grow_quantum = 16384u, .disk_max_bytes = HIZ_CACHE_DISK_BYTES,
-    .on_rebind = hiz_v2_cache_rebind, .ctx = 0, .client_id = (uint16_t)HIZ_V2_ID_CACHE,
-    .pf_stage = (uint8_t)PQ_CULL, .domain = MEM_DOM_CPU_CACHE, .base_prio = 40u, .reserved = { 0, 0, 0 }
-};
-
 static void hiz_v2_cache_drop_backing(void)
 {
     if (g_hiz_v2.cache_from_tlsf && g_hiz_v2.cache_buf) {
@@ -241,9 +226,6 @@ static void hiz_v2_cache_drop_backing(void)
         g_hiz_v2.cache_alloc_b = 0u;
         hiz_v2_cache_rebind(0, 0u, 0);
         mem_tlsf_free_v2(p);
-    } else if (occ_h_cache_v2.id) {
-        g_hiz_v2.cache_alloc_b = 0u;
-        mem_release(&occ_h_cache_v2);
     } else {
         g_hiz_v2.cache_alloc_b = 0u;
         hiz_v2_cache_rebind(0, 0u, 0);
@@ -255,15 +237,9 @@ static uint32_t hiz_v2_live_need_cb(void *ctx)
     return ((const hiz_v2_slot_t *)ctx)->live_b;
 }
 
-static uint32_t hiz_v2_l1_elems(uint32_t bytes)
-{
-    uint32_t eb = k_cache_l1_desc.elem_bytes;
-    return (eb <= 1u) ? bytes : ((bytes + eb - 1u) / eb);
-}
-
 /* Authoritative Ring-0 grow/shrink callback for pure Z_LRU occ_v2_cache:
  *   - new_b < HIZ_CACHE_MIN_ACTIVE (including 0 on reclaim_sync): synchronously frees backing & clears cache_buf.
- *   - new_b >= HIZ_CACHE_MIN_ACTIVE: binds single backing (Ring-0 base -> Ring-0 TLSF -> L1 fallback only when TLSF unavailable). */
+ *   - new_b >= HIZ_CACHE_MIN_ACTIVE: binds single backing (Ring-0 base -> Ring-0 TLSF). */
 static uint32_t hiz_v2_cache_v2_cb(void *base, uint32_t new_b, void *ctx)
 {
     ((hiz_v2_slot_t *)ctx)->granted_b = new_b;
@@ -272,7 +248,7 @@ static uint32_t hiz_v2_cache_v2_cb(void *base, uint32_t new_b, void *ctx)
         return 0u;
     }
     if (base) {
-        if (g_hiz_v2.cache_from_tlsf || occ_h_cache_v2.id) hiz_v2_cache_drop_backing();
+        if (g_hiz_v2.cache_from_tlsf) hiz_v2_cache_drop_backing();
         g_hiz_v2.cache_alloc_b = new_b;
         hiz_v2_cache_rebind(base, new_b, 0);
         return g_hiz_v2.cache_bytes;
@@ -308,19 +284,13 @@ static uint32_t hiz_v2_cache_v2_cb(void *base, uint32_t new_b, void *ctx)
         }
         return g_hiz_v2.cache_bytes;
     }
-    if (!occ_h_cache_v2.id) {
+    {
         void *p = mem_tlsf_alloc_v2(new_b);
         if (p) {
             g_hiz_v2.cache_from_tlsf = 1u;
             g_hiz_v2.cache_alloc_b = new_b;
             hiz_v2_cache_rebind(p, new_b, 0);
-            return g_hiz_v2.cache_bytes;
         }
-        (void)mem_bind_client(&occ_h_cache_v2, &k_cache_l1_desc);
-        if (occ_h_cache_v2.id)
-            (void)mem_need(&occ_h_cache_v2, hiz_v2_l1_elems(new_b));
-    } else {
-        (void)mem_need(&occ_h_cache_v2, hiz_v2_l1_elems(new_b));
     }
     return g_hiz_v2.cache_bytes;
 }
@@ -364,12 +334,12 @@ void hiz_v2_mem_release(void)
             g_hiz_v2.cache_slot.granted_b = 0u;
         }
     }
-    if (g_hiz_v2.cache_buf || occ_h_cache_v2.id) hiz_v2_cache_drop_backing();
+    if (g_hiz_v2.cache_buf) hiz_v2_cache_drop_backing();
 }
 
 /* Single-authoritative allocator sync for pure Z_LRU persistent per-map visibility priors:
- *   - OXOS Ring-0 MM v2 active (ordinal 453): binds & drives backing solely via oxos_mm_v2 callbacks (0 double-alloc).
- *   - Legacy Cerbios/stock kernel (!mem_v2_is_active()): falls back to src/memory.c L1 IoC contract only. */
+ *   - OXOS Ring-0 MM v2 active (ordinal 453): binds & drives backing solely via oxos_mm_v2 callbacks.
+ *   - Otherwise (stock kernel): no cache; priors are simply unavailable (culler runs without them). */
 uint32_t hiz_v2_mem_sync(uint32_t active, uint32_t map_key, uint32_t prior_bytes)
 {
     uint32_t cache_want;
@@ -395,10 +365,6 @@ uint32_t hiz_v2_mem_sync(uint32_t active, uint32_t map_key, uint32_t prior_bytes
             if (g >= HIZ_CACHE_MIN_ACTIVE && !g_hiz_v2.cache_buf)
                 (void)hiz_v2_cache_v2_cb(0, g, &g_hiz_v2.cache_slot);
         }
-    } else {
-        if (occ_h_cache_v2.id && !g_hiz_v2.cache_buf) mem_release(&occ_h_cache_v2);
-        if (!occ_h_cache_v2.id) (void)mem_bind_client(&occ_h_cache_v2, &k_cache_l1_desc);
-        if (occ_h_cache_v2.id) (void)mem_need(&occ_h_cache_v2, hiz_v2_l1_elems(cache_want));
     }
     if (map_key != g_hiz_v2.map_key && g_hiz_v2.cache_buf) {
         if (g_hiz_v2.map_key) (void)hiz_v2_cache_spill_z(g_hiz_v2.cache_bytes);
