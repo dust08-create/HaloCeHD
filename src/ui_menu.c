@@ -309,7 +309,7 @@ u32 GC_STD ui_map_load_hook(const char *map_name)
 {
     u32 ret;
     pbc_mapgen++;
-    if (*(volatile const u8 *)0x2DE9C0u)
+    if (*(volatile const u8 *)0x2DE9C0u && g_res_sw_ctx)
         res_gpu_idle_c(g_res_sw_ctx);
     pp_ip_map_teardown();
     mem_map_end();
@@ -339,6 +339,7 @@ u32 GC_FAST mod_opts_save(u32 w, u32 dummy_edx, u32 arg)
 /* Engine GDI slot 2 (0x208938): fn(ECX = widget), ret 0. */
 void GC_FAST gdi2_dispatch(u32 w)
 {
+    if (!g_rm_ctx) return;
     ui_gdi2(w, g_rm_ctx->res_modes, g_rm_ctx->ms_ss);
 }
 
