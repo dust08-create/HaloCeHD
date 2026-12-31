@@ -370,7 +370,11 @@ static void __attribute__((noreturn)) ksw_refuse(u32 code, u32 arg)
     s_("NOTHING STARTED, NOTHING WRITTEN"); r = ksw_put(r, KC_YELLOW);
     s_("DASHBOARD IN 20 S"); ksw_put(r, KC_GREY);
     led_raw(LED_REFUSED);
+#ifdef TELEM
+    pm_wait_ms(3000);   /* #1499: keep dev refusal well below 12 s WD_HB_LOAD_MS */
+#else
     pm_wait_ms(20000);
+#endif
     k_to_dashboard();
 }
 
@@ -390,6 +394,8 @@ static void __attribute__((noreturn)) ksw_jump(struct ksw *K)
     if (kfile_check((u8 *)K->stage_va + ST_IMAGE, ex.size, &ex, &ki) != KF_OK) ksw_refuse(KR_CHANGED, 0);
     /* map the register windows we will write (before interrupts go off: the kernel's mapper needs them) */
     usb0 = sw_mapio(MMIO_USB0, 0x1000u); usb1 = sw_mapio(MMIO_USB1, 0x1000u); nic = sw_mapio(MMIO_NIC, 0x1000u); ac = sw_mapio(MMIO_AC97, 0x1000u);
+    /* #1499: stamp Cerbios-safe CMOS 0x61 = 'S' (0x53) before hw_irq_off() so any post-cli swap hang is forensically tagged */
+    kio_out8(0x70u, 0x61u); kio_out8(0x71u, 0x53u);
     led_stage(1); hw_irq_off();                          /* 1 raise IRQL, interrupts off */
     led_stage(2); hw_pic_mask();                         /* 2 both PICs masked */
     led_stage(3); hw_nv_irq_off();                       /* 3 NV2A interrupts off */
@@ -397,7 +403,7 @@ static void __attribute__((noreturn)) ksw_jump(struct ksw *K)
     led_stage(5); hw_nic_stop(nic);                      /* 5 the network chip stopped */
     led_stage(6); hw_audio_stop(ac);                     /* 6 AC'97 and S/PDIF DMA stopped */
     led_stage(7);                                        /* 7 IDE bus master stopped, bus mastering off */
-    if (!ide_idle(bm, 50)) ksw_stop(7, "IDE BUSY WITH INTERRUPTS OFF");
+    if (!ide_idle(bm, 250)) { kio_out8(0xCF9u, 0x0Eu); for (;;) __asm__ volatile("hlt"); } /* cli-bounded: SMBus-free cold reset */
     hw_ide_stop(bm); pci_masters_off();
     led_stage(8); hw_gpu_cycle();                        /* 8 GPU engines off and on */
     led_stage(9);                                        /* 9 the block's 4 MB region identity mapped, caches written back */

@@ -669,6 +669,19 @@ static void rl_fault_run_once(void)
         h7_crumb_push(rl_now_ms(), (u16)RL_CRUMB_REQ, 23u, wd_hb_armed, ep_wd_en);
         __asm__ volatile("cli\n\tint $2" ::: "memory"); /* cli-bounded: #1499 NMI vector-2 dev drill */
         break;
+    case 24u: {                                 /* #1499: IRQL=2 (DISPATCH_LEVEL) + KeStallExecutionProcessor hang drill */
+        void (__attribute__((fastcall)) *raise_irql)(u32) = (void (__attribute__((fastcall)) *)(u32))kx_export(160u);
+        void (__attribute__((stdcall)) *stall_us)(u32) = (void (__attribute__((stdcall)) *)(u32))kx_export(151u);
+        if (!wd_hb_armed || !raise_irql || !stall_us) {
+            rl_st = 2u;
+            rl_err = 24u;
+            break;
+        }
+        rl_st = 24u;
+        h7_crumb_push(rl_now_ms(), (u16)RL_CRUMB_REQ, 24u, wd_hb_armed, ep_wd_en);
+        raise_irql(2u);
+        for (;;) stall_us(100000u);             /* 100 ms slices at DISPATCH_LEVEL until IRQ0 WatchdogIsrRecoverPending fires */
+    }
     default:
         rl_st = 2u;
         rl_err = 12u;
