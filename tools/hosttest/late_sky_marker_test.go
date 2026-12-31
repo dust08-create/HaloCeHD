@@ -782,9 +782,7 @@ func TestLateSkyMarkerAccounting(t *testing.T) {
 	ov := string(ovBytes)
 	for _, want := range []string{
 		`" CLR "`, `" SKY "`, `" PREP "`, `" OBJ "`, `" BSP1 "`, `" FLR "`, `" SHD "`,
-		`" LIT "`, `" (LGT "`, `" DEC1 "`, `" DIFF "`, `" DEC2 "`, `" SPEC "`,
-		`" WLDN "`, `" (SPLM "`, `" RMASK "`, `" BMIRR "`, `" REFL "`, `" TRS "`, `" FOG "`, `" MIRR "`,
-		`" FX "`, `" (FXP "`, `" TR1 "`, `" DETOBJ "`, `" TR2 "`, `" PFOG "`,
+		`" LIT "`, `" WLDN "`, `" MIRR "`, `" FX "`,
 		`" POST "`, `" (SUN "`, `" GEAA "`, `" SCOPE "`, `" HUD "`,
 	} {
 		if !strings.Contains(ov, want) {

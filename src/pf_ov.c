@@ -369,43 +369,18 @@ static u16 *ov_starve_tag(u16 *d)
 static u16 *ov_n_l3(u16 *d)
 {
     const u32 *a = pf_wph_us;
-    u32 det = (OV_U8(OVS_LV) >= 3u); /* #1455: keep non-DEV overlay compact; 1:1 sub-phases in DEV */
     d = pf_put(d, OV_EST ? "GPU EST " : "GPU "); d = ov_gms(d, OV_W(GPU_BUSY)); d = pf_put(d, " =");
     d = ov_ph(d, a, " CLR ", 0, 1); d = ov_ph(d, a, " SKY ", 1, 1); d = ov_ph(d, a, " PREP ", 2, 1);
     d = ov_ph(d, a, " OBJ ", 3, 1); d = ov_ph(d, a, " BSP1 ", 4, 1);
     d = ov_ph(d, a, " FLR ", 5, 1); d = ov_ph(d, a, " SHD ", PF_GPH_OSH, 1);
     d = ov_ph(d, a, " LIT ", 6, 5);
-    if (det) {
-        d = pf_put(d, " (LGT "); d = ov_gms(d, a[6]);
-        d = pf_put(d, " DEC1 "); d = ov_gms(d, a[7]);
-        d = pf_put(d, " DIFF "); d = ov_gms(d, a[8]);
-        d = pf_put(d, " DEC2 "); d = ov_gms(d, a[9]);
-        d = pf_put(d, " SPEC "); d = ov_gms(d, a[10]); *d++ = ')';
-    }
     d = ov_ph(d, a, " WLDN ", 11, 6);
-    if (det) {
-        d = pf_put(d, " (SPLM "); d = ov_gms(d, a[11]);
-        d = pf_put(d, " RMASK "); d = ov_gms(d, a[12]);
-        d = pf_put(d, " BMIRR "); d = ov_gms(d, a[13]);
-        d = pf_put(d, " REFL "); d = ov_gms(d, a[14]);
-        d = pf_put(d, " TRS "); d = ov_gms(d, a[15]);
-        d = pf_put(d, " FOG "); d = ov_gms(d, a[16]); *d++ = ')';
-    }
     d = pf_put(d, " MIRR "); d = ov_gms(d, pf_mean[PQ_GPU_MIRR]);
     d = ov_ph(d, a, " FX ", 17, 5);
-    if (det) {
-        d = pf_put(d, " (FXP "); d = ov_gms(d, a[17]);
-        d = pf_put(d, " TR1 "); d = ov_gms(d, a[18]);
-        d = pf_put(d, " DETOBJ "); d = ov_gms(d, a[19]);
-        d = pf_put(d, " TR2 "); d = ov_gms(d, a[20]);
-        d = pf_put(d, " PFOG "); d = ov_gms(d, a[21]); *d++ = ')';
-    }
     d = pf_put(d, " POST "); d = ov_gms(d, a[22] + a[PF_GPH_GEAA] + a[23]);
-    if (det) {
-        d = pf_put(d, " (SUN "); d = ov_gms(d, a[22]);
-        d = pf_put(d, " GEAA "); d = ov_gms(d, a[PF_GPH_GEAA]);
-        d = pf_put(d, " SCOPE "); d = ov_gms(d, a[23]); *d++ = ')';
-    }
+    d = pf_put(d, " (SUN "); d = ov_gms(d, a[22]);
+    d = pf_put(d, " GEAA "); d = ov_gms(d, a[PF_GPH_GEAA]);
+    d = pf_put(d, " SCOPE "); d = ov_gms(d, a[23]); *d++ = ')';
     d = ov_ph(d, a, " HUD ", 24, 1);
     d = pf_put(d, " PRES "); d = ov_gms(d, a[OV_PH] + pf_gpp);
     d = pf_put(d, " CULL "); d = ov_gms(d, pf_mean[PQ_CULL_GPU]);
