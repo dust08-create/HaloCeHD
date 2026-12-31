@@ -28,10 +28,14 @@ func filetimeText(ft uint64) string {
 	return ""
 }
 
+func (s *Session) job(op uint16, a0 uint32, args xss, dl xtm) *JobRes {
+	return try(s.X.RunJob(op, a0, 0, args, s.Bulk, dl))
+}
+
 func (s *Session) Ls(path string, deadline xtm) (out []LsEntry, err error) {
 	defer catch(&err)
 	for skip := uint32(0); ; {
-		r := try(s.X.RunJob(jobLs, skip, 0, xss{path}, s.Bulk, deadline))
+		r := s.job(jobLs, skip, xss{path}, deadline)
 		for d, o := r.Data, 0; o+20 <= len(d); {
 			nl := int(le32(d, o+16))
 			if o+20+nl > len(d) {
@@ -72,7 +76,7 @@ func (s *Session) IsDir(path string, deadline xtm) (bool, error) {
 
 func (s *Session) Hash(path string, deadline xtm) (crc, size uint32, err error) {
 	defer catch(&err)
-	r := try(s.X.RunJob(jobHash, 0, 0, xss{path}, s.Bulk, deadline))
+	r := s.job(jobHash, 0, xss{path}, deadline)
 	return r.V0, r.V1, nil
 }
 
@@ -87,7 +91,7 @@ func (s *Session) HashIf(path string, deadline xtm) (crc, size uint32, ok bool, 
 
 func (s *Session) Df(deadline xtm) (free, total uint64, err error) {
 	defer catch(&err)
-	r := try(s.X.RunJob(jobDf, 0, 0, nil, s.Bulk, deadline))
+	r := s.job(jobDf, 0, nil, deadline)
 	if len(r.Data) < 8 {
 		bail("df result is too short")
 	}
@@ -101,13 +105,13 @@ func (s *Session) Rm(path string, dir bool, deadline xtm) (err error) {
 	if dir {
 		a0 = 1
 	}
-	try(s.X.RunJob(jobRm, a0, 0, xss{path}, s.Bulk, deadline))
+	s.job(jobRm, a0, xss{path}, deadline)
 	return
 }
 
 func (s *Session) Copy(from, to string, deadline xtm) (crc, size uint32, err error) {
 	defer catch(&err)
-	r := try(s.X.RunJob(jobCopy, 0, 0, xss{from, to}, s.Bulk, deadline))
+	r := s.job(jobCopy, 0, xss{from, to}, deadline)
 	return r.V0, r.V1, nil
 }
 
@@ -246,32 +250,24 @@ func (s *Session) attach(st *putState, res *PutResult) (bool, error) {
 // next command is about (so a rerun with other arguments never hits the busy job slot). It does
 // nothing when there is none.
 func (s *Session) ResumeHeld() (*PutResult, error) {
-	res := &PutResult{}
-	st := loadPutState()
-	if st == nil {
-		return nil, nil
+	if st := loadPutState(); st != nil {
+		res := &PutResult{}
+		if ok, err := s.attach(st, res); ok || err != nil {
+			return res, err
+		}
 	}
-	ok, err := s.attach(st, res)
-	if !ok && err == nil {
-		return nil, nil
-	}
-	return res, err
+	return nil, nil
 }
 
 // runPut sends the stream of job id and waits for the console to commit it.
 func (s *Session) runPut(src *bundleSrc, sent []PutFile, id uint32, res *PutResult) error {
 	res.Total, res.StartedF, res.JobID = src.total, len(sent), id
 	t0 := xnow()
-	err := s.X.putStream(id, src, int(src.total), s.Hello.BulkBS, s.Hello.BulkRB, s.Bulk, &res.Stats, xtm{})
-	if err != nil {
-		var je *JobError
-		switch {
-		case xas(err, &je):
-			savePutState(nil)
-		case xis(err, errTimeout), xis(err, errFault):
-			// the console may come back: keep the state, a rerun picks the job up
-		default:
-			s.X.JobEnd(id, xnow().Add(2*xsec))
+	if err := s.X.putStream(id, src, int(src.total), s.Hello.BulkBS, s.Hello.BulkRB, s.Bulk, &res.Stats, xtm{}); err != nil {
+		if !xis(err, errTimeout) && !xis(err, errFault) {
+			if !xas(err, new(*JobError)) {
+				s.X.JobEnd(id, xnow().Add(2*xsec))
+			}
 			savePutState(nil)
 		}
 		return err
@@ -279,8 +275,7 @@ func (s *Session) runPut(src *bundleSrc, sent []PutFile, id uint32, res *PutResu
 	r, err := s.X.WaitJob(id, false, s.Bulk, s.Soon())
 	res.Stats.Dur = xsince(t0)
 	if err != nil {
-		var je *JobError
-		if xas(err, &je) {
+		if xas(err, new(*JobError)) {
 			savePutState(nil)
 		}
 		return err
@@ -365,17 +360,16 @@ func (s *Session) getBatch(names xss, dest xmss, res *GetResult) (err error) {
 		}
 		return e
 	}
-	total, nf := int(r.V0), int(r.V1)
-	if nf != len(names) {
-		bail("the console prepared %d files for %d names", nf, len(names))
+	if int(r.V1) != len(names) {
+		bail("the console prepared %d files for %d names", int(r.V1), len(names))
 	}
 	want := xmss{}
 	for _, n := range names {
 		want[n] = dest[n]
 	}
-	sink := newBundleSink(func(remote string) (string, bool) { p, ok := want[remote]; return p, ok })
+	sink := newBundleSink(func(r string) (string, bool) { p, ok := want[r]; return p, ok })
 	var st xferStats
-	if e := s.X.getStream(id, total, s.Hello.BulkBS, s.Bulk, sink.Write, &st, xtm{}); e != nil {
+	if e := s.X.getStream(id, int(r.V0), s.Hello.BulkBS, s.Bulk, sink.Write, &st, xtm{}); e != nil {
 		sink.Abort()
 		if !xis(e, errTimeout) {
 			s.X.JobEnd(id, xnow().Add(2*xsec))
@@ -423,23 +417,23 @@ func (s *xferStats) add(o *xferStats) {
 
 // localFiles expands a local file or folder into PutFiles under the remote name. A folder's
 // contents go under remote/ (the folder's own name is not added).
-func localFiles(local, remote string, isDir bool) ([]PutFile, error) {
+func localFiles(local, remote string, isDir bool) (out []PutFile, err error) {
 	if !isDir {
-		size, crc, err := crcFile(local)
+		sz, crc, err := crcFile(local)
 		if err != nil {
 			return nil, err
 		}
-		return []PutFile{{Local: local, Remote: remote, Size: size, CRC: crc}}, nil
+		return []PutFile{{Local: local, Remote: remote, Size: sz, CRC: crc}}, nil
 	}
-	var out []PutFile
-	err := filepath.WalkDir(local, func(p string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(local, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, err := filepath.Rel(local, p)
 		if err != nil {
 			return err
 		}
-		if d.IsDir() {
-			return nil
-		}
-		rel, err := filepath.Rel(local, p)
+		sz, crc, err := crcFile(p)
 		if err != nil {
 			return err
 		}
@@ -447,23 +441,18 @@ func localFiles(local, remote string, isDir bool) ([]PutFile, error) {
 		if remote != "" {
 			name = remote + "/" + name
 		}
-		size, crc, err := crcFile(p)
-		if err != nil {
-			return err
-		}
-		out = append(out, PutFile{Local: p, Remote: name, Size: size, CRC: crc})
+		out = append(out, PutFile{Local: p, Remote: name, Size: sz, CRC: crc})
 		return nil
 	})
 	sort.Slice(out, func(i, j int) bool { return out[i].Remote < out[j].Remote })
-	return out, err
+	return
 }
 
-func (s *Session) rename(from, to string, isDir uint32, deadline xtm) error {
-	if err := s.savesGuard(from, to); err != nil {
-		return err
-	}
-	_, err := s.X.RunJob(jobRename, isDir, 0, xss{from, to}, s.Bulk, deadline)
-	return err
+func (s *Session) rename(from, to string, isDir uint32, deadline xtm) (err error) {
+	defer catch(&err)
+	tryOK(s.savesGuard(from, to))
+	s.job(jobRename, isDir, xss{from, to}, deadline)
+	return
 }
 
 // Rename moves a console file over another name (the console renames over an existing target,
