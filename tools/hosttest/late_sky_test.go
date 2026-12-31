@@ -39,6 +39,27 @@ static u8  host_flag_2e352a;
 static u32 host_vsm[32];
 static u32 host_set_vsc_calls;
 static u32 host_vsc_history[8][32];
+static u32 host_trace_n;
+static u32 host_trace[16]; /* 1=clrfix, 2=stock_sky, 3=mark_late */
+static u8  host_sim_draw_in_stock;
+
+static void host_clrfix(void)
+{
+    if (host_trace_n < 16u) host_trace[host_trace_n++] = 1u;
+}
+
+extern u8 g_late_sky_mode, g_late_sky_drawn;
+
+static void host_stock_sky(void)
+{
+    if (host_trace_n < 16u) host_trace[host_trace_n++] = 2u;
+    if (host_sim_draw_in_stock && g_late_sky_mode == 1u) g_late_sky_drawn = 1u;
+}
+
+static void host_mark_late(void)
+{
+    if (host_trace_n < 16u) host_trace[host_trace_n++] = 3u;
+}
 
 static void host_set_vsc(const u32 *rows)
 {
@@ -58,6 +79,9 @@ static void host_set_vsc(const u32 *rows)
 #define LSKY_FLAG_2E352A          host_flag_2e352a
 #define LSKY_VSM_DST              host_vsm
 #define LSKY_SET_VSC(rows)        host_set_vsc(rows)
+#define LSKY_CALL_STOCK_SKY()     host_stock_sky()
+#define LSKY_CLRFIX()             host_clrfix()
+#define LSKY_MARK_LATE()          host_mark_late()
 
 #include "late_sky.c"
 
@@ -86,6 +110,9 @@ static void reset_host(void)
     host_vsm[12] = 0x3D690D36u; host_vsm[13] = 0x3F7E5ECBu;
     host_vsm[14] = 0x3DC7224Bu; host_vsm[15] = 0x42B2BC74u;
     host_set_vsc_calls = 0u;
+    host_trace_n = 0u;
+    host_sim_draw_in_stock = 0u;
+    memset(host_trace, 0, sizeof host_trace);
     memset(host_vsc_history, 0, sizeof host_vsc_history);
 
     g_late_sky = 1u;
@@ -223,6 +250,32 @@ int main(void)
     late_sky_begin_early();
     eq("next_frame_bypassed", g_late_sky_pend, 0u);
     eq("next_frame_mode_stock", g_late_sky_mode, LSKY_STOCK);
+
+    /* 9. #1455 C-migrated late_sky_early_pass + late_sky_draw orchestration */
+    reset_host();
+    host_sim_draw_in_stock = 1u;
+    late_sky_early_pass(); /* deferred: 0x17FCC0 first (2), then clrfix (1) */
+    eq("c_early_def_n", host_trace_n, 2u);
+    eq("c_early_def_0", host_trace[0], 2u);
+    eq("c_early_def_1", host_trace[1], 1u);
+    eq("c_early_def_drawn", g_late_sky_drawn, 1u);
+    late_sky_draw(); /* stamps lsky_gmark_now (3) BEFORE 0x17FCC0 (2) */
+    eq("c_late_draw_n", host_trace_n, 4u);
+    eq("c_late_draw_mark", host_trace[2], 3u);
+    eq("c_late_draw_sky", host_trace[3], 2u);
+    /* Second late_sky_draw in same window is a strict no-op (never double-stamps) */
+    late_sky_draw();
+    eq("c_late_draw_idem", host_trace_n, 4u);
+
+    /* Stock early mode: clrfix (1) BEFORE 0x17FCC0 (2), and late_sky_draw is a no-op */
+    reset_host();
+    g_late_sky = 0u;
+    late_sky_early_pass();
+    eq("c_early_stk_n", host_trace_n, 2u);
+    eq("c_early_stk_0", host_trace[0], 1u);
+    eq("c_early_stk_1", host_trace[1], 2u);
+    late_sky_draw();
+    eq("c_late_stk_noop", host_trace_n, 2u);
 
     /* 9. #1406: single oversized far-Z triangle vertex geometry covers full rect for 720p & 1080i field */
     {
