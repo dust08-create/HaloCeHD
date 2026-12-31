@@ -51,9 +51,8 @@ func stText(s uint32) string {
 
 // JobError is a job the console ran and failed.
 type JobError struct {
-	Status uint32
-	V0, V1 uint32
-	Data   xbs
+	Status, V0, V1 uint32
+	Data           xbs
 }
 
 func (e *JobError) Error() string { return "the console failed the job: " + stText(e.Status) }
@@ -80,25 +79,10 @@ func jobID() uint32 {
 
 // bulkCfg is data/timings.tsv for the bulk path.
 type bulkCfg struct {
-	PollEvery  xdur // between job polls
-	BusyEvery  xdur // between submits while the job slot is busy
-	Inflight   int  // at most this many get blocks asked for and not yet received (the console's transmit pool is 128 frames)
-	Refill     int  // ask for more when fewer than this are outstanding
-	ReqBlocks  int  // blocks per get request
-	WinInit    int  // window (blocks per round): start, grow, floor, ceiling
-	WinStep    int
-	WinMin     int
-	WinMax     int
-	ShrinkPct  int  // a lossy round shrinks the window to this percent
-	Round      xdur // a get round waits this long for the first data
-	Quiet      xdur // and this long after each data block
-	NotReady   xdur // pause when the console has not produced the blocks yet
-	SyncWait   xdur // one put sync gives up after this (counted as a lossy round)
-	IdleSleep  xdur // pause of a put round with nothing to send
-	Stall      xdur // no progress for this long ends a transfer
-	RamPiece   int  // ram capture: bytes per peek datagram
-	RamInfl    int  // ram capture: peeks in flight
-	MaxReqName int  // longest job request (names) the console takes
+	PollEvery, BusyEvery                                                     xdur
+	Inflight, Refill, ReqBlocks, WinInit, WinStep, WinMin, WinMax, ShrinkPct int
+	Round, Quiet, NotReady, SyncWait, IdleSleep, Stall                       xdur
+	RamPiece, RamInfl, MaxReqName                                            int
 }
 
 func loadBulkCfg(t Timings) (c bulkCfg, err error) {
@@ -139,26 +123,18 @@ func (s *bulkSink) put(p bulkPkt) {
 
 // JobRes is a job's poll reply.
 type JobRes struct {
-	ID, State, St, Rdy, V0, V1 uint32
-	Rxc, Comm, Ack, Prod       uint32 // the put / get cursors
-	Data                       xbs    // the result bytes of a finished job (listing, df)
+	ID, State, St, Rdy, V0, V1, Rxc, Comm, Ack, Prod uint32
+	Data                                             xbs
 }
 
 // Submit sends a job and returns when the console has queued it. A busy job slot is retried
 // (every BusyEvery) until the deadline: one job runs at a time.
 func (x *XL) Submit(id uint32, cmd uint16, a0, a1 uint32, names xss, cfg bulkCfg, deadline xtm) error {
-	body := appendU32(nil, uint32(cmd), id, a0, a1)
-	for i, n := range names {
-		if i > 0 {
-			body = append(body, 0)
-		}
-		body = append(body, n...)
+	body := append(appendU32(nil, uint32(cmd), id, a0, a1), xjoin(names, "\x00")...)
+	if n := len(body) - 16; n > cfg.MaxReqName {
+		return xef("the job request carries %d bytes of names, over the console's %d", n, cfg.MaxReqName)
 	}
-	if len(body)-16 > cfg.MaxReqName {
-		return xef("the job request carries %d bytes of names, over the console's %d", len(body)-16, cfg.MaxReqName)
-	}
-	sawBusy := false
-	for {
+	for sawBusy := false; ; xslp(cfg.BusyEvery) {
 		res, err := x.callNamed("job", body, deadline)
 		if err != nil {
 			if sawBusy && xis(err, errTimeout) {
@@ -176,11 +152,9 @@ func (x *XL) Submit(id uint32, cmd uint16, a0, a1 uint32, names xss, cfg bulkCfg
 		if st != stBusy {
 			return xef("submit: %s", stText(st))
 		}
-		sawBusy = true
-		if !xnow().Add(cfg.BusyEvery).Before(deadline) {
+		if sawBusy = true; !xnow().Add(cfg.BusyEvery).Before(deadline) {
 			return errBusySlot
 		}
-		xslp(cfg.BusyEvery)
 	}
 }
 
@@ -191,9 +165,9 @@ func (x *XL) Poll(id uint32, deadline xtm) (_r0 *JobRes, err error) {
 	if len(p) < 48 {
 		bail("poll reply of %d bytes is too short", len(p))
 	}
-	r := &JobRes{ID: id, State: le32(p, 8), St: le32(p, 12), Rdy: le32(p, 16), V0: le32(p, 20), V1: le32(p, 24),
-		Rxc: le32(p, 32), Comm: le32(p, 36), Ack: le32(p, 40), Prod: le32(p, 44)}
-	if rl := int(le32(p, 28)); rl > 0 && 48+rl <= len(p) {
+	u := func(o int) uint32 { return le32(p, o) }
+	r := &JobRes{id, u(8), u(12), u(16), u(20), u(24), u(32), u(36), u(40), u(44), nil}
+	if rl := int(u(28)); rl > 0 && 48+rl <= len(p) {
 		r.Data = append(xbs(nil), p[48:48+rl]...)
 	}
 	return r, nil
@@ -202,21 +176,20 @@ func (x *XL) Poll(id uint32, deadline xtm) (_r0 *JobRes, err error) {
 // WaitJob polls until the job is done or failed, or (wantRdy) the console says the stream is
 // ready. A failed job comes back as the result and a *JobError.
 func (x *XL) WaitJob(id uint32, wantRdy bool, cfg bulkCfg, deadline xtm) (*JobRes, error) {
-	for {
+	for ; ; xslp(cfg.PollEvery) {
 		r, err := x.Poll(id, deadline)
 		if err != nil {
 			return nil, err
 		}
 		if r.State == jobFailed {
-			return r, &JobError{Status: r.St, V0: r.V0, V1: r.V1, Data: r.Data}
+			return r, &JobError{r.St, r.V0, r.V1, r.Data}
 		}
-		if r.State == jobDone || (wantRdy && r.Rdy == 1) {
+		if r.State == jobDone || wantRdy && r.Rdy == 1 {
 			return r, nil
 		}
 		if !xnow().Add(cfg.PollEvery).Before(deadline) {
 			return nil, errTimeout
 		}
-		xslp(cfg.PollEvery)
 	}
 }
 

@@ -581,12 +581,13 @@ func (s *Session) benchScene(pm PadMap, ticket string, infos []StreamInfo, fr St
 	defer cleanCap()
 	cur := try(s.ringCursor(fr, true))
 	if motion {
-		seg := max(wantFrames/len(benchMotionSticks), 1)
-		es := make([]qEntry, len(benchMotionSticks)+1)
+		n := len(benchMotionSticks)
+		seg := max(wantFrames/n, 1)
+		es := make([]qEntry, n+1)
 		for i, st := range benchMotionSticks {
 			es[i] = qEntry{Frame: uint32(1 + i*seg), ID: nextQID(), Kind: qkPad, Fl: qfRel | qfMask, B: uint32(seg), D: try(pm.encode(PadState{LS: Stick{st[0], st[1]}, RS: Stick{st[2], 0}}))}
 		}
-		es[len(benchMotionSticks)] = qEntry{Frame: uint32(1 + len(benchMotionSticks)*seg), ID: nextQID(), Kind: qkPad, Fl: qfRel | qfRelease}
+		es[n] = qEntry{Frame: uint32(1 + n*seg), ID: nextQID(), Kind: qkPad, Fl: qfRel | qfRelease}
 		try(s.queue(es))
 		defer func() {
 			for _, e := range []qEntry{{Kind: qkFlush, Fl: qfRel}, {Kind: qkPad, Fl: qfRel | qfRelease}} {
@@ -697,11 +698,12 @@ func saveBenchReceipt(sha string, m M) (p string, err error) {
 	if sha == "" || sha == "." || sha == ".." || xany(sha, "/\\:\x00 \t\r\n\v\f") {
 		bail("head_sha %q is not a file name", sha)
 	}
-	dir, la := xenv("H7_STATE"), xenv("LOCALAPPDATA")
-	if dir == "" && la == "" {
-		bail("no H7_STATE or LOCALAPPDATA")
-	}
+	dir := xenv("H7_STATE")
 	if dir == "" {
+		la := xenv("LOCALAPPDATA")
+		if la == "" {
+			bail("no H7_STATE or LOCALAPPDATA")
+		}
 		dir = pjoin(la, "h7", "state")
 	}
 	dir = pjoin(dir, "receipts")
@@ -722,7 +724,6 @@ func saveBenchReceipt(sha string, m M) (p string, err error) {
 
 func formatBench(base *BenchBuild, head BenchBuild, samples, frames int, capMB float64) string {
 	var b xsb
-	verdict := xsp("RAM %s %.1f MB)", map[bool]string{true: "OK (<=", false: "EXCEEDED (>"}[head.RAMOK], capMB)
 	if base == nil {
 		xfp(&b, "bench single (tag=%s, %d samples x %d frames, RAM cap %.1f MB):\nscene                  frames median_ms  p95_ms   cpu_ms cpu_p95_ms noise_ms peak_ram_mb\n", head.Tag, samples, frames, capMB)
 	} else {
@@ -738,16 +739,15 @@ func formatBench(base *BenchBuild, head BenchBuild, samples, frames int, capMB f
 	tot, bm := 0, head.benchMetrics
 	for i, hs := range head.Scenes {
 		tot += hs.Frames
-		sbm := hs.benchMetrics
 		if base != nil {
-			sbm = base.Scenes[i].benchMetrics
+			bm = base.Scenes[i].benchMetrics
 		}
-		row(hs.Scene, hs.Frames, sbm, hs.benchMetrics, "")
+		row(hs.Scene, hs.Frames, bm, hs.benchMetrics, "")
 	}
 	if base != nil {
 		bm = base.benchMetrics
 	}
-	row("TOTAL", tot, bm, head.benchMetrics, "  "+verdict)
+	row("TOTAL", tot, bm, head.benchMetrics, xsp("  RAM %s %.1f MB)", map[bool]string{true: "OK (<=", false: "EXCEEDED (>"}[head.RAMOK], capMB))
 	return b.String()
 }
 
