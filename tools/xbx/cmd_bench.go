@@ -210,12 +210,11 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 			if *covDiff != "" {
 				b, err := xrf(*covDiff)
 				if err == nil {
-					covChanged = parseCovDiff(string(b))
-				}
-				if err == nil && len(covChanged) > 0 {
-					var inst xmb
-					if inst, err = covInstrLines(*covElf); err == nil {
-						err = covFilterInstr(covChanged, inst, *covElf)
+					if covChanged = parseCovDiff(string(b)); len(covChanged) > 0 {
+						var inst xmb
+						if inst, err = covInstrLines(*covElf); err == nil {
+							err = covFilterInstr(covChanged, inst, *covElf)
+						}
 					}
 				}
 				if err != nil {
@@ -258,15 +257,14 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 					return c.Refuse("no-link", noLinkMsg(ftag, known))
 				}
 				ftags[i] = ftag
-				local := src
 				if i == 1 && len(funcs) > 0 {
-					if arm, err = armHits(local, xtsuf(local, ".xbe")+".nm", funcs); err != nil {
+					if arm, err = armHits(src, xtsuf(src, ".xbe")+".nm", funcs); err != nil {
 						return badFile(err)
 					}
 					defer os.RemoveAll(xpdir(arm.Path))
-					local = arm.Path
+					src = arm.Path
 				}
-				fl, err := localFiles(local, rems[i], false)
+				fl, err := localFiles(src, rems[i], false)
 				if err != nil {
 					return badFile(err)
 				}
@@ -298,8 +296,7 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 					if err != nil {
 						mustSOK(xef("dv_cov_tbl missing: running build is not a --cov-branch dev build (%v)", err))
 					}
-					msg := xsp("dv_cov_tbl peek failed at %#x", addr)
-					pk := func(n int) xbs { return mustS(s.X.peekMust(addr, n, s.Soon(), msg)) }
+					pk := func(n int) xbs { return mustS(s.X.peekMust(addr, n, s.Soon(), xsp("dv_cov_tbl peek failed at %#x", addr))) }
 					n := le32(pk(8), 0)
 					if n > covN {
 						mustSOK(xef("dv_cov_tbl n=%d exceeds DV_COV_N=%d (running build not the coverage build?)", n, covN))
@@ -321,7 +318,7 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 					for i, name := range xfields("dv_avail_tot dv_avail_min dv_avail_now dv_mem dv_img telem_vp") {
 						addrs[i] = mustS(lookup(name))
 					}
-					ramAddrs, vpAddr := [5]uint32(addrs[:5]), addrs[5]
+					vpAddr := addrs[5]
 					mustSOK(s.poke1(vpAddr, xbs{15, 15}, "vpad on"))
 					defer s.poke1(vpAddr, xbs{0, 0}, "vpad off")
 					if tscA, e1 := lookup("g_tsc_per_us"); *stockCPU && e1 == nil {
@@ -347,7 +344,7 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 							mustSOK(s.pokeU32(mpAddr, 1, "mp on"))
 							xslp(benchMemPressSettle)
 						}
-						fms, cms, gms, peakMB, freeMB, err := s.benchScene(pm, c.Ticket, infos, fr, tg, *frames, ramAddrs, *motion)
+						fms, cms, gms, peakMB, freeMB, err := s.benchScene(pm, c.Ticket, infos, fr, tg, *frames, [5]uint32(addrs[:5]), *motion)
 						mustSOK(err)
 						if *envOut == nil {
 							*envOut = s.readBenchEnv(lookup)
@@ -372,7 +369,7 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 				captureStill := func(tag string, tg benchTarget, burst int, cg bool) xss {
 					mustSOK(s.loadBenchScene(pm, c.Ticket, tg, true))
 					mustSOK(s.waitSettle(sym()))
-					for _, nm := range []string{"set_stats", "set_pstats"} {
+					for _, nm := range xfields("set_stats set_pstats") {
 						if pa, err := lookupOCC(sym(), nm); err == nil {
 							if b, ok, _ := s.peek1(pa, 1); ok && len(b) == 1 && b[0] != 0 {
 								mustSOK(s.poke1(pa, xbs{0}, nm))
