@@ -27,6 +27,9 @@
 #elif !defined(H7_MEMORY_HOSTTEST_CUSTOM)
 #include <stdint.h>
 #include <string.h>
+#ifndef H720_MEM_MANAGER_IMPL
+#define H720_MEM_MANAGER_IMPL 1   /* #1490: the memory manager itself may call raw allocators (see src/mem_poison.h) */
+#endif
 #include "memory.h"
 #ifndef H7_TYPES_DEFINED
 typedef uint32_t u32;
@@ -134,14 +137,22 @@ void seam_mm_idle_tick(void);
 #if defined(TELEM) || defined(PLAYTEST) || defined(H7_MEMORY_HOSTTEST_SIM64)
 #define MEM_SIM64_EN         1
 #define MEM_SIM64_CAP_B      (64u << 20)
-#define MEM_SIM64_CAP_KB     65536u
-#define MEM_SIM64_HYST_KB    65024u  /* 512 KiB hysteresis to clear g_sim64_at_cap */
+#define MEM_SIM64_CAP_KB     mem_sim64_cap_kb()   /* #1380: live g_sim_cap_mb (xbx floor-crush steps it 64->48->40->32) */
+#define MEM_SIM64_HYST_KB    (mem_sim64_cap_kb() - 512u)  /* 512 KiB hysteresis to clear g_sim64_at_cap */
 #define MEM_SIM64_BACKOFF_FR 120u    /* #1472: back off periodic reclaim when all elastic slots are already at floor */
 #define MEM_CH_FL_SPILL      1u      /* dev-only emergency spill chunk tag */
 extern u8  set_sim64;
 extern u32 dv_mem, dv_img, g_dv_arena_cap_b, g_dv_arena_used_b, g_dv_ext_used_b;
 void dv_arena_init(void);
 u32 g_sim64_cap_b = MEM_SIM64_CAP_B;
+volatile u32 g_sim_cap_mb = 64u;   /* pokeable simulated RAM cap in MiB (clamped 16..128 on use); default = the 64 MiB retail box */
+static inline u32 mem_sim64_cap_kb(void)
+{
+    u32 mb = g_sim_cap_mb;
+    mb = mb < 16u ? 16u : (mb > 128u ? 128u : mb);
+    g_sim64_cap_b = mb << 20;
+    return mb << 10;
+}
 u32 g_sim64_rel_used_b, g_sim64_spill_b, g_sim64_spill_peak_b, g_sim64_last_oom_cid;
 u32 g_sim64_oom_hit, g_sim64_raw_kb, g_sim64_dv_kb, g_sim64_est_rel_kb, g_sim64_peak_kb;
 u32 g_sim64_reclaim_calls;

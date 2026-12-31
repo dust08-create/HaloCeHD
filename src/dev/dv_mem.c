@@ -24,6 +24,9 @@
 #if defined(TELEM) || defined(PLAYTEST) || defined(H7_DV_MEM_HOSTTEST)
 #ifndef DV_CAP
 #ifdef H7_DV_MEM_HOSTTEST
+#ifndef H720_DEV_MEM_IMPL
+#define H720_DEV_MEM_IMPL 1   /* #1490: dev allocators may call raw allocators (see src/mem_poison.h) */
+#endif
 #define DV_CAP 10485760u
 #else
 #error DV_CAP missing: the build gives the dev region size (src/recipe/memory.tsv dev_region_bytes) as -DDV_CAP

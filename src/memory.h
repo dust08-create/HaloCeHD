@@ -8,13 +8,7 @@
 #include "mem_contract.h"
 #include "../oxos/kernel/modules/mm_v2/oxos_mm_v2.h"
 
-/* Compile-time raw allocator poison enforced across all non-allocator TUs (#1153/#1380 Wave D).
- * Only the memory-manager bridge, dev allocators, and hosttests explicitly opt out. */
-#if defined(__GNUC__) && !defined(MM_V2_BRIDGE_IMPL) && !defined(H7_MM_HOSTTEST) && !defined(H7_DEV_ALLOC_IMPL)
-#pragma GCC poison malloc calloc realloc \
-    MmAllocateContiguousMemory MmAllocateContiguousMemoryEx MmAllocateSystemMemory \
-    ExAllocatePool ExAllocatePoolWithTag NtAllocateVirtualMemory
-#endif
+#include "mem_poison.h" /* compile-time raw allocator poison (#1153/#1380/#1490) */
 
 /* Four supported allocation profiles (bb-memory enforced). */
 typedef enum mem_profile_e {

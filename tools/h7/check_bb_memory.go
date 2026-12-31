@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-// bb-memory (#1153, backbone.md Â§3.2, Â§6.3; modeled on check_meter.go):
+// bb-memory (#1153, backbone.md §3.2, §6.3; modeled on check_meter.go):
 // 1. Raw allocators (MmAllocateContiguousMemory*, ExAllocatePool*, malloc/calloc/realloc/alloca)
 //    and oversized static .bss buffers (>= 4096 B or >= 1024 word elements) outside the memory module
 //    must be listed in shrink-only tools/h7/data/mem_exceptions.tsv (`path<TAB>alloc|bss|pair<TAB>sites`).
@@ -71,7 +71,7 @@ func init() {
 	registerCheck(&Check{
 		ID:     "bb-memory",
 		Short:  "backbone memory walls, 4-profile mem_contract_t declarations, and acquire/release pairing",
-		Rule:   "#1153, backbone.md Â§3.2, Â§6.3",
+		Rule:   "#1153, backbone.md §3.2, §6.3",
 		Needs:  "build",
 		Inputs: sxStrs{"src/**/*.c", "src/**/*.h", "src/**/*.asm", "src/**/*.inc", memExceptions, memContracts},
 		Run:    checkBBMemory,
@@ -173,6 +173,10 @@ func bbMemDiffFindings(diff string, files sxStrMap) (out sxFindings) {
 			if ln > 0 {
 				ln++
 			}
+		} else if len(l) > 0 && l[0] == ' ' {
+			if ln > 0 {
+				ln++
+			}
 		} else if rel != "" && (asm || csrc) && len(l) > 0 && l[0] == '+' && !hp(l, "+++") {
 			txt := l[1:]
 			if ln >= 1 && ln <= len(lines) {
@@ -198,6 +202,12 @@ func bbMemDiffFindings(diff string, files sxStrMap) (out sxFindings) {
 type bbMemContract struct {
 	client, file, profile, lifetime, backing, noneReason, pfStage, evidence, approval string
 	minKB, targetKB, maxKB, stepKB, diskMaxKB, basePrio                               int
+}
+
+// bbMemImpactOK reports whether s is an integer 0..10 (vis_impact/play_impact, P217).
+func bbMemImpactOK(s string) bool {
+	n, err := strconv.Atoi(xtr(s))
+	return err == nil && n >= 0 && n <= 10
 }
 
 func parseBBMemContracts(text string) (map[string]bbMemContract, sxFindings) {
@@ -227,11 +237,13 @@ func parseBBMemContracts(text string) (map[string]bbMemContract, sxFindings) {
 				out[c.client] = c
 				continue
 			}
-		case 15:
+		case 15, 17:
 			mn, tg, mx, st, dk, pr := atoi(f[4]), atoi(f[5]), atoi(f[6]), atoi(f[7]), atoi(f[9]), atoi(f[12])
 			c := bbMemContract{xtr(f[0]), xtr(f[1]), xtr(f[2]), xtr(f[3]), xtr(f[8]), xtr(f[10]), xtr(f[11]), xtr(f[13]), xtr(f[14]), mn, tg, mx, st, dk, pr}
 			el := c.profile == "STEPPED" || c.profile == "CONTINUOUS"
 			switch {
+			case len(f) == 17 && (!bbMemImpactOK(f[15]) || !bbMemImpactOK(f[16])):
+				msg, fix = "R1 invalid vis_impact/play_impact: "+c.client, "vis_impact and play_impact (cols 16,17) must be integers in 0..10"
 			case c.client == "" || c.file == "" || !bbMemProfiles[c.profile] || !bbMemLives[c.lifetime] || mn < 0 || mn > tg || tg > mx || mx <= 0 || st < 0 || dk < 0 || c.backing != "NONE" && c.backing != "Z_LRU":
 				msg, fix = "R1 invalid bounds/profile/lifetime/backing: "+ln.text, "set valid profile, lifetime (PERM|MAP|FRAME), backing (NONE|Z_LRU), 0<=min<=target<=max"
 			case c.profile == "FIXED" && (mn != tg || tg != mx || st != 0 || pr != 255):
@@ -265,7 +277,7 @@ func parseBBMemContracts(text string) (map[string]bbMemContract, sxFindings) {
 				continue
 			}
 		default:
-			msg, fix = "not 15-col TSV: "+ln.text, "need client,file,profile,lifetime,min_kb,target_kb,max_kb,step_kb,backing,disk_max_kb,none_reason,pf_stage,base_prio,hw_evidence,owner_approval"
+			msg, fix = "not 15/17-col TSV: "+ln.text, "need client,file,profile,lifetime,min_kb,target_kb,max_kb,step_kb,backing,disk_max_kb,none_reason,pf_stage,base_prio,hw_evidence,owner_approval[,vis_impact,play_impact]"
 		}
 		bad = append(bad, Finding{File: memContracts, Line: ln.no, Rule: "bb-memory", Msg: msg, Fix: fix})
 	}

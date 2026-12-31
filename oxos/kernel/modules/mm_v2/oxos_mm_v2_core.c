@@ -36,6 +36,7 @@ typedef struct {
     uint32_t           granted_b;
     uint32_t           live_need_b;
     uint32_t           last_shrink_epoch;
+    uint32_t           pf_cost_us;
     uint16_t           miss_cnt;
     uint8_t            refault_guard;
     uint8_t            active;
@@ -186,10 +187,26 @@ static void mm_tlsf_free(void *ptr)
 static uint32_t mm_keep_score(const mm_slot_t *s)
 {
     uint32_t bn = g_bn_cpu_q8 > g_bn_gpu_q8 ? g_bn_cpu_q8 : g_bn_gpu_q8;
-    return ((uint32_t)s->c.visual_impact << 8)
-         + (bn * (uint32_t)s->c.perf_us_per_mb)
-         + ((uint32_t)s->miss_cnt << 6)
-         + ((uint32_t)s->refault_guard << 9);
+    /* UCP (#1380): marginal utility per reclaimable KiB (lowest = evicted first); one 32-bit divl, no __udivdi3. */
+    uint32_t delta_b = s->granted_b > s->c.floor_b ? (s->granted_b - s->c.floor_b) : 4096u;
+    uint32_t delta_kb = (delta_b + 1023u) >> 10;
+    uint32_t vi = s->c.vis_impact ? (uint32_t)s->c.vis_impact : (uint32_t)s->c.visual_impact;
+    uint32_t cost_us = s->pf_cost_us ? s->pf_cost_us : (uint32_t)s->c.perf_us_per_mb;
+    uint32_t num = (bn * cost_us)
+                 + ((vi + (uint32_t)s->c.play_impact) << 10)
+                 + ((uint32_t)s->miss_cnt << 8)
+                 + ((uint32_t)s->refault_guard << 11);
+    return num / delta_kb;
+}
+
+void oxos_mm_v2_sync_pf_us(const uint32_t *pf_us_tbl, uint32_t pf_n)
+{
+    if (!pf_us_tbl || !pf_n) return;
+    for (uint32_t i = 0u; i < OXOS_MM_MAX_CLIENTS; i++) {
+        mm_slot_t *s = &g_slots[i];
+        uint32_t st = (uint32_t)s->c.pf_stage;
+        if (s->active && st && st <= pf_n) s->pf_cost_us = pf_us_tbl[st - 1u];
+    }
 }
 
 static uint32_t mm_reclaim_sync(uint32_t need_b, uint8_t max_prio)
@@ -297,6 +314,7 @@ static uint32_t mm_bind(uint32_t *h_out, const oxos_mm_contract_t *c, uint32_t i
             g_slots[i].granted_b = init_b;
             g_slots[i].live_need_b = init_b;
             g_slots[i].last_shrink_epoch = 0u;
+            g_slots[i].pf_cost_us = 0u;
             g_slots[i].miss_cnt = 0u;
             g_slots[i].refault_guard = 0u;
             g_slots[i].active = 1u;

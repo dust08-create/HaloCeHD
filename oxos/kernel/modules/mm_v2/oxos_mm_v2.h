@@ -50,6 +50,9 @@ typedef struct {
     uint32_t (*shrink)(void *base, uint32_t new_b, void *ctx);
     uint32_t (*spill_z)(void *base, uint32_t bytes, void *ctx);
     void    *ctx;
+    /* #1380 UCP 4-factor keep score (appended at the tail so positional initialisers stay valid; 0 = unset).
+     * pf_stage is 1-based (PQ index + 1, 0 = none) -> per-frame pf_us[] cost via oxos_mm_v2_sync_pf_us(). */
+    uint8_t  pf_stage, vis_impact, play_impact, _pad;
 } oxos_mm_contract_t;
 
 typedef struct {
@@ -151,6 +154,8 @@ static inline uint32_t oxos_mm_rdtsc32(void)
 }
 
 /* Core init & vtable accessor */
+/* #1380 UCP: copy the per-frame profiler table (pf_us[], us) into each slot's pf_cost_us by its 1-based pf_stage. */
+void oxos_mm_v2_sync_pf_us(const uint32_t *pf_us_tbl, uint32_t pf_n);
 void oxos_mm_v2_init(void *tlsf_pool, uint32_t tlsf_bytes, uint32_t total_phys_b);
 const oxos_mm_v2_api_t *oxos_mm_v2_ops(void);
 uint32_t oxos_mm_v2_mem_limit_bytes(void);

@@ -21,3 +21,18 @@ func TestFloorCrushScan(t *testing.T) {
 		t.Fatalf("want exactly slot 2 flagged, got %+v", bad)
 	}
 }
+
+func TestFloorCrushLadder(t *testing.T) {
+	want := []uint32{64, 48, 40, 32}
+	for i, w := range want {
+		if floorCrushCaps[i] != w {
+			t.Fatalf("ladder %v, want %v", floorCrushCaps, want)
+		}
+	}
+	if got := floorCrushFreeKB(48, 40*1024); got != 8*1024 {
+		t.Fatalf("free %d", got)
+	}
+	if got := floorCrushFreeKB(32, 33*1024); got >= 0 {
+		t.Fatalf("expected negative free, got %d", got)
+	}
+}
