@@ -255,8 +255,7 @@ func navReadWorld(m navMem, playerIdx int) (navWorld, error) {
 		w.objTab = navLeU32(res[1].Data, 0)
 	}
 	if res[2].Status == 0 && len(res[2].Data) >= 0x2C {
-		w.camPos = [3]float32{navLeF32(res[2].Data, 0x00), navLeF32(res[2].Data, 0x04), navLeF32(res[2].Data, 0x08)}
-		w.camFwd = [3]float32{navLeF32(res[2].Data, 0x20), navLeF32(res[2].Data, 0x24), navLeF32(res[2].Data, 0x28)}
+		w.camPos, w.camFwd = navLeVec3(res[2].Data, 0x00), navLeVec3(res[2].Data, 0x20)
 	}
 	if res[3].Status == 0 {
 		w.cluster = int32(navLeU32(res[3].Data, 0))
@@ -270,14 +269,27 @@ func navReadWorld(m navMem, playerIdx int) (navWorld, error) {
 			return w, err
 		}
 		if ok {
-			w.objMax = int(navLeU16(hdr, 0x20))
-			if w.objMax > navMaxObjects {
-				w.objMax = navMaxObjects
-			}
+			w.objMax = min(int(navLeU16(hdr, 0x20)), navMaxObjects)
 			w.objHdrBase = navLeU32(hdr, 0x34)
 		}
 	}
 	return w, nil
+}
+
+func navLeVec3(b []byte, off int) [3]float32 {
+	return [3]float32{navLeF32(b, off), navLeF32(b, off+4), navLeF32(b, off+8)}
+}
+
+func navReadObj(m navMem, w navWorld, h uint32, n int) ([]byte, bool, error) {
+	if slot := int(h & 0xFFFF); h == 0xFFFFFFFF || slot >= w.objMax {
+		return nil, false, nil
+	} else if r, err := m.Peek(xpr{{Addr: w.objHdrBase + uint32(slot)*navObjHdrSize, Len: navObjHdrSize}}); err != nil || len(r) != 1 || r[0].Status != 0 {
+		return nil, false, err
+	} else if ptr := navLeU32(r[0].Data, 8); navLeU16(r[0].Data, 0) != uint16(h>>16) || !navValidPtr(ptr) {
+		return nil, false, nil
+	} else {
+		return navPeekRange(m, ptr, n)
+	}
 }
 
 func navReadPlayer(m navMem, w navWorld, playerIdx int, tagCache map[uint16]string) (NavPlayer, error) {
@@ -302,52 +314,17 @@ func navReadPlayer(m navMem, w navWorld, playerIdx int, tagCache map[uint16]stri
 	}
 	handle := navLeU32(hRes[0].Data, 0)
 	p.UnitHandle = xsp("0x%08x", handle)
-	if handle == 0xFFFFFFFF {
-		return p, nil
-	}
-	slot := int(handle & 0xFFFF)
-	if slot >= w.objMax {
-		return p, nil
-	}
-	entRes, err := m.Peek(xpr{{Addr: w.objHdrBase + uint32(slot)*navObjHdrSize, Len: navObjHdrSize}})
-	if err != nil || len(entRes) != 1 || entRes[0].Status != 0 {
-		return p, err
-	}
-	salt := navLeU16(entRes[0].Data, 0)
-	datumPtr := navLeU32(entRes[0].Data, 8)
-	if salt != uint16(handle>>16) || !navValidPtr(datumPtr) {
-		return p, nil
-	}
-	datum, ok, err := navPeekRange(m, datumPtr, navDatumReadLen)
+	datum, ok, err := navReadObj(m, w, handle, navDatumReadLen)
 	if err != nil || !ok {
 		return p, err
 	}
 	p.Tag = navResolveTagName(m, w.tagArray, navLeU32(datum, 0x00), tagCache)
 	// Use world bounding center (+0x50) so seated players report world position (not parent-relative +0x0C).
-	p.Pos = [3]float32{navLeF32(datum, 0x50), navLeF32(datum, 0x54), navLeF32(datum, 0x58)}
-	p.Vel = [3]float32{navLeF32(datum, 0x18), navLeF32(datum, 0x1C), navLeF32(datum, 0x20)}
+	p.Pos, p.Vel = navLeVec3(datum, 0x50), navLeVec3(datum, 0x18)
 	p.Health = navLeF32(datum, 0x90)
 	p.Shield = navLeF32(datum, 0x94)
-	parentH := navLeU32(datum, 0xCC)
-	if parentH != 0xFFFFFFFF {
-		pslot := int(parentH & 0xFFFF)
-		if pslot < w.objMax {
-			pe, err := m.Peek(xpr{{Addr: w.objHdrBase + uint32(pslot)*navObjHdrSize, Len: navObjHdrSize}})
-			if err == nil && len(pe) == 1 && pe[0].Status == 0 {
-				if navLeU16(pe[0].Data, 0) == uint16(parentH>>16) {
-					vPtr := navLeU32(pe[0].Data, 8)
-					if navValidPtr(vPtr) {
-						vd, vok, _ := navPeekRange(m, vPtr, navSmallDatumLen)
-						if vok {
-							p.Vehicle = navResolveTagName(m, w.tagArray, navLeU32(vd, 0x00), tagCache)
-							p.Seat = int16(navLeU16(datum, 0x2A0))
-							p.InVehicle = true
-							p.Vel = [3]float32{navLeF32(vd, 0x18), navLeF32(vd, 0x1C), navLeF32(vd, 0x20)}
-						}
-					}
-				}
-			}
-		}
+	if vd, vok, _ := navReadObj(m, w, navLeU32(datum, 0xCC), navSmallDatumLen); vok {
+		p.Vehicle, p.Seat, p.InVehicle, p.Vel = navResolveTagName(m, w.tagArray, navLeU32(vd, 0x00), tagCache), int16(navLeU16(datum, 0x2A0)), true, navLeVec3(vd, 0x18)
 	}
 	return p, nil
 }
@@ -388,12 +365,8 @@ func navFindObjects(m navMem, w navWorld, p NavPlayer, query string, maxRadius f
 	}
 	var found []NavObject
 	for i := 0; i < len(refs); i += 16 {
-		end := i + 16
-		if end > len(refs) {
-			end = len(refs)
-		}
 		var reqs xpr
-		for _, r := range refs[i:end] {
+		for _, r := range refs[i:min(i+16, len(refs))] {
 			reqs = append(reqs, PeekReq{Addr: r.ptr, Len: navSmallDatumLen})
 		}
 		res, err := m.Peek(reqs)
@@ -408,13 +381,12 @@ func navFindObjects(m navMem, w navWorld, p NavPlayer, query string, maxRadius f
 			if isClassQ && !navClassMatches(qLow, objType) {
 				continue
 			}
-			tagID := navLeU32(r.Data, 0x00)
-			tagName := navResolveTagName(m, w.tagArray, tagID, tagCache)
+			tagName := navResolveTagName(m, w.tagArray, navLeU32(r.Data, 0x00), tagCache)
 			if !isClassQ && !strings.Contains(strings.ToLower(tagName), qLow) {
 				continue
 			}
-			pos := [3]float32{navLeF32(r.Data, 0x50), navLeF32(r.Data, 0x54), navLeF32(r.Data, 0x58)}
-			if pos[0] == 0 && pos[1] == 0 && pos[2] == 0 {
+			pos := navLeVec3(r.Data, 0x50)
+			if pos == ([3]float32{}) {
 				continue // attached child placeholder without world bounding center (e.g. mounted turret gun)
 			}
 			dist, deg, dir := navBearing(p.Pos, p.CamFwd, pos)
