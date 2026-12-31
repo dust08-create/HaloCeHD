@@ -104,6 +104,15 @@ func TestScanCLILoops(t *testing.T) {
 	if got, inBlk := stripCComments(`"\"/*" cli`, false); inBlk || !strings.Contains(got, "cli") {
 		t.Fatalf("escaped quote inside string broke comment stripping: %q inBlk=%v", got, inBlk)
 	}
+	if got := scanCLILoops("src/asm/t.asm", "cli ; cli-bounded: test\n.p:\ncall foo\njmp .p\nsti\n"); len(got) != 2 {
+		t.Fatalf("expected cli-bounded on cli line to still flag call and backward branch, got %v", got)
+	}
+	if got := scanCLILoops("src/t.c", "void f() {\ncli(); // cli-bounded: test\nwhile (1) {}\n}\n"); len(got) != 1 {
+		t.Fatalf("expected cli-bounded on C cli line to still flag while(1), got %v", got)
+	}
+	if got := scanCLILoops("src/t.c", "void f() {\ncli(); // cli-bounded: exit\n}\n"); len(got) != 0 {
+		t.Fatalf("expected cli-bounded C exit window closed at }, got %v", got)
+	}
 }
 
 func TestAllCheckFilesRegistered(t *testing.T) {
