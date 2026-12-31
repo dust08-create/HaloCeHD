@@ -119,6 +119,7 @@ _Static_assert(PQ_SND == PFI_SND && PQ_NETG == PFI_NETG && PQ_NETF == PFI_NETF &
 #define PF_NS  (PF_SITE_LAST + 1)                    /* thunk arrays: indexed by the quantity id */
 #define PQ_CULL_LAST PQ_CULL_HYB
 _Static_assert(PQ_CULL_TRI == PQ_CULL_RECT + 1 && PQ_CULL_RAS == PQ_CULL_RECT + 2 && PQ_CULL_HYB == PQ_CULL_RECT + 3 || PQT_CULL_TRI > PF_LEVEL, "pf.c: the culler's parts are contiguous rows of pf_q.h");
+_Static_assert(PQ_INTERP == PQ_IP, "pf.c: PQ_INTERP must alias PQ_IP (#1380)");
 _Static_assert(PQ_REST == PF_SITE_LAST + 4 && PQ_CULL == PF_SITE_LAST + 1 && PQ_TICK == 4, "pf.c: the legacy fa_* aliases need the bucket order of pf_q.h");
 
 u32 pf_tsc_us = 733;                                 /* the ONE TSC per us (#370): valid from boot (733 until measured); pf_cal_boot and pf_cal_tick write it (asm g_tsc_per_us is an alias) */

@@ -85,6 +85,9 @@
     X(KERN_MM,       REL, SPAN, FRAME_CPU) /* Ring-0 direct reclaim (mm_reclaim_tsc) */ \
     X(KERN_ZRAM,     REL, SPAN, FRAME_CPU) /* Ring-0 XCRSWAP WKdm-P3 compress+decompress (zram_comp_tsc + zram_decomp_tsc) */ \
     X(KERN_IRQ,      REL, SPAN, FRAME_CPU) /* Ring-0 hardware ISR overhead (irq_tsc; subtracted from Halo REST to avoid double-counting) */ \
+    /* #1380 UCP marginal-utility stages (P201): PQ_TICK / PQ_INTERP (alias of PQ_IP, below the list) already exist; only these two are new, inside REST (no FRAME_CPU double count) */ \
+    X(GPU_PREEMPT,   REL, SPAN, REST)   /* gpu_preempt.c: preempt submit + queue handoff CPU */ \
+    X(UI,            REL, SPAN, REST)   /* ui_opts.c / ui_*.c: mod menu + HUD UI update CPU */ \
     /* the SAMPLE rows (frame-2 read-back, one per gpu_frame sample, not per frame). The per-frame window loop of pf_frame / pf_window ends BELOW GPU_BUSY (PF_WROWS = PQ_GPU_BUSY): they have
      * no per-frame sum, maximum or jitter (S5c: a held sample is not a rate; the jitter of a mixed sample / window mean was never read). pf_window publishes their SAMPLE means over the window
      * (the delta of the sums gpu_frame adds in pf_ps / pf_pn / pf_gph_*, so no reader clears them) in pf_mean and pf_wph_us / pf_wph_cpu, and the sample count in pf_gnw ('-' on the page when
@@ -157,6 +160,7 @@ enum { PF_Q_LIST(PF_QT_) PQT_NONE = PFT_REL };
 enum { PF_Q_LIST(PF_QK_) PQK_NONE = PFK_COUNT };
 enum { PF_Q_LIST(PF_QP_) PQP_NONE = 0 };
 _Static_assert(PQ_NA <= 255, "pf_q.h: a quantity id must fit a byte");
+#define PQ_INTERP PQ_IP   /* #1380 UCP: the interpolation stage is the existing PQ_IP (ip_tick + ip_begin + ip_end), 0 B extra */
 
 #ifdef PF_Q_NAMES
 #define PF_QN_(id, tier, kind, parent) #id,

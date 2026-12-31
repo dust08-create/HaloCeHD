@@ -91,6 +91,10 @@ struct mem_slot {
     u8  profile, chunk, base_prio, eff_prio;
     u8  flags, rsv0, rsv1, rsv2;
 };
+/* tools/xbx/cmd_floor_crush.go reads mem_sl[] raw off the console with these exact offsets (#1490) */
+_Static_assert(sizeof(struct mem_slot) == 40u && __builtin_offsetof(struct mem_slot, size) == 8u &&
+               __builtin_offsetof(struct mem_slot, min_b) == 12u && __builtin_offsetof(struct mem_slot, profile) == 32u,
+               "struct mem_slot layout is read by xbx floor-crush");
 struct mem_retire_ent {
     u32 base, size;
     u16 slot;
@@ -803,17 +807,6 @@ static u32 mem_shrink_tail_now(struct mem_slot *sl, struct mem_span *sp, u32 wan
     mem_sim64_release_slot_spill((u32)(sl - mem_sl), cut, sl->rsv0);
 #endif
     return 1u;
-}
-
-/* Clear an unfulfillable pending shrink on a slot whose live allocations pin its tail,
- * extending dwell so periodic reclaim does not endlessly re-arm a pinned extent (#1472). */
-void mem_settle_shrink(const mem_handle_t *h)
-{
-    struct mem_slot *sl = h ? mem_slot_find(h->id) : 0;
-    if (!sl || !(sl->flags & MEM_FL_SHRINK)) return;
-    sl->flags &= (u8)~MEM_FL_SHRINK;
-    sl->want_size = 0u;
-    sl->dwell_until = mem_frame_seq + MEM_STEAL_DWELL_FRAMES;
 }
 
 /* Unified real mem_sl[] reclaimer (#1472):
@@ -1547,7 +1540,7 @@ void mem_frame_tick(void)
                 if ((g_sim64_at_cap || rel_kb >= MEM_SIM64_CAP_KB) && mem_sim64_reclaim_cool == 0u) {
                     u32 async_n = 0u, cap0 = mem_st_own.capacity_bytes, trim_pg, rel_after;
                     u32 deficit_b = (rel_kb > MEM_SIM64_CAP_KB) ? ((rel_kb - MEM_SIM64_CAP_KB) << 10) : (256u << 10);
-                    (void)mem_direct_reclaim(MEM_ZONE_MASK_ALL, deficit_b, MEM_PRIO_ELASTIC_MAX, 0u, 0u, &async_n);
+                    (void)mem_direct_reclaim(MEM_ZONE_MASK_ALL, deficit_b, MEM_PRIO_ELASTIC_MAX, 0u, 1u, &async_n);
                     trim_pg = cap0 > mem_st_own.capacity_bytes ? ((cap0 - mem_st_own.capacity_bytes) >> 12) : 0u;
                     avail_pg += trim_pg;
                     rel_after = mem_sim64_sample(tot_pg, avail_pg);

@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-// bb-memory (#1153, backbone.md §3.2, §6.3; modeled on check_meter.go):
+// bb-memory (#1153, backbone.md Â§3.2, Â§6.3; modeled on check_meter.go):
 // 1. Raw allocators (MmAllocateContiguousMemory*, ExAllocatePool*, malloc/calloc/realloc/alloca)
 //    and oversized static .bss buffers (>= 4096 B or >= 1024 word elements) outside the memory module
 //    must be listed in shrink-only tools/h7/data/mem_exceptions.tsv (`path<TAB>alloc|bss|pair<TAB>sites`).
@@ -42,6 +42,7 @@ var (
 	bbMemUnbindRe      = sxRe(`\bmem_elastic_unbind\s*\(`)
 	bbMemElastRe       = sxRe(`\bmem_(?:ensure|resize|need|bind_client)\s*\(`)
 	bbMemLegacyElastRe = sxRe(`\bmem_(?:ensure|resize|need|bind_client|ack_shrink|pending_shrink)\s*\(`)
+	bbMemSettleRe      = sxRe(`\bmem_settle_shrink\s*\(`)
 	bbMemBannedIoCRe   = sxRe(`\bmem_(?:resize|hwm_tick)\s*\(`)
 	bbMemZeroStageRe   = sxRe(`\bmem_elastic_bind\s*\([^,]+,[^,]+,\s*0u?\s*,`)
 	bbMemFakeNeedRe    = sxRe(`\bmem_need\s*\([^,]+,\s*[^)]*\b(?:granted(?:_bytes|_b)?|cur_bytes|alloc_bytes)\b`)
@@ -70,7 +71,7 @@ func init() {
 	registerCheck(&Check{
 		ID:     "bb-memory",
 		Short:  "backbone memory walls, 4-profile mem_contract_t declarations, and acquire/release pairing",
-		Rule:   "#1153, backbone.md §3.2, §6.3",
+		Rule:   "#1153, backbone.md Â§3.2, Â§6.3",
 		Needs:  "build",
 		Inputs: sxStrs{"src/**/*.c", "src/**/*.h", "src/**/*.asm", "src/**/*.inc", memExceptions, memContracts},
 		Run:    checkBBMemory,
@@ -162,12 +163,26 @@ func bbMemDiffFindings(diff string, files sxStrMap) (out sxFindings) {
 			}
 		} else if m := bbMemHunkRe.FindStringSubmatch(l); m != nil {
 			ln, _ = strconv.Atoi(m[1])
-		} else if rel != "" && !bbMemSkip(rel) && (asm || csrc) && len(l) > 0 && l[0] == '+' && !hp(l, "+++") {
+		} else if rel == memExceptions && len(l) > 0 && l[0] == '+' && !hp(l, "+++") {
+			// #1380/#1490 zero-veto: the exception list is shrink-only and has zero rows left, so any added row is a regression.
+			if t := xtr(l[1:]); t != "" && !hp(t, "#") {
+				f := *hwFail(rel, "bb-memory", "mem_exceptions.tsv is shrink-only; new entry forbidden: "+t, "remove the added exception and route the allocation through src/memory.c")
+				f.Line = ln
+				out = append(out, f)
+			}
+			if ln > 0 {
+				ln++
+			}
+		} else if rel != "" && (asm || csrc) && len(l) > 0 && l[0] == '+' && !hp(l, "+++") {
 			txt := l[1:]
 			if ln >= 1 && ln <= len(lines) {
 				txt = lines[ln-1]
 			}
-			if bbMemLineSites(txt, asm, csrc) > 0 {
+			if hp(rel, "src/") && bbMemSettleRe.MatchString(txt) {
+				f := *hwFail(rel, "bb-memory", "forbidden client shrink veto mem_settle_shrink(): "+xtr(l[1:]), "mem_settle_shrink() is deleted (#1380); shrink synchronously via on_rebind")
+				f.Line = ln
+				out = append(out, f)
+			} else if !bbMemSkip(rel) && bbMemLineSites(txt, asm, csrc) > 0 {
 				f := *hwFail(rel, "bb-memory", "added/modified allocation bypasses memory manager: "+xtr(l[1:]), "route through src/memory.c and src/mem_contract.h")
 				f.Line = ln
 				out = append(out, f)

@@ -38,7 +38,6 @@ uint32_t mem_elastic_bind(const mem_handle_t *h, uint16_t cid, uint8_t pq, uint8
 u32 mem_ensure(mem_handle_t *h, u32 need) { (void)h; (void)need; return 0u; }
 u32 mem_pending_shrink(const mem_handle_t *h) { (void)h; return 0u; }
 u32 mem_ack_shrink(mem_handle_t *h, u16 rpt) { (void)h; (void)rpt; return 0u; }
-void mem_settle_shrink(const mem_handle_t *h) { (void)h; }
 ` + slice + `
 int main(void) {
     u32 a = se_mm_alloc(4096u, 0x004u);

@@ -382,3 +382,15 @@ func TestBBMemFakeNeedRepoWide(t *testing.T) {
 		t.Fatalf("expected single repo-wide fake-need finding on src/occ_level.c, got %+v", got)
 	}
 }
+
+func TestBBMemZeroVetoAndShrinkOnly(t *testing.T) {
+	diff := "+++ b/src/feat.c\n@@ -10,0 +11,1 @@\n+    mem_settle_shrink(&h);\n" +
+		"+++ b/tools/h7/data/mem_exceptions.tsv\n@@ -5,0 +6,2 @@\n+# comment is fine\n+src/foo.c\talloc\t1\n"
+	got := bbMemDiffFindings(diff, nil)
+	if len(got) != 2 {
+		t.Fatalf("want 2 findings (settle_shrink + new exception row), got %d: %+v", len(got), got)
+	}
+	if clean := bbMemDiffFindings("+++ b/src/feat.c\n@@ -1,0 +1,1 @@\n+int x = 1; /* mem_settle_shrink removed */\n", nil); len(clean) != 0 {
+		t.Fatalf("comment mention must not trip the veto: %+v", clean)
+	}
+}
