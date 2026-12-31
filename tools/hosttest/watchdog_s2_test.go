@@ -207,6 +207,24 @@ int main(void)
 	WdHbBeat(&hb, 0x80126000u, WD_HB_STAGE_GAME);
 	expect("trans full beat", run(WD_HB_GAME_MS - 1, 0xA3000), 0);
 
+	/* #1476 Hole #1: WdHbArmEarly arms immediately before first Present/beat with WD_HB_LOAD_MS,
+	 * and ClearLatched=1 unfreezes a stale WD_HB_F_LATCHED so a consecutive early-boot hang is never blind. */
+	WdHbBootInit(&hb);
+	hb.mode = 0u;
+	WdHbArmEarly(&hb, now, 0x80127000u, 1);
+	expect("early armed flag", hb.flags & WD_HB_F_ARMED, WD_HB_F_ARMED);
+	expect("early recover mode", hb.mode & WD_HB_MODE_RECOVER, WD_HB_MODE_RECOVER);
+	expect("early stage load", hb.stage, WD_HB_STAGE_LOAD);
+	expect("early short", run(WD_HB_LOAD_MS - 1, 0xB0000), 0);
+	expect("early latch", run(1, 0xB0000), 1);
+	expect("early latched flag", hb.flags & WD_HB_F_LATCHED, WD_HB_F_LATCHED);
+	/* Quick reboot with stale latched record -> WdHbArmEarly(ClearLatched=1) catches a second early-boot hang. */
+	WdHbBootInit(&hb);
+	expect("early reboot still latched", hb.flags & WD_HB_F_LATCHED, WD_HB_F_LATCHED);
+	WdHbArmEarly(&hb, now, 0x80127000u, 1);
+	expect("early2 unlatched and armed", hb.flags, WD_HB_F_ARMED);
+	expect("early2 latch", run(WD_HB_LOAD_MS, 0xC0000), 1);
+
 	/* Slice 1's block came through all of it sealed and unchanged. */
 	expect("rb untouched end", wd_rb_valid(&m.rb) && m.rb.cause == WD_CAUSE_NONE && m.rb.fails == 0 && m.rb.stage == WD_STAGE_GAME_INIT, 1);
 	puts(fails ? "FAILURES" : "ok");

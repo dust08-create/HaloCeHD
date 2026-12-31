@@ -44,8 +44,18 @@ static bool InsertTimer(PKTIMER Timer, LONGLONG DueTime) {
     Timer->DueTime = due;
     ULONG flags = save_flags_cli(); // the clock interrupt reads the list head
     PLIST_ENTRY pos = TimerListHead.Flink;
-    while (pos != &TimerListHead && CONTAINING_RECORD(pos, KTIMER, TimerListEntry)->DueTime <= due)
+#if H720_WATCHDOG
+    ULONG guard = 0;
+#endif
+    while (pos != &TimerListHead && CONTAINING_RECORD(pos, KTIMER, TimerListEntry)->DueTime <= due) {
+#if H720_WATCHDOG
+        if (++guard > 512u) {
+            restore_flags(flags);
+            KeBugCheckEx(0x4Eu, 1u, (ULONG)Timer, (ULONG)pos, 0u); // #1476 Hole D: cyclic/corrupt timer list under cli
+        }
+#endif
         pos = pos->Flink;
+    }
     InsertTailList(pos, &Timer->TimerListEntry); // inserts before `pos`
     Timer->Header.Inserted = TRUE;
     restore_flags(flags);
@@ -95,7 +105,7 @@ XBAPI BOOLEAN NTAPI KeSetTimerEx(PKTIMER Timer, LARGE_INTEGER DueTime, LONG Peri
             WaitTest(&Timer->Header, 0);
         if (Dpc)
             QueueTimerDpc(Dpc);
-        if (Period) {
+        if (Period > 0) {
             while (!InsertTimer(Timer, -(LONGLONG)Period * 10000)) {
                 // Re-arm for the next period (a relative time, so this succeeds the first time).
             }
@@ -140,7 +150,7 @@ static void NTAPI TimerExpiration(PKDPC, PVOID, PVOID, PVOID) {
             WaitTest(&timer->Header, 0);
         if (timer->Dpc)
             QueueTimerDpc(timer->Dpc);
-        if (timer->Period) {
+        if (timer->Period > 0) {
             while (!InsertTimer(timer, -(LONGLONG)timer->Period * 10000)) {
                 // Re-arm for the next period (a relative time, so this succeeds the first time).
             }
