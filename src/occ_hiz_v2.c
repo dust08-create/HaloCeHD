@@ -24,8 +24,8 @@ void *memcpy(void *d, const void *s, unsigned int n);
 #include "memory.h"
 #include "occ_hiz_v2.h"
 typedef float hiz_v4f __attribute__((vector_size(16)));
-#ifndef GOV_DOM_CPU_CACHE
-#define GOV_DOM_CPU_CACHE 0u
+#ifndef MEM_DOM_CPU_CACHE
+#define MEM_DOM_CPU_CACHE 0u
 #endif
 #ifndef PQ_CULL
 #define PQ_CULL 20u
@@ -230,7 +230,7 @@ static const mem_client_desc_t k_cache_l1_desc = {
     },
     .fixed_hdr_bytes = 0u, .elem_bytes = 1u, .grow_quantum = 16384u, .disk_max_bytes = HIZ_CACHE_DISK_BYTES,
     .on_rebind = hiz_v2_cache_rebind, .ctx = 0, .client_id = (uint16_t)HIZ_V2_ID_CACHE,
-    .pf_stage = (uint8_t)PQ_CULL, .domain = GOV_DOM_CPU_CACHE, .base_prio = 40u, .reserved = { 0, 0, 0 }
+    .pf_stage = (uint8_t)PQ_CULL, .domain = MEM_DOM_CPU_CACHE, .base_prio = 40u, .reserved = { 0, 0, 0 }
 };
 
 static void hiz_v2_cache_drop_backing(void)

@@ -414,7 +414,7 @@ static void occ_cull_mem_sync(u32 active)
             },
             .fixed_hdr_bytes = 0u, .elem_bytes = 1u, .grow_quantum = OCC_RNG_BYTES, .disk_max_bytes = 0u,
             .on_rebind = occ_rng_rebind, .ctx = 0, .client_id = (u16)HIZ_V2_ID_RNG,
-            .pf_stage = PQ_CULL, .domain = GOV_DOM_CPU_CACHE, .base_prio = 75u, .reserved = { 0, 0, 0 }
+            .pf_stage = PQ_CULL, .domain = MEM_DOM_CPU_CACHE, .base_prio = 75u, .reserved = { 0, 0, 0 }
         };
         (void)mem_bind_client(&occ_h_rng, &d);
     } else {

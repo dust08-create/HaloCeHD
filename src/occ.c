@@ -451,7 +451,7 @@ static void occ_hiz_pyr_sync(u32 active)
             },
             .fixed_hdr_bytes = 0u, .elem_bytes = 1u, .grow_quantum = HIZ_PYR_ALLOC, .disk_max_bytes = 0u,
             .on_rebind = occ_hiz_pyr_rebind, .ctx = 0, .client_id = (u16)HIZ_V2_ID_PYR,
-            .pf_stage = PQ_CULL, .domain = GOV_DOM_CPU_CACHE, .base_prio = 70u, .reserved = { 0, 0, 0 }
+            .pf_stage = PQ_CULL, .domain = MEM_DOM_CPU_CACHE, .base_prio = 70u, .reserved = { 0, 0, 0 }
         };
         (void)mem_bind_client(&occ_h_hiz_pyr, &d);
     } else {
