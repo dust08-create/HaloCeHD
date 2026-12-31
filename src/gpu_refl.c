@@ -1235,10 +1235,15 @@ REFL_X87 void refl_mir_end_c(void)
     } else {
         refl_lod_mip_pop();
     }
+    /* c40_battle flicker: owned region so the world DITHER / EDGEAA writes below are re-armed for D3D's next flush
+     * (no shadow leak into Halo's post-mirror draws). VS is already fully restored by gpu_ctx_restore() step 6. */
+    gown_begin(GOR_REFL);
+    GC_SETRS(REFL_RS_DITHER, 0u);
     if (refl_edgeaa_pushed) {
         GC_SETRS(REFL_RS_EDGEAA, 0u);
         refl_edgeaa_pushed = 0u;
     }
+    gown_end(GOR_REFL, GO_DEFER | GO_RS);
     refl_cull_active = 0u;
     REFL_Q_SURF_G = refl_saved_qsurf;
     REFL_Q_DEPTH_G = refl_saved_qz;
@@ -1256,7 +1261,7 @@ REFL_GR void refl_comp_bind_tex_c(u32 stage, u32 is_glass)
     GC_SETRS(TF_RS_SEN, 0u);
     GC_SETTEXTURE(stage & 3u, (u32)&refl_col_tex);
     if (is_glass) refl_glass_bound = 1u;
-    gown_end(GOR_REFL_COMP, GO_DEFER | GO_TEX);
+    gown_end(GOR_REFL_COMP, GO_DEFER | GO_RS | GO_TEX);
 }
 
 /* Composite VS c-84 upload hook (0x07656D BSP mirror & 0x0688B2 glass BX==2 mirror):
