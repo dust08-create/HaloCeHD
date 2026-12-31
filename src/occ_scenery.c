@@ -166,17 +166,29 @@ static void occ_scenery_mem_init(void)
     }
     /* occ_sc_scr (frame scratch) is NOT acquired here any more (#1206 Slice C): sc_scr_ensure() takes it lazily, only on a cache-build miss or a CPU raster */
 }
-/* #1206 Slice C: lazy per-frame scratch (16/48/64 KB MEM_LIFE_FRAME ARENA, same contract as before). Steady-state GPU frames (0 misses, raster skipped) never call it = 0 B. */
+/* #1206 Slice C / #1380: lazy per-frame scratch (16/48/64 KB MEM_LIFE_FRAME ARENA) bound via IoC callback so pressure shrinks it to 16 KiB floor. */
+static void sc_scr_rebind(void *base, uint32_t granted, void *ctx)
+{
+    (void)ctx;
+    occ_sc_scr = (float *)base;
+    sc_ovmax = base ? (granted / 24u) : 0u;
+}
 static void sc_scr_ensure(void)
 {
-    mem_contract_t c = {
-        .req = { 0xC103u, 64u, 16u << 10, 48u << 10, 64u << 10, 0u, (u8)MEM_LIFE_FRAME, (u8)MEM_CLASS_ARENA, (u8)MEM_OOM_DEGRADE, 0 },
-        .step_bytes = 0u, .profile = (u8)MEM_PROFILE_ARENA, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
+    static const mem_client_desc_t d = {
+        .contract = {
+            .req = { 0xC103u, 64u, 16u << 10, 48u << 10, 64u << 10, 0u, (u8)MEM_LIFE_FRAME, (u8)MEM_CLASS_ARENA, (u8)MEM_OOM_DEGRADE, 0 },
+            .step_bytes = 0u, .profile = (u8)MEM_PROFILE_ARENA, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
+        },
+        .fixed_hdr_bytes = 0u, .elem_bytes = 24u, .grow_quantum = 16u << 10, .disk_max_bytes = 0u,
+        .on_rebind = sc_scr_rebind, .ctx = 0, .client_id = 0xC103u,
+        .pf_stage = PQ_CULL_SC_MISS, .domain = MEM_DOM_CPU_CACHE, .base_prio = 80u, .reserved = { 0, 0, 0 }
     };
     if (occ_sc_scr) return;
-    if (mem_acquire(&c, &sc_h_scr) <= (u32)MEM_ST_DEGRADED && sc_h_scr.base_addr) {
-        occ_sc_scr = (float *)(uintptr_t)sc_h_scr.base_addr;
-        sc_ovmax = sc_h_scr.granted_bytes / 24u;
+    if (!sc_h_scr.id) {
+        (void)mem_bind_client(&sc_h_scr, &d);
+    } else {
+        (void)mem_need(&sc_h_scr, mem_pressure_active() ? (16u << 10) / 24u : (48u << 10) / 24u);
     }
 }
 

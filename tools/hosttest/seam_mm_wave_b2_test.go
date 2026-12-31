@@ -135,20 +135,19 @@ int main(void)
         eq("cpu_continuous", sl->profile, (u32)MEM_PROFILE_CONTINUOUS);
         eq("cpu_step_zero", sl->step_b, 0u);
         sl->flags |= MEM_FL_SHRINK;
-        sl->want_size = 64u << 10;
+        sl->want_size = 32u << 10;
     }
     eq("poll_shrink_hit", se_mm_poll_extents(), 1u);
-    eq("cpu_shrunk_to_64k", seam_mm_bytes[0], 64u << 10);
-    eq("cpu_handle_shrunk", se_mm_exts[0].h.granted_bytes, 64u << 10);
+    eq("cpu_shrunk_to_32k", seam_mm_bytes[0], 32u << 10);
+    eq("cpu_handle_shrunk", se_mm_exts[0].h.granted_bytes, 32u << 10);
 
-    /* 4b. #1472: Pending shrink on pinned extent (tail block in use) settles cleanly so next frame does not spin */
+    /* 4b. #1380 zero-veto: pending shrink on pinned extent (tail block in use) signals unacked (bit 1 -> 3) so seam_frame_begin() forcibly sheds to 0 B floor (no mem_settle_shrink). */
     if (sl) {
         sl->flags |= MEM_FL_SHRINK;
         sl->want_size = 0u;
     }
-    eq("poll_pinned_once", se_mm_poll_extents(), 1u);
-    eq("poll_pinned_settled", mem_pending_shrink(&se_mm_exts[0].h), 0u);
-    eq("poll_pinned_no_spin", se_mm_poll_extents(), 0u);
+    eq("poll_pinned_unacked", se_mm_poll_extents(), 3u);
+    chk("poll_pinned_not_vetoed", mem_pending_shrink(&se_mm_exts[0].h) != 0u);
 
     /* 5. Transient bake scratch grows continuously (4KB-page elastic) via mem_ensure() and returns to 0 B on release */
     u0 = mem_stat_current()->used_bytes;
