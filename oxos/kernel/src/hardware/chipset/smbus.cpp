@@ -52,15 +52,20 @@ static bool SMBusLockReady;
 volatile ULONG SMBusRaisedWhileBusy; // SMBus calls at DISPATCH_LEVEL+ while a thread held the lock
 volatile ULONG SMBusLastBlock;       // (host status << 8) | byte count of the last block transfer
 
-static void AcquireSMBus() {
+static bool AcquireSMBus() {
     if (!SMBusLockReady) {
         KeInitializeEvent(&SMBusLock, SynchronizationEvent, TRUE);
         SMBusLockReady = true;
     }
-    if (KeGetCurrentIrql() >= DISPATCH_LEVEL && !SMBusLock.Header.SignalState)
-        SMBusRaisedWhileBusy = SMBusRaisedWhileBusy + 1;
-    if (KeGetCurrentIrql() < DISPATCH_LEVEL)
-        core::WaitForObject(&SMBusLock);
+    if (KeGetCurrentIrql() >= DISPATCH_LEVEL) {
+        if (!SMBusLock.Header.SignalState) {
+            SMBusRaisedWhileBusy = SMBusRaisedWhileBusy + 1;
+            return false; // #1499: fail closed instead of stomping an in-flight SMBus/I2C transfer
+        }
+        return true;
+    }
+    core::WaitForObject(&SMBusLock);
+    return true;
 }
 
 static void ReleaseSMBus() {
@@ -88,11 +93,15 @@ static NTSTATUS SMBusAttempt(UCHAR Address, UCHAR Command, ULONG Size, bool Read
     outw(SMB_STATUS, inw(SMB_STATUS)); // clear
     outb(SMB_CONTROL, Size == 4 ? 0x0D : Size == 2 ? 0x0B : 0x0A); // start; block/word/byte (polled)
     UCHAR status = 0;
-    for (ULONG us = 0; us < 50000; us += 10) {
+    for (ULONG us = 0; us < 2000; us += 10) { // #1499: cap cli SMBus poll to <= 2 ms (was 50 ms)
         status = inb(SMB_STATUS);
         if (status & (SMB_STATUS_DONE | SMB_STATUS_TIMEOUT | SMB_STATUS_COLLISION | SMB_STATUS_PROTOCOL))
             break;
         KeStallExecutionProcessor(10);
+    }
+    if (!(status & (SMB_STATUS_DONE | SMB_STATUS_TIMEOUT | SMB_STATUS_COLLISION | SMB_STATUS_PROTOCOL))) {
+        outb(SMB_CONTROL, 0x20); // #1499: abort wedged MCPX SMBus host transfer before releasing cli
+        status = SMB_STATUS_TIMEOUT;
     }
     if (status & SMB_STATUS_DONE) {
         if (Read && Size == 4) {
@@ -144,7 +153,8 @@ static NTSTATUS SMBusTransaction(UCHAR Address, UCHAR Command, ULONG Size, bool 
 }
 
 XBAPI NTSTATUS NTAPI HalReadSMBusValue(UCHAR SlaveAddress, UCHAR CommandCode, BOOLEAN ReadWordValue, PULONG DataValue) {
-    AcquireSMBus();
+    if (!AcquireSMBus())
+        return (NTSTATUS)0xC0000010; // STATUS_DEVICE_BUSY (#1499)
     ULONG v = 0;
     NTSTATUS status = SMBusTransaction(SlaveAddress, CommandCode, SMBusSize(SlaveAddress, ReadWordValue), true, &v);
     ReleaseSMBus();
@@ -154,7 +164,8 @@ XBAPI NTSTATUS NTAPI HalReadSMBusValue(UCHAR SlaveAddress, UCHAR CommandCode, BO
 
 XBAPI NTSTATUS NTAPI HalWriteSMBusValue(UCHAR SlaveAddress, UCHAR CommandCode, BOOLEAN WriteWordValue, ULONG DataValue) {
     XK_MARK("mark: SMBus write, taking the lock");
-    AcquireSMBus();
+    if (!AcquireSMBus())
+        return (NTSTATUS)0xC0000010; // STATUS_DEVICE_BUSY (#1499)
     ULONG v = DataValue;
     NTSTATUS status = SMBusTransaction(SlaveAddress, CommandCode, SMBusSize(SlaveAddress, WriteWordValue), false, &v);
     ReleaseSMBus();
@@ -243,8 +254,8 @@ XBAPI void NTAPI HalWriteSMCScratchRegister(ULONG ScratchRegister) {
 XBAPI void NTAPI HalEnableSecureTrayEject() {
     if (BootFlags & 8) {
         BootFlags &= ~8;
-        while (!NT_SUCCESS(HalWriteSMBusValue(SMC_ADDRESS, 0x19, FALSE, 0))) {
-            // Retry until the SMC accepts the write.
+        for (int i = 0; i < 8 && !NT_SUCCESS(HalWriteSMBusValue(SMC_ADDRESS, 0x19, FALSE, 0)); i++) {
+            // #1499: bounded retry (never spin forever on wedged SMC/I2C)
         }
     }
 }
@@ -526,8 +537,9 @@ static KTIMER SmcRetryTimer; // the SMBus was in use when the DPC ran
 static KINTERRUPT SciInterrupt;
 
 static void WriteSmc(UCHAR Register, ULONG Value) {
-    while (!NT_SUCCESS(HalWriteSMBusValue(SMC_ADDRESS, Register, FALSE, Value))) {
-        // Retry until the SMC accepts the write.
+    ULONG v = Value;
+    for (int i = 0; i < 8 && !NT_SUCCESS(SMBusTransaction(SMC_ADDRESS, Register, 1, false, &v)); i++) {
+        // #1499: bounded retry while SmcDpc holds SMBusLock (never spin forever at DISPATCH_LEVEL)
     }
 }
 
@@ -584,7 +596,7 @@ void InitSmcColdBoot(bool HandedOver) {
 // button or the eject reset loses the tail the entries do not name, at most GrowMs (2 s) plus the sweeper's 500 ms of writing. No damage (hddfs.h, growing files).
 [[noreturn]] static void SmcShutdown(UCHAR Register, UCHAR Value) {
     ShutdownPending = 1;
-    HalWriteSMBusValue(SMC_ADDRESS, SMC_SHUTDOWN_NOTICE, FALSE, 1);
+    { ULONG one = 1; SMBusTransaction(SMC_ADDRESS, SMC_SHUTDOWN_NOTICE, 1, false, &one); }
     outb(0x80D3, 5);
     if ((Register == SMC_OS_RESPONSE && Value == 1) || (Register == SMC_RESET && Value == 0x80)) {
         // Powering off: flush the disk cache and spin it down first, then give it 125 ms.
@@ -703,8 +715,8 @@ static void NTAPI SmcDpcRoutine(PKDPC, PVOID, PVOID, PVOID) {
     KeResetEvent(&SMBusLock);
     if (RequestRegister)
         SmcShutdown(RequestRegister, RequestValue);
-    ULONG reason;
-    if (NT_SUCCESS(HalReadSMBusValue(SMC_ADDRESS, SMC_INTERRUPT_REASON, FALSE, &reason))) {
+    ULONG reason = 0;
+    if (NT_SUCCESS(SMBusTransaction(SMC_ADDRESS, SMC_INTERRUPT_REASON, 1, true, &reason))) {
         SmcLastReason = reason;
         SmcEventCount = SmcEventCount + 1;
         XK_SERIAL("smc: event %#lx\n", reason);

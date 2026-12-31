@@ -7,9 +7,9 @@
 # When dev_size/dev_sha256 are absent, playtest and dev fall back to size/sha256.
 # The `pages` row (what #808 pagecost reads) is left out on purpose until S4: nothing loads the kernel in S1, so it costs no RAM yet; S4 adds the row with the swap.
 size	234336
-sha256	93d93101f06c72ac266ef2a523a7b6a70aa0c574702a74dd91b10cbfaaf95966
+sha256	1ea68e67076a96f34f6c9b08f47ccaf701de0bb0f212b0b3550b1481856c95d1
 dev_size	263008
-dev_sha256	0bf89cd8d8a1d74d163f7e6a8b83314ab7b3f3ccd0e3d7a2ae8435790ecd36b1
+dev_sha256	057799a2282f3e0d55ba8e819497c9e9ff5bd38aea7b70689812aa8e3d41ca5a
 source	This repository's oxos/ tree (#1476 4 early-boot/relaunch/SEH watchdog holes & H7CR EIP opcodes on top of #1413 upstream kooscode/oxos Dec 12-29 bugfixes + H720_BESPOKE strip + .xkf_* 4 KB conditional reclaim + #1411 Ring-0 kernel profiler + #1380/#1295 OXOS Ring-0 C MM v2 @453 + #763 S1+S2 watchdog @448..451 + #1053 thermal @452): split -watchdog 0 (release, 44 kept pages / 176 KB with 3840 B spare on FATX HDD boot, 118 MiB cap) and -watchdog 1 (playtest/dev, 51 kept pages with 3680 B spare) kernels; the loader passes 0 as the key argument (#836)
 tree	the oxos/ folder of this repository at the commit that pins it (-src oxos; previously `git archive bc3d09f` of the fork) (any folder: the same bytes came out of two different source paths and build folders)
 build	go run ./tools/oxosbuild kernel -src TREE -out DIR -probe1 1 -level2 1 -version 0.6.9 -stamp "Dec 13 2026 12:00:00"   (oxosbuild of #836 or later: -stamp fixes __DATE__ and __TIME__, which the kernel bakes in; without it every build differs in about 20 bytes; the file is DIR/oxoskrnl.flat.exe, the map DIR/oxoskrnl.map)

@@ -65,6 +65,13 @@ void dv_cov_record(unsigned int pc)
 	site[2] = 0x90;
 	site[3] = 0x90;
 	site[4] = 0x90;
+#if defined(__i386__) && !defined(HOSTTEST)
+	/* #1499: serialize Pentium III prefetch/I-cache after self-modifying 5-byte NOP patch. */
+	{
+		unsigned int a = 0u, b, c, d;
+		__asm__ volatile("cpuid" : "+a"(a), "=b"(b), "=c"(c), "=d"(d) :: "memory");
+	}
+#endif
 	if (dv_cov_tbl.n < DV_COV_N)
 		dv_cov_tbl.pcs[dv_cov_tbl.n++] = pc;
 	else
