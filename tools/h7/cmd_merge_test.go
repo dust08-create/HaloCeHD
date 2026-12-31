@@ -984,3 +984,22 @@ func TestChangedToolsFilter(t *testing.T) {
 	got = changedTools(ctx, dir, "base", "HEAD")
 	errIf(t, len(got) != 1 || got[0] != "h7", "expected ratchet -> [h7], got %v", got)
 }
+
+func TestPrPlaytestOK_TreeCarryForward(t *testing.T) {
+	now := time.Now().UTC()
+	old := now.Add(-time.Hour)
+	trees := map[string]string{"aaa1111": "tree_match", "bbb2222": "tree_diff"}
+	treeOf := func(sha string) string { return trees[sha] }
+	if !prPlaytestOK([]ghComment{{Login: repoOwner, CreatedAt: now, Body: "playtest-ok"}}, now, "ccc3333", "tree_match", treeOf) {
+		t.Fatal("expected pass for comment >= since")
+	}
+	if !prPlaytestOK([]ghComment{{Login: repoOwner, CreatedAt: old, Body: "playtest-ok ccc3333"}}, now, "ccc3333abcdef", "tree_match", treeOf) {
+		t.Fatal("expected pass for headSHA prefix match")
+	}
+	if !prPlaytestOK([]ghComment{{Login: repoOwner, CreatedAt: old, Body: "playtest-ok aaa1111"}}, now, "ddd4444", "tree_match", treeOf) {
+		t.Fatal("expected pass for matching ^{tree}")
+	}
+	if prPlaytestOK([]ghComment{{Login: repoOwner, CreatedAt: old, Body: "playtest-ok bbb2222"}}, now, "ddd4444", "tree_match", treeOf) {
+		t.Fatal("expected fail-closed on tree mismatch")
+	}
+}

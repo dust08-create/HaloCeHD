@@ -885,7 +885,10 @@ func (m *merger) do(ctx context.Context) int {
 	return ExitPass
 }
 
-var rePlaytestOK = regexp.MustCompile(`(?mi)^[ \t]*playtest-ok(?:\s+\S+)?[ \t]*$`)
+var (
+	rePlaytestOK    = regexp.MustCompile(`(?mi)^[ \t]*playtest-ok(?:\s+\S+)?[ \t]*$`)
+	rePlaytestOKSHA = regexp.MustCompile(`(?mi)^[ \t]*playtest-ok\s+([0-9a-f]{7,40})\b`)
+)
 
 func touchesConsoleCode(files []string) bool {
 	for _, f := range files {
@@ -913,25 +916,38 @@ func checkPlaytestGate(ctx context.Context, runGit func(string, ...string) (stri
 	if err != nil {
 		return xsp("playtest-ok gate failed closed: cannot fetch owner comments for #%s (%v)", ticket, err)
 	}
-	if !prPlaytestOK(cs, sinceT) {
-		return xsp("console PR #%s touches src/ or oxos/ without owner playtest-ok at or after HEAD (%s)", ticket, since)
+	headTree, _ := runGit(repo, "rev-parse", headSHA+"^{tree}")
+	headTree = S.TrimSpace(headTree)
+	treeOf := func(sha string) string {
+		t, err := runGit(repo, "rev-parse", sha+"^{tree}")
+		if err != nil {
+			return ""
+		}
+		return S.TrimSpace(t)
+	}
+	if !prPlaytestOK(cs, sinceT, headSHA, headTree, treeOf) {
+		return xsp("console PR #%s touches src/ or oxos/ without owner playtest-ok matching HEAD or HEAD^{tree} (%s)", ticket, since)
 	}
 	return ""
 }
 
-func prPlaytestOK(cs []ghComment, since time.Time) bool {
-	if since.IsZero() {
-		return false
-	}
+func prPlaytestOK(cs []ghComment, since time.Time, headSHA, headTree string, treeOf func(string) string) bool {
 	for _, c := range cs {
 		if !S.EqualFold(c.Login, repoOwner) {
 			continue
 		}
-		if c.CreatedAt.Before(since) {
-			continue
-		}
-		if rePlaytestOK.MatchString(normNL(c.Body)) {
+		body := normNL(c.Body)
+		if !since.IsZero() && !c.CreatedAt.Before(since) && rePlaytestOK.MatchString(body) {
 			return true
+		}
+		if m := rePlaytestOKSHA.FindStringSubmatch(body); len(m) > 1 {
+			sha := S.ToLower(m[1])
+			if headSHA != "" && S.HasPrefix(S.ToLower(headSHA), sha) {
+				return true
+			}
+			if headTree != "" && treeOf != nil && treeOf(sha) == headTree {
+				return true
+			}
 		}
 	}
 	return false
