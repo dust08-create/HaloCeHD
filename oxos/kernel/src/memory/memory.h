@@ -125,6 +125,19 @@ ULONG FreeBootPages(ULONG_PTR KeepStart, ULONG_PTR KeepEnd);
 // (spec/oxos_internal/18 §2).
 bool BootPagesPresent();
 
+// Boot-time conditional 4 KB page-reclaim sections (.xkf_exfat, .xkf_vdvd, .xkf_dvd) (#1413).
+// Guards start at 1 on cold boot; cleared to 0 and physical pages returned to the free pool once boot detects unused storage media.
+extern volatile UCHAR XkfHasExfat, XkfHasVdvd, XkfHasDvd;
+constexpr ULONG H720_XKF_MAGIC = 0x4B583748; // "H7XK"
+struct H720_XKF_STATS {
+    ULONG Magic;
+    ULONG ReclaimedMask;  // bit 0 = .xkf_exfat, bit 1 = .xkf_vdvd, bit 2 = .xkf_dvd
+    ULONG ReclaimedPages; // total 4 KB pages returned to physical free pool
+    ULONG RangePfn[3][2]; // {firstPfn, endPfn} freed per region (0,0 if kept)
+};
+extern H720_XKF_STATS H720XkfStats;
+ULONG ReclaimUnusedXkfPages(bool IsExfatDisk, bool IsVdvdMounted, bool IsDvdBoot, bool IsDashboard);
+
 // System PTE range 0xD0000000-0xEFFFFFFF
 PVOID ReserveSystemPtes(ULONG count);
 void ReleaseSystemPtes(PVOID va, ULONG count);

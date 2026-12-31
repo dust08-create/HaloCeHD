@@ -7,7 +7,11 @@
 #include <titles/titles.h>
 
 namespace xk::graphics {
-
+#if H720_BESPOKE && !H720_WATCHDOG
+ULONG TextWidth(const char *, ULONG) { return 0; }
+void DrawText(ULONG *, ULONG, ULONG, ULONG, const char *, ULONG, ULONG) {}
+void VersionLabel(char *Buffer, ULONG Size) { if (Buffer && Size) Buffer[0] = 0; }
+#else
 // The OXOS 5x8 font (drawn for OXOS): printable ASCII 0x20-0x7E, one byte per column (column-major, 475 B resident instead of 760 B row-major): bit r of
 // Font[g][c] is the pixel at row r, column c. Rows 0-6 hold capitals and digits (row 6 is the baseline); row 7 holds descenders.
 static const UCHAR Font[95][5] = {
@@ -189,5 +193,6 @@ void VersionLabel(char *Buffer, ULONG Size) {
     }
     Buffer[n] = 0;
 }
+#endif // !(H720_BESPOKE && !H720_WATCHDOG)
 
 } // namespace xk::graphics
