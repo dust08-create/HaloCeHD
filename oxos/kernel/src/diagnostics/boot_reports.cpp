@@ -10,7 +10,9 @@ namespace xk::diagnostics {
 // DRAM refresh at kernel entry (spec/oxos_internal/20): PFB 0x100210 bit 31 must be set. A boot loader that leaves it clear lets RAM lose bits within seconds;
 // it is set here before the kernel relies on memory. The boot loader's own fixes (OXOS's start.S and 2BL, records at physical 0x23D8 and 0x23D0) and this one
 // are logged once the serial port is up (ReportRefresh).
+#if !H720_BESPOKE || H720_WATCHDOG
 static ULONG RefreshFoundOff = 0xFFFFFFFF; // the value found when refresh was off at entry (0xFFFFFFFF: it was on)
+#endif
 // The boot loader's records, copied before the memory manager unmaps page 2, only for the serial log's reports: a kernel without the serial port keeps none
 // (they would take resident memory titles count on, spec/oxos_internal/18).
 #if XK_DEBUG_SERIAL
@@ -23,7 +25,9 @@ static ULONG PadTableRecord[2]; // the 2BL's flash table read record (physical 0
 void CheckDramRefresh() {
     auto refresh = (volatile ULONG *)0xFD100210; // NV2A registers, mapped by the boot loader's page directory
     if (!(*refresh & 0x80000000)) {
+#if !H720_BESPOKE || H720_WATCHDOG
         RefreshFoundOff = *refresh;
+#endif
         *refresh = 0x80000000;
     }
 }
@@ -45,6 +49,11 @@ void TakeBootLoaderRecords([[maybe_unused]] bool Quick) {
 // log; at a cold boot they are then cleared (spec/oxos_internal/14), so a bank that holds something at a later boot is a new error since then.
 ULONG MachineCheckBanks;
 
+#if H720_BESPOKE && !H720_WATCHDOG
+void ReportMachineCheckBanks(const char *) {}
+void ReportRefresh() {}
+void ReportMachineChecksAtBoot(bool) {}
+#else
 void ReportMachineCheckBanks(const char *When) {
     for (ULONG i = 0; i < MachineCheckBanks; i++) {
         ULONGLONG st = rdmsr(0x401 + 4 * i);
@@ -117,5 +126,6 @@ void ReportMachineChecksAtBoot(bool Quick) {
             wrmsr(0x401 + 4 * i, 0);
     }
 }
+#endif // !(H720_BESPOKE && !H720_WATCHDOG)
 
 } // namespace xk::diagnostics

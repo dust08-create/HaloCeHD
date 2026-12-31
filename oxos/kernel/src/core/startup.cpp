@@ -143,10 +143,14 @@ extern "C" void KiSystemStartup(ULONG, const UCHAR *, ULONG handOverRecord) {
     hardware::chipset::InitEeprom();
     diagnostics::BootStep(diagnostics::STEP_VIDEO);
     KiBootStep("AV");
-    hardware::video::InitVideo();
-    diagnostics::BootStep(diagnostics::STEP_SMC);
-    if (!quick)
+    if (!quick) {
+        hardware::video::InitVideo();
+        diagnostics::BootStep(diagnostics::STEP_SMC);
         hardware::chipset::InitSmcColdBoot((titles::KernelFromDiskFlags & titles::KERNEL_FROM_DISK_HANDED_OVER) != 0);
+    } else {
+        hardware::video::ResetQuickRebootVideo();
+        diagnostics::BootStep(diagnostics::STEP_SMC);
+    }
     // The splash before the IDE set-up: a hard disk or DVD drive can take seconds to spin up after power-on, and the drive waits run at this
     // thread's IRQL, so the splash shows meanwhile (spec/oxos_internal/00).
     if (!quick)
@@ -176,9 +180,7 @@ extern "C" void KiSystemStartup(ULONG, const UCHAR *, ULONG handOverRecord) {
     { // debug (make REBOOT_TEST=N): a reboot N seconds into every boot (also inside a title), through the power cycle
         struct R {
             static void NTAPI Run(PVOID) {
-                LARGE_INTEGER t;
-                t.QuadPart = -10000000LL * XK_REBOOT_TEST;
-                KeDelayExecutionThread(KernelMode, FALSE, &t);
+                core::SleepMilliseconds(1000 * XK_REBOOT_TEST);
                 XK_SERIAL("reboot test: the power cycle\n");
                 hardware::chipset::PowerCycle();
             }
@@ -229,7 +231,7 @@ extern "C" void UnexpectedException(ULONG vector, ULONG errorCode, ULONG eip) {
     }
 #endif
     for (;;) {
-        cli();
+        cli(); // cli-bounded: fatal exception halt loop (calls halt() below)
         halt();
     }
 }
