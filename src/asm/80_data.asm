@@ -40,6 +40,7 @@ meter_return_value:         dd 0
 e20a0_return_addr:          dd 0
 e20a0_return_value:         dd 0
 g_sniper_scope_frame:        db 0, 0, 0, 0     ; #35: scope overlay drawn this window (cleared per window and in present_hook)
+g_zoom_scope_win:            db 0, 0, 0, 0     ; #35: weapon zoom_geometry ran this window (cleared with g_sniper_scope_frame)
 
 ; Loading screen saved state (v139)
 loading_wrapper_ret:        dd 0
@@ -168,7 +169,10 @@ geom_conditional:
     movzx   eax, byte [eax + 0x23]
     test    eax, eax
     pop     eax
-    jz      .skip_override
+    jnz     .cutscene_override
+    mov     byte [g_zoom_scope_win], 1
+    jmp     .skip_override
+.cutscene_override:
 
     ; Cutscene → override Vec2/Vec3 with 2× scale
     pushad

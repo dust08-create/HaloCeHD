@@ -827,6 +827,8 @@ sniper_scope_active:
     cmp     byte [g_sniper_scope_frame], 0
     jne     .done
     pushad
+    cmp     byte [g_zoom_scope_win], 0
+    jne     .hit
     mov     edx, [ebx + 0x64]             ; static element array (0xB4 B stride)
     mov     esi, 1
 .chk:

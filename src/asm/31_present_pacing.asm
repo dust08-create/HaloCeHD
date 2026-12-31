@@ -102,6 +102,7 @@ present_hook:
     call    D3D_PRESENT                   ; stdcall, consumes caller's args
     mov     byte [g_aa1x_pres], 0
     mov     byte [g_sniper_scope_frame], 0 ; #35: end of frame, drop the sniper-scope latch
+    mov     byte [g_zoom_scope_win], 0
     call    pp_gmark                      ; GPU time of Present's copy / flip (+ our overlay)
 %ifdef TELEM
     call    t0d_pr                        ; end-of-frame fence probe (bit 32) right after Present (40_gpu_timing.asm)

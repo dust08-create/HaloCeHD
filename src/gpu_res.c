@@ -170,15 +170,14 @@ void zoom_compute_mask_scale(u32 res_cur, s32 w, s32 h, s32 physW, s32 physH, fl
 void zoom_mark_linear_masks(u8 mask[4], const float *rows, const u8 lin[3], float x0, float y0)
 {
     u32 s;
+    (void)lin;
     for (s = 0; s < 3u; s++, rows += 8) {
         float du, dv;
-        if (mask[s] != 1u || !lin[s]) continue;
+        if (mask[s] != 1u) continue;
         if (fbits_m(&rows[0]) != 0x3F800000u || fbits_m(&rows[5]) != 0x3F800000u) continue;
-        if (s == 0u) {
-            du = rows[3] - (0.5f + x0);
-            dv = rows[7] - (0.5f + y0);
-            if (du > -0.015625f && du < 0.015625f && dv > -0.015625f && dv < 0.015625f) continue;
-        }
+        du = rows[3] - (0.5f + x0);
+        dv = rows[7] - (0.5f + y0);
+        if (du > -0.015625f && du < 0.015625f && dv > -0.015625f && dv < 0.015625f) continue;
         mask[s] = 2u;
     }
 }
