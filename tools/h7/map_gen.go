@@ -28,7 +28,6 @@ const (
 	mapModulesJSON = "docs/modules/modules.json"
 	mapEntriesTOML = "docs/modules/entries.toml"
 	mapDescTSV     = "docs/codemap/descriptions.tsv"
-	mapKnobsTSV    = "docs/modules/knobs.tsv"
 	mapEntryName   = "index.md"
 	mapMaxSize     = 0x10000 // a symbol's size is the distance to the next one; a longer gap is not a size
 )
@@ -172,7 +171,7 @@ func mapParseDesc(text string) mapDescs {
 // mapSourceFromGit reads src/ and the hand-written inputs of a commit.
 func mapSourceFromGit(ctx context.Context, root, commit string) (sxStrMap, error) {
 	return gitFiles(ctx, root, commit, func(p string) bool {
-		return hp(p, "src/") && !hasComponent(p, "gen") || p == mapModulesJSON || p == mapEntriesTOML || p == mapDescTSV || p == mapKnobsTSV
+		return hp(p, "src/") && !hasComponent(p, "gen") || p == mapModulesJSON || p == mapEntriesTOML || p == mapDescTSV
 	}, "src", "docs/modules", mapDescTSV)
 }
 
@@ -228,7 +227,7 @@ func mapSourceFromDisk(root string) (sxStrMap, error) {
 		add(rel)
 		return nil
 	})
-	for _, p := range [4]string{mapModulesJSON, mapEntriesTOML, mapDescTSV, mapKnobsTSV} {
+	for _, p := range [3]string{mapModulesJSON, mapEntriesTOML, mapDescTSV} {
 		if err == nil {
 			add(p)
 		}

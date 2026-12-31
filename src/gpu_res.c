@@ -99,7 +99,7 @@ void GC_FAST at_hook_c(u32 restore_only)
     volatile const u32 *rs = AT_RS_BASE;
     u32 v0, v1, v2, dst;
     u8 forced = 1;
-    if (!restore_only && (g_popts_eff & 0x08u) /* POPT_AT */
+    if (!restore_only
         && rs[1] != 0u                         /* blending on */
         && rs[4] == 0x302u                     /* SRCBLEND == SRC_ALPHA */
         && ((dst = rs[5]) == 0x303u || dst == 1u)   /* DSTBLEND == ONE_MINUS_SRC_ALPHA / ONE */

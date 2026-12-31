@@ -38,10 +38,11 @@ func TestIPPoolsAndTightMemoryContract(t *testing.T) {
 
 #define PP_IP_MAXOBJ      2048u
 #define PP_IP_SEEN_BYTES  (8u << 11)
-#define PP_IP_FIXED_B     (PP_IP_MAXOBJ * (24u + 16u + 16u + 4u + 1u) + PP_IP_SEEN_BYTES)
+#define PP_IP_FIXED_B     (PP_IP_MAXOBJ * (24u + 16u) + PP_IP_SEEN_BYTES)
 #define PP_IP_MIN_BYTES   (160u << 10)
 #define PP_IP_MAX_BYTES   (676u << 10)
 #define PP_IP_MAX_FLOATS  65536u
+#define PP_IP_NODE_BYTES  (13u * 4u * 2u)
 %s
 
 static int fails;
@@ -74,12 +75,11 @@ int main(void)
     chk("ip_under_min", pp_ip_floats_for_bytes(PP_IP_FIXED_B) == 0u);
     for (g = PP_IP_MIN_BYTES; g <= PP_IP_MAX_BYTES; g += 4096u) {
         u32 nf = pp_ip_floats_for_bytes(g);
-        u32 hn = nf / 13u + 1u;
-        u32 total = PP_IP_FIXED_B + nf * 8u + hn * 8u;
+        u32 total = PP_IP_FIXED_B + nf * 8u;
         chk("ip_nf_nz", nf > 0u);
         chk("ip_fit", total <= g);
     }
-    chk("ip_b30_fits_min", pp_ip_bytes_for_nodes(184u) <= PP_IP_MIN_BYTES);
+    chk("ip_b30_fits_min", pp_ip_bytes_for_nodes(630u) <= PP_IP_MIN_BYTES);
 
     /* 2. MEM_FLAG_USAGE_FLOOR contract validation */
     memset(&c, 0, sizeof c);

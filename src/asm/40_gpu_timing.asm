@@ -63,9 +63,13 @@ GM_PH      equ 25                             ; fine phases per frame
 ;   0x44E..0x450  LM limiter point     LM_SLOT0 + set       49_gpu_markers.asm
 ;   0x454..0x456  WB0 first-window start (multi-window / mirror prewin GPU span)  src/gpu_markers.c
 ;   0x458..0x45A  FL0 pre-D3D_PRESENT stamp (real FLIP wait = pp_ts - fl0_ts)     src/gpu_markers.c
-;   0x45B..0x4FF  free
+;   0x45C..0x45E  LSKY deferred late-sky start (rebooks late skybox -> GM_SKY)    src/gpu_markers.c
+;   0x460..0x462  OSH object-shadow start (splits 0x5B710 out of GM_FLR -> SHD)   src/gpu_markers.c
+;   0x464..0x466  GEAA0 seam_post start (splits GEAA out of GM_POST -> GEAA)      src/gpu_markers.c
+;   0x467..0x469  GEAA1 seam_post end (prevents GEAA absorbing HUD/UI)            src/gpu_markers.c
+;   0x46A..0x4FF  free
 ;   0x500..0x5FF  free               (formerly A4 sky probe SKY_SLOT0, retired by #473)
-;   0x600..0x62F  GSPAN governor spans   GSPAN_G12_SLOT0 + set*16 + id*2 + end (3 sets x 8 ids x begin/end)  src/gpu_span.c
+;   0x600..0x62F  GSPAN G12 spans     GSPAN_G12_SLOT0 + set*16 + id*2 + end (3 sets x 8 ids x begin/end)  src/gpu_span.c
 ;   0x630..0x63F  free
 ;   0x640..0x66F  GSPAN AA1 spans     GSPAN_AA1_SLOT0 + set*16 + id*2 + end (3 sets x 8 ids x begin/end)  src/gpu_span.c
 ;                 (ids 0..4 SEAM src/seam.c: id 4 the whole pass, metered while a stats overlay is on, ; 5 / 6 burst.c; 7 reserved (was the SEAM contrast downsample), )
@@ -79,9 +83,8 @@ GM_PH      equ 25                             ; fine phases per frame
 ;   0x700..0x702  OVL overlay GPU time   OVL_SLOT0 + set      30_res_modes.asm / 49_gpu_markers.asm
 ;   0x710..0x715  HY upscale pair        HY_SLOT0 + set*2 + k 49_gpu_markers.asm
 ;   0x720..0x722  PP post-Present        PP_SLOT0 + set       49_gpu_markers.asm
-;   0x732..0x734  reserved: governor micro-frame fence + begin / end markers (design r1 5.1)
-;                 T0d fence probes (telem, src/dev/t0d.c): 0x732 candidate (a), 0x733 candidate (b), 0x734 clock bound
-;   0x800..0xBFF  reserved: governor queries (1024)
+;   0x732..0x734  T0d fence probes (telem, src/dev/t0d.c): 0x732 candidate (a), 0x733 candidate (b), 0x734 clock bound
+;   0x800..0xBFF  reserved queries (1024)
 ;   0xC00..0xFE7  SEAM alignment probe (telem, , src/seam.c; from ): 0xC00 + 5 * edge + count (200 edges x 5)
 ;   0xFE8..0xFEE  SEAM depth sweep (telem, ): 0xFE8 + k (7 counts); one-shot, no set rotation
 ;   0xFEF         SEAM fence (every flavour, , src/seam.c se_rep): a report behind SEAM's draws before a set is freed / the
@@ -103,7 +106,7 @@ GSPAN_AA1_SLOT0 equ 0x640                     ; span meter (gpu_span.c GSPAN_AA1
 ; read through pf.h. The macros are the register-preserving stubs: eax / ecx / edx and EFLAGS kept
 ; (the asm bracket kept eax / edx, and EFLAGS in TELEM builds; keeping them always is strictly
 ; safer), g_wait_run (49_gpu_markers.asm) passed by pointer. The accumulators are C-owned; the
-; equ aliases keep the asm names 42_gov_glue_ab.asm / 49_gpu_markers.asm read and write.
+; equ aliases keep the asm names 49_gpu_markers.asm reads and writes.
 g_xs_cull  equ OCC_xs_cull                    ; TSC: culler work this stats period (taken by gpu_frame)
 g_xs_upsc  equ OCC_xs_upsc                    ; TSC: dynamic-resolution upscale CPU (hy_gmark)
 %macro XS_BEGIN 0
@@ -135,7 +138,7 @@ g_xs_upsc  equ OCC_xs_upsc                    ; TSC: dynamic-resolution upscale 
     popfd
 %endmacro
 %ifdef TELEM
-; (governor T0d, src/dev/t0d.c): a C point, only while the PC poke OCC_t0d_on != 0; every register and flag kept.
+; (T0d, src/dev/t0d.c): a C point, only while the PC poke OCC_t0d_on != 0; every register and flag kept.
 ; Args (cdecl): g_slow_pm, g_gcal, g_tl_burn (this frame's slow-down burn so far: native = wall - burn).
 %macro T0D_PT 1
     pushfd
@@ -277,7 +280,7 @@ gm_wb:
     popad
     popfd
 %endif
-    call    hy_rtt_begin                      ; governor 3D into the hybrid temp (before window begin sets the target)
+    call    hy_rtt_begin                      ; 3D into the hybrid temp (before window begin sets the target)
     pushfd                                    ; C (src/gpu_timing.c gm_wb_c): g_wb_flag = 1, and while the arena is in
     cld                                       ; force re-arm the water ripple flag (RT 2..5 share RT 6's memory);
     push    eax                               ; every register and EFLAGS kept for the stock window begin
@@ -367,20 +370,9 @@ gm_sky:
 %ifdef OCC_HYB
     mov     byte [OCC_gp_gate], 1             ; enable automatic draw-paced preemption for this 3D window (incl. mirror/split-screen)
 %endif
-    push    dword gm_sky_wrap                 ; #1192: runs 0x17FCC0 for lights/anim, defers 0xA26B0 when gated ON
+    push    dword OCC_late_sky_early_pass     ; #1192/#1455: runs 0x17FCC0 + clr_fix in C (src/late_sky.c)
     push    dword GM_SKY
     jmp     gm_common
-gm_sky_wrap:
-    call    OCC_late_sky_begin_early
-    cmp     byte [OCC_g_late_sky_pend], 0
-    jne     .defer_clr
-    call    clr_fix                           ; #1324 (#1287): clear BEFORE early sky (g_late_sky==0 / mirror / fallback)
-    call    0x17FCC0
-    jmp     OCC_late_sky_end_early
-.defer_clr:
-    call    0x17FCC0
-    call    OCC_late_sky_end_early
-    jmp     clr_fix                           ; #1287 B2: skip clear if skybox deferred, else occ_clear_tiles
 gm_prep:
     push    dword 0x0D80C0
     push    dword GM_PREP
@@ -400,59 +392,11 @@ gm_bsp1e:
     XS_BEGIN
     call    occ_cull                          ; hidden env triangles -> degenerate
     XS_END  g_xs_cull                         ; (CULL column, not BSP1)
-    push    dword flr_late_sky_wrap
+    call    OCC_late_sky_draw                 ; #1192/#1455: deferred late skybox + GM_LSKY_SLOT0 stamp (C)
+    push    dword OCC_flr_issue_entry
     push    dword GM_FLR
     jmp     gm_common
 
-; #1192: draw deferred late skybox after opaque OBJ+BSP1, strictly before flares/gm_trs/transparents.
-flr_late_sky_wrap:
-    call    OCC_late_sky_draw
-    jmp     flr_issue_wrap
-
-; ---- #1213: zero-stall batched lens flare visibility (src/flare.c) ----
-
-; Replaces CALL 0x060460 @0x080225 (rasterizer_frame_begin): cdecl void(void).
-; OCC_flr_update is target("no-sse,no-mmx"), so no occ_xsave/occ_xrest is needed.
-; When flr_async_on == 0, tail-jumps to stock 0x060460 (preserving ld_flare @0x0604DB).
-flr_update_hook:
-    cmp     dword [OCC_flr_async_on], 0
-    jne     .async
-    jmp     0x060460
-.async:
-    jmp     OCC_flr_update
-
-; Wraps 0x060560 inside GM_FLR (gm_bsp1e): cdecl void(void).
-; OCC_flr_batch_begin / OCC_flr_batch_end are target("no-sse,no-mmx").
-flr_issue_wrap:
-    cmp     dword [OCC_flr_async_on], 0
-    jne     .async
-    jmp     0x060560
-.async:
-    call    OCC_flr_batch_begin
-    call    0x060560
-    call    OCC_flr_batch_end
-    ret
-
-; Replaces CALL 0x062240 @0x060683 inside 0x060560.
-; Custom ABI: EAX = idx, EDX = const float *pos, [esp+4] = float radius (stdcall: ret 4).
-; Returns EAX = s32 expected_area; preserves EBX/ESI/EDI/EBP and XMM via occ_xsave/occ_xrest.
-flr_test_hook:
-    cmp     dword [OCC_flr_async_on], 0
-    jne     .async
-    jmp     0x062240
-.async:
-    push    ecx                               ; [esp+4]=retaddr, [esp+8]=radius
-    push    edx                               ; [esp+8]=retaddr, [esp+12]=radius
-    call    occ_xsave                         ; GP registers untouched; saves xmm0..7
-    push    dword [esp + 12]                  ; arg2: float radius
-    push    edx                               ; arg1: const float *pos
-    push    eax                               ; arg0: u32 idx
-    call    OCC_flr_test_c                    ; cdecl -> EAX = expected_area
-    add     esp, 12
-    call    occ_xrest                         ; GP registers untouched (preserves EAX)
-    pop     edx
-    pop     ecx
-    ret     4                                 ; pop caller's 4-byte float radius
 GM_THUNK gm_lgt,   GM_LGT,   0x093C00
 GM_THUNK gm_dc1,   GM_DC1,   0x07C200
 gm_shd:
@@ -467,7 +411,7 @@ gm_lmap:
     jmp     gm_common
 GM_THUNK gm_p2,    GM_P2,    0x075780
 GM_THUNK gm_p3,    GM_P3,    0x054010
-GM_THUNK gm_p4,    GM_P4,    OCC_wldn_p4_pass
+GM_THUNK gm_p4,    GM_P4,    0x054010
 GM_THUNK gm_trs,   GM_TRS,   0x054010
 GM_THUNK gm_p6,    GM_P6,    0x074D10
 GM_THUNK gm_bspe,  GM_FXP,   0x10C300
@@ -489,49 +433,10 @@ gm_post:
     DETONLY popad
     DETONLY .ne:
     T0D_PT  OCC_t0d_pt_gp                     ; end-of-frame fence probe (bit 32), after the 3D / the gpass
-    cmp     dword [OCC_burst_hook], 0         ; frame burst capturing: through .after (burst_post after
-    jne     .after                            ; the post-AA passes, before interface_draw)
 %endif
-    cmp     byte [OCC_g_seam_on], 0           ; SEAM (src/seam.c, the AA menu entry, ; res_compute sets it). Off: this
-    jne     .after                            ; compare + a not-taken branch is all it costs
-    push    dword 0x0606B0
+    push    dword OCC_gm_post_entry           ; #1455: 0x606B0 sun glow + GEAA bracket + burst_post in C (src/gpu_markers.c)
     push    dword GM_POST
     jmp     gm_common
-.after:                                       ; the post-sun-glow hook (r3 §2.3): marker GM_POST as gm_common,
-    pushfd                                    ; sun glow 0x606B0 called here (same registers as through gm_common), then
-    pushad                                    ; the passes, before render_window goes on to interface_draw 0xD6B00
-    mov     eax, GM_POST                      ; (screen effects / scope, HUD, the dynamic-resolution upscale)
-    call    gpu_mark                          ; (EAX = sun glow's return value kept)
-    popad
-    popfd
-    call    0x0606B0
-    pushad
-    call    occ_xsave
-    cmp     byte [OCC_g_seam_on], 0           ; SEAM lines (src/seam.c), before burst_post (.after is also reached for
-    je      .nsm                              ; burst_hook with SEAM off)
-    call    OCC_gm_seam_vis_c                 ; vis (src/gpu_timing.c): the stats overlay shows SEAM's ms
-    push    eax                               ; (st_lv DETAILED / DEV, or set_pstats; FPS-only level: no SEAM field)
-    push    dword [g_gcal]
-    push    dword [g_res_H]
-    push    dword [g_res_W]
-    call    OCC_fa_s_seam                     ; seam_post(W, H, gcal, vis) via its attribution stub (fa.c SEAM)
-    add     esp, 16
-.nsm:
-%ifdef TELEM
-    cmp     dword [OCC_burst_hook], 0         ; frame burst: copy the post-AA, pre-HUD crop (src/dev/burst.c).
-                                              ; KEEP IT THE LAST PASS HERE: it must see SEAM's output.
-                                              ; Read-only on Halo's targets: no depth bound, Z / stencil off.
-    je      .nbu
-    push    dword [g_gcal]
-    push    dword [g_res_H]
-    push    dword [g_res_W]
-    call    OCC_burst_post
-    add     esp, 12
-.nbu:
-%endif
-    call    occ_xrest
-    popad
-    ret
 gm_common:
     pushfd
     pushad

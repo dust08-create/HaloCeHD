@@ -11,8 +11,8 @@ import (
 // cacheDigest is the digest of the files that make the bytes a build or analysis caches, as of cacheVersion. The cache key
 // holds no hash of h7.exe (#873), so a change to these files that alters the bytes needs a hand bump of cacheVersion.
 const (
-	cacheDigestFor = 13
-	cacheDigest    = "317dc4e21da604d2" // #844: analysis_link.go -DBOOT_VA + src/recipe/image.tsv roots
+	cacheDigestFor = 14
+	cacheDigest    = "837fa617919e0255" // #1470: removed rating build variant + base-recipe fix in build.go/recipe.go
 )
 
 func byteProducers(t *testing.T) string {

@@ -27,18 +27,18 @@ func TestH1382PlaytestGateConsoleVsTooling(t *testing.T) {
 	if touchesConsoleCode([]string{"tools/h7/cmd_merge.go", "docs/CONTRACT_CARD.md"}) {
 		t.Fatal("tooling/docs PR should not require playtest-ok")
 	}
-	if !touchesConsoleCode([]string{"src/gov.c"}) || !touchesConsoleCode([]string{"oxos/video.cpp"}) {
+	if !touchesConsoleCode([]string{"src/seam.c"}) || !touchesConsoleCode([]string{"oxos/video.cpp"}) {
 		t.Fatal("src/ and oxos/ PRs must require playtest-ok")
 	}
-	if prPlaytestOK([]ghComment{{Login: repoOwner, Body: "playtest-ok", CreatedAt: head}}, time.Time{}) {
+	if prPlaytestOK([]ghComment{{Login: repoOwner, Body: "playtest-ok", CreatedAt: head}}, time.Time{}, "", "", nil) {
 		t.Fatal("zero HEAD timestamp must fail closed")
 	}
 	stale := []ghComment{{Login: repoOwner, Body: "playtest-ok", CreatedAt: head.Add(-time.Minute)}}
-	if prPlaytestOK(stale, head) {
+	if prPlaytestOK(stale, head, "", "", nil) {
 		t.Fatal("stale playtest-ok before HEAD must be rejected")
 	}
 	fresh := []ghComment{{Login: repoOwner, Body: "playtest-ok", CreatedAt: head}}
-	if !prPlaytestOK(fresh, head) {
+	if !prPlaytestOK(fresh, head, "", "", nil) {
 		t.Fatal("owner playtest-ok at HEAD must pass")
 	}
 	// Fail-closed checkPlaytestGate on git diff error
@@ -47,7 +47,7 @@ func TestH1382PlaytestGateConsoleVsTooling(t *testing.T) {
 		t.Fatalf("expected fail-closed on git diff error, got %q", why)
 	}
 	// Fail-closed checkPlaytestGate on ghOwnerComments error when touching src/
-	srcGit := func(string, ...string) (string, error) { return "src/gov.c\n", nil }
+	srcGit := func(string, ...string) (string, error) { return "src/seam.c\n", nil }
 	origGh := ghOwnerComments
 	ghOwnerComments = func(context.Context, string, string) ([]ghComment, error) { return nil, errors.New("gh down") }
 	defer func() { ghOwnerComments = origGh }()

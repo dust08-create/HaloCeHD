@@ -44,7 +44,7 @@ XLD u32 xs_rn, xs_rsum, xs_rmax;                       /* the record writes alon
 #define XC(nm, v) { nm, &(v), (u8)sizeof(v) },
 /* #634 F1: a u64 counter is two u32 rows, name_lo and name_hi (a single 4-byte read of a cycle sum wraps in ~3 s at 1.4 GHz); little endian: the low word is first */
 #define XC64(nm, v) { nm "_lo", &(v), 4 }, { nm "_hi", (const volatile u8 *)&(v) + 4, 4 },
-extern u32 pf_nbk, pf_nsite, lr_ntab;
+extern u32 pf_nbk, pf_nsite;
 static const struct xs_c xs_ct[] = {
     XC("presents", telem_presents) XC("frame_seq", tl_fseq)
     XC("telem.on", telem_on) XC("telem.on_last", telem_on_last) XC("ring.head", telem_ring_head) XC("ring.n", telem_ring_n) XC("ring.bseq", tl_bseq)
@@ -62,7 +62,7 @@ static const struct xs_c xs_ct[] = {
     XC("xs.wr_on_n", xs_wn[1]) XC("xs.wr_on_cyc", xs_wsum[1]) XC("xs.wr_on_max", xs_wmax[1]) XC("xs.wr_last", xs_wlast)
     XC("xs.rec_n", xs_rn) XC("xs.rec_cyc", xs_rsum) XC("xs.rec_max", xs_rmax)
     XC("tsc_per_us", pf_tsc_us) XC("tsc_cal_ok", pf_cal_ok) XC("tsc_cal_tsc", pf_cal_tsc) XC("tsc_cal_pm", pf_cal_pm)   /* #789: the boot measurement: ok, window cycles, window PM ticks */
-    XC("pf.nbk", pf_nbk) XC("pf.nsite", pf_nsite) XC("gov.ntab", lr_ntab)   /* the layout of the frame block and of lr_tab for the PC readers (the old allow rows of the dead check) */
+    XC("pf.nbk", pf_nbk) XC("pf.nsite", pf_nsite)   /* layout of the profiler frame block */
 };
 #define XS_NCT ((u32)(sizeof xs_ct / sizeof xs_ct[0]))
 
@@ -86,7 +86,7 @@ static const struct xs_f xs_f_win[] = {
 static const struct xs_f xs_f_ph[] = { XF(tl_ph, type, XT_U8), XF(tl_ph, seq, XT_U32), XF(tl_ph, ph, XT_U16), XF(tl_ph, pad2, XT_U16) };
 static const struct xs_f xs_f_ev[] = { XF(tl_ev, type, XT_U8), XF(tl_ev, ev, XT_U8), XF(tl_ev, a, XT_U8), XF(tl_ev, b, XT_U8), XF(tl_ev, seq, XT_U32), XF(tl_ev, v0, XT_U32), XF(tl_ev, v1, XT_U32), XF(tl_ev, text, XT_STR) };
 /* the profiler quantities (src/pf_q.h): one field per row that has a store in this flavour, the offset is its index x 4 in pf_us / pf_mean */
-#define XS_PFR(id, tier, kind, parent, lever) { #id, (u16)((PQ_##id < PQ_LIVE && PQ_##id) ? PQ_##id * 4u : 0xFFFFu), XT_U32, 4 },
+#define XS_PFR(id, tier, kind, parent) { #id, (u16)((PQ_##id < PQ_LIVE && PQ_##id) ? PQ_##id * 4u : 0xFFFFu), XT_U32, 4 },
 static const struct xs_f xs_f_pf[] = { PF_Q_LIST(XS_PFR) };
 
 static const struct xs_s xs_tab[] = {

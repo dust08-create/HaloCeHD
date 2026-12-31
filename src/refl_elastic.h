@@ -51,17 +51,17 @@ static inline struct refl_elastic_rung refl_elastic_rung_info(u32 rung_idx, u32 
     return r;
 }
 
-/* Pick highest rung <= governor pressure cap that fits inside free_bytes.
+/* Pick highest rung <= pressure cap that fits inside free_bytes.
  * Returns REFL_RUNG_NONE when even the 1/8x rung does not fit (fail-closed OOM). */
-static inline u32 refl_elastic_pick_rung(u32 free_bytes, u32 gov_pressure_pct, u32 is_720p)
+static inline u32 refl_elastic_pick_rung(u32 free_bytes, u32 pressure_pct, u32 is_720p)
 {
     u32 cap;
     u32 idx;
-    if (gov_pressure_pct >= 85u)
+    if (pressure_pct >= 85u)
         cap = REFL_RUNG_1_8;
-    else if (gov_pressure_pct >= 70u)
+    else if (pressure_pct >= 70u)
         cap = REFL_RUNG_1_4;
-    else if (gov_pressure_pct >= 50u)
+    else if (pressure_pct >= 50u)
         cap = REFL_RUNG_1_3;
     else
         cap = REFL_RUNG_1_2;
@@ -74,16 +74,16 @@ static inline u32 refl_elastic_pick_rung(u32 free_bytes, u32 gov_pressure_pct, u
 }
 
 /* Step elastic rung state with immediate downshift and 90-frame / 10-pt upshift hysteresis. */
-static inline u32 refl_elastic_step_rung(struct refl_elastic_state *st, u32 free_bytes, u32 gov_pressure_pct, u32 is_720p)
+static inline u32 refl_elastic_step_rung(struct refl_elastic_state *st, u32 free_bytes, u32 pressure_pct, u32 is_720p)
 {
-    u32 target = refl_elastic_pick_rung(free_bytes, gov_pressure_pct, is_720p);
+    u32 target = refl_elastic_pick_rung(free_bytes, pressure_pct, is_720p);
     if (target == REFL_RUNG_NONE || st->cur_rung == REFL_RUNG_NONE || target < st->cur_rung) {
         st->cur_rung = target;
         st->up_hold_frames = 0u;
         return st->cur_rung;
     }
     if (target > st->cur_rung) {
-        u32 margin_pct = (gov_pressure_pct <= 100u - REFL_UP_MARGIN_PCT) ? (gov_pressure_pct + REFL_UP_MARGIN_PCT) : 100u;
+        u32 margin_pct = (pressure_pct <= 100u - REFL_UP_MARGIN_PCT) ? (pressure_pct + REFL_UP_MARGIN_PCT) : 100u;
         u32 margin_target = refl_elastic_pick_rung(free_bytes, margin_pct, is_720p);
         if (margin_target != REFL_RUNG_NONE && margin_target > st->cur_rung) {
             st->up_hold_frames++;

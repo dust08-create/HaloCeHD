@@ -9,7 +9,7 @@
  *  - Standard top-down 32 bpp BMP header padded to 512 B (bfOffBits = 512, biHeight = -H, bytes 54..511 = 0).
  *  - Opened with FILE_NO_INTERMEDIATE_BUFFERING | FILE_SYNCHRONOUS_IO_NONALERT (0x68): sector 0 from a 512 B aligned
  *    stack buffer, sectors 1..N DMA'd straight from page-aligned NV2A linear temp pixel_va (0 CPU reads of WC memory),
- *    then FileEndOfFileInformation (20) sets exact EOF = 512 + img_bytes (trims tail bytes for odd DynRes sizes).
+ *    then FileEndOfFileInformation (20) sets exact EOF = 512 + img_bytes (trims tail bytes for non-512B-aligned sizes).
  *  - Retires static 64 KB SHOT_BUF_SIZE stage buffer and EXALLOC_OCC(6 * SS_BM) (reuses fx_dbuf + 2512 B ss_bm0).
  *
  * One scan per boot and folder, lazily at the first request: NtQueryDirectoryFile over the folder fills number bitmaps

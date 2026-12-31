@@ -2,7 +2,7 @@
 
 **Status:** Preliminary Living Architecture Design (Owner-ratified direction, `2026-12-26`)
 **Tracking Issues:** `#1261` (GPU Hi-Z pyramid & perceptual tile extension), `#299` (NV2A CPU↔GPU feedback & depth tricks), `#216` (GEAA contrast skip & temporal AA integration), `#1297` (`ENVM`/`WLDN` pass optimizations), `#1298` (offscreen soft FX), `#147`/`#1004` (planar reflections)
-**Owners:** `culler` (`src/occ_hyb.c`), `governor` (`src/gov.c`), `geaa` (`src/seam*.c` — owns unified GEAA + 2× FIR TAA), `gpu` (`src/gpu_arena.c`, `src/gpu_rs.c`)
+**Owners:** `culler` (`src/occ_hyb.c`), `geaa` (`src/seam*.c` — owns unified GEAA + 2× FIR TAA), `gpu` (`src/gpu_arena.c`, `src/gpu_rs.c`)
 
 ---
 
@@ -18,7 +18,7 @@ This architecture extends the existing `32×18` (`8×8`-texel) GPU Hi-Z depth py
 | **Still / Frozen + Low-Contrast Interior** | **Anchor-Frame `Z = 0.0` Early-Z Reprojection** (`1:1` exact reuse, rolling `1/4` refresh) | **Skipped** (low contrast) | **0 / 5** (exact `1:1` texels; 0 resampling blur) | Skips ~50–75% of world shading via Early-Z |
 | **Slow / Medium Pan (Skybox & Distant Low-Parallax)** | **Anchor-Frame `Z = 0.0` Early-Z Reprojection** directly from `Raw_Anchor` (`M_anchor * inv(M_curr)`) | **Skipped** (low contrast / distant) | **~0.5 / 5** (max 1 bilinear tap ever; 0 cumulative blur) | Skips skybox & far-terrain/wall shading across multi-frame holds |
 | **Dynamic / Moving / Disoccluded High-Contrast Edges** | Fresh `100% Raw(N)` render | **Edge-extrusion path (ONLY here)** | **0 / 5** (zero ghosting on enemies/weapons/FX; seamless fallback) | Edge-extrusion GEAA shrinks to a small dynamic subset |
-| **Fast Camera Pan / Dark / Low-Contrast Tiles** | **Tile-Aware Governor / Perceptual VRS** (AF drop, `MIPMAPLODBIAS` ramp, mesh LOD bias, detail/bump/shadow skip) | **Skipped** (`#216` contrast/velocity skip) | **~0.5–1 / 5** (hidden by motion / darkness / fog) | Massive TMU/DRAM/pixel-shader reduction during turns & shadows |
+| **Fast Camera Pan / Dark / Low-Contrast Tiles** | **Perceptual VRS** (AF drop, `MIPMAPLODBIAS` ramp, mesh LOD bias, detail/bump/shadow skip) | **Skipped** (`#216` contrast/velocity skip) | **~0.5–1 / 5** (hidden by motion / darkness / fog) | Massive TMU/DRAM/pixel-shader reduction during turns & shadows |
 
 ---
 
@@ -50,15 +50,15 @@ Large BSP clusters and objects query the coarsest level covering their projected
 
 ---
 
-## 3. Tile-Aware Governor Weighting & Perceptual VRS Levers (`gov.c`)
+## 3. Tile-Aware Perceptual VRS Controls
 
-All VRS knobs register as standardized `gov.c` levers (or tile-weighted offsets on existing levers) obeying `docs/CONTRACT_CARD.md`.
+All VRS tile controls obey `docs/CONTRACT_CARD.md`.
 
 ### 3.1 Ranked 9-Pass Perceptual Tile-LOD Catalog
-| Rank | Pass & Verified XBE Hook | Built-in LOD / Lever | Tile Trigger | Est. Saving | Visual Impact (0–5) |
+| Rank | Pass & Verified XBE Hook | Built-in LOD / Control | Tile Trigger | Est. Saving | Visual Impact (0–5) |
 |---:| :--- | :--- | :--- | :--- | :--- |
 | 1 | `ENVM` (`0x758E0`) | Drop AF/trilinear -> bilinear + `+0.5..+2.0` `MIPMAPLODBIAS`; skip Stage 1/2 detail | `vel > T_v` or `contrast < T_c` | `1.5–4.0 ms` GPU | `0.5–1` |
-| 2 | `P4 REFL` (`0x75C10`) / `P1 SPLM` (`0x769D0`) | Bump -> flat cubemap (`GL_WLDN` path) or skip specular lightmap | `luma_max < T_dark` or `vel > T_v` | `1.0–3.5 ms` GPU | `1` (vs `4/5` globally!) |
+| 2 | `P4 REFL` (`0x75C10`) / `P1 SPLM` (`0x769D0`) | Bump -> flat cubemap (`wldn_p4` path) or skip specular lightmap | `luma_max < T_dark` or `vel > T_v` | `1.0–3.5 ms` GPU | `1` (vs `4/5` globally!) |
 | 3 | `GEAA` (`#216` contrast skip list) | Skip edge extrusion on tile bbox | `contrast < T_c`, `vel > T_v`, or **TAA-active** | `0.8–2.0 ms` GPU + `0.3 ms` CPU | `0.5` |
 | 4 | `SHD` (`0x5B4A0`, `0x6A630`, `shd_batch.c`) | Skip shadow caster if receiver sits in already-dark tiles; skip 4-tap blur (`0x6A630`) on fast tiles | `luma_max < T_dark` / `vel > T_v` | `0.8–2.5 ms` GPU | `1` |
 | 5 | `OBJ` (`render_model` `0xA26B0`) | Bias stock 5-rung mesh LOD (`superhigh..superlow`) radius; skip bump/detail | `vel > T_v` or peripheral dark tile | `0.6–1.8 ms` GPU + `0.4 ms` CPU | `1–1.5` |
@@ -146,7 +146,7 @@ Per owner direction (`2026-12-26`), **2× FIR Temporal AA is folded directly int
 Every slice starts behind a `#ifdef TELEM` A/B toggle (`0` release bytes), proves visual quality via paired Xbox 1.6 screenshots + owner sign-off, and passes 4-scene ABBA + 100% `--cov-branch` before promoting to release:
 
 - **Slice 1 (`#1261` S2 — Telemetry & Tile Grid):** Pre-Present S15 `32×18` `2×2` min/max/avg `LIN_R5G6B5` downsample + N+1 CPU MMX `psadbw` + camera reprojection velocity + coarse `16×9/8×5/4×3` pyramid (`< 0.06 ms` total budget).
-- **Slice 2 (`#1261` S3 — Top-3 Perceptual VRS Levers):** Per-cluster `ENVM` `MIPMAPLODBIAS`/AF ramp, `P4 REFL` dark/fast flat-cubemap fallback, `#216` GEAA contrast/velocity skip, and `GLOW` scene-max-luma gate.
+- **Slice 2 (`#1261` S3 — Top-3 Perceptual VRS Controls):** Per-cluster `ENVM` `MIPMAPLODBIAS`/AF ramp, `P4 REFL` dark/fast flat-cubemap fallback, `#216` GEAA contrast/velocity skip, and `GLOW` scene-max-luma gate.
 - **Slice 3 (`#1261` S4 — 2× Non-Recursive FIR TAA + GEAA Handoff):** `0 B` triple-buffer `BB[(n-1)%3]` `50/50` blend with 4-condition zero-ghosting gate + automatic GEAA disable on TAA tiles.
 - **Slice 4 (`#1261` S5 — Anchor-Frame `Z = 0.0` Early-Z Reprojection):** Still/slow-pan `Raw_Anchor` bilinear quad + `Z = 0.0` Early-Z mask + 1-tile dynamic/parallax guard band + rolling preempt-pass tile refresh & auto-unpin to 3-deep triple buffering under load.
-- **Slice 5 (`#1261` S6 — Remaining Catalog & Governor Integration):** Model 5-rung LOD bias (`0xA26B0`), dark-tile shadow caster skip (`0x5B4A0`), and unified tile-aware governor weighting in `src/gov.c`.
+- **Slice 5 (`#1261` S6 — Remaining Catalog):** Model 5-rung LOD bias (`0xA26B0`) and dark-tile shadow caster skip (`0x5B4A0`).
