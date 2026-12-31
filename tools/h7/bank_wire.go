@@ -152,9 +152,19 @@ func hwBankScenes(rs []hwReceipt) []ratchet.HWSceneSample {
 			baseBy[b.Scene] = b
 		}
 		noiseBy := map[string]int64{}
+		cpuNoiseBy := map[string]int64{}
+		gpuNoiseBy := map[string]int64{}
 		for _, d := range r.SceneDeltas {
-			if d.Scene != "" && d.NoiseMS > 0 {
-				noiseBy[d.Scene] = microsOf(d.NoiseMS)
+			if d.Scene != "" {
+				if d.NoiseMS > 0 {
+					noiseBy[d.Scene] = microsOf(d.NoiseMS)
+				}
+				if d.CPUNoiseMS > 0 {
+					cpuNoiseBy[d.Scene] = microsOf(d.CPUNoiseMS)
+				}
+				if d.GPUNoiseMS > 0 {
+					gpuNoiseBy[d.Scene] = microsOf(d.GPUNoiseMS)
+				}
 			}
 		}
 		for _, h := range r.Head.Scenes {
@@ -163,7 +173,15 @@ func hwBankScenes(rs []hwReceipt) []ratchet.HWSceneSample {
 				continue
 			}
 			seen[h.Scene] = true
-			s := ratchet.HWSceneSample{Scene: h.Scene, NoiseUs: noiseBy[h.Scene]}
+			cn := cpuNoiseBy[h.Scene]
+			if cn == 0 {
+				cn = max(microsOf(b.CPUNoiseMS), microsOf(h.CPUNoiseMS))
+			}
+			gn := gpuNoiseBy[h.Scene]
+			if gn == 0 {
+				gn = max(microsOf(b.GPUNoiseMS), microsOf(h.GPUNoiseMS))
+			}
+			s := ratchet.HWSceneSample{Scene: h.Scene, NoiseUs: noiseBy[h.Scene], CPUNoiseUs: cn, GPUNoiseUs: gn}
 			both := func(bv, hv float64, conv func(float64) int64, bd, hd *int64) {
 				if bv > 0 && hv > 0 {
 					*bd, *hd = conv(bv), conv(hv)
@@ -242,6 +260,7 @@ func judgeToolBanks(touchedPkgs []string, head, base map[string]int64, approvals
 			if tr, _, err := readToolReceipt(x, headSHA); err == nil && toolReceiptOK(&tr, x, mb, headSHA, wl[0], toolArgvHash(wl[0], wl[1:]...)) {
 				in.BaseCPUMs, in.HeadCPUMs = int64(tr.BaseCPUMS+0.5), int64(tr.HeadCPUMS+0.5)
 				in.BaseRSSKB, in.HeadRSSKB = int64(tr.BaseRSSKB+0.5), int64(tr.HeadRSSKB+0.5)
+				in.NoiseCPUMs, in.NoiseRSSKB = int64(tr.NoiseCPUMS+0.5), int64(tr.NoiseRSSKB+0.5)
 			}
 		}
 		out = append(out, ratchet.JudgeToolBank(in))
