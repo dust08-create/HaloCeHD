@@ -1,17 +1,14 @@
-/* occ.c - CPU occlusion buffer (MEASUREMENT prototype).
+/* occ.c - Occlusion culler TU (#1376 Hi-Z Culler v2 Slice 1 + hybrid GPU depth).
  *
  * Built by tools/h7 build with gcc -m32 -march=pentium3 (MMX + SSE1 only, checked by
  * the isa check of h7), linked flat at OCC_VA inside the cave and called from
  * src/halo720.asm (cdecl; the asm side saves xmm0-7 around every call).
  *
  * Per rendered window:
- *   occ_frame      before BSP1: camera basis + tangent extents from Halo's frustum,
- *                    clear the 256x144 16-bit depth buffer (72 KB: fits L2)
- *   occ_draw(..., 0) every opaque BSP1 draw (0x7A2F0 @0x78654): rasterize its triangles
- *                    (alpha-tested draws are skipped: holes must not occlude)
- *   occ_objects    after BSP1: test every object's bounding sphere
- *   occ_draw(..., 1) every later env pass draw (0x7A2F0 elsewhere): test its triangles
- * Nothing is culled yet: the counts and CPU time go to the overlay.
+ *   occ_frame        before BSP1: camera basis + frustum tangents, init depth/Hi-Z v2 pyramid
+ *   occ_draw(..., 0) opaque BSP1 draws (0x7A2F0 @0x78654): build conservative occluders (alpha-tested skipped)
+ *   occ_objects      after BSP1: test object/part bounding spheres against Hi-Z pyramid
+ *   occ_draw(..., 1) later env pass draws: cull occluded ranges/chunks/triangles and log restores
  *
  * Depth key q = QK / z (view distance), 16 bit, LARGER = NEARER. 1/z is affine in screen
  * space so it interpolates exactly. Occluders write q - bias (never nearer than real);

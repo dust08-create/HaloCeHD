@@ -58,7 +58,7 @@ Culler work may move between CPU and GPU, but visibility suppression must stay c
 - Planned `#1261` GPU Hi-Z color/luma/velocity pyramid, tile-aware perceptual VRS, anchor-frame `Z = 0.0` Early-Z reprojection, and 2× non-recursive FIR TAA architecture: see [PERCEPTUAL_TILE_RENDERING.md](../PERCEPTUAL_TILE_RENDERING.md).
 
 CPU/GPU hybrid promotion criteria and proven GPU-readback lifetime: not documented as accepted production behavior.
-Per-scene conservative-cull hardware coverage remains a verification obligation (on the console; the emulator suites are archived).py`, `emu_hyb`).
+Per-scene conservative-cull hardware coverage remains a verification obligation on real Xbox hardware (the legacy emulator suites are archived).
 
 ## #315 hot-loop profile (D-proc-108), culler
 
