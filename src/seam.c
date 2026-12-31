@@ -460,6 +460,7 @@ SE_NI void se_frnorms(struct se_fr *f)
 /* ---- memory ---------------------------------------------------------------------------------------------------------------- */
 /* n words of zeros (the module's memset is a byte loop: a 64 KB page cost ~0.3M instructions on the frame that grew) */
 SE_NI void se_zero32(u32 *d, u32 n) { __asm__ volatile("rep stosl" : "+D"(d), "+c"(n) : "a"(0u) : "memory"); }
+/* SEAM_KALLOC_1485_BEGIN (tools/hosttest/seam_alloc_1485_test.go compiles this block as is) */
 SE_NI u32 se_kalloc(u32 n, u32 prot)
 {
     u32 sz = (n + 0xFFFu) & ~0xFFFu, va = gsurf_perm_alloc(sz, prot);
@@ -470,6 +471,7 @@ SE_NI u32 se_kalloc(u32 n, u32 prot)
     }
     return va;
 }
+/* SEAM_KALLOC_1485_END */
 #ifdef TELEM
 /* a dev-only GPU-visible block from the dev region (D-arch-237: dev code never allocates from the kernel directly): dv_contig_alloc and the
  * GS_HIGHEST range check of gsurf_perm_alloc; given back with dv_contig_free(va, n) (n as asked). Booked in dv_mem, not in gsurf_perm_bytes. */
@@ -517,6 +519,7 @@ SE_NI void se_apeak(void)
 }
 /* a zeroed page of n bytes (rounded up to 32: planes stay one cache line) from the pool's blocks: 1 MB, or the bytes still planned
  * (want) rounded to 4 KB; 0 when the pool's block list is exhausted, the arena budget would be exceeded or the kernel refuses */
+/* SEAM_PALLOC_1485_BEGIN (tools/hosttest/seam_alloc_1485_test.go compiles this block as is) */
 SE_NI u32 se_palloc(struct se_pool *p, u32 n)
 {
     u32 va, b;
@@ -540,6 +543,7 @@ SE_NI u32 se_palloc(struct se_pool *p, u32 n)
     se_inc(&seam_bst[SB_PAGES]);
     return va;
 }
+/* SEAM_PALLOC_1485_END */
 SE_NI void se_pfree(struct se_pool *p)
 {
     u32 i;
