@@ -97,6 +97,8 @@ type HWSceneSample struct {
 	BaseRAMKB, HeadRAMKB     int64
 	BaseFrameUs, HeadFrameUs int64
 	NoiseUs                  int64
+	CPUNoiseUs               int64
+	GPUNoiseUs               int64
 }
 
 // HWBankInput is the console release XBE judgement input.
@@ -149,8 +151,8 @@ func JudgeHWBank(in HWBankInput) HWBankResult {
 		if s.BaseFrameUs > 0 && s.HeadFrameUs > s.BaseFrameUs+max(s.NoiseUs, 0)+frameBand {
 			r.StallScenes = append(r.StallScenes, s.Scene)
 		}
-		cpu := bandClamp(s.BaseCPUUs-s.HeadCPUUs, cpuBand) * 3 / 10
-		gpu := bandClamp(s.BaseGPUUs-s.HeadGPUUs, gpuBand) * 3 / 10
+		cpu := bandClamp(s.BaseCPUUs-s.HeadCPUUs, max(cpuBand, s.CPUNoiseUs)) * 3 / 10
+		gpu := bandClamp(s.BaseGPUUs-s.HeadGPUUs, max(gpuBand, s.GPUNoiseUs)) * 3 / 10
 		ram := bandClamp(s.BaseRAMKB-s.HeadRAMKB, ramBand) * PtsPerMB / 1024
 		p := cpu + gpu + ram
 		r.ScenePts = append(r.ScenePts, p)

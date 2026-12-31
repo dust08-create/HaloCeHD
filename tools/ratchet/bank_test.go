@@ -343,3 +343,26 @@ func TestHelpers(t *testing.T) {
 		t.Fatal("pctPts")
 	}
 }
+
+func TestHWBankNoiseDeadzone(t *testing.T) {
+	// #1502: deltas inside measured per-scene CPU/GPU noise bands must clamp to 0 pts (no noise credit).
+	r := JudgeHWBank(HWBankInput{
+		BankPts: 85, BugIssue: true,
+		Scenes: []HWSceneSample{
+			{Scene: "a10", BaseCPUUs: 46000, HeadCPUUs: 45310, CPUNoiseUs: 2800, BaseGPUUs: 59000, HeadGPUUs: 58490, GPUNoiseUs: 3500},
+		},
+	})
+	if r.NetPts != 0 || r.BankDelta != 0 || r.NewBank != 85 {
+		t.Fatalf("noise-band delta must yield 0 pts, got %+v", r)
+	}
+	// Real win outside measured noise band still credits normally.
+	r2 := JudgeHWBank(HWBankInput{
+		BankPts: 85,
+		Scenes: []HWSceneSample{
+			{Scene: "a10", BaseCPUUs: 46000, HeadCPUUs: 43500, CPUNoiseUs: 1000, BaseGPUUs: 59000, HeadGPUUs: 59000, GPUNoiseUs: 1000},
+		},
+	})
+	if r2.NetPts != 750 || r2.Verdict != "PASS" || r2.NewBank != 600 {
+		t.Fatalf("real win outside noise band should credit, got %+v", r2)
+	}
+}
