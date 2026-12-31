@@ -698,8 +698,8 @@ __attribute__((optimize("O2"))) static u32 *hy_emit_prologue(u32 *p, u32 k, floa
 	*p++ = 0x0004035Cu; *p++ = 1u;
 	*p++ = 0x00040354u; *p++ = 0x201u;
 	*p++ = 0x00040304u; *p++ = 0u;
-	*p++ = 0x0004033Cu; *p++ = 0u;
-	*p++ = 0x000402A8u; *p++ = 0u;
+	*p++ = 0x00040300u; *p++ = 0u; /* NV097_SET_ALPHA_TEST_ENABLE (was 0x033C SET_ALPHA_FUNC!) */
+	*p++ = 0x000402A4u; *p++ = 0u; /* NV097_SET_FOG_ENABLE (was 0x02A8 SET_FOG_COLOR!) */
 	*p++ = 0x0004032Cu; *p++ = 0u;
 	*p++ = 0x000403A0u; *p++ = 0x900u;
 	*p++ = 0x00040308u; *p++ = 1u;

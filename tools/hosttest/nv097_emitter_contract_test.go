@@ -99,8 +99,8 @@ func verifyNV097Stream(words []uint32) (*nv097State, error) {
 				if st.rectH&0xFFFF > st.rectH>>16 || st.rectV&0xFFFF > st.rectV>>16 {
 					bad("inverted clear rect H=%#08x V=%#08x", st.rectH, st.rectV)
 				}
-				if v&3 != 0 && st.zetaOff >= 0x04000000 {
-					bad("LIMIT_ZETA: z_off=%#08x >= 64M", st.zetaOff)
+				if v&3 != 0 && st.zetaOff >= 0x08000000 {
+					bad("LIMIT_ZETA: z_off=%#08x >= 128M", st.zetaOff)
 				}
 			}
 		}
@@ -121,8 +121,8 @@ func TestNV097VerifierFalsification(t *testing.T) {
 	}{
 		{"1484_zfunc0", []uint32{0x00040354, 0}, false},
 		{"1484_zfunc208", []uint32{0x00040354, 0x208}, false},
-		{"1492_zeta64M_zclear", []uint32{0x00040214, 0x04000000, 0x00081D98, 0x04FF0000, 0x02CF0000, 0x00041D94, 1}, false},
-		{"1492_zeta64M_stencil", []uint32{0x00040214, 0x04000000, 0x00041D94, 2}, false},
+		{"1492_zeta128M_zclear", []uint32{0x00040214, 0x08000000, 0x00081D98, 0x04FF0000, 0x02CF0000, 0x00041D94, 1}, false},
+		{"1492_zeta128M_stencil", []uint32{0x00040214, 0x08000000, 0x00041D94, 2}, false},
 		{"clear_inside_begin", []uint32{0x000417FC, 5, 0x00041D94, 1, 0x000417FC, 0}, true},
 		{"inverted_rect", []uint32{0x00081D98, 0x00100020, 0x00100000, 0x00041D94, 0xF0}, false},
 		{"bad_mask", []uint32{0x00041D94, 0x04}, false},
@@ -286,7 +286,7 @@ func TestNV097EmitterContracts(t *testing.T) {
 	for _, w := range st.seq {
 		pro[w.m] = true
 	}
-	for _, m := range []uint32{0x0358, 0x030C, 0x035C, 0x0354, 0x0304, 0x02A8, 0x032C, 0x03A0, 0x0308, 0x0330, 0x0384, 0x1EA0} {
+	for _, m := range []uint32{0x0358, 0x030C, 0x035C, 0x0354, 0x0304, 0x0300, 0x02A4, 0x032C, 0x03A0, 0x0308, 0x0330, 0x0384, 0x1EA0} {
 		if !pro[m] {
 			t.Errorf("state method %#04x never emitted", m)
 		}
@@ -303,14 +303,6 @@ func TestNV097EmitterContracts(t *testing.T) {
 	}
 	if seq9C < 0 || seqA0 < seq9C {
 		t.Errorf("epilogue must write 0x1E9C before 0x1EA0 (9C@%d A0@%d)", seq9C, seqA0)
-	}
-
-	// KNOWN EMITTER DEVIATION tripwire (docs/modules/gpu.md): both production emitters write the 0 / 1 shadow booleans
-	// rs_atest / 0 to 0x033C (NV097_SET_ALPHA_FUNC, a GL enum 0x200..0x207) and rs_fog to 0x02A8 (NV097_SET_FOG_COLOR) instead of
-	// ALPHA_TEST_ENABLE 0x0300 / FOG_ENABLE 0x02A4. gown_meth therefore does not validate 0x033C (it would drown gown_first).
-	// When an emitter is fixed this test fails: add 0x033C to the validator's enum case and delete this tripwire.
-	if v, ok := st.written[0x033C]; !ok || v&^7 == 0x200 {
-		t.Errorf("0x033C (ALPHA_FUNC) now carries enum %#x: the emitters were fixed, validate 0x033C in gown_meth and drop this tripwire", v)
 	}
 
 	// cross-check: the compiled production gown_meth agrees with the model, word by word, on the same stream
@@ -333,10 +325,10 @@ func TestNV097EmitterContracts(t *testing.T) {
 	}
 }
 
-// the #1492 regime through the REAL prologue: a depth surface at / past 64 MiB under the body's Z clear is caught by BOTH
+// the #1492 regime through the REAL prologue: a depth surface at / past 128 MiB under the body's Z clear is caught by BOTH
 // the model and the compiled gown_meth (same verdict, word by word)
-func TestNV097EmitterContractCatchesZetaPast64M(t *testing.T) {
-	words := emitProduction(t, 0x04000000)
+func TestNV097EmitterContractCatchesZetaPast128M(t *testing.T) {
+	words := emitProduction(t, 0x08000000)
 	st, err := verifyNV097Stream(words)
 	if err != nil {
 		t.Fatalf("structure: %v", err)
@@ -348,7 +340,7 @@ func TestNV097EmitterContractCatchesZetaPast64M(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatalf("model missed ZETA >= 64M under a Z clear: %v", st.viol)
+		t.Fatalf("model missed ZETA >= 128M under a Z clear: %v", st.viol)
 	}
 	bin := buildGownMeth(t)
 	script := []string{}

@@ -485,7 +485,7 @@ GO_GR static void gown_meth(u32 region, u32 m, u32 v, u32 a)
                     || (m >= 0x200u && m <= 0x214u) || m == 0x1D70u || m == 0x110u || m == 0x130u)) gown_ckf(GOK_INBEGIN, r, m, v, 0, a);
     switch (m) {
     /* #1493 NV097 value domains (an out-of-domain word is a PGRAPH ERROR, #1484 ZFUNC 0): GL enums / booleans / CLEAR_SURFACE */
-    case 0x0354u: if ((v & ~7u) != 0x200u) gown_ckf(GOK_MTHD, r, m, v, 0, a); break;   /* SET_DEPTH_FUNC (0x033C ALPHA_FUNC is not checked: gpu_preempt.c / occ_hyb.c write a 0 / 1 there, see docs/modules/gpu.md) */
+    case 0x0354u: case 0x033Cu: if ((v & ~7u) != 0x200u) gown_ckf(GOK_MTHD, r, m, v, 0, a); break; /* SET_DEPTH_FUNC / SET_ALPHA_FUNC */
     case 0x02A4u: case 0x0300u: case 0x0304u: case 0x0308u: case 0x030Cu: case 0x0310u: case 0x032Cu: case 0x0330u: case 0x035Cu:
         if (v > 1u) { gown_ckf(GOK_MTHD, r, m, v, 0, a); }
         break;                                                       /* FOG / ALPHA_TEST / BLEND / CULL_FACE / DEPTH_TEST / DITHER / STENCIL_TEST / POLY_OFFSET_POINT enable, DEPTH_MASK */

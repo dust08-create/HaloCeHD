@@ -162,11 +162,13 @@ func TestGownNV097ValidatorAcceptsLegalWords(t *testing.T) {
 	}
 	// colour-only clear never touches ZETA: a >= 64 MiB offset is not a fault then
 	script = append(script, meth(0x0214, 0x05000000), meth(0x1D94, 0xF0))
-	// methods outside the validated set carry any value (0x02A8 is FOG_COLOR, 0x0358 COLOR_MASK, 0x033C ALPHA_FUNC)
+	// methods outside the validated set carry any value (0x02A8 is FOG_COLOR, 0x0358 COLOR_MASK)
 	for _, m := range []uint32{0x02A8, 0x0358, 0x0328, 0x0340, 0x1E70} {
 		script = append(script, meth(m, 0xFFFFFFFF))
 	}
-	script = append(script, meth(0x033C, 0), meth(0x033C, 1)) // see docs/modules/gpu.md "known emitter deviation"
+	for v := uint32(0x200); v <= 0x207; v++ {
+		script = append(script, meth(0x033C, v))
+	}
 	for i, f := range runGownMeth(t, bin, script) {
 		if len(f) != 0 {
 			t.Errorf("legal word %q faulted: %+v", script[i], f)
@@ -189,10 +191,12 @@ func TestGownNV097ValidatorRejectsIllegalWords(t *testing.T) {
 	add := func(name string, pre []string, m, v, x uint32) {
 		cases = append(cases, tc{name: name, pre: pre, bad: meth(m, v), wantM: m, wantX: x, wantV: v})
 	}
-	// #1484 regression + the rest of the DEPTH_FUNC domain
+	// #1484 regression + the rest of the DEPTH_FUNC & ALPHA_FUNC domain
 	for _, v := range []uint32{0, 0x1FF, 0x208, 0x200 | 0x10, 0xFFFFFFFF} {
 		add(fmt.Sprintf("zfunc_%x", v), nil, 0x0354, v, 0)
+		add(fmt.Sprintf("afunc_%x", v), nil, 0x033C, v, 0)
 	}
+	add("afunc_1", nil, 0x033C, 1, 0)
 	for _, m := range nv097Bools {
 		for _, v := range []uint32{2, 0x200, 0xFFFFFFFF} {
 			add(fmt.Sprintf("bool_%04x_%x", m, v), nil, m, v, 0)

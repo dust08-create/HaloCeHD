@@ -457,8 +457,8 @@ __attribute__((optimize("O2"))) u32 *gp_emit_epilogue(u32 *p, u32 sid)
     /* #1484: NV097_SET_DEPTH_FUNC (0x0354) valid range is 0x0200..0x0207; emitting 0 raises PGRAPH ERROR int3 @ 0x0018a760. */
     *p++ = 0x00040354u; *p++ = gpu_zfunc_sanitize(r.rs_zfunc);
     *p++ = 0x00040304u; *p++ = r.rs_ablend;
-    *p++ = 0x0004033Cu; *p++ = r.rs_atest;
-    *p++ = 0x000402A8u; *p++ = r.rs_fog;
+    *p++ = 0x00040300u; *p++ = r.rs_atest; /* NV097_SET_ALPHA_TEST_ENABLE (was 0x033C SET_ALPHA_FUNC!) */
+    *p++ = 0x000402A4u; *p++ = r.rs_fog;   /* NV097_SET_FOG_ENABLE (was 0x02A8 SET_FOG_COLOR!) */
     *p++ = 0x0004032Cu; *p++ = r.rs_sen;
     *p++ = 0x000403A0u; *p++ = r.rs_ff;
     if (r.rs_cull) {
