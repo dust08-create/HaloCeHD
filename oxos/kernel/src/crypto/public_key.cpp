@@ -153,6 +153,7 @@ static BOOLEAN BnModExp(ULONG *a, const ULONG *b, const ULONG *c, const ULONG *d
     return TRUE;
 }
 
+#if !H720_BESPOKE
 // --- BSAFE keys: {magic 'RSA1'/'RSA2', keylen, bitlen, datalen, pubexp, modulus[keylen], private parts...}
 struct BSAFE_KEY {
     ULONG Magic, KeyLength, BitLength, DataLength, PublicExponent;
@@ -234,6 +235,7 @@ static BOOLEAN NTAPI VerifyPKCS1Signature(PUCHAR pbSig, PUCHAR pbPubKey, PUCHAR 
 static ULONG NTAPI ModExp(PULONG pA, PULONG pB, PULONG pC, PULONG pD, ULONG dwN) {
     return BnModExp(pA, pB, pC, pD, dwN);
 }
+#endif // !H720_BESPOKE
 
 // --- DES / triple DES (FIPS 46-3). Key table: 16 rounds x 2 words (DES, 128 bytes); 3 tables for 3DES.
 
@@ -387,6 +389,26 @@ static void NTAPI BlockCryptCBC(ULONG dwCipher, ULONG dwInputLength, PUCHAR pbOu
     }
 }
 
+#if H720_BESPOKE
+// Halo CE imports XcSHA*, XcRC4*, XcHMAC, XcModExp, XcDESKeyParity, XcKeyTable, XcBlockCryptCBC; RSA BSAFE PK wrappers & CryptoVector are unused (#1413).
+XBAPI void NTAPI XcSHAInit(PUCHAR c) { InitSHA(c); }
+XBAPI void NTAPI XcSHAUpdate(PUCHAR c, const UCHAR *p, ULONG n) { UpdateSHA(c, p, n); }
+XBAPI void NTAPI XcSHAFinal(PUCHAR c, PUCHAR d) { FinishSHA(c, d); }
+XBAPI void NTAPI XcRC4Key(PUCHAR s, ULONG n, const UCHAR *k) { InitRC4Key(s, n, k); }
+XBAPI void NTAPI XcRC4Crypt(PUCHAR s, ULONG n, PUCHAR p) { CryptRC4(s, n, p); }
+XBAPI void NTAPI XcHMAC(const UCHAR *k, ULONG kl, const UCHAR *d1, ULONG l1, const UCHAR *d2, ULONG l2, PUCHAR out) { ComputeHMAC(k, kl, d1, l1, d2, l2, out); }
+XBAPI ULONG NTAPI XcPKEncPublic(PUCHAR, PUCHAR, PUCHAR) { return 0; }
+XBAPI ULONG NTAPI XcPKDecPrivate(PUCHAR, PUCHAR, PUCHAR) { return 0; }
+XBAPI ULONG NTAPI XcPKGetKeyLen(PUCHAR) { return 0; }
+XBAPI BOOLEAN NTAPI XcVerifyPKCS1Signature(PUCHAR, PUCHAR, PUCHAR) { return FALSE; }
+XBAPI ULONG NTAPI XcModExp(PULONG a, PULONG b, PULONG c, PULONG d, ULONG n) { return BnModExp(a, b, c, d, n); }
+XBAPI void NTAPI XcDESKeyParity(PUCHAR k, ULONG n) { DESKeyParity(k, n); }
+XBAPI void NTAPI XcKeyTable(ULONG c, PUCHAR t, PUCHAR k) { KeyTable(c, t, k); }
+XBAPI void NTAPI XcBlockCrypt(ULONG c, PUCHAR o, PUCHAR i, PUCHAR t, ULONG op) { BlockCrypt(c, o, i, t, op); }
+XBAPI void NTAPI XcBlockCryptCBC(ULONG c, ULONG n, PUCHAR o, PUCHAR i, PUCHAR t, ULONG op, PUCHAR fb) { BlockCryptCBC(c, n, o, i, t, op, fb); }
+XBAPI ULONG NTAPI XcCryptService(ULONG, PVOID) { return 0; }
+XBAPI void NTAPI XcUpdateCrypto(CRYPTO_VECTOR *, PUCHAR pROMHash) { if (pROMHash) memset(pROMHash, 0, 64); }
+#else
 static ULONG NTAPI CryptService(ULONG, PVOID) {
     return 0;
 }
@@ -473,5 +495,6 @@ XBAPI void NTAPI XcUpdateCrypto(CRYPTO_VECTOR *pNewVector, PUCHAR pROMHash) {
     if (pROMHash)
         memset(pROMHash, 0, 64);
 }
+#endif // !H720_BESPOKE
 
 } // namespace xk::crypto

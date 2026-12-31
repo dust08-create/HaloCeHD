@@ -3,7 +3,11 @@
 #include <user_interface/user_interface.h>
 
 namespace xk::user_interface {
-
+#if H720_BESPOKE
+static const char *const HelpEmpty[] = {nullptr};
+static const XK_FATAL_HELP HelpFallback = {0, 0xFFFFFFFF, "Fatal Error", HelpEmpty};
+const XK_FATAL_HELP *FatalHelp(ULONG) { return &HelpFallback; }
+#else
 static const char *const HelpUnlock[] = {
     "The hard disk is locked, and this console's",
     "key does not unlock it.",
@@ -88,5 +92,6 @@ const XK_FATAL_HELP *FatalHelp(ULONG Code) {
     }
     return &HelpFallback;
 }
+#endif // !H720_BESPOKE
 
 } // namespace xk::user_interface
