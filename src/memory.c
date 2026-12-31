@@ -1675,6 +1675,7 @@ uint32_t mem_elastic_bind(const mem_handle_t *h, uint16_t client_id, uint8_t pf_
     memset(&mem_el[idx], 0, sizeof mem_el[idx]);
     mem_el[idx].client_id = client_id;
     mem_el[idx].pf_stage  = pf_stage;
+    mem_el[idx].elem_b    = 1u;
     mem_el[idx].bound     = 1u;
     return 1u;
 }

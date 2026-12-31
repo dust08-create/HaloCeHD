@@ -369,7 +369,7 @@ static u32 hy_alloc(void)
 
 static u32 hy_body_alloc(void)
 {
-	if (hyb_bva) return 1;
+	if (hyb_bva) { (void)mem_need(&hy_body_h, 2u); return 1; }
 	if (mem_bind_client(&hy_body_h, &hy_body_desc) > (u32)MEM_ST_DEGRADED || !hyb_bva) return 0;
 	return mem_need(&hy_body_h, 2u) != 0;
 }
