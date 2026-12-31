@@ -89,15 +89,17 @@ int main(void) {
   assert(hy_depth_va_ok(lim, need, need) == 0u);                    /* starts at 64 MiB */
   assert(hy_depth_va_ok(0x80000000u | 0x05000000u, need, need) == 0u); /* >= 64 MiB (the #1492 case) */
   assert(hy_depth_va_ok(0x8FFFFFFFu, need, need) == 0u);            /* top of RAM, no wrap */
-  /* B: gp_arm ZETA offset/extent */
+  /* B: gp_arm ZETA offset/extent (128 MiB DMA_ZETA on 128 MB Xbox; Halo 720p Z lives at ~0x077EC000) */
+  const u32 lim128 = 0x08000000u;
   assert(gp_zoff_ok(0x00100000u, 1280u * 2u, 720u) == 1u);
-  assert(gp_zoff_ok(lim - 0x1000u, 0x1000u, 1u) == 1u);            /* ends exactly at limit */
-  assert(gp_zoff_ok(lim - 0x1000u, 0x1000u, 2u) == 0u);            /* extent crosses limit */
-  assert(gp_zoff_ok(lim, 64u, 1u) == 0u);
-  assert(gp_zoff_ok(0x05000000u, 2560u, 720u) == 0u);              /* z_off >= 64 MiB */
+  assert(gp_zoff_ok(0x077EC000u, 1280u * 4u, 720u) == 1u);            /* real 128 MB Xbox 720p Z buffer */
+  assert(gp_zoff_ok(lim128 - 0x1000u, 0x1000u, 1u) == 1u);            /* ends exactly at limit */
+  assert(gp_zoff_ok(lim128 - 0x1000u, 0x1000u, 2u) == 0u);            /* extent crosses limit */
+  assert(gp_zoff_ok(lim128, 64u, 1u) == 0u);
+  assert(gp_zoff_ok(0x09000000u, 2560u, 720u) == 0u);                 /* z_off >= 128 MiB */
   assert(gp_zoff_ok(0xFFFFFFFFu, 64u, 1u) == 0u);
-  assert(gp_zoff_ok(0u, 16384u, 4096u) == 1u);                     /* max HW pitch*height = 64 MiB exactly */
-  assert(gp_zoff_ok(0u, 0x10000u, 0x10001u) == 0u);                /* zh out of range */
+  assert(gp_zoff_ok(0u, 16384u, 4096u) == 1u);                        /* 64 MiB inside 128 MiB */
+  assert(gp_zoff_ok(0u, 0x10000u, 0x10001u) == 0u);                   /* zh out of range */
   /* B: clip last coordinate: no 0xFFFF wrap for empty viewport */
   assert(gp_clip_last(0u, 0u) == 0u);
   assert(gp_clip_last(100u, 0u) == 100u);

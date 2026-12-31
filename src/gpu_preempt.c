@@ -269,12 +269,13 @@ static inline u32 gp_arm_vp_ok(u32 vx, u32 vy, u32 vw, u32 vh, u32 cw, u32 ch, u
 /* GP_ARM_GUARD_END */
 
 /* GP_ZETA_GUARD_BEGIN (tools/hosttest/limit_zeta_1492_test.go compiles this block as is) */
-/* #1492: DMA_ZETA limit is 64 MiB (0x04000000); Z surface offset + pitch*height must stay inside it, else
- * the restored ZETA binding makes the next 0x1D94 CLEAR_SURFACE raise NV_PGRAPH_NSOURCE_LIMIT_ZETA (0x20). */
+/* #1492: DMA_ZETA limit is 128 MiB (0x08000000) on 128 MB Xbox (Halo's 720p Z buffer lives at ~0x077EC000);
+ * Z surface offset + pitch*height must stay inside 128 MiB, else the restored ZETA binding makes the next
+ * 0x1D94 CLEAR_SURFACE raise NV_PGRAPH_NSOURCE_LIMIT_ZETA (0x20). */
 static inline u32 gp_zoff_ok(u32 zoff, u32 zpitch, u32 zh)
 {
     u32 ext = zpitch * zh;
-    return (u32)(zoff < 0x04000000u) & (u32)(zh <= 0xFFFFu) & (u32)(ext <= 0x04000000u - zoff);
+    return (u32)(zoff < 0x08000000u) & (u32)(zh <= 0xFFFFu) & (u32)(ext <= 0x08000000u - zoff);
 }
 
 /* Last-pixel clip coordinate (CLEAR_SURFACE 0x1D98/0x1D9C); vw/vh == 0 yields an empty rect instead of 0xFFFF wrap. */
