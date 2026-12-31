@@ -7,33 +7,11 @@ import (
 	"strings"
 )
 
-// #694 (D-proc-213 / D-proc-214): xbx nav — pure PC-side Halo CE world navigation telemetry
-// over existing xl UDP peeks (0 B release/playtest/dev XBE impact).
-//
-// Stock Halo CE addresses (RE-verified via re.exe: 0x0F9240 player_camera_unit_info,
-// 0x096430 unit_damage_timers_update, src/interp.c, src/tick.c, src/occ_scenery.c):
-//   0x00271550  observer camera array (0x29C B per player: +0x00 pos, +0x20 fwd)
-//   0x00276794  player_control_globals ptr (+0x10 + i*0x40 = local player unit handle)
-//   0x002FC6AC  object_header_data ptr (+0x20 u16 max, +0x34 u32 hdr array of 12 B entries)
-//   0x002FEDC4  current BSP cluster index (s32)
-//   0x0039CE24  g_tag_array ptr (0x20 B entries: +0x10 C-string tag path ptr)
-// Object datum layout:
-//   +0x00 u32 tag_id, +0x0C float[3] origin, +0x18 float[3] velocity,
-//   +0x50 float[3] world_center, +0x5C float radius, +0x64 u8 obj_type,
-//   +0x88 float max_health, +0x8C float max_shield, +0x90 float health (0..1), +0x94 float shield (0..1),
-//   +0xCC u32 parent_handle, +0x2A0 s16 seat.
 const (
-	navAddrObsBase    = 0x271550
-	navObsStride      = 0x29C
-	navAddrPlayerCtrl = 0x276794
-	navAddrObjTab     = 0x2FC6AC
-	navAddrCluster    = 0x2FEDC4
-	navAddrTagArray   = 0x39CE24
-	navMaxObjects     = 2048
-	navObjHdrSize     = 12
-	navDatumReadLen   = 0x2A4 // covers up to +0x2A0 s16 seat
-	navSmallDatumLen  = 0x70  // covers tag_id, pos, vel, world_center, radius, obj_type
-	navRad2Deg        = 180 / math.Pi
+	navAddrObsBase, navObsStride, navAddrPlayerCtrl = 0x271550, 0x29C, 0x276794
+	navAddrObjTab, navAddrCluster, navAddrTagArray  = 0x2FC6AC, 0x2FEDC4, 0x39CE24
+	navMaxObjects, navObjHdrSize                    = 2048, 12
+	navDatumReadLen, navSmallDatumLen, navRad2Deg   = 0x2A4, 0x70, 180 / math.Pi
 )
 
 var (
@@ -53,9 +31,9 @@ func navClassMask(q string) (uint16, bool) {
 	case "", "all", "*":
 		return 0xFFFF, true
 	case "device", "devices":
-		return (1 << 7) | (1 << 8) | (1 << 9), true
+		return 0x0380, true
 	case "ai":
-		return 1 << 0, true
+		return 1, true
 	}
 	for i, tn := range navTypeNames {
 		if q == tn || q == tn+"s" {
@@ -65,9 +43,9 @@ func navClassMask(q string) (uint16, bool) {
 	return 0, false
 }
 
-func navClassMatches(query string, objType uint8) bool {
-	m, ok := navClassMask(strings.ToLower(strings.TrimSpace(query)))
-	return ok && (m == 0xFFFF || (objType < 16 && m&(1<<objType) != 0))
+func navClassMatches(q string, t uint8) bool {
+	m, ok := navClassMask(strings.ToLower(strings.TrimSpace(q)))
+	return ok && (m == 0xFFFF || (t < 16 && m&(1<<t) != 0))
 }
 
 type (
@@ -78,7 +56,7 @@ type (
 	}
 )
 
-func (m xlNavMem) Peek(reqs xpr) (xps, error) { return m.x.Peek(reqs, m.dl) }
+func (m xlNavMem) Peek(r xpr) (xps, error) { return m.x.Peek(r, m.dl) }
 
 type NavPlayer struct {
 	Player     int        `json:"player"`
@@ -108,60 +86,57 @@ type NavObject struct {
 	BearingDir string     `json:"bearing_dir"`
 }
 
-func navLe(b []byte, off, n int) uint32 {
-	if off < 0 || off+n > len(b) {
+func navLe(b []byte, o, n int) uint32 {
+	if o < 0 || o+n > len(b) {
 		return 0
 	}
 	if n == 2 {
-		return uint32(navLE.Uint16(b[off:]))
+		return uint32(navLE.Uint16(b[o:]))
 	}
-	return navLE.Uint32(b[off:])
+	return navLE.Uint32(b[o:])
 }
 
-func navV3(b []byte, off int) [3]float32 {
-	return [3]float32{math.Float32frombits(navLe(b, off, 4)), math.Float32frombits(navLe(b, off+4, 4)), math.Float32frombits(navLe(b, off+8, 4))}
+func navF32(b []byte, o int) float32 { return math.Float32frombits(navLe(b, o, 4)) }
+func navV3(b []byte, o int) [3]float32 {
+	return [3]float32{navF32(b, o), navF32(b, o+4), navF32(b, o+8)}
 }
-func navValidPtr(p uint32) bool          { return p >= 0x10000 && p < 0xF0000000 }
+func navValidPtr(p uint32) bool { return p >= 0x10000 && p < 0xF0000000 }
 
-func navAnglesFromFwd(fwd [3]float32) (float32, float32) {
-	return float32(math.Atan2(float64(fwd[1]), float64(fwd[0])) * navRad2Deg),
-		float32(math.Asin(max(-1.0, min(1.0, float64(fwd[2])))) * navRad2Deg)
+func navAnglesFromFwd(f [3]float32) (float32, float32) {
+	return float32(math.Atan2(float64(f[1]), float64(f[0])) * navRad2Deg),
+		float32(math.Asin(max(-1.0, min(1.0, float64(f[2])))) * navRad2Deg)
 }
 
-// navBearing computes signed bearing in [-180, 180] degrees relative to forward XY:
-// positive = right, negative = left, 0 = straight ahead.
-func navBearing(from, fwd, to [3]float32) (dist, deg float32, dir string) {
-	dx, dy, dz := float64(to[0]-from[0]), float64(to[1]-from[1]), float64(to[2]-from[2])
-	dist, fx, fy := float32(math.Sqrt(dx*dx+dy*dy+dz*dz)), float64(fwd[0]), float64(fwd[1])
+func navBearing(a, f, b [3]float32) (dist, deg float32, dir string) {
+	dx, dy, dz := float64(b[0]-a[0]), float64(b[1]-a[1]), float64(b[2]-a[2])
+	dist, fx, fy := float32(math.Sqrt(dx*dx+dy*dy+dz*dz)), float64(f[0]), float64(f[1])
 	if math.Hypot(fx, fy) < 1e-6 {
 		return dist, 0, "ahead"
 	}
-	ang := math.Atan2(dx*fy-dy*fx, dx*fx+dy*fy) * navRad2Deg // Z-up RH: fwd x up = (fy, -fx)
-	deg, absA, side := float32(ang), math.Abs(ang), "left"
-	switch {
-	case absA < 5:
+	ang := math.Atan2(dx*fy-dy*fx, dx*fx+dy*fy) * navRad2Deg
+	deg, aa, s := float32(ang), math.Abs(ang), "left"
+	if aa < 5 {
 		dir = "ahead"
-	case absA > 175:
+	} else if aa > 175 {
 		dir = "behind"
-	default:
+	} else {
 		if ang > 0 {
-			side = "right"
+			s = "right"
 		}
-		dir = xsp("%.0f deg %s", absA, side)
+		dir = xsp("%.0f deg %s", aa, s)
 	}
 	return
 }
 
-func navPeekRange(m navMem, addr uint32, total int) ([]byte, bool, error) {
-	if !navValidPtr(addr) || total <= 0 {
+func navPeekRange(m navMem, addr uint32, n int) ([]byte, bool, error) {
+	if !navValidPtr(addr) || n <= 0 {
 		return nil, false, nil
 	}
-	out := make([]byte, 0, total)
-	reqs := make(xpr, 0, 16)
-	for off := 0; off < total; {
+	out, reqs := make([]byte, 0, n), make(xpr, 0, 16)
+	for o := 0; o < n; {
 		reqs = reqs[:0]
-		for ; len(reqs) < 16 && off < total; off += 512 {
-			reqs = append(reqs, PeekReq{addr + uint32(off), min(total-off, 512)})
+		for ; len(reqs) < 16 && o < n; o += 512 {
+			reqs = append(reqs, PeekReq{addr + uint32(o), min(n-o, 512)})
 		}
 		res, err := m.Peek(reqs)
 		if err != nil {
@@ -174,20 +149,20 @@ func navPeekRange(m navMem, addr uint32, total int) ([]byte, bool, error) {
 			out = append(out, r.Data...)
 		}
 	}
-	return out, len(out) == total, nil
+	return out, len(out) == n, nil
 }
 
-func navResolveTagName(m navMem, tagArray, tagID uint32, cache map[uint16]string) string {
-	if !navValidPtr(tagArray) || tagID == 0xFFFFFFFF {
+func navResolveTagName(m navMem, ta, tid uint32, tc map[uint16]string) string {
+	if !navValidPtr(ta) || tid == 0xFFFFFFFF {
 		return ""
 	}
-	idx := uint16(tagID)
-	if s, ok := cache[idx]; ok {
+	idx := uint16(tid)
+	if s, ok := tc[idx]; ok {
 		return s
 	}
-	cache[idx] = ""
-	if rawPtr, ok, _ := navPeekRange(m, tagArray+uint32(idx)*0x20+0x10, 4); ok {
-		if raw, ok, _ := navPeekRange(m, navLe(rawPtr, 0, 4), 96); ok {
+	tc[idx] = ""
+	if rp, ok, _ := navPeekRange(m, ta+uint32(idx)*0x20+0x10, 4); ok {
+		if raw, ok, _ := navPeekRange(m, navLe(rp, 0, 4), 96); ok {
 			for i, c := range raw {
 				if c == 0 {
 					raw = raw[:i]
@@ -197,10 +172,10 @@ func navResolveTagName(m navMem, tagArray, tagID uint32, cache map[uint16]string
 					return ""
 				}
 			}
-			cache[idx] = string(raw)
+			tc[idx] = string(raw)
 		}
 	}
-	return cache[idx]
+	return tc[idx]
 }
 
 type navWorld struct {
@@ -210,21 +185,13 @@ type navWorld struct {
 	cluster                                  int32
 }
 
-func navReadWorld(m navMem, playerIdx int) (navWorld, error) {
-	var w navWorld
-	obsAddr := navAddrObsBase + uint32(playerIdx)*navObsStride
-	res, err := m.Peek(xpr{
-		{Addr: navAddrPlayerCtrl, Len: 4},
-		{Addr: navAddrObjTab, Len: 4},
-		{Addr: obsAddr, Len: 0x2C}, // +0x00 pos float[3], +0x20 fwd float[3]
-		{Addr: navAddrCluster, Len: 4},
-		{Addr: navAddrTagArray, Len: 4},
-	})
-	if err != nil {
-		return w, err
-	}
-	if len(res) != 5 {
-		return w, xef("short peek response (%d/5)", len(res))
+func navReadWorld(m navMem, pi int) (w navWorld, err error) {
+	res, err := m.Peek(xpr{{navAddrPlayerCtrl, 4}, {navAddrObjTab, 4}, {navAddrObsBase + uint32(pi)*navObsStride, 0x2C}, {navAddrCluster, 4}, {navAddrTagArray, 4}})
+	if err != nil || len(res) != 5 {
+		if err == nil {
+			err = xef("short peek response (%d/5)", len(res))
+		}
+		return
 	}
 	r32 := func(i int) (v uint32) {
 		if res[i].Status == 0 {
@@ -237,16 +204,15 @@ func navReadWorld(m navMem, playerIdx int) (navWorld, error) {
 		w.camPos, w.camFwd = navV3(d, 0), navV3(d, 0x20)
 	}
 	if navValidPtr(w.objTab) {
-		hdr, ok, err := navPeekRange(m, w.objTab, 0x38)
-		if err != nil {
-			return w, err
+		hdr, ok, e := navPeekRange(m, w.objTab, 0x38)
+		if e != nil {
+			return w, e
 		}
 		if ok {
-			w.objMax = min(int(navLe(hdr, 0x20, 2)), navMaxObjects)
-			w.objHdrBase = navLe(hdr, 0x34, 4)
+			w.objMax, w.objHdrBase = min(int(navLe(hdr, 0x20, 2)), navMaxObjects), navLe(hdr, 0x34, 4)
 		}
 	}
-	return w, nil
+	return
 }
 
 func navReadObj(m navMem, w navWorld, h uint32, n int) (b []byte, ok bool, err error) {
@@ -261,48 +227,34 @@ func navReadObj(m navMem, w navWorld, h uint32, n int) (b []byte, ok bool, err e
 	return
 }
 
-func navReadPlayer(m navMem, w navWorld, playerIdx int, tagCache map[uint16]string) (NavPlayer, error) {
+func navReadPlayer(m navMem, w navWorld, pi int, tc map[uint16]string) (NavPlayer, error) {
 	yaw, pitch := navAnglesFromFwd(w.camFwd)
-	p := NavPlayer{
-		Player:     playerIdx,
-		UnitHandle: "0xffffffff",
-		Pos:        w.camPos,
-		CamPos:     w.camPos,
-		CamFwd:     w.camFwd,
-		YawDeg:     yaw,
-		PitchDeg:   pitch,
-		Cluster:    w.cluster,
-		Seat:       -1,
-	}
+	p := NavPlayer{Player: pi, UnitHandle: "0xffffffff", Pos: w.camPos, CamPos: w.camPos, CamFwd: w.camFwd, YawDeg: yaw, PitchDeg: pitch, Cluster: w.cluster, Seat: -1}
 	if !navValidPtr(w.playerCtrl) || !navValidPtr(w.objHdrBase) || w.objMax <= 0 {
 		return p, nil
 	}
-	hb, ok, err := navPeekRange(m, w.playerCtrl+0x10+uint32(playerIdx)*0x40, 4)
+	hb, ok, err := navPeekRange(m, w.playerCtrl+0x10+uint32(pi)*0x40, 4)
 	if err != nil || !ok {
 		return p, err
 	}
-	handle := navLe(hb, 0, 4)
-	p.UnitHandle = xsp("0x%08x", handle)
-	datum, ok, err := navReadObj(m, w, handle, navDatumReadLen)
+	h := navLe(hb, 0, 4)
+	p.UnitHandle = xsp("0x%08x", h)
+	d, ok, err := navReadObj(m, w, h, navDatumReadLen)
 	if err != nil || !ok {
 		return p, err
 	}
-	p.Tag = navResolveTagName(m, w.tagArray, navLe(datum, 0x00, 4), tagCache)
-	// Use world bounding center (+0x50) so seated players report world position (not parent-relative +0x0C).
-	p.Pos, p.Vel = navV3(datum, 0x50), navV3(datum, 0x18)
-	p.Health = math.Float32frombits(navLe(datum, 0x90, 4))
-	p.Shield = math.Float32frombits(navLe(datum, 0x94, 4))
-	if vd, vok, _ := navReadObj(m, w, navLe(datum, 0xCC, 4), navSmallDatumLen); vok {
-		p.Vehicle, p.Seat, p.InVehicle, p.Vel = navResolveTagName(m, w.tagArray, navLe(vd, 0x00, 4), tagCache), int16(navLe(datum, 0x2A0, 2)), true, navV3(vd, 0x18)
+	p.Tag, p.Pos, p.Vel, p.Health, p.Shield = navResolveTagName(m, w.tagArray, navLe(d, 0, 4), tc), navV3(d, 0x50), navV3(d, 0x18), navF32(d, 0x90), navF32(d, 0x94)
+	if vd, vok, _ := navReadObj(m, w, navLe(d, 0xCC, 4), navSmallDatumLen); vok {
+		p.Vehicle, p.Seat, p.InVehicle, p.Vel = navResolveTagName(m, w.tagArray, navLe(vd, 0, 4), tc), int16(navLe(d, 0x2A0, 2)), true, navV3(vd, 0x18)
 	}
 	return p, nil
 }
 
-func navFindObjects(m navMem, w navWorld, p NavPlayer, query string, maxRadius float32, limit int, tagCache map[uint16]string) ([]NavObject, error) {
+func navFindObjects(m navMem, w navWorld, p NavPlayer, q string, mr float32, lim int, tc map[uint16]string) ([]NavObject, error) {
 	if !navValidPtr(w.objHdrBase) || w.objMax <= 0 {
 		return nil, nil
 	}
-	hdrBytes, ok, err := navPeekRange(m, w.objHdrBase, w.objMax*navObjHdrSize)
+	hb, ok, err := navPeekRange(m, w.objHdrBase, w.objMax*navObjHdrSize)
 	if err != nil || !ok {
 		return nil, err
 	}
@@ -315,20 +267,20 @@ func navFindObjects(m navMem, w navWorld, p NavPlayer, query string, maxRadius f
 	}
 	refs := make([][2]uint32, 0, min(w.objMax, 256))
 	for i := range w.objMax {
-		off := i * navObjHdrSize
-		s, ptr := uint16(navLe(hdrBytes, off, 2)), navLe(hdrBytes, off+8, 4)
+		o := i * navObjHdrSize
+		s, ptr := uint16(navLe(hb, o, 2)), navLe(hb, o+8, 4)
 		if h := uint32(s)<<16 | uint32(i); s != 0 && navValidPtr(ptr) && h != skipH {
 			refs = append(refs, [2]uint32{h, ptr})
 		}
 	}
-	qLow := strings.ToLower(strings.TrimSpace(query))
-	classMask, isClassQ := navClassMask(qLow)
-	var found []NavObject
+	ql := strings.ToLower(strings.TrimSpace(q))
+	cm, isC := navClassMask(ql)
+	var out []NavObject
 	reqs := make(xpr, 0, 16)
 	for i := 0; i < len(refs); i += 16 {
 		reqs = reqs[:0]
 		for _, r := range refs[i:min(i+16, len(refs))] {
-			reqs = append(reqs, PeekReq{Addr: r[1], Len: navSmallDatumLen})
+			reqs = append(reqs, PeekReq{r[1], navSmallDatumLen})
 		}
 		res, err := m.Peek(reqs)
 		if err != nil {
@@ -338,72 +290,54 @@ func navFindObjects(m navMem, w navWorld, p NavPlayer, query string, maxRadius f
 			if r.Status != 0 || len(r.Data) < navSmallDatumLen {
 				continue
 			}
-			objType := r.Data[0x64]
-			if isClassQ && classMask != 0xFFFF && (objType >= 16 || classMask&(1<<objType) == 0) {
+			t := r.Data[0x64]
+			if isC && cm != 0xFFFF && (t >= 16 || cm&(1<<t) == 0) {
 				continue
 			}
-			tagName := navResolveTagName(m, w.tagArray, navLe(r.Data, 0x00, 4), tagCache)
-			if !isClassQ && !strings.Contains(strings.ToLower(tagName), qLow) {
+			tn := navResolveTagName(m, w.tagArray, navLe(r.Data, 0, 4), tc)
+			if !isC && !strings.Contains(strings.ToLower(tn), ql) {
 				continue
 			}
 			pos := navV3(r.Data, 0x50)
 			if pos == ([3]float32{}) {
-				continue // attached child placeholder without world bounding center (e.g. mounted turret gun)
-			}
-			dist, deg, dir := navBearing(p.Pos, p.CamFwd, pos)
-			if maxRadius > 0 && dist > maxRadius {
 				continue
 			}
-			found = append(found, NavObject{
-				Handle:     xsp("0x%08x", refs[i+k][0]),
-				Type:       navTypeName(objType),
-				Tag:        tagName,
-				Pos:        pos,
-				Dist:       dist,
-				BearingDeg: deg,
-				BearingDir: dir,
-			})
+			dist, deg, dir := navBearing(p.Pos, p.CamFwd, pos)
+			if mr > 0 && dist > mr {
+				continue
+			}
+			out = append(out, NavObject{xsp("0x%08x", refs[i+k][0]), navTypeName(t), tn, pos, dist, deg, dir})
 		}
 	}
-	sort.Slice(found, func(i, j int) bool { return found[i].Dist < found[j].Dist })
-	if limit > 0 && len(found) > limit {
-		found = found[:limit]
+	sort.Slice(out, func(i, j int) bool { return out[i].Dist < out[j].Dist })
+	if lim > 0 && len(out) > lim {
+		out = out[:lim]
 	}
-	return found, nil
+	return out, nil
 }
 
 func init() {
-	regS("nav", "player position, facing, vehicle, and nearby objects", "xbx --ticket N nav [--player 0] | xbx --ticket N nav find QUERY [--limit 8] [--radius R]", `
-Reads live Halo CE world navigation state over xl peeks (0 B XBE impact).
-  xbx --ticket N nav                     player pos, yaw/pitch, velocity, health/shield, vehicle/seat, cluster
-  xbx --ticket N nav find warthog        nearest loaded objects matching tag substring or class
-                                         (biped, vehicle, weapon, equipment, scenery, device, all)
-
-Exit codes: 0 ok; 1 unreadable/failed; 2 refused; 3 console down.`, func(fs xfs) xrun {
-		playerIdx := fs.Int("player", 0, "local player index (0..3)")
-		limit := fs.Int("limit", 8, "max results for nav find")
-		radius := fs.Float64("radius", 0, "max distance in world units for nav find (0 = unlimited)")
+	regS("nav", "player pos/facing/vehicle and nearby objects", "xbx --ticket N nav [--player 0] | nav find QUERY [--limit 8] [--radius R]", "Reads live Halo CE world nav state over xl peeks. Exit: 0 ok, 1 fail, 2 refused, 3 down.", func(fs xfs) xrun {
+		pi, lim, rad := fs.Int("player", 0, "player 0..3"), fs.Int("limit", 8, "max results"), fs.Float64("radius", 0, "max dist")
 		return func(c *Ctx, pos xss) int {
-			if *playerIdx < 0 || *playerIdx > 3 {
+			if *pi < 0 || *pi > 3 {
 				return c.Refuse("bad-player", "player index must be 0..3")
 			}
-			isFind := len(pos) > 0 && pos[0] == "find"
-			query := ""
-			if isFind {
+			isF, q := len(pos) > 0 && pos[0] == "find", ""
+			if isF {
 				if len(pos) < 2 {
-					return c.use("want: xbx nav find QUERY (e.g. warthog, vehicle, weapon, biped, all)")
+					return c.use("want: xbx nav find QUERY")
 				}
-				query = strings.Join(pos[1:], " ")
+				q = strings.Join(pos[1:], " ")
 			} else if len(pos) > 0 {
-				return c.use("unknown subcommand " + pos[0] + " (want: xbx nav or xbx nav find QUERY)")
+				return c.use("unknown subcommand " + pos[0])
 			}
 			return c.withSession(func(s *Session) int {
-				m := xlNavMem{x: s.X, dl: s.Deadline}
-				tagCache := map[uint16]string{}
-				w := mustS(navReadWorld(m, *playerIdx))
-				p := mustS(navReadPlayer(m, w, *playerIdx, tagCache))
+				m, tc := xlNavMem{s.X, s.Deadline}, map[uint16]string{}
+				w := mustS(navReadWorld(m, *pi))
+				p := mustS(navReadPlayer(m, w, *pi, tc))
 				f3 := func(v [3]float32, f string) string { return xsp(f, v[0], v[1], v[2]) }
-				if !isFind {
+				if !isF {
 					veh := "on foot"
 					if p.InVehicle {
 						veh = xsp("%s (seat %d)", p.Vehicle, p.Seat)
@@ -412,15 +346,15 @@ Exit codes: 0 ok; 1 unreadable/failed; 2 refused; 3 console down.`, func(fs xfs)
 					return c.okE(M{"ok": true, "player": p}, xsp("player %d (%s) pos=(%s) vel=(%s) yaw=%.1f pitch=%.1f\nhealth=%.2f shield=%.2f cluster=%d vehicle=%s\n",
 						p.Player, p.UnitHandle, f3(p.Pos, "%.2f, %.2f, %.2f"), f3(p.Vel, "%.2f, %.2f, %.2f"), p.YawDeg, p.PitchDeg, p.Health, p.Shield, p.Cluster, veh))
 				}
-				objs, txt := mustS(navFindObjects(m, w, p, query, float32(*radius), *limit, tagCache)), ""
+				objs, txt := mustS(navFindObjects(m, w, p, q, float32(*rad), *lim, tc)), ""
 				for _, o := range objs {
 					txt += xsp("%-10s %-36s %6.2f wu  bearing %-14s pos=(%s) [%s]\n", o.Type, o.Tag, o.Dist, o.BearingDir, f3(o.Pos, "%.2f, %.2f, %.2f"), o.Handle)
 				}
 				if txt == "" {
-					txt = xsp("no loaded objects matching %q\n", query)
+					txt = xsp("no loaded objects matching %q\n", q)
 				}
-				c.Detail = xsp("find=%q n=%d", query, len(objs))
-				return c.okE(M{"ok": true, "query": query, "player": p, "objects": objs}, txt)
+				c.Detail = xsp("find=%q n=%d", q, len(objs))
+				return c.okE(M{"ok": true, "query": q, "player": p, "objects": objs}, txt)
 			})
 		}
 	})
