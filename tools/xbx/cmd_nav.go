@@ -23,22 +23,23 @@ import (
 //   +0x88 float max_health, +0x8C float max_shield, +0x90 float health (0..1), +0x94 float shield (0..1),
 //   +0xCC u32 parent_handle, +0x2A0 s16 seat.
 const (
-	navAddrObsBase    = uint32(0x00271550)
-	navObsStride      = uint32(0x29C)
-	navAddrPlayerCtrl = uint32(0x00276794)
-	navAddrObjTab     = uint32(0x002FC6AC)
-	navAddrCluster    = uint32(0x002FEDC4)
-	navAddrTagArray   = uint32(0x0039CE24)
+	navAddrObsBase    = 0x271550
+	navObsStride      = 0x29C
+	navAddrPlayerCtrl = 0x276794
+	navAddrObjTab     = 0x2FC6AC
+	navAddrCluster    = 0x2FEDC4
+	navAddrTagArray   = 0x39CE24
 	navMaxObjects     = 2048
 	navObjHdrSize     = 12
 	navDatumReadLen   = 0x2A4 // covers up to +0x2A0 s16 seat
 	navSmallDatumLen  = 0x70  // covers tag_id, pos, vel, world_center, radius, obj_type
+	navRad2Deg        = 180 / math.Pi
 )
 
-var navTypeNames = []string{
-	"biped", "vehicle", "weapon", "equipment", "garbage", "projectile",
-	"scenery", "machine", "control", "light_fixture", "placeholder", "sound_scenery",
-}
+var (
+	navTypeNames = strings.Fields("biped vehicle weapon equipment garbage projectile scenery machine control light_fixture placeholder sound_scenery")
+	navLE        = binary.LittleEndian
+)
 
 func navTypeName(t uint8) string {
 	if int(t) < len(navTypeNames) {
@@ -61,18 +62,15 @@ func navClassMatches(query string, objType uint8) bool {
 	}
 }
 
-type navMem interface {
-	Peek(reqs xpr) (xps, error)
-}
+type (
+	navMem   interface{ Peek(xpr) (xps, error) }
+	xlNavMem struct {
+		x  *XL
+		dl xtm
+	}
+)
 
-type xlNavMem struct {
-	x  *XL
-	dl xtm
-}
-
-func (m xlNavMem) Peek(reqs xpr) (xps, error) {
-	return m.x.Peek(reqs, m.dl)
-}
+func (m xlNavMem) Peek(reqs xpr) (xps, error) { return m.x.Peek(reqs, m.dl) }
 
 type NavPlayer struct {
 	Player     int        `json:"player"`
@@ -106,67 +104,59 @@ func navLeU32(b []byte, off int) uint32 {
 	if off < 0 || off+4 > len(b) {
 		return 0
 	}
-	return binary.LittleEndian.Uint32(b[off:])
+	return navLE.Uint32(b[off:])
 }
 
 func navLeU16(b []byte, off int) uint16 {
 	if off < 0 || off+2 > len(b) {
 		return 0
 	}
-	return binary.LittleEndian.Uint16(b[off:])
+	return navLE.Uint16(b[off:])
 }
 
-func navLeF32(b []byte, off int) float32 {
-	return math.Float32frombits(navLeU32(b, off))
-}
+func navLeF32(b []byte, off int) float32 { return math.Float32frombits(navLeU32(b, off)) }
+func navValidPtr(p uint32) bool          { return p >= 0x10000 && p < 0xF0000000 }
 
-func navValidPtr(p uint32) bool {
-	return p >= 0x00010000 && p < 0xF0000000
-}
-
-const navRad2Deg = 180.0 / math.Pi
-
-func navAnglesFromFwd(fwd [3]float32) (yawDeg, pitchDeg float32) {
-	yaw := math.Atan2(float64(fwd[1]), float64(fwd[0])) * navRad2Deg
-	fz := math.Max(-1, math.Min(1, float64(fwd[2])))
-	return float32(yaw), float32(math.Asin(fz) * navRad2Deg)
+func navAnglesFromFwd(fwd [3]float32) (float32, float32) {
+	return float32(math.Atan2(float64(fwd[1]), float64(fwd[0])) * navRad2Deg),
+		float32(math.Asin(max(-1.0, min(1.0, float64(fwd[2])))) * navRad2Deg)
 }
 
 // navBearing computes signed bearing in [-180, 180] degrees relative to forward XY:
 // positive = right, negative = left, 0 = straight ahead.
-func navBearing(from, fwd, to [3]float32) (dist float32, deg float32, dir string) {
+func navBearing(from, fwd, to [3]float32) (dist, deg float32, dir string) {
 	dx, dy, dz := float64(to[0]-from[0]), float64(to[1]-from[1]), float64(to[2]-from[2])
-	dist = float32(math.Sqrt(dx*dx + dy*dy + dz*dz))
-	fx, fy := float64(fwd[0]), float64(fwd[1])
+	dist, fx, fy := float32(math.Sqrt(dx*dx+dy*dy+dz*dz)), float64(fwd[0]), float64(fwd[1])
 	if math.Hypot(fx, fy) < 1e-6 {
 		return dist, 0, "ahead"
 	}
 	ang := math.Atan2(dx*fy-dy*fx, dx*fx+dy*fy) * navRad2Deg // Z-up RH: fwd x up = (fy, -fx)
-	deg, absA := float32(ang), math.Abs(ang)
+	deg, absA, side := float32(ang), math.Abs(ang), "left"
 	switch {
-	case absA < 5.0:
+	case absA < 5:
 		dir = "ahead"
-	case absA > 175.0:
+	case absA > 175:
 		dir = "behind"
-	case ang > 0:
-		dir = xsp("%.0f deg right", absA)
 	default:
-		dir = xsp("%.0f deg left", absA)
+		if ang > 0 {
+			side = "right"
+		}
+		dir = xsp("%.0f deg %s", absA, side)
 	}
-	return dist, deg, dir
+	return
 }
 
 func navPeekRange(m navMem, addr uint32, total int) ([]byte, bool, error) {
 	if !navValidPtr(addr) || total <= 0 {
 		return nil, false, nil
 	}
-	var reqs xpr
-	for off := 0; off < total; off += 512 {
-		reqs = append(reqs, PeekReq{Addr: addr + uint32(off), Len: min(total-off, 512)})
-	}
 	out := make([]byte, 0, total)
-	for i := 0; i < len(reqs); i += 16 {
-		res, err := m.Peek(reqs[i:min(i+16, len(reqs))])
+	for off := 0; off < total; {
+		var reqs xpr
+		for ; len(reqs) < 16 && off < total; off += 512 {
+			reqs = append(reqs, PeekReq{addr + uint32(off), min(total-off, 512)})
+		}
+		res, err := m.Peek(reqs)
 		if err != nil {
 			return nil, false, err
 		}
@@ -181,55 +171,41 @@ func navPeekRange(m navMem, addr uint32, total int) ([]byte, bool, error) {
 }
 
 func navPeek1(m navMem, addr uint32, n int) ([]byte, bool) {
-	res, err := m.Peek(xpr{{Addr: addr, Len: n}})
-	if err != nil || len(res) != 1 || res[0].Status != 0 {
-		return nil, false
-	}
-	return res[0].Data, true
+	b, ok, _ := navPeekRange(m, addr, n)
+	return b, ok
 }
 
-func navResolveTagName(m navMem, tagArray uint32, tagID uint32, cache map[uint16]string) string {
+func navResolveTagName(m navMem, tagArray, tagID uint32, cache map[uint16]string) string {
 	if !navValidPtr(tagArray) || tagID == 0xFFFFFFFF {
 		return ""
 	}
-	idx := uint16(tagID & 0xFFFF)
+	idx := uint16(tagID)
 	if s, ok := cache[idx]; ok {
 		return s
 	}
 	cache[idx] = ""
-	rawPtr, ok := navPeek1(m, tagArray+uint32(idx)*0x20+0x10, 4)
-	strPtr := navLeU32(rawPtr, 0)
-	if !ok || !navValidPtr(strPtr) {
-		return ""
-	}
-	raw, ok := navPeek1(m, strPtr, 96)
-	if !ok {
-		return ""
-	}
-	end := len(raw)
-	for i, c := range raw {
-		if c == 0 {
-			end = i
-			break
-		}
-		if c < 0x20 || c > 0x7E {
-			end = 0
-			break
+	if rawPtr, ok := navPeek1(m, tagArray+uint32(idx)*0x20+0x10, 4); ok {
+		if raw, ok := navPeek1(m, navLeU32(rawPtr, 0), 96); ok {
+			for i, c := range raw {
+				if c == 0 {
+					raw = raw[:i]
+					break
+				}
+				if c < 0x20 || c > 0x7E {
+					return ""
+				}
+			}
+			cache[idx] = string(raw)
 		}
 	}
-	cache[idx] = string(raw[:end])
 	return cache[idx]
 }
 
 type navWorld struct {
-	playerCtrl uint32
-	objTab     uint32
-	objMax     int
-	objHdrBase uint32
-	tagArray   uint32
-	camPos     [3]float32
-	camFwd     [3]float32
-	cluster    int32
+	playerCtrl, objTab, objHdrBase, tagArray uint32
+	objMax                                   int
+	camPos, camFwd                           [3]float32
+	cluster                                  int32
 }
 
 func navReadWorld(m navMem, playerIdx int) (navWorld, error) {
