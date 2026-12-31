@@ -467,7 +467,7 @@ void GM_ATTR lsky_gmark_now(void)
 void GM_ATTR osh_gmark_c(const struct gm_ctx *c)
 {
     u32 set = *c->g_gm_set;
-    gm_stamp_aux(c, 2u, (1u << GM_FLR_IDX) | (1u << GM_LGT_IDX),
+    gm_stamp_aux(c, 1u, (1u << GM_FLR_IDX) | (1u << GM_LGT_IDX),
                  GM_OSH_SLOT0 + set, &gm_osh_iss[set], 0u, 1u,
                  &gm_osh_tsc[set], &gm_osh_wts[set]);
 }
@@ -486,7 +486,7 @@ void GM_ATTR geaa_gmark_c(const struct gm_ctx *c, u32 is_end)
 {
     u32 set = *c->g_gm_set;
     u32 idx = is_end ? 1u : 0u;
-    gm_stamp_aux(c, 2u, (1u << GM_POST_IDX) | (1u << GM_SCOPEA_IDX),
+    gm_stamp_aux(c, 1u, (1u << GM_POST_IDX) | (1u << GM_SCOPEA_IDX),
                  (idx ? GM_GEAA1_SLOT0 : GM_GEAA0_SLOT0) + set,
                  &gm_geaa_iss[set], idx ? (u8)~2u : 0u, idx ? 2u : 1u,
                  &gm_geaa_tsc[set][idx], &gm_geaa_wts[set][idx]);
