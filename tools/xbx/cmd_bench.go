@@ -108,28 +108,22 @@ func lookupOCC(lkp symLookup, name string) (uint32, error) {
 func (s *Session) withGown(lkp symLookup, pfx string, total *uint32, fn func()) (err error) {
 	defer catch(&err)
 	gc, gf := try(lookupOCC(lkp, "gown_chk")), try(lookupOCC(lkp, "gown_first"))
-	tryOK(s.pokeU32(gf+28, 0, pfx+" gf7"))
-	tryOK(s.pokeU32(gc, 2, pfx+" gc2"))
-	defer s.pokeU32(gc, 0, pfx+" gc0")
-	if fn == nil {
-		xslp(benchGownSettle)
-	} else {
-		fn()
-	}
-	if b, ok, pe := s.peek1(gf, 32); pe != nil || !ok || len(b) != 32 {
-		bail("%s: peek gf ok=%v len=%d err=%v", pfx, ok, len(b), pe)
-	} else if tot := le32(b, 28); tot > 0 {
+	tryOK(s.pokeU32(gf+28, 0, pfx))
+	tryOK(s.pokeU32(gc, 2, pfx))
+	defer s.pokeU32(gc, 0, pfx)
+	if fn != nil { fn() } else { xslp(benchGownSettle) }
+	b, ok, pe := s.peek1(gf, 32)
+	if pe != nil || !ok || len(b) != 32 { bail("%s: peek gf %v %d %v", pfx, ok, len(b), pe) }
+	if tot := le32(b, 28); tot > 0 {
 		*total += tot
 		bail("%s: gown_chk=2 violation: total=%d k=%d r=%d m=%#x v=%#x", pfx, tot, le32(b, 0), le32(b, 4), le32(b, 8), le32(b, 12))
 	}
-	return nil
+	return
 }
 
 func (s *Session) waitSettle(lkp symLookup) error {
 	if lkp == nil {
-		sy, e := s.Symbols()
-		if e != nil { return nil }
-		lkp = tableLookup(sy)
+		if sy, e := s.Symbols(); e == nil { lkp = tableLookup(sy) } else { return nil }
 	}
 	fr, e := lookupOCC(lkp, "gown_ck")
 	if e != nil { return nil }
@@ -147,52 +141,34 @@ func (s *Session) loadBenchScene(pm PadMap, ticket string, tg benchTarget, god b
 	defer catch(&err)
 	try(s.EnsureMenu(pm, ticket))
 	try(s.SceneLoad(tg.name, mapPathOf(tg.level), tg.diff))
-	if god {
-		tryOK(s.godOn())
-	}
-	return nil
+	if god { tryOK(s.godOn()) }
+	return
 }
 
 func (s *Session) runSmoke1080i(pm PadMap, ticket string, tg benchTarget, gownTotal *uint32) (err error) {
 	defer func() {
-		if err != nil && !xpre(err.Error(), "smoke-1080i:") {
-			err = xef("smoke-1080i: %w", err)
-		}
+		if err != nil && !xpre(err.Error(), "smoke-1080i:") { err = xef("smoke-1080i: %w", err) }
 	}()
 	defer catch(&err)
 	lkp := tableLookup(try(s.Symbols()))
-	rp, ph := try(lkp("g_res_pending")), try(lkp("g_cur_physH"))
-	prv := uint32(3)
+	rp, ph, prv := try(lkp("g_res_pending")), try(lkp("g_cur_physH")), uint32(3)
 	if a, e := lookupOCC(lkp, "g_res_cur"); e == nil {
-		if v, ok, _ := s.peekU32(a); ok {
-			prv = v
-		}
+		if v, ok, _ := s.peekU32(a); ok { prv = v }
 	}
 	vb, ve := lookupOCC(lkp, "vbl_mid_neq")
-	if ve == nil {
-		tryOK(s.pokeU32(vb, 0, "vbl=0"))
-	}
+	if ve == nil { tryOK(s.pokeU32(vb, 0, "vbl=0")) }
 	tryOK(s.withGown(lkp, "smoke-1080i", gownTotal, func() {
 		tryOK(s.pokeU32(rp, 4, "rp=4"))
-		defer func() {
-			s.pokeU32(rp, prv, "rp=rst")
-			xslp(600 * xms)
-		}()
+		defer func() { s.pokeU32(rp, prv, "rp=rst"); xslp(600 * xms) }()
 		xslp(900 * xms)
-		if h, ok, pe := s.peekU32(ph); !ok || h != 1080 {
-			bail("physH=%d want 1080 ok=%v err=%v", h, ok, pe)
-		}
+		if h, ok, pe := s.peekU32(ph); !ok || h != 1080 { bail("physH=%d want 1080 %v %v", h, ok, pe) }
 		tryOK(s.loadBenchScene(pm, ticket, tg, false))
 		xslp(600 * xms)
 	}))
 	if ve == nil {
-		if neq, ok, pe := s.peekU32(vb); !ok {
-			bail("peek vbl ok=%v err=%v", ok, pe)
-		} else if neq > 0 {
-			bail("vbl_mid_neq=%d (>0)", neq)
-		}
+		if neq, ok, pe := s.peekU32(vb); !ok || neq > 0 { bail("vbl_mid_neq=%d ok=%v %v", neq, ok, pe) }
 	}
-	return nil
+	return
 }
 
 func init() {
@@ -412,12 +388,11 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 				captureStill := func(tag string, tg benchTarget, burst int, cg bool) xss {
 					mustSOK(s.loadBenchScene(pm, c.Ticket, tg, true))
 					mustSOK(s.waitSettle(sym()))
-					for _, nm := range [...]string{"set_stats", "set_pstats"} {
+					for _, nm := range []string{"set_stats", "set_pstats"} {
 						if pa, err := lookupOCC(sym(), nm); err == nil {
 							if b, ok, _ := s.peek1(pa, 1); ok && len(b) == 1 && b[0] != 0 {
-								saved := b[0]
-								mustSOK(s.poke1(pa, xbs{0}, nm+" off"))
-								defer s.poke1(pa, xbs{saved}, nm+" on")
+								mustSOK(s.poke1(pa, xbs{0}, nm))
+								defer s.poke1(pa, xbs{b[0]}, nm)
 							}
 						}
 					}
