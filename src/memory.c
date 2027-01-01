@@ -1528,7 +1528,7 @@ void mem_frame_tick(void)
     if (!mem_swept) mem_arena_sweep();
     mem_frame_seq++;
 #if !defined(H7_MEMORY_HOSTTEST) || defined(H7_MEMORY_HOSTTEST_PF)
-    g_mm_api->sync_pf_us(pf_us, (u32)PQ_N);
+    g_mm_api->sync_pf_us(pf_us, (u32)PQ_LIVE);
 #endif
     mem_temp_bump_restore();
     mem_safe_tick();
