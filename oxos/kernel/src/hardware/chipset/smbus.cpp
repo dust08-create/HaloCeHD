@@ -155,6 +155,13 @@ static NTSTATUS SMBusTransaction(UCHAR Address, UCHAR Command, ULONG Size, bool 
     return STATUS_IO_DEVICE_ERROR_;
 }
 
+static NTSTATUS SMBusTransaction(UCHAR Address, UCHAR Command, ULONG Size, bool Read, PULONG Value);
+
+NTSTATUS SMBusWriteLocked(UCHAR SlaveAddress, UCHAR CommandCode, ULONG DataValue) {
+    ULONG v = DataValue;
+    return SMBusTransaction(SlaveAddress, CommandCode, 1, false, &v);
+}
+
 XBAPI NTSTATUS NTAPI HalReadSMBusValue(UCHAR SlaveAddress, UCHAR CommandCode, BOOLEAN ReadWordValue, PULONG DataValue) {
     if (!AcquireSMBus())
         return (NTSTATUS)0xC0000010; // STATUS_DEVICE_BUSY (#1499)
@@ -639,8 +646,8 @@ void HandleSmcEvents(ULONG reason) {
     if ((reason & 0x10) && !manufacturing) // AV pack removed: outputs off
         video::SmcSetOutputs(false);
     if ((reason & 0x08) && !manufacturing) { // AV pack inserted: a different kind needs a reset
-        ULONG v;
-        if (NT_SUCCESS(HalReadSMBusValue(SMC_ADDRESS, SMC_AV_PACK, FALSE, &v)) && (v & 7) != 7) {
+        ULONG v = 0;
+        if (NT_SUCCESS(SMBusTransaction(SMC_ADDRESS, SMC_AV_PACK, 1, true, &v)) && (v & 7) != 7) {
             if ((v & 7) != BootAvPack) {
 #if H720_PROBE1 && H720_WATCHDOG
                 diagnostics::WdNoteColdReset('S', reason, BootAvPack | ((v & 7) << 8));
@@ -664,7 +671,7 @@ void HandleSmcEvents(ULONG reason) {
                 if (diagnostics::WdIsArmed() && !diagnostics::WdIsInHandoff())
                     diagnostics::WdHandoff(WD_CAUSE_SMC, reason, (ULONG)__builtin_return_address(0), 0, BootAvPack, SmcEventCount);
 #else
-                HalWriteSMCScratchRegister(SmcScratch | 1);
+                WriteSmc(SMC_SCRATCH, SmcScratch | 1);
                 SmcShutdown(SMC_RESET, 1);
 #endif
             }

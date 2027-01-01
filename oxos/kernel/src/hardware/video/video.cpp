@@ -100,7 +100,7 @@ void SmcSetOutputs(bool Enable) {
     // As the reference (spec/stock/12 §4) on Conexant and Focus; for the Xcalibur (32-bit registers) the 4627 rule does not apply and no 5838 behaviour is
     // documented, so it is left alone.
     if (EncoderAddress && EncoderAddress != AV_ENCODER_XCALIBUR && (!Enable || CurrentMode))
-        HalWriteSMBusValue(EncoderAddress, 0xBA, FALSE, Enable ? (OutputControl & 0x0F) | 0x20 : 0x3F);
+        chipset::SMBusWriteLocked(EncoderAddress, 0xBA, Enable ? (OutputControl & 0x0F) | 0x20 : 0x3F);
 }
 
 XBAPI PVOID NTAPI AvGetSavedDataAddress() {

@@ -75,6 +75,7 @@ void WritePci32(ULONG bus, ULONG dev, ULONG reg, ULONG v);
 XBAPI NTSTATUS NTAPI HalReadSMBusValue(UCHAR SlaveAddress, UCHAR CommandCode, BOOLEAN ReadWordValue, PULONG DataValue);
 XBAPI NTSTATUS NTAPI HalWriteSMBusValue(UCHAR SlaveAddress, UCHAR CommandCode, BOOLEAN WriteWordValue, ULONG DataValue);
 namespace xk::hardware::chipset {
+NTSTATUS SMBusWriteLocked(UCHAR SlaveAddress, UCHAR CommandCode, ULONG DataValue);
 } // namespace xk::hardware::chipset
 XBAPI NTSTATUS NTAPI HalReadSMCTrayState(PULONG TrayState, PULONG TrayStateChangeCount);
 XBAPI void NTAPI HalReturnToFirmware(ULONG Routine);
