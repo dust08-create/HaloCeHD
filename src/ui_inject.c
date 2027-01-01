@@ -494,21 +494,21 @@ static const mem_contract_t k_ui_scratch_c = {
     .req = {
         .owner_id     = MEM_OWN_UI_SCRATCH,
         .align        = 0x1000u,
-        .min_bytes    = 0u,
+        .min_bytes    = UI_SCRATCH,
         .target_bytes = UI_SCRATCH,
         .max_bytes    = UI_SCRATCH,
-        .flags        = 90u,
+        .flags        = 255u,
         .lifetime     = (uint8_t)MEM_LIFE_PERM,
         .mem_class    = (uint8_t)MEM_CLASS_CPU,
         .oom_policy   = (uint8_t)MEM_OOM_REFUSE,
         .reserved     = 0u,
     },
     .step_bytes = 0u,
-    .profile    = (uint8_t)MEM_PROFILE_CONTINUOUS,
+    .profile    = (uint8_t)MEM_PROFILE_FIXED,
     .zone       = (uint8_t)MEM_ZONE_GENERAL,
     .reserved   = 0u,
 };
-MEM_CONTRACT_STATIC_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_PERM, 0u, UI_SCRATCH, UI_SCRATCH, 0u, 90u);
+MEM_CONTRACT_STATIC_CHECK(MEM_PROFILE_FIXED, MEM_LIFE_PERM, UI_SCRATCH, UI_SCRATCH, UI_SCRATCH, 0u, 255u);
 
 static void ui_scratch_release(void)
 {
@@ -527,9 +527,7 @@ static void ui_scratch_release(void)
 static u32 ui_scratch_acquire(void)
 {
     if (g_ui_scratch_h.id) {
-        if (mem_pending_shrink(&g_ui_scratch_h)) {
-            ui_scratch_release();
-        } else if (mem_ensure(&g_ui_scratch_h, UI_SCRATCH) == (u32)MEM_ST_GRANTED &&
+        if (mem_ensure(&g_ui_scratch_h, UI_SCRATCH) == (u32)MEM_ST_GRANTED &&
                    g_ui_scratch_h.granted_bytes >= UI_SCRATCH && g_ui_scratch_h.base_addr) {
             g_ui_scratch = g_ui_scratch_h.base_addr;
             return g_ui_scratch;

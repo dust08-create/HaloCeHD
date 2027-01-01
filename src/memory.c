@@ -192,13 +192,14 @@ static int      mm_noop_ds(uint32_t h, uint32_t k, const void *b, uint32_t l) { 
 static uint32_t mm_noop_df(uint32_t h, uint32_t k, void *d, uint32_t c) { (void)h; (void)k; (void)d; (void)c; return 0u; }
 static void     mm_noop_led(oxos_mm_ledger_t *o) { memset(o, 0, sizeof(*o)); }
 static void     mm_noop_zst(oxos_zram_stats_t *o) { memset(o, 0, sizeof(*o)); }
+static void     mm_noop_spf(const uint32_t *t, uint32_t n) { (void)t; (void)n; }
 
 static const oxos_mm_v2_api_t k_mm_noop_api = {
     OXOS_MM_V2_ABI_VER, (uint32_t)sizeof(oxos_mm_v2_api_t),
     mm_noop_bind, mm_noop_u32, mm_noop_need, mm_noop_alloc, mm_noop_free,
     0, mm_noop_u32, mm_noop_recl, mm_noop_inf, mm_noop_reg,
     mm_noop_ds, mm_noop_df, mm_noop_led, mm_noop_zst,
-    0
+    0, mm_noop_spf
 };
 static const oxos_mm_v2_api_t *g_mm_api = &k_mm_noop_api;
 
@@ -1445,6 +1446,7 @@ void mem_sim64_fb_before_resize(u32 old_bytes)
 {
     (void)old_bytes;
     mem_sim64_reclaim_cool = 0u;
+    mem_trim_all_idle();
     if (g_sim64_fb_spill_b) {
         g_sim64_spill_b = g_sim64_spill_b > g_sim64_fb_spill_b ? g_sim64_spill_b - g_sim64_fb_spill_b : 0u;
         g_sim64_fb_spill_b = 0u;
@@ -1453,8 +1455,21 @@ void mem_sim64_fb_before_resize(u32 old_bytes)
 
 void mem_sim64_fb_before_alloc(u32 req_bytes)
 {
-    if (!set_sim64 || g_ram64) return;
-    (void)mem_sim64_prepare_alloc(req_bytes, MEM_PRIO_ELASTIC_MAX, 0u, (u8)MEM_LIFE_PERM);
+    if (set_sim64 && !g_ram64) {
+        (void)mem_sim64_prepare_alloc(req_bytes, MEM_PRIO_ELASTIC_MAX, 0u, (u8)MEM_LIFE_PERM);
+        return;
+    }
+    {
+        u32 tot_pg = 0u, avail_pg = 0u;
+        u32 need_pg = (req_bytes + 0xFFFu) >> 12;
+        u32 async_n = 0u;
+        mem_trim_all_idle();
+        if (mem_krnl_query(&tot_pg, &avail_pg) && avail_pg < need_pg) {
+            u32 deficit_b = (need_pg - avail_pg) << 12;
+            (void)mem_direct_reclaim(MEM_ZONE_MASK_ALL, deficit_b,
+                                     MEM_PRIO_ELASTIC_MAX, 0u, 1u, &async_n);
+        }
+    }
 }
 
 void mem_sim64_fb_after_alloc(u32 got_bytes, u16 cid)
@@ -1512,6 +1527,9 @@ void mem_frame_tick(void)
     u32 i;
     if (!mem_swept) mem_arena_sweep();
     mem_frame_seq++;
+#if !defined(H7_MEMORY_HOSTTEST) || defined(H7_MEMORY_HOSTTEST_PF)
+    g_mm_api->sync_pf_us(pf_us, (u32)PQ_N);
+#endif
     mem_temp_bump_restore();
     mem_safe_tick();
 #if !defined(H7_MEMORY_HOSTTEST) || defined(H7_MEMORY_HOSTTEST_SIM64)
@@ -1652,11 +1670,13 @@ static void mem_record_oom(u32 need_b, u32 max_b, u16 cid, u16 fl)
     mem_oom_last.client_id  = cid;
     mem_oom_last.flags      = fl;
 #if (defined(TELEM) || defined(PLAYTEST)) && !defined(H7_MEMORY_HOSTTEST)
+    if (fl != 1u) { /* #1479: only hard-floor / backing OOMs trigger fatal OOM recovery, not soft max_b clamps */
 #ifdef TELEM
-    h7_wd_oom_recover_gated(mem_in_drill, 4u, cid, need_b, mem_arena_free_bytes() >> 10);
+        h7_wd_oom_recover_gated(mem_in_drill, 4u, cid, need_b, mem_arena_free_bytes() >> 10);
 #else
-    h7_wd_oom_recover_gated(0u, 4u, cid, need_b, mem_arena_free_bytes() >> 10);
+        h7_wd_oom_recover_gated(0u, 4u, cid, need_b, mem_arena_free_bytes() >> 10);
 #endif
+    }
 #endif
 }
 
@@ -1824,7 +1844,6 @@ uint32_t mem_ensure(mem_handle_t *h, uint32_t need_bytes)
         if (el->ooms < 0xFFFFu) el->ooms++;
         mem_record_oom(need_bytes, sl->max_b, el->client_id, 1u);
         mem_st_own.refused_count++;
-        mem_press_latch = MEM_PRESS_FRAMES;
         return (uint32_t)MEM_ST_REFUSED;
     }
     tgt = need_bytes < sl->min_b ? sl->min_b : need_bytes;

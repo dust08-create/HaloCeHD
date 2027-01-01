@@ -144,9 +144,6 @@ static int tick_tables_ensure(void)
         };
         if (mem_pressure_active()) return 0;        /* #1380 zero-veto: the exact-skip tables are a pure optimisation; none while RAM is tight */
         if (mem_bind_client(&tick_h_tbl, &d) > (u32)MEM_ST_DEGRADED) return 0;
-    } else if (mem_pending_shrink(&tick_h_tbl)) {
-        (void)mem_ack_shrink(&tick_h_tbl, MEM_REPORT_NONE);
-        tick_tables_rebind((void *)(uintptr_t)tick_h_tbl.base_addr, tick_h_tbl.granted_bytes, 0);
     } else if (!nmx_t) {
         if (mem_pressure_active()) return 0;        /* #1380: stay at the 0 B floor under pressure (else nmx_pre regrows 44 KiB every call) */
         (void)mem_need(&tick_h_tbl, TICK_NMX_BYTES >> 12);

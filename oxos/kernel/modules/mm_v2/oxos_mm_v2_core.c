@@ -473,7 +473,8 @@ static const oxos_mm_v2_api_t g_ops = {
     mm_disk_fetch,
     mm_ledger,
     mm_zram_stats,
-    &g_oxos_kern_prof
+    &g_oxos_kern_prof,
+    oxos_mm_v2_sync_pf_us
 };
 
 void oxos_mm_v2_attach_disk(oxos_mm_disk_w_cb wf, oxos_mm_disk_r_cb rf, void *ctx)

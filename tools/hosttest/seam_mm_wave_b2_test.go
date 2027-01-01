@@ -109,7 +109,7 @@ int main(void)
     b = se_mm_alloc(64u << 10, 4u);
     chk("cpu_a_nonnull", a != 0u && (a & 0xFFFu) == 0u);
     chk("cpu_b_nonnull", b != 0u && (b & 0xFFFu) == 0u);
-    chk("cpu_ext_disk_backed", mem_is_disk_backed(&se_mm_exts[0].h) == 1u);
+    chk("cpu_ext_not_z_lru", mem_is_disk_backed(&se_mm_exts[0].h) == 0u);
     eq("cpu_packed_one_ext", seam_mm_bytes[0], 256u << 10);
     memset((void *)(uintptr_t)a, 0xA5, 48u << 10);
     memset((void *)(uintptr_t)b, 0x5A, 64u << 10);
@@ -212,7 +212,7 @@ func TestSeamWaveB2RealContractsAndShrink(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, cid := range []string{"seam_cpu\tsrc/seam.c\tCONTINUOUS\t0\t256\t6144\tZ_LRU\t6144",
+	for _, cid := range []string{"seam_cpu\tsrc/seam.c\tCONTINUOUS\t0\t256\t6144\tNONE\t0",
 		"seam_gpu_wc\tsrc/seam.c\tCONTINUOUS\t0\t128\t2048\tNONE\t0",
 		"seam_build_scratch\tsrc/seam.c\tCONTINUOUS\t0\t64\t2048\tNONE\t0"} {
 		if !strings.Contains(string(ctB), cid) {

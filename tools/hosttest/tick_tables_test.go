@@ -109,18 +109,16 @@ int main(void)
     check("game_live", tick_h_tbl.id != 0u && nmx_t != 0 && nmx_fck != 0 && nmx_nn != 0);
     check("game_granted_44k", tick_h_tbl.granted_bytes == TICK_NMX_BYTES);
 
-    /* 3. OOM pressure shrink: 44 KiB -> 0 B degrades cleanly to stock fallback */
+    /* 3. OOM pressure shrink (#1380 Blocker #2): synchronous direct reclaim while nmx_t != 0 drops 44 KiB -> 0 B via on_rebind */
     {
         struct mem_slot *sl = mem_slot_find(tick_h_tbl.id);
+        u32 async_n = 0u;
         check("slot_found", sl != 0);
         if (sl) {
             check("slot_continuous", sl->profile == (u8)MEM_PROFILE_CONTINUOUS && sl->step_b == 0u);
-            sl->flags |= MEM_FL_SHRINK;
-            sl->want_size = 0u;
-            mem_shrink_pend++;
         }
-        check("shrink_drops_nmx", tick_tables_ensure() == 0);
-        check("shrink_nmx_null", nmx_t == 0 && nmx_fck == 0 && nmx_nn == 0 && tick_h_tbl.base_addr == 0u);
+        check("shrink_drops_nmx", mem_direct_reclaim(MEM_ZONE_MASK_ALL, TICK_NMX_BYTES, 200u, 0u, 1u, &async_n) >= TICK_NMX_BYTES);
+        check("shrink_nmx_null", nmx_t == 0 && nmx_fck == 0 && nmx_nn == 0 && tick_h_tbl.base_addr == 0u && !mem_pending_shrink(&tick_h_tbl));
     }
 
     /* 4. Re-grow back to 44 KiB when pressure clears, then test direct mem_frame_tick pressure shrink -> 0 B */

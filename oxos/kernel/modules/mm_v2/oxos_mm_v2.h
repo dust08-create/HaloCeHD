@@ -143,11 +143,12 @@ typedef struct {
     void     (*ledger)(oxos_mm_ledger_t *out);
     void     (*zram_stats)(oxos_zram_stats_t *out);
     const oxos_kern_prof_t *kern_prof; /* #1411 backwards-safe tail pointer */
+    void     (*sync_pf_us)(const uint32_t *pf_us_tbl, uint32_t pf_n); /* #1380 UCP live pf_us[] */
 } oxos_mm_v2_api_t;
 
 OXOS_MM_STATIC_ASSERT(MM_CLS_Z_LRU == 0 && MM_CLS_PINNED_DMA == 4, "Optimality ladder order");
 OXOS_MM_STATIC_ASSERT(OXOS_MM_V2_ABI_VER == 2u && OXOS_MM_V2_ORDINAL == 453u, "Ordinal 453 ABI v2");
-OXOS_MM_STATIC_ASSERT(sizeof(oxos_mm_v2_api_t) == 2u * sizeof(uint32_t) + 15u * sizeof(void *), "vtable layout");
+OXOS_MM_STATIC_ASSERT(sizeof(oxos_mm_v2_api_t) == 2u * sizeof(uint32_t) + 16u * sizeof(void *), "vtable layout");
 
 /* Ring-0 mutable counter block (owned by oxos_mm_v2_core.c .bss) + inline rdtsc */
 extern oxos_kern_prof_t g_oxos_kern_prof;
