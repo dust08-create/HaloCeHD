@@ -545,11 +545,11 @@ int main(void) {
 	mem_handle_t hs = {0}, hf = {0}, hp = {0}, ha = {0}; mem_elastic_stat_t snap[4]; const mem_oom_fault_t *oom; uint32_t i, l0;
 	cf.profile = (uint8_t)MEM_PROFILE_FIXED; cf.step_bytes = 0u; cf.req.max_bytes = cf.req.min_bytes; cf.req.flags = 0u;
 	eq("acq_fix", mem_acquire(&cf, &hf), (uint32_t)MEM_ST_GRANTED);
-	eq("bind_fix", mem_elastic_bind(&hf, 1u, 1u, 120u), 0u);
+	eq("bind_fix", mem_elastic_bind(&hf, 1u, 1u, (uint8_t)MM_FEAT_CULLER), 0u);
 	eq("acq_step", mem_acquire(&cs, &hs), (uint32_t)MEM_ST_GRANTED);
-	eq("bind_ok", mem_elastic_bind(&hs, 0x31u, 3u, 255u), 1u);
+	eq("bind_ok", mem_elastic_bind(&hs, 0x31u, 3u, (uint8_t)MM_FEAT_CULLER), 1u);
 	eq("snap_n", mem_elastic_snapshot(snap, 4u), 1u);
-	eq("prio_clamp", snap[0].base_prio, MEM_PRIO_ELASTIC_MAX);
+	eq("parent_feat", snap[0].parent_feat, (uint32_t)MM_FEAT_CULLER);
 	eq("ensure_grow", mem_ensure(&hs, 24000u), (uint32_t)MEM_ST_GRANTED);
 	eq("grow_sz", hs.granted_bytes, 32768u);
 	eq("ensure_oom", mem_ensure(&hs, 99999u), (uint32_t)MEM_ST_REFUSED);
@@ -558,7 +558,7 @@ int main(void) {
 		mem_client_desc_t ds; mem_handle_t hi = {0};
 		memset(&ds, 0, sizeof ds);
 		ds.contract = cs; ds.elem_bytes = 1u; ds.grow_quantum = 16384u;
-		ds.client_id = 0x34u; ds.pf_stage = 3u; ds.base_prio = 255u;
+		ds.client_id = 0x34u; ds.pf_stage = 3u; ds.parent_feat = (uint8_t)MM_FEAT_CULLER;
 		eq("ioc_bind", mem_bind_client(&hi, &ds), (uint32_t)MEM_ST_GRANTED);
 		eq("ioc_grow", mem_need(&hi, 24000u) != 0 ? hi.granted_bytes : 0u, 32768u);
 		for (i = 0u; i < MEM_STEAL_DWELL_FRAMES + 20u; i++) mem_frame_tick();
