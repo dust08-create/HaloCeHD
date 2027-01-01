@@ -539,6 +539,42 @@ static __attribute__((noinline, noclone)) u32 fz_admit(const char *leaf, u32 byt
     if (!ok) { fz_state |= FZ_FULL; return 2; }
     return 0;
 }
+#ifdef TELEM
+/* #238: poke-driven dev-only eviction/multipin branch-coverage exercise (0 B release).
+ * Arm with `xbx poke fz_evict_test_req 1`; runs once on Present/tick, leaves Z: clean. */
+u32 fz_evict_test_req, fz_evict_test_done;
+static void fz_evict_test_touch(const char *leaf)
+{
+    void *h;
+    u32 k = fz_dirp(leaf);
+    if (fx_open(fx_pb, k, &h, 0x40110000u, 5 /* FILE_OVERWRITE_IF */, 0x60, 0x80) >= 0) {
+        fx_close(h);
+        fz_note(leaf, 4u);
+    }
+}
+void fz_evict_test_tick(void)
+{
+    if (!fz_evict_test_req) return;
+    fz_evict_test_req = 0u;
+    if (!fz_init() || (fz_state & (FZ_OFF | FZ_FULL)) || !fz_mkdirs()) return;
+    (void)fz_slot_for_leaf("_t0.occ");
+    (void)fz_slot_for_leaf("_t0.sm");
+    (void)fz_slot_for_leaf("_t0.smm");
+    fz_pin_set(FZ_NPINS, "_t0.smm");
+    fz_pin_set(3u, "_t0.smm");
+    fz_pin_set(4u, "_t0.occ");
+    fz_unpin_stale("_t0.sm");
+    fz_unpin_stale("_t1.sm");
+    fz_pin_set(3u, "_t1.occ");
+    fz_evict_test_touch("_t1.sm");
+    fz_evict_test_touch("_t1.occ");
+    (void)fz_evict_one("_t1.occ");
+    (void)fz_evict_one("_t1.occ");
+    fz_pin_set(3u, 0);
+    (void)fz_evict_one(0);
+    fz_evict_test_done++;
+}
+#endif
 /* the model cache (.smm, the GEAA module; one file per map, appended in place by the module) of the map whose file is leaf: Z: is usable (the first use of a boot runs fz_init)
  * and the file is the PINNED one from here on, marked used now. 1 = go on (the path is fz_dirp(leaf)) */
 static __attribute__((unused, noinline, noclone)) u32 fz_mok(const char *leaf)

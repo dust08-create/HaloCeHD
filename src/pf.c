@@ -713,6 +713,7 @@ PF_CO void pf_frame_tick(void)
     active = g_loading_override ? 0u : 1u;
 #ifdef TELEM
     telem_frame(frame_us, cpu_us, gw_us, gpu_us, cap, active);
+    { extern void fz_evict_test_tick(void); fz_evict_test_tick(); }
 #endif
     pf_frame(frame_us, cpu_us, gw_us, active);
 #ifdef PLAYTEST

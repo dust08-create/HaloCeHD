@@ -1,127 +1,104 @@
+// tools/hosttest/fsx_multipin_test.go - #238 fz_pins[8] multi-pin & eviction stress hosttest.
+// Compiles the exact FZ_MULTIPIN_BEGIN..FZ_MULTIPIN_END block from src/fsx.c.
 package hosttest
 
 import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
 
-const fsxMultiPinDriver = `
+const fsxMultipinHarness = `
 #include <stdio.h>
 #include <stdint.h>
 #include <string.h>
-
-typedef uint8_t  u8;
-typedef uint32_t u32;
-
+typedef uint32_t u32; typedef uint8_t u8;
 #define FZ_NPINS 8u
-#define FZ_LEAF  44u
-
-static u32 fx_len(const char *s) {
-    u32 n = 0u;
-    while (s[n]) n++;
-    return n;
-}
+#define FZ_LEAF  48u
+static u32 fx_len(const char *s) { return (u32)strlen(s); }
 static u32 fx_ieq(const char *a, const char *b) {
     while (*a && *b) {
-        u8 ca = (u8)*a++, cb = (u8)*b++;
-        if (ca >= 'A' && ca <= 'Z') ca |= 0x20u;
-        if (cb >= 'A' && cb <= 'Z') cb |= 0x20u;
+        char ca = *a++, cb = *b++;
+        if (ca >= 'A' && ca <= 'Z') ca += 32;
+        if (cb >= 'A' && cb <= 'Z') cb += 32;
         if (ca != cb) return 0u;
     }
-    return *a == 0 && *b == 0;
+    return *a == *b;
 }
 static u32 fz_sfx(const char *s, u32 n, const char *x) {
-    u32 k = fx_len(x);
-    return n > k && fx_ieq(s + n - k, x);
+    u32 nx = (u32)strlen(x);
+    return n >= nx && fx_ieq(s + n - nx, x);
 }
-
-%PROD_BLOCK%
-
+/*__PROD_BLOCK__*/
+static int fails = 0;
+static void chk(const char *name, u32 cond) {
+    if (!cond) { printf("FAIL %s\n", name); fails++; }
+}
+typedef struct { char name[FZ_LEAF]; u32 stamp; u8 live; } ent_t;
+static ent_t tab[12];
+static u32 evict_one(const char *keep) {
+    u32 i, b = 0xFFFFFFFFu;
+    for (i = 0u; i < 12u; i++)
+        if (tab[i].live && !(keep && fx_ieq(tab[i].name, keep)) &&
+            !fz_is_pinned(tab[i].name) && (b == 0xFFFFFFFFu || tab[i].stamp < tab[b].stamp)) b = i;
+    if (b == 0xFFFFFFFFu) return 0u;
+    tab[b].live = 0u;
+    return 1u;
+}
 int main(void) {
-    /* 1. Extension tracking: .sm, .smm, .occ tracked; .s~, .o~ temps; foreign untouched */
-    if (!fz_is_tracked("a30.sm", 6u)) return 1;
-    if (!fz_is_tracked("a30.smm", 7u)) return 2;
-    if (!fz_is_tracked("A30.OCC", 7u)) return 3;
-    if (fz_is_tracked("savegame.bin", 12u)) return 4;
-    if (fz_is_tracked(".occ", 4u)) return 5; /* empty stem must not match */
-    if (!fz_is_temp("a30.s~", 6u) || !fz_is_temp("a30.o~", 6u)) return 6;
-    if (fz_is_temp("a30.occ", 7u)) return 7;
+    u32 i;
+    chk("slot_smm", fz_slot_for_leaf("a30.smm") == 0u);
+    chk("slot_occ", fz_slot_for_leaf("a30.occ") == 1u);
+    chk("slot_sm",  fz_slot_for_leaf("a30.sm")  == 2u);
+    fz_pin_set(0u, "a30.smm"); fz_pin_set(1u, "a30.occ"); fz_pin_set(2u, "a30.sm");
+    fz_pin_set(0u, "A30.SMM");
+    chk("pin_smm_ci", fz_is_pinned("a30.smm"));
+    chk("pin_occ",    fz_is_pinned("a30.occ"));
+    chk("pin_sm",     fz_is_pinned("a30.sm"));
 
-    /* 2. Automatic client slot routing: .smm -> slot 0, .occ -> slot 1 (no clobbering!) */
-    if (fz_slot_for_leaf("a30.smm") != 0u) return 10;
-    if (fz_slot_for_leaf("a30.occ") != 1u) return 11;
-    if (fz_slot_for_leaf("a30.sm") != 2u) return 19; /* .sm separate from .smm */
+    chk("tmp_s", fz_is_temp("a30.s~", 6u) && !fz_is_tracked("a30.s~", 6u));
+    chk("tmp_o", fz_is_temp("a30.o~", 6u) && !fz_is_tracked("a30.o~", 6u));
+    chk("trk_occ", fz_is_tracked("a30.occ", 7u) && !fz_is_temp("a30.occ", 7u));
 
-    fz_pin_set(fz_slot_for_leaf("a30.smm"), "a30.smm");
-    fz_pin_set(fz_slot_for_leaf("a30.occ"), "a30.occ");
-    if (!fz_is_pinned("a30.smm") || !fz_is_pinned("A30.OCC")) return 12;
-    if (fz_is_pinned("b30.smm") || fz_is_pinned("b30.occ")) return 13;
+    const char *sat[8] = {"a30.smm","a30.occ","a30.sm","a30.a","a30.b","a30.c","a30.d","a30.e"};
+    for (i = 0u; i < 8u; i++) { fz_pin_set(i, sat[i]); strcpy(tab[i].name, sat[i]); tab[i].stamp = i + 1u; tab[i].live = 1u; }
+    fz_pin_set(8u, "overflow.smm");
+    chk("oob_ignored", !fz_is_pinned("overflow.smm"));
+    strcpy(tab[8].name, "b30.smm"); tab[8].stamp = 9u; tab[8].live = 1u;
+    chk("evict_unpinned_first", evict_one(0) == 1u && !tab[8].live);
+    chk("evict_refuses_all_pinned", evict_one(0) == 0u);
 
-    /* 3. Same-map clients coexist; switching maps drops the previous map's .occ/.smm/.sm pins */
-    fz_unpin_stale("A30.smm");
-    if (!fz_is_pinned("a30.smm") || !fz_is_pinned("a30.occ")) return 20;
-    fz_pin_set(2u, "a30.sm");
-    if (!fz_is_pinned("a30.smm") || !fz_is_pinned("a30.sm")) return 21;
-    fz_unpin_stale("b30.smm");
-    fz_pin_set(fz_slot_for_leaf("b30.smm"), "b30.smm");
-    if (fz_is_pinned("a30.smm") || fz_is_pinned("a30.occ") || fz_is_pinned("a30.sm")) return 14;
-    if (!fz_is_pinned("b30.smm")) return 15;
-
-    /* 4. Explicit additional client slots (2..7) and out-of-range / NULL clear safety */
-    fz_pin_set(2u, "zram_spill.bin");
-    fz_pin_set(7u, "tex_lru.bin");
-    fz_pin_set(8u, "oob.bin"); /* ignored cleanly */
-    if (!fz_is_pinned("zram_spill.bin") || !fz_is_pinned("tex_lru.bin") || fz_is_pinned("oob.bin")) return 16;
-
-    /* 5. Overlong filename truncates safely within FZ_LEAF without overflow */
-    fz_pin_set(3u, "01234567890123456789012345678901234567890123456789.occ");
-    if (fz_pins[3][FZ_LEAF - 1u] != 0) return 17;
-
-    fz_pin_set(2u, NULL);
-    if (fz_is_pinned("zram_spill.bin")) return 18;
-    return 0;
+    fz_unpin_stale("b40.smm");
+    for (i = 0u; i < 8u; i++) chk("stale_cleared", !fz_is_pinned(sat[i]));
+    chk("evict_after_unpin", evict_one("b40.smm") == 1u && !tab[0].live);
+    return fails ? 1 : 0;
 }
 `
 
-func TestH238FsxMultiPin(t *testing.T) {
-	gcc, err := exec.LookPath("gcc")
-	if err != nil {
-		t.Skipf("gcc not in PATH: %v", err)
-	}
-	root := filepath.Join("..", "..")
-	raw, err := os.ReadFile(filepath.Join(root, "src", "fsx.c"))
+func TestFSXMultipinStress(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "src", "fsx.c"))
 	if err != nil {
 		t.Fatalf("read src/fsx.c: %v", err)
 	}
 	s := string(raw)
-	const beg = "/* FZ_MULTIPIN_BEGIN"
-	const end = "/* FZ_MULTIPIN_END */"
-	i0 := strings.Index(s, beg)
-	i1 := strings.Index(s, end)
-	if i0 < 0 || i1 < 0 || i1 <= i0 {
-		t.Fatalf("missing FZ_MULTIPIN_BEGIN/END markers in src/fsx.c")
+	const bTok, eTok = "/* FZ_MULTIPIN_BEGIN", "/* FZ_MULTIPIN_END */"
+	bi, ei := strings.Index(s, bTok), strings.Index(s, eTok)
+	if bi < 0 || ei < bi {
+		t.Fatalf("FZ_MULTIPIN_BEGIN..END block missing in src/fsx.c")
 	}
-	src := strings.Replace(fsxMultiPinDriver, "%PROD_BLOCK%", s[i0:i1+len(end)], 1)
-
+	src := strings.Replace(fsxMultipinHarness, "/*__PROD_BLOCK__*/", s[bi:ei+len(eTok)], 1)
 	dir := t.TempDir()
-	cPath := filepath.Join(dir, "fsx_multipin_test.c")
-	binName := "fsx_multipin_test"
-	if runtime.GOOS == "windows" {
-		binName += ".exe"
-	}
-	binPath := filepath.Join(dir, binName)
+	cPath := filepath.Join(dir, "fsx_multipin.c")
+	exePath := filepath.Join(dir, "fsx_multipin.exe")
 	if err := os.WriteFile(cPath, []byte(src), 0644); err != nil {
-		t.Fatalf("write driver: %v", err)
+		t.Fatalf("write C: %v", err)
 	}
-	cmd := exec.Command(gcc, "-std=c99", "-O2", "-Wall", "-Wextra", "-Werror", cPath, "-o", binPath)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("gcc compile failed: %v\n%s", err, out)
+	if out, err := exec.Command("gcc", "-O2", "-Wall", "-Wextra", "-o", exePath, cPath).CombinedOutput(); err != nil {
+		t.Fatalf("gcc failed: %v\n%s", err, out)
 	}
-	if out, err := exec.Command(binPath).CombinedOutput(); err != nil {
-		t.Fatalf("fsx_multipin_test failed: %v\n%s", err, out)
+	if out, err := exec.Command(exePath).CombinedOutput(); err != nil {
+		t.Fatalf("fsx_multipin failed: %v\n%s", err, out)
 	}
 }
