@@ -217,7 +217,7 @@ render_skip_gate:
     mov     eax, [PLAYER_COUNT_PTR2]
     cmp     word [eax + 0x24], 2
     pop     eax
-    jl      .render                     ; single-player: always render
+    jl      .sp_render                  ; single-player: always render (scale zoomed scope overlays)
 
     ; Reset counter when all loop indices == 0
     cmp     dword [esp + 0x44], 0
@@ -233,6 +233,26 @@ render_skip_gate:
     inc     dword [render_skip_counter]
     cmp     dword [render_skip_counter], SKIP_NTH_VALUE
     je      .skip
+    jmp     .render
+
+.sp_render:
+    ; #35: zoomed weapon HUD crosshair overlays (0xDAC60: crosshair_type [esp+0x4C]==1
+    ; or overlay flag byte [ebp+0x48]&0x04 show_on_zoomed — sniper black inner brackets,
+    ; 2x/8x zoom text, and TARGET DISTANCE/ELEVATION labels) read window_rect 0x2FEBBC
+    ; at 0xDB249 and draw via 0xE1590 @0xDB322. Push exact 640x480 bounds + viewport_sniper
+    ; here; xhair_e1590_wrapper pops right after 0xE1590 (every path from 0xDB14D reaches 0xDB322).
+    cmp     word [esp + 0x4C], 1
+    je      .sp_push
+    test    byte [ebp + 0x48], 4
+    jz      .render
+.sp_push:
+    pushad
+    call    OCC_zoom_hud_push
+    push    viewport_sniper
+    mov     eax, D3D_SetViewport
+    call    eax
+    mov     byte [g_xhair_pushed], 1
+    popad
 
 .render:
     jmp     RENDER_GATE_CONTINUE
@@ -240,8 +260,31 @@ render_skip_gate:
 .skip:
     jmp     RENDER_GATE_SKIP
 
+xhair_e1590_wrapper:
+    cmp     byte [g_xhair_pushed], 0
+    je      .orig
+    mov     byte [g_xhair_pushed], 0
+    mov     [xhair_save_eax], eax         ; 0xE1590 takes UV rect ptr in EAX (+ __fastcall ECX/EDX, ret 0x1C)
+    pop     eax
+    mov     [xhair_ret_addr], eax
+    mov     eax, [xhair_save_eax]
+    call    dword [xhair_fn_ptr]          ; callee pops 0x1C bytes
+    pushad
+    call    OCC_zoom_hud_pop
+    push    dword [hud_vp_restore]
+    mov     eax, D3D_SetViewport
+    call    eax
+    popad
+    jmp     [xhair_ret_addr]
+.orig:
+    jmp     dword [xhair_fn_ptr]
+
 align 4
 render_skip_counter: dd 0
+xhair_save_eax:      dd 0
+xhair_ret_addr:      dd 0
+xhair_fn_ptr:        dd 0x000E1590
+g_xhair_pushed:      db 0
 
 ; ============================================================================
 ; END
