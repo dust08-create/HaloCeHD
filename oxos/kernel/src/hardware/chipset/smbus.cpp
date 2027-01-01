@@ -142,8 +142,8 @@ static NTSTATUS SMBusTransaction(UCHAR Address, UCHAR Command, ULONG Size, bool 
     for (int attempt = 0; attempt < 20; attempt++) {
         UCHAR status;
         const bool raised = (KeGetCurrentIrql() >= DISPATCH_LEVEL);
-        ULONG flags = raised ? save_flags_cli() : 0;
-        NTSTATUS result = SMBusAttempt(Address, Command, Size, Read, Value, &status);
+        ULONG flags = raised ? save_flags_cli() : 0; // cli-bounded: only at DISPATCH_LEVEL; bounded PM-timer poll
+        NTSTATUS result = SMBusAttempt(Address, Command, Size, Read, Value, &status); // cli-bounded: bounded PM-timer leaf
         if (raised) restore_flags(flags);
         if (result != SMB_TRY_AGAIN) {
             XK_MARK(NT_SUCCESS(result) ? "mark: SMBus done" : "mark: SMBus failed");

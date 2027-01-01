@@ -667,7 +667,7 @@ static void rl_fault_run_once(void)
         }
         rl_st = 23u;
         h7_crumb_push(rl_now_ms(), (u16)RL_CRUMB_REQ, 23u, wd_hb_armed, ep_wd_en);
-        __asm__ volatile("cli\n\tint $2" ::: "memory"); /* cli-bounded: #1499 NMI vector-2 dev drill */
+        __asm__ volatile("cli\n\tint $2\n\tsti" ::: "memory"); /* cli-bounded: #1499 NMI vector-2 dev drill (sti unreachable, closes static window) */
         break;
     case 24u: {                                 /* #1499: IRQL=2 (DISPATCH_LEVEL) + KeStallExecutionProcessor hang drill */
         void (__attribute__((fastcall)) *raise_irql)(u32) = (void (__attribute__((fastcall)) *)(u32))kx_export(160u);
