@@ -7,9 +7,9 @@
 # When dev_size/dev_sha256 are absent, playtest and dev fall back to size/sha256.
 # The `pages` row (what #808 pagecost reads) is left out on purpose until S4: nothing loads the kernel in S1, so it costs no RAM yet; S4 adds the row with the swap.
 size	234336
-sha256	ae200168b60e97dc064b28fa4791bb1995fc2aae4ab6baa58fca4a13ee2003c4
+sha256	03c203f124f70698719d11f7acbaf4a566fce27dd07a242ef9df953502e9b562
 dev_size	263008
-dev_sha256	4c18096e743cb57f9f00f8872619e86eac3adb831bdf3424ef1f9cdc4881924b
+dev_sha256	41ac3af6b03c5fcc2345ec814f188c398a89f06bfbc7131cd4515bd60badb02d
 source	This repository's oxos/ tree (#1476 4 early-boot/relaunch/SEH watchdog holes & H7CR EIP opcodes + #1413 upstream kooscode/oxos Dec 12-29 bugfix cherry-picks 2a0c8be8/ba7ca293/88ae212a/4ad1527b/4e27cb4/b6c098db/572bc7d4/f3bf0eea/3441cdff + Slice 2A e410299/ffb6457/6b1250b cold-boot .xkb InitVideo/CountDiskPowerCycle, core:: sync/sleep helpers, 144-entry XcShadow & dead-diag trim + Dec 29 0badad7d 8B-aligned memset/memcpy/memmove, 219deac4 dword RtlCompareMemory, 35589b46/a3684bdb ShrinkCache/GrowCache safety & drop 704 B 128-bucket cache hash index + H720_BESPOKE resident strip & .cci drop #1068 + boot-time 4 KB conditional page-reclaim sections .xkf_dvd/.xkf_exf/.xkf_vdv, + P209 mm_keep_score/g_sim_cap_mb mm_v2 edits + #1380/#1490 parent-feature importance table (perf_us_per_mb/visual_impact/client_id/zone/fixed_hdr_b deleted, live pf_cost_us only) + #1489 early KiTrap0E CR2 capture, on top of #1411 Ring-0 kernel profiler + #1380/#1295 OXOS Ring-0 C MM v2 @453 + #763 S1+S2 watchdog @448..451 + #1053 thermal @452): split -watchdog 0 (release, 44 kept pages / 176 KB with 3360 B spare on FATX HDD boot, 118 MiB cap) and -watchdog 1 (playtest/dev, 51 kept pages with 3424 B spare) kernels; the loader passes 0 as the key argument (#836)
 tree	the oxos/ folder of this repository at the commit that pins it (-src oxos; previously `git archive bc3d09f` of the fork) (any folder: the same bytes came out of two different source paths and build folders)
 build	go run ./tools/oxosbuild kernel -src TREE -out DIR -probe1 1 -level2 1 -version 0.6.9 -stamp "Dec 13 2026 12:00:00"   (oxosbuild of #836 or later: -stamp fixes __DATE__ and __TIME__, which the kernel bakes in; without it every build differs in about 20 bytes; the file is DIR/oxoskrnl.flat.exe, the map DIR/oxoskrnl.map)

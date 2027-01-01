@@ -189,9 +189,9 @@ void GC_STD fb_pool_free(u32 ptr)
     if (!--g_fbpool_live) g_fbpool_bump = g_fbpool_base;
 }
 
-/* #1335/#1381/#1380: permanent & arena contiguous allocations stay below 0x04800000
- * (0x04800000..0x07FE0000) reserved for elastic 1080i fb_pool so mode switches never fragment it. */
-#define GS_HIGHEST        0x047FFFFFu
+/* #1335/#1381/#1380: permanent & arena contiguous allocations stay below 0x05500000
+ * (0x05500000..0x07FE8000 = 42.9 MiB) kept unfragmented for elastic 1080i fb_pool. */
+#define GS_HIGHEST        0x054FFFFFu
 #define GS_KALLOC         MEM_KALLOC
 #define GS_KFREE          MEM_KFREE
 

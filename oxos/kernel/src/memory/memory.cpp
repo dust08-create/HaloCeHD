@@ -33,7 +33,17 @@ XBAPI PVOID NTAPI MmAllocateContiguousMemoryEx(ULONG NumberOfBytes, ULONG Lowest
     if (!alignPages)
         alignPages = 1;
     ULONG pages = BytesToPages(NumberOfBytes), first;
-    if (!AllocateContiguousPages(pages, lowPfn, highPfn, alignPages, pteBits, &first)) {
+    // #1380 anti-fragmentation zone placement: on 128 MiB consoles (topPfn >= 0x7000), try placing
+    // general low-starting contiguous allocs (lowPfn < 0x4000: stock Halo D3D/audio/XAPI) below
+    // 0x05500000 (PFN 0x5500) first so the top 42.9 MiB (0x05500000..0x07FE8000) stays unfragmented
+    // for elastic 720p <-> 1080i fb_pool growth. Falls back immediately to [lowPfn..highPfn] (0 B wasted).
+    constexpr ULONG MM_FB_ZONE_PFN = 0x5500;
+    bool ok = false;
+    if (topPfn >= 0x7000 && lowPfn < 0x4000 && highPfn >= MM_FB_ZONE_PFN && pages < (MM_FB_ZONE_PFN - lowPfn))
+        ok = AllocateContiguousPages(pages, lowPfn, MM_FB_ZONE_PFN - 1, alignPages, pteBits, &first);
+    if (!ok)
+        ok = AllocateContiguousPages(pages, lowPfn, highPfn, alignPages, pteBits, &first);
+    if (!ok) {
         const oxos_mm_v2_api_t *mm = oxos_mm_v2_ops();
         if (!mm->reclaim_sync(NumberOfBytes, OXOS_MM_PRIO_DYNRES) ||
             !AllocateContiguousPages(pages, lowPfn, highPfn, alignPages, pteBits, &first)) {

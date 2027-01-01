@@ -68,7 +68,7 @@ static void mem_copy_reloc(u32 dst, u32 src, u32 bytes)
 #define MEM_REP_WORDS         (MEM_REPORT_COUNT / 32u)
 #define MEM_LOW_MAX           0x03FFAFFFu
 #define MEM_GEN_LO            0x01A00000u
-#define MEM_GEN_HI            0x047FFFFFu /* #1335/#1380: reserve 0x04800000..0x07FE0000 (56 MiB) unfragmented for 1080i fb_pool */
+#define MEM_GEN_HI            0x054FFFFFu /* #1335/#1380: keep 0x05500000..0x07FE8000 (42.9 MiB) unfragmented for elastic 1080i fb_pool */
 #define MEM_PROT_WC           0x404u
 #define MEM_PROT_CACHED       0x004u
 #define MEM_KRNL_ZERO_PG      4u         /* 16 KiB (= OXOS_MM_RESERVE_MAX) emergency kernel breathing room only */
