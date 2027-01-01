@@ -343,3 +343,49 @@ func TestHelpers(t *testing.T) {
 		t.Fatal("pctPts")
 	}
 }
+
+func TestHWBankNoiseDeadzone(t *testing.T) {
+	// #1502: deltas inside measured per-scene CPU/GPU noise bands must clamp to 0 pts (no noise credit).
+	r := JudgeHWBank(HWBankInput{
+		BankPts: 85, BugIssue: true,
+		Scenes: []HWSceneSample{
+			{Scene: "a10", BaseCPUUs: 46000, HeadCPUUs: 45310, CPUNoiseUs: 2800, BaseGPUUs: 59000, HeadGPUUs: 58490, GPUNoiseUs: 3500},
+		},
+	})
+	if r.NetPts != 0 || r.BankDelta != 0 || r.NewBank != 85 {
+		t.Fatalf("noise-band delta must yield 0 pts, got %+v", r)
+	}
+	// Real win outside measured noise band still credits normally.
+	r2 := JudgeHWBank(HWBankInput{
+		BankPts: 85,
+		Scenes: []HWSceneSample{
+			{Scene: "a10", BaseCPUUs: 46000, HeadCPUUs: 43500, CPUNoiseUs: 1000, BaseGPUUs: 59000, HeadGPUUs: 59000, GPUNoiseUs: 1000},
+		},
+	})
+	if r2.NetPts != 750 || r2.Verdict != "PASS" || r2.NewBank != 600 {
+		t.Fatalf("real win outside noise band should credit, got %+v", r2)
+	}
+}
+
+func TestToolBankNoiseDeadzone(t *testing.T) {
+	// #1502: ab-tool CPU/RSS deltas inside 2*MAD noise band must clamp to 0 pts.
+	r := JudgeToolBank(ToolBankInput{
+		Tool: "h7", BankPts: 173, BugIssue: true,
+		BaseCode: 100000, HeadCode: 100000,
+		BaseCPUMs: 200000, HeadCPUMs: 230000, NoiseCPUMs: 20000,
+		BaseRSSKB: 350000, HeadRSSKB: 450000, NoiseRSSKB: 60000,
+	})
+	if r.CPUPts != 0 || r.RSSPts != 0 || r.NetPts != 0 || r.Verdict != "PASS" {
+		t.Fatalf("sub-noise tool jitter must clamp to 0, got %+v", r)
+	}
+	// Real regression outside 2*MAD noise still penalizes.
+	r2 := JudgeToolBank(ToolBankInput{
+		Tool: "h7", BankPts: 173, BugIssue: true,
+		BaseCode: 100000, HeadCode: 100000,
+		BaseCPUMs: 200000, HeadCPUMs: 260000, NoiseCPUMs: 5000,
+		BaseRSSKB: 350000, HeadRSSKB: 350000, NoiseRSSKB: 5000,
+	})
+	if r2.CPUPts >= 0 || r2.Verdict != "FAIL" {
+		t.Fatalf("real regression outside noise band must fail, got %+v", r2)
+	}
+}
