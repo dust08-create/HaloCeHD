@@ -79,21 +79,21 @@ int main(void){
     mem_handle_t h_rbc = {0}, h_dch = {0};
     static const mem_client_desc_t d_rbc = {
         .contract = {
-            .req = { 0xC105u, 64u, 92u << 10, 152u << 10, 152u << 10, 140u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
+            .req = { 0xC105u, 64u, 92u << 10, 152u << 10, 152u << 10, 0u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
             .step_bytes = 0u, .profile = (u8)MEM_PROFILE_CONTINUOUS, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
         },
         .fixed_hdr_bytes = 0u, .elem_bytes = 1u, .grow_quantum = 16u << 10, .disk_max_bytes = 0u,
         .on_rebind = rbc_cb, .ctx = 0, .client_id = 0xC105u,
-        .pf_stage = 1u, .domain = MEM_DOM_CPU_CACHE, .base_prio = 140u, .reserved = { 0, 0, 0 }
+        .pf_stage = 1u, .domain = MEM_DOM_CPU_CACHE, .parent_feat = (u8)MM_FEAT_CULLER, .reserved = { 0, 0, 0 }
     };
     static const mem_client_desc_t d_dch = {
         .contract = {
-            .req = { 0xC109u, 64u, 13u << 10, 26u << 10, 52u << 10, 120u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
+            .req = { 0xC109u, 64u, 13u << 10, 26u << 10, 52u << 10, 0u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
             .step_bytes = 0u, .profile = (u8)MEM_PROFILE_CONTINUOUS, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
         },
         .fixed_hdr_bytes = 0u, .elem_bytes = 1u, .grow_quantum = 16u << 10, .disk_max_bytes = 0u,
         .on_rebind = dch_cb, .ctx = 0, .client_id = 0xC109u,
-        .pf_stage = 1u, .domain = MEM_DOM_CPU_CACHE, .base_prio = 120u, .reserved = { 0, 0, 0 }
+        .pf_stage = 1u, .domain = MEM_DOM_CPU_CACHE, .parent_feat = (u8)MM_FEAT_CULLER, .reserved = { 0, 0, 0 }
     };
 
     chk("bind_rbc", mem_bind_client(&h_rbc, &d_rbc) <= (u32)MEM_ST_DEGRADED, h_rbc.granted_bytes, 152u << 10);

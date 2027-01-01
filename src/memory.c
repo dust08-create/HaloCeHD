@@ -91,7 +91,7 @@ struct mem_slot {
     u32 id, base, size, min_b, max_b, step_b;
     u32 want_size;          /* pending shrink target when MEM_FL_SHRINK is set */
     u32 dwell_until;        /* mem_frame_seq before this slot may be stolen again */
-    u8  profile, chunk, base_prio, eff_prio;
+    u8  profile, chunk, parent_feat, refault_guard;
     u8  flags, rsv0, rsv1, rsv2;
 };
 /* tools/xbx/cmd_floor_crush.go reads mem_sl[] raw off the console with these exact offsets (#1490) */
@@ -106,6 +106,7 @@ struct mem_retire_ent {
 struct mem_elast_ent {
     u32 peak_b, used_b, win_cur, win_prev;
     u32 frame_used, fixed_hdr_b, elem_b, grow_q, disk_max_b, target_b;
+    u32 last_shrink_epoch;
     mem_rebind_fn on_rebind;
     void *ctx;
     mem_handle_t *hptr;
@@ -180,12 +181,20 @@ static inline u32 mem_up(u32 v, u32 a) { return (v + (a - 1u)) & ~(a - 1u); }
 static inline u32 mem_chunk_limit(u8 c) { return mem_ch[c].base + mem_ch[c].frame_top; }
 
 /* ---- #1380: Branchless Ring-0 OXOS MM v2 bridge (ordinal 453; 100% --cov-branch-elf) ---- */
+static u16 mm_fb_bn_cpu_q8, mm_fb_bn_gpu_q8;
+static u32 mem_reclaim_epoch;
+#ifdef H7_MEMORY_HOSTTEST
+const uint32_t *mem_ht_pf_us;
+uint32_t        mem_ht_pf_n;
+#endif
+static const struct { u8 vis, play; } mm_fb_feat_imp[MM_FEAT_COUNT] = OXOS_MM_FEAT_IMP_INIT;
 static uint32_t mm_noop_bind(uint32_t *h, const oxos_mm_contract_t *c, uint32_t b) { (void)h; (void)c; (void)b; return 0u; }
 static void     mm_noop_u32(uint32_t a) { (void)a; }
 static uint32_t mm_noop_need(uint32_t h, uint32_t b) { (void)h; (void)b; return 0u; }
 static void    *mm_noop_alloc(uint32_t b) { (void)b; return 0; }
 static void     mm_noop_free(void *p) { (void)p; }
-static uint32_t mm_noop_recl(uint32_t b, uint8_t p) { (void)b; (void)p; return 0u; }
+static void     mm_noop_gov(uint16_t cpu_q8, uint16_t gpu_q8, uint8_t press) { (void)press; mm_fb_bn_cpu_q8 = cpu_q8; mm_fb_bn_gpu_q8 = gpu_q8; }
+static uint32_t mm_noop_recl(uint32_t b, uint32_t ms) { (void)b; (void)ms; return 0u; }
 static uint32_t mm_noop_inf(void) { return 0u; }
 static uint32_t mm_noop_reg(const mm_page_backend_ops_t *o) { (void)o; return 0u; }
 static int      mm_noop_ds(uint32_t h, uint32_t k, const void *b, uint32_t l) { (void)h; (void)k; (void)b; (void)l; return 0; }
@@ -193,13 +202,26 @@ static uint32_t mm_noop_df(uint32_t h, uint32_t k, void *d, uint32_t c) { (void)
 static void     mm_noop_led(oxos_mm_ledger_t *o) { memset(o, 0, sizeof(*o)); }
 static void     mm_noop_zst(oxos_zram_stats_t *o) { memset(o, 0, sizeof(*o)); }
 static void     mm_noop_spf(const uint32_t *t, uint32_t n) { (void)t; (void)n; }
+static uint32_t mm_noop_score(uint8_t parent_feat, uint32_t pf_cost_us, uint16_t miss_cnt, uint8_t refault_guard, uint32_t reclaimable_b)
+{
+    u32 bn = mm_fb_bn_cpu_q8 > mm_fb_bn_gpu_q8 ? (u32)mm_fb_bn_cpu_q8 : (u32)mm_fb_bn_gpu_q8;
+    u32 delta_kb = reclaimable_b >= 1024u ? ((reclaimable_b + 1023u) >> 10) : 1u;
+    u32 pf = parent_feat < (u8)MM_FEAT_COUNT ? (u32)parent_feat : (u32)MM_FEAT_NONE;
+    u32 num;
+    if (!bn) bn = 256u;
+    num = (bn * pf_cost_us)
+        + (((u32)mm_fb_feat_imp[pf].vis + (u32)mm_fb_feat_imp[pf].play) << 10)
+        + ((u32)miss_cnt << 8)
+        + ((u32)refault_guard << 11);
+    return num / delta_kb;
+}
 
 static const oxos_mm_v2_api_t k_mm_noop_api = {
     OXOS_MM_V2_ABI_VER, (uint32_t)sizeof(oxos_mm_v2_api_t),
     mm_noop_bind, mm_noop_u32, mm_noop_need, mm_noop_alloc, mm_noop_free,
-    0, mm_noop_u32, mm_noop_recl, mm_noop_inf, mm_noop_reg,
+    mm_noop_gov, mm_noop_u32, mm_noop_recl, mm_noop_inf, mm_noop_reg,
     mm_noop_ds, mm_noop_df, mm_noop_led, mm_noop_zst,
-    0, mm_noop_spf
+    0, mm_noop_spf, mm_noop_score
 };
 static const oxos_mm_v2_api_t *g_mm_api = &k_mm_noop_api;
 
@@ -235,7 +257,7 @@ void mem_v2_boot_attach(void)
 uint32_t mem_bind_client_v2(uint32_t *h, const oxos_mm_contract_t *c, uint32_t init_b) { return g_mm_api->bind(h, c, init_b); }
 void     mem_unbind_client_v2(uint32_t h) { g_mm_api->unbind(h); }
 uint32_t mem_need_v2(uint32_t h, uint32_t live_b) { return g_mm_api->need(h, live_b); }
-uint32_t mem_shrink_sync_v2(uint32_t need_b, uint8_t max_prio) { return g_mm_api->reclaim_sync(need_b, max_prio); }
+uint32_t mem_shrink_sync_v2(uint32_t need_b, uint32_t max_score) { return g_mm_api->reclaim_sync(need_b, max_score); }
 int      mem_disk_store_v2(uint32_t h, uint32_t key, const void *buf, uint32_t len) { return g_mm_api->disk_store(h, key, buf, len); }
 uint32_t mem_disk_fetch_v2(uint32_t h, uint32_t key, void *dst, uint32_t cap) { return g_mm_api->disk_fetch(h, key, dst, cap); }
 uint32_t mem_unaccounted_v2(void) { oxos_mm_ledger_t l; g_mm_api->ledger(&l); return l.unaccounted_b; }
@@ -643,6 +665,7 @@ static int mem_contract_ok(const mem_contract_t *c)
     if (c->profile == (u8)MEM_PROFILE_FIXED && r->min_bytes != r->max_bytes) return 0;
     if (c->profile == (u8)MEM_PROFILE_STEPPED && (!c->step_bytes || r->min_bytes >= r->max_bytes)) return 0;
     if (c->profile == (u8)MEM_PROFILE_ARENA && (r->lifetime != (u8)MEM_LIFE_FRAME || c->zone != (u8)MEM_ZONE_GENERAL)) return 0;
+    if ((r->flags & 0xFFu) != 0u) return 0; /* #1380: static priority bits in req.flags forbidden */
     if ((r->flags & MEM_FLAG_BACK_Z_LRU) &&
         (c->profile == (u8)MEM_PROFILE_FIXED || c->profile == (u8)MEM_PROFILE_ARENA)) return 0;
     if ((r->flags & MEM_FLAG_LOW_64M) &&
@@ -652,20 +675,43 @@ static int mem_contract_ok(const mem_contract_t *c)
     return 1;
 }
 
-static u32 mem_direct_reclaim(u8 zone_mask, u32 need_bytes, u8 max_prio, u32 caller_id, u32 ignore_dwell, u32 *out_async);
+static u32 mem_direct_reclaim(u8 zone_mask, u32 need_bytes, u32 max_score, u32 caller_id, u32 ignore_dwell, u32 *out_async);
 #ifdef MEM_SIM64_EN
 static u32  mem_sim64_cur_rel_kb(void);
 static void mem_sim64_update_at_cap(u32 rel_kb, u32 pending_kb);
-static u32  mem_sim64_prepare_alloc(u32 req_bytes, u8 caller_prio, u32 caller_id, u8 lifetime);
+static u32  mem_sim64_prepare_alloc(u32 req_bytes, u32 max_score, u32 caller_id, u8 lifetime);
 static void mem_sim64_record_slot_spill(u32 slot_idx, u8 chunk, u32 rel_kb_before, u32 got_bytes, u32 cid, u8 lifetime);
 static void mem_sim64_release_slot_spill(u32 slot_idx, u32 freed_bytes, u8 lifetime);
 #endif
+
+static u32 mem_slot_keep_score(u32 idx)
+{
+    const struct mem_slot *sl = &mem_sl[idx];
+    const struct mem_elast_ent *el = &mem_el[idx];
+    u32 floor_b = sl->min_b;
+    u32 slack_b, cost_us = 0u;
+    if (sl->flags & MEM_FL_USAGE_FLOOR) {
+        u32 uf = mem_up(el->used_b, MEM_DEF_ALIGN);
+        if (uf > floor_b) floor_b = uf;
+    }
+    slack_b = sl->size > floor_b ? (sl->size - floor_b) : 4096u;
+#ifdef H7_MEMORY_HOSTTEST
+    if (mem_ht_pf_us && el->pf_stage && (u32)el->pf_stage < mem_ht_pf_n)
+        cost_us = mem_ht_pf_us[el->pf_stage];
+#else
+    if (el->pf_stage && (u32)el->pf_stage < (u32)PQ_LIVE)
+        cost_us = pf_us[el->pf_stage];
+    if (sl->parent_feat == (u8)MM_FEAT_GEAA && el->client_id == 0xC118u)
+        cost_us += pf_mean[PQ_SEAM_GPU];
+#endif
+    return g_mm_api->keep_score(sl->parent_feat, cost_us, el->misses, sl->refault_guard, slack_b);
+}
 
 uint32_t mem_acquire(const mem_contract_t *c, mem_handle_t *out)
 {
     u32 i, want, got = 0, va = 0, al;
     u8 chunk = 0xFFu, st = (u8)MEM_ST_REFUSED;
-    u8 caller_prio, press_clamp = 0u;
+    u8 press_clamp = 0u;
 #ifdef MEM_SIM64_EN
     u32 sim64_rel_before = 0u;
 #endif
@@ -688,15 +734,9 @@ uint32_t mem_acquire(const mem_contract_t *c, mem_handle_t *out)
     }
     for (i = 0; i < MEM_MAX_SLOTS && mem_sl[i].id; i++) {}
     if (i >= MEM_MAX_SLOTS) return mem_fail(out, (u8)MEM_ST_REFUSED);
-    if (c->profile == (u8)MEM_PROFILE_FIXED) caller_prio = (u8)MEM_PRIO_FIXED;
-    else if (c->profile == (u8)MEM_PROFILE_ARENA) caller_prio = (u8)MEM_PRIO_ARENA;
-    else {
-        u32 p = c->req.flags & MEM_FLAG_PRIO_MASK;
-        caller_prio = (u8)(!p ? MEM_PRIO_DEFAULT : (p > MEM_PRIO_ELASTIC_MAX ? MEM_PRIO_ELASTIC_MAX : p));
-    }
 #ifdef MEM_SIM64_EN
     if (set_sim64 && !g_ram64)
-        sim64_rel_before = mem_sim64_prepare_alloc(want, MEM_PRIO_ELASTIC_MAX, 0u, c->req.lifetime);
+        sim64_rel_before = mem_sim64_prepare_alloc(want, OXOS_MM_SCORE_UNLIM, 0u, c->req.lifetime);
 #endif
     if (c->profile == (u8)MEM_PROFILE_ARENA) {
         va = mem_frame_bump(want, al, &chunk);
@@ -704,7 +744,7 @@ uint32_t mem_acquire(const mem_contract_t *c, mem_handle_t *out)
             va = mem_frame_bump(want, al, &chunk);
         if (!va) {
             u32 async_n = 0u;
-            if (mem_direct_reclaim((u8)(1u << MEM_ZONE_GENERAL), want + al, caller_prio, 0u, 1u, &async_n)) {
+            if (mem_direct_reclaim((u8)(1u << MEM_ZONE_GENERAL), want + al, OXOS_MM_SCORE_UNLIM, 0u, 1u, &async_n)) {
                 va = mem_frame_bump(want, al, &chunk);
                 if (!va && mem_chunk_refill((u8)MEM_ZONE_GENERAL, want + al, 0u))
                     va = mem_frame_bump(want, al, &chunk);
@@ -723,7 +763,7 @@ uint32_t mem_acquire(const mem_contract_t *c, mem_handle_t *out)
             if (!did_reclaim) {
                 u32 async_n = 0u;
                 did_reclaim = 1u;
-                if (mem_direct_reclaim(MEM_ZONE_MASK_ALL, try_b + al, caller_prio, 0u, 1u, &async_n)) {
+                if (mem_direct_reclaim(MEM_ZONE_MASK_ALL, try_b + al, OXOS_MM_SCORE_UNLIM, 0u, 1u, &async_n)) {
                     allow_refill = 1u;
                     va = mem_span_alloc_or_refill(c->zone, try_b, al, low64, frame_ok, &allow_refill, &chunk);
                     if (va) { got = try_b; break; }
@@ -751,14 +791,11 @@ uint32_t mem_acquire(const mem_contract_t *c, mem_handle_t *out)
     mem_sl[i].max_b = c->req.max_bytes; mem_sl[i].step_b = c->step_bytes;
     mem_sl[i].profile = c->profile; mem_sl[i].chunk = chunk;
     mem_sl[i].want_size = 0; mem_sl[i].dwell_until = 0; mem_sl[i].flags = 0;
+    mem_sl[i].parent_feat = (u8)MM_FEAT_NONE;
+    mem_sl[i].refault_guard = 0u;
     mem_sl[i].rsv0 = c->req.lifetime;
     memset(&mem_el[i], 0, sizeof mem_el[i]);
-    if (c->profile == (u8)MEM_PROFILE_FIXED) {
-        mem_sl[i].base_prio = mem_sl[i].eff_prio = (u8)MEM_PRIO_FIXED;
-    } else if (c->profile == (u8)MEM_PROFILE_ARENA) {
-        mem_sl[i].base_prio = mem_sl[i].eff_prio = (u8)MEM_PRIO_ARENA;
-    } else {
-        mem_sl[i].base_prio = mem_sl[i].eff_prio = caller_prio;
+    if (c->profile == (u8)MEM_PROFILE_STEPPED || c->profile == (u8)MEM_PROFILE_CONTINUOUS) {
         if (c->req.flags & MEM_FLAG_BACK_Z_LRU) mem_sl[i].flags |= MEM_FL_Z_LRU;
         if (c->req.flags & MEM_FLAG_USAGE_FLOOR) mem_sl[i].flags |= MEM_FL_USAGE_FLOOR;
         if (c->req.flags & MEM_FLAG_FENCE_DEFER) mem_sl[i].flags |= MEM_FL_FENCE_DEFER;
@@ -772,20 +809,6 @@ uint32_t mem_acquire(const mem_contract_t *c, mem_handle_t *out)
     out->id = mem_sl[i].id; out->base_addr = va; out->granted_bytes = got;
     out->peak_bytes = got; out->status = st; out->lifetime = c->req.lifetime;
     return (uint32_t)st;
-}
-
-uint32_t mem_set_priority(const mem_handle_t *h, uint8_t prio)
-{
-    struct mem_slot *sl = h ? mem_slot_find(h->id) : 0;
-    if (!sl || sl->profile == (u8)MEM_PROFILE_FIXED || sl->profile == (u8)MEM_PROFILE_ARENA) return 0u;
-    sl->eff_prio = prio > (u8)MEM_PRIO_ELASTIC_MAX ? (u8)MEM_PRIO_ELASTIC_MAX : prio;
-    return 1u;
-}
-
-uint32_t mem_get_priority(const mem_handle_t *h)
-{
-    struct mem_slot *sl = h ? mem_slot_find(h->id) : 0;
-    return sl ? (uint32_t)sl->eff_prio : 0u;
 }
 
 uint32_t mem_is_disk_backed(const mem_handle_t *h)
@@ -829,25 +852,27 @@ static u32 mem_shrink_tail_now(struct mem_slot *sl, struct mem_span *sp, u32 wan
     return 1u;
 }
 
-/* Unified real mem_sl[] reclaimer (#1472):
- *   - Walks elastic slots in `zone_mask` (bit 0 = GENERAL, bit 1 = LOW_DMA), lowest eff_prio first,
- *     with Z_LRU victims strictly selected BEFORE non-Z_LRU victims at equal priority.
+/* Unified real mem_sl[] reclaimer (#1472/#1380):
+ *   - Zero static priorities: walks elastic slots in `zone_mask` ranked strictly by live
+ *     mm_keep_score() (live pf_us[pf_stage] * bottleneck_q8 + owner-rated (vis+play) +
+ *     live misses + PSI refault guard per reclaimable KiB), lowest keep_score evicted first,
+ *     with Z_LRU victims preferred on ties.
  *   - When sync_ok != 0, IoC CPU clients (el->bound && el->hptr && !(flags & MEM_FL_FENCE_DEFER) &&
  *     zone != LOW_DMA) are shrunk SYNCHRONOUSLY right now + on_rebind() invoked immediately.
- *   - Fence-deferred / LOW_DMA / manual-ack clients (pbj_h_pool, seam_cpu, seam_gpu_wc, ui_scratch)
- *     have want_size + MEM_FL_SHRINK armed for immediate safe-point retirement.
- * Returns bytes synchronously freed right now; writes deferred victims armed to *out_async. */
-static u32 mem_steal(u8 zone_mask, u32 need_bytes, u8 max_prio, u32 caller_id, u32 sync_ok, u32 ignore_dwell, u32 *out_async)
+ *   - Fence-deferred / LOW_DMA / manual-ack clients have want_size + MEM_FL_SHRINK armed. */
+static u32 mem_steal(u8 zone_mask, u32 need_bytes, u32 max_score, u32 caller_id, u32 sync_ok, u32 ignore_dwell, u32 *out_async)
 {
     u32 reclaimed = 0u, queued = 0u, async_n = 0u;
     if (out_async) *out_async = 0u;
+    mem_reclaim_epoch++;
     while (reclaimed + queued < need_bytes) {
         u32 i;
         int best = -1;
-        u8 best_p = 255u, best_z = 0u;
+        u32 best_sc = 0xFFFFFFFFu;
+        u8  best_z = 0u;
         for (i = 0u; i < MEM_MAX_SLOTS; i++) {
             struct mem_slot *v = &mem_sl[i];
-            u32 floor_b = v->min_b;
+            u32 floor_b = v->min_b, sc;
             u8 vz;
             if (!v->id || v->id == caller_id) continue;
             if (v->profile != (u8)MEM_PROFILE_STEPPED && v->profile != (u8)MEM_PROFILE_CONTINUOUS) continue;
@@ -858,11 +883,12 @@ static u32 mem_steal(u8 zone_mask, u32 need_bytes, u8 max_prio, u32 caller_id, u
             }
             if (v->size <= floor_b) continue;
             if (v->flags & MEM_FL_SHRINK) continue;
-            if (caller_id ? (v->eff_prio >= max_prio) : (v->eff_prio > max_prio)) continue;
             if (!ignore_dwell && (s32)(mem_frame_seq - v->dwell_until) < 0) continue;
+            sc = mem_slot_keep_score(i);
+            if (max_score != OXOS_MM_SCORE_UNLIM && (caller_id ? (sc >= max_score) : (sc > max_score))) continue;
             vz = (v->flags & MEM_FL_Z_LRU) ? 1u : 0u;
-            if (v->eff_prio < best_p || (v->eff_prio == best_p && vz > best_z)) {
-                best_p = v->eff_prio; best_z = vz; best = (int)i;
+            if (best < 0 || sc < best_sc || (sc == best_sc && vz > best_z)) {
+                best_sc = sc; best_z = vz; best = (int)i;
             }
         }
         if (best < 0) break;
@@ -883,6 +909,7 @@ static u32 mem_steal(u8 zone_mask, u32 need_bytes, u8 max_prio, u32 caller_id, u
             if (drop > slack) drop = slack;
             target = mem_clamp_step(v->size - drop, floor_b, v->max_b, v->step_b, v->profile, MEM_DEF_ALIGN);
             if (target >= v->size) target = floor_b;
+            el->last_shrink_epoch = mem_reclaim_epoch;
             if (sync_ok && el->bound && el->hptr &&
                 !(v->flags & MEM_FL_FENCE_DEFER) &&
                 mem_ch[v->chunk].zone != (u8)MEM_ZONE_LOW_DMA) {
@@ -917,10 +944,10 @@ static u32 mem_steal(u8 zone_mask, u32 need_bytes, u8 max_prio, u32 caller_id, u
 /* Synchronous direct reclaim pipeline (#1472):
  *   1. mem_safe_tick() — retire any GPU-completed deferred shrinks
  *   2. mem_chunk_trim_idle(need_pg) — return already-idle arena chunks to kernel
- *   3. mem_steal() — shrink real mem_sl[] elastic clients (Z_LRU first, sync IoC + async fence-defer)
+ *   3. mem_steal() — shrink real mem_sl[] elastic clients (lowest live mm_keep_score first)
  *   4. mem_chunk_trim_idle(need_pg) — return any chunks emptied by step 3
  *   5. mem_shrink_sync_v2() — notify Ring-0 OXOS MM v2 (ordinal 453) if attached */
-static u32 mem_direct_reclaim(u8 zone_mask, u32 need_bytes, u8 max_prio, u32 caller_id, u32 ignore_dwell, u32 *out_async)
+static u32 mem_direct_reclaim(u8 zone_mask, u32 need_bytes, u32 max_score, u32 caller_id, u32 ignore_dwell, u32 *out_async)
 {
     u32 need_pg = (need_bytes + 0xFFFu) >> 12;
     u32 cap0 = mem_st_own.capacity_bytes;
@@ -930,21 +957,21 @@ static u32 mem_direct_reclaim(u8 zone_mask, u32 need_bytes, u8 max_prio, u32 cal
 #endif
     (void)mem_safe_tick();
     mem_chunk_trim_idle(need_pg);
-    reclaimed = mem_steal(zone_mask, need_bytes, max_prio, caller_id, 1u, ignore_dwell, out_async);
+    reclaimed = mem_steal(zone_mask, need_bytes, max_score, caller_id, 1u, ignore_dwell, out_async);
     mem_chunk_trim_idle(need_pg);
     trimmed_b = cap0 > mem_st_own.capacity_bytes ? cap0 - mem_st_own.capacity_bytes : 0u;
     if (trimmed_b > reclaimed) reclaimed = trimmed_b;
     if (reclaimed < need_bytes)
-        reclaimed += mem_shrink_sync_v2(need_bytes - reclaimed, max_prio);
+        reclaimed += mem_shrink_sync_v2(need_bytes - reclaimed, max_score);
     return reclaimed;
 }
 
-/* Schedule safe-point shrinks on lowest-priority elastic victims in `zone` above min_bytes.
+/* Schedule safe-point shrinks on lowest-keep-score elastic victims in `zone` above min_bytes.
  * Returns non-zero if >= 1 victim was scheduled (caller gets MEM_ST_BLOCKED until acked/retired). */
-static u32 mem_reclaim_for(u8 zone, u32 need_bytes, u8 caller_prio, u32 caller_id)
+static u32 mem_reclaim_for(u8 zone, u32 need_bytes, u32 max_score, u32 caller_id)
 {
     u32 async_n = 0u;
-    u32 sync_b = mem_steal((u8)(1u << zone), need_bytes, caller_prio, caller_id, 0u, 0u, &async_n);
+    u32 sync_b = mem_steal((u8)(1u << zone), need_bytes, max_score, caller_id, 0u, 0u, &async_n);
     return (sync_b > 0u || async_n > 0u) ? 1u : 0u;
 }
 
@@ -1036,15 +1063,15 @@ static uint32_t mem_resize(mem_handle_t *h, uint32_t new_target_bytes)
     if (!sl->size) {
         u8 nc = 0xFFu, allow_refill = 1u;
         u8 zone = mem_ch[sl->chunk].zone;
-        u32 nva;
+        u32 nva, my_sc = mem_slot_keep_score((u32)(sl - mem_sl));
 #ifdef MEM_SIM64_EN
         if (set_sim64 && !g_ram64)
-            sim64_rel_before = mem_sim64_prepare_alloc(want, sl->eff_prio, sl->id, sl->rsv0);
+            sim64_rel_before = mem_sim64_prepare_alloc(want, my_sc, sl->id, sl->rsv0);
 #endif
         nva = mem_span_alloc_or_refill(zone, want, MEM_DEF_ALIGN, 0u, 0u, &allow_refill, &nc);
         if (!nva) {
             u32 async_n = 0u;
-            if (mem_steal((u8)(1u << zone), want, sl->eff_prio, sl->id, 1u, 0u, &async_n)) {
+            if (mem_steal((u8)(1u << zone), want, my_sc, sl->id, 1u, 0u, &async_n)) {
                 allow_refill = 1u;
                 nva = mem_span_alloc_or_refill(zone, want, MEM_DEF_ALIGN, 0u, 0u, &allow_refill, &nc);
             }
@@ -1073,9 +1100,10 @@ static uint32_t mem_resize(mem_handle_t *h, uint32_t new_target_bytes)
     sl->flags &= (u8)~MEM_FL_SHRINK; sl->want_size = 0;
     } else {
         u32 add = want - sl->size, end = sl->base + sl->size;
+        u32 my_sc = mem_slot_keep_score((u32)(sl - mem_sl));
 #ifdef MEM_SIM64_EN
         if (set_sim64 && !g_ram64)
-            sim64_rel_before = mem_sim64_prepare_alloc(add, sl->eff_prio, sl->id, (u8)MEM_LIFE_MAP);
+            sim64_rel_before = mem_sim64_prepare_alloc(add, my_sc, sl->id, (u8)MEM_LIFE_MAP);
 #endif
         nb = mem_span_find(sl->chunk, end, 0u);
         if (nb && nb->size >= add && end + add <= mem_chunk_limit(sl->chunk)) {
@@ -1121,7 +1149,7 @@ static uint32_t mem_resize(mem_handle_t *h, uint32_t new_target_bytes)
                     mem_charge(add, 1u);
                 } else {
                     u32 async_n = 0u;
-                    if (mem_steal((u8)(1u << MEM_ZONE_GENERAL), add, sl->eff_prio, sl->id, 1u, 0u, &async_n)) {
+                    if (mem_steal((u8)(1u << MEM_ZONE_GENERAL), add, my_sc, sl->id, 1u, 0u, &async_n)) {
                         allow_refill = 1u;
                         nva = mem_span_alloc_or_refill((u8)MEM_ZONE_GENERAL, want, MEM_DEF_ALIGN, 0u, 0u, &allow_refill, &nc);
                         if (nva) {
@@ -1138,7 +1166,7 @@ static uint32_t mem_resize(mem_handle_t *h, uint32_t new_target_bytes)
                     return mem_fail(0, (u8)MEM_ST_REFUSED);
                 }
             }
-        } else if (mem_reclaim_for(mem_ch[sl->chunk].zone, add, sl->eff_prio, sl->id)) {
+        } else if (mem_reclaim_for(mem_ch[sl->chunk].zone, add, my_sc, sl->id)) {
             return (uint32_t)MEM_ST_BLOCKED;
         } else {
             return mem_fail(0, (u8)MEM_ST_REFUSED);
@@ -1195,47 +1223,6 @@ void mem_release(mem_handle_t *h)
     }
     memset(h, 0, sizeof *h);
     if (cb) cb(0, 0u, c);
-}
-
-#define MEM_MAX_TEMP_BUMPS 4u
-static struct {
-    mem_handle_t *h;
-    uint32_t      id;
-    uint8_t       prev_prio;
-    uint8_t       active;
-} mem_tb[MEM_MAX_TEMP_BUMPS];
-
-uint32_t mem_temp_bump(mem_handle_t *h, uint32_t owner_id, uint8_t boost_prio)
-{
-    u32 i, prev;
-    u8 bp;
-    int free_i = -1;
-    if (!h || !h->id || !owner_id) return 0u;
-    prev = mem_get_priority(h);
-    if (prev == 0u || prev == (u32)MEM_PRIO_FIXED) return 0u;
-    bp = boost_prio > (u8)MEM_PRIO_ELASTIC_MAX ? (u8)MEM_PRIO_ELASTIC_MAX : boost_prio;
-    for (i = 0u; i < MEM_MAX_TEMP_BUMPS; i++) {
-        if (mem_tb[i].active) {
-            if (mem_tb[i].id == h->id) return mem_set_priority(h, bp);
-        } else if (free_i < 0) free_i = (int)i;
-    }
-    if (free_i < 0 || !mem_set_priority(h, bp)) return 0u;
-    mem_tb[free_i].h = h;
-    mem_tb[free_i].id = h->id;
-    mem_tb[free_i].prev_prio = (u8)prev;
-    mem_tb[free_i].active = 1u;
-    return 1u;
-}
-
-static void mem_temp_bump_restore(void)
-{
-    u32 i;
-    for (i = 0u; i < MEM_MAX_TEMP_BUMPS; i++) {
-        if (!mem_tb[i].active) continue;
-        if (mem_tb[i].h && mem_tb[i].h->id == mem_tb[i].id)
-            (void)mem_set_priority(mem_tb[i].h, mem_tb[i].prev_prio);
-        mem_tb[i].h = 0; mem_tb[i].id = 0u; mem_tb[i].prev_prio = 0u; mem_tb[i].active = 0u;
-    }
 }
 
 static uint32_t mem_hwm_tick(mem_handle_t *h, uint32_t used_bytes, uint16_t decay_frames);
@@ -1367,7 +1354,7 @@ static void mem_chunk_trim_spill_idle(void)
  *   - Per-frame MEM_LIFE_FRAME transient allocs (occ_zb/occ_log/occ_cbuf) respect backoff so
  *     steady-state over-cap gameplay never thrashes mem_direct_reclaim() 180x/sec.
  * Returns post-reclaim retail-equivalent KiB before the new allocation is charged. */
-static u32 mem_sim64_prepare_alloc(u32 req_bytes, u8 caller_prio, u32 caller_id, u8 lifetime)
+static u32 mem_sim64_prepare_alloc(u32 req_bytes, u32 max_score, u32 caller_id, u8 lifetime)
 {
     u32 rel_kb;
     u32 req_kb = (req_bytes + 1023u) >> 10;
@@ -1385,7 +1372,7 @@ static u32 mem_sim64_prepare_alloc(u32 req_bytes, u8 caller_prio, u32 caller_id,
         u32 overflow_b = (rel_kb + req_kb - MEM_SIM64_CAP_KB) << 10;
         u32 async_n = 0u, rel_after;
         g_sim64_at_cap = 1u;
-        (void)mem_direct_reclaim(MEM_ZONE_MASK_ALL, overflow_b, caller_prio, caller_id, 1u, &async_n);
+        (void)mem_direct_reclaim(MEM_ZONE_MASK_ALL, overflow_b, max_score, caller_id, 1u, &async_n);
         rel_after = mem_sim64_cur_rel_kb();
         if (rel_after >= rel_kb && !async_n) mem_sim64_reclaim_cool = MEM_SIM64_BACKOFF_FR;
         rel_kb = rel_after;
@@ -1456,7 +1443,7 @@ void mem_sim64_fb_before_resize(u32 old_bytes)
 void mem_sim64_fb_before_alloc(u32 req_bytes)
 {
     if (!set_sim64 || g_ram64) return;
-    (void)mem_sim64_prepare_alloc(req_bytes, MEM_PRIO_ELASTIC_MAX, 0u, (u8)MEM_LIFE_PERM);
+    (void)mem_sim64_prepare_alloc(req_bytes, OXOS_MM_SCORE_UNLIM, 0u, (u8)MEM_LIFE_PERM);
 }
 
 void mem_sim64_fb_after_alloc(u32 got_bytes, u16 cid)
@@ -1499,7 +1486,7 @@ void mem_sim64_toggle_live(void)
             if (rel_kb >= MEM_SIM64_CAP_KB) {
                 u32 async_n = 0u, cap0 = mem_st_own.capacity_bytes, trim_pg, rel_after;
                 u32 deficit_b = rel_kb > MEM_SIM64_CAP_KB ? ((rel_kb - MEM_SIM64_CAP_KB) << 10) : (256u << 10);
-                (void)mem_direct_reclaim(MEM_ZONE_MASK_ALL, deficit_b, MEM_PRIO_ELASTIC_MAX, 0u, 1u, &async_n);
+                (void)mem_direct_reclaim(MEM_ZONE_MASK_ALL, deficit_b, OXOS_MM_SCORE_UNLIM, 0u, 1u, &async_n);
                 trim_pg = cap0 > mem_st_own.capacity_bytes ? ((cap0 - mem_st_own.capacity_bytes) >> 12) : 0u;
                 rel_after = mem_sim64_sample(tot_pg, avail_pg + trim_pg);
                 if (rel_after >= rel_kb && !async_n) mem_sim64_reclaim_cool = MEM_SIM64_BACKOFF_FR;
@@ -1510,6 +1497,7 @@ void mem_sim64_toggle_live(void)
 #endif
 
 /* #1380: Unconditional (RELEASE + PLAYTEST + DEV) mode-switch reclaim before fb_pool_resize MEM_KALLOC. */
+#if !defined(H7_MEMORY_HOSTTEST) || defined(H7_MEMORY_HOSTTEST_SIM64)
 void mem_fb_before_alloc(u32 req_bytes)
 {
 #if (defined(TELEM) || defined(PLAYTEST)) && !defined(H7_MEMORY_HOSTTEST)
@@ -1526,10 +1514,11 @@ void mem_fb_before_alloc(u32 req_bytes)
         if (mem_krnl_query(&tot_pg, &avail_pg) && avail_pg < need_pg) {
             u32 deficit_b = (need_pg - avail_pg) << 12;
             (void)mem_direct_reclaim(MEM_ZONE_MASK_ALL, deficit_b,
-                                     MEM_PRIO_ELASTIC_MAX, 0u, 1u, &async_n);
+                                     OXOS_MM_SCORE_UNLIM, 0u, 1u, &async_n);
         }
     }
 }
+#endif
 
 void mem_frame_tick(void)
 {
@@ -1539,7 +1528,24 @@ void mem_frame_tick(void)
 #if !defined(H7_MEMORY_HOSTTEST) || defined(H7_MEMORY_HOSTTEST_PF)
     g_mm_api->sync_pf_us(pf_us, (u32)PQ_LIVE);
 #endif
-    mem_temp_bump_restore();
+#if !defined(H7_MEMORY_HOSTTEST)
+    if (g_mm_api->set_gov_weights) {
+        u32 cu = pf_us[PQ_FRAME_CPU];
+        u32 gu = pf_mean[PQ_GPU_BUSY];
+        u32 cq = (cu << 8) >> 14; /* 16.38 ms -> 256 (1.0x Q8); pure shift, 0 div */
+        u32 gq = (gu << 8) >> 14;
+        if (cq < 64u) cq = 64u; else if (cq > 512u) cq = 512u;
+        if (gq < 64u) gq = 64u; else if (gq > 512u) gq = 512u;
+        g_mm_api->set_gov_weights((u16)cq, (u16)gq, (u8)(mem_pressure_active() ? 2u : 0u));
+    }
+#endif
+    if ((mem_frame_seq & 15u) == 0u) {
+        for (i = 0u; i < MEM_MAX_SLOTS; i++) {
+            if (!mem_sl[i].id) continue;
+            if (mem_el[i].misses) mem_el[i].misses >>= 1;
+            if (mem_sl[i].refault_guard) mem_sl[i].refault_guard--;
+        }
+    }
     mem_safe_tick();
 #if !defined(H7_MEMORY_HOSTTEST) || defined(H7_MEMORY_HOSTTEST_SIM64)
 #ifdef TELEM
@@ -1597,7 +1603,7 @@ void mem_frame_tick(void)
                 if ((g_sim64_at_cap || rel_kb >= MEM_SIM64_CAP_KB) && mem_sim64_reclaim_cool == 0u) {
                     u32 async_n = 0u, cap0 = mem_st_own.capacity_bytes, trim_pg, rel_after;
                     u32 deficit_b = (rel_kb > MEM_SIM64_CAP_KB) ? ((rel_kb - MEM_SIM64_CAP_KB) << 10) : (256u << 10);
-                    (void)mem_direct_reclaim(MEM_ZONE_MASK_ALL, deficit_b, MEM_PRIO_ELASTIC_MAX, 0u, 1u, &async_n);
+                    (void)mem_direct_reclaim(MEM_ZONE_MASK_ALL, deficit_b, OXOS_MM_SCORE_UNLIM, 0u, 1u, &async_n);
                     trim_pg = cap0 > mem_st_own.capacity_bytes ? ((cap0 - mem_st_own.capacity_bytes) >> 12) : 0u;
                     avail_pg += trim_pg;
                     rel_after = mem_sim64_sample(tot_pg, avail_pg);
@@ -1689,17 +1695,15 @@ static void mem_record_oom(u32 need_b, u32 max_b, u16 cid, u16 fl)
 #endif
 }
 
-uint32_t mem_elastic_bind(const mem_handle_t *h, uint16_t client_id, uint8_t pf_stage, uint8_t base_prio)
+uint32_t mem_elastic_bind(const mem_handle_t *h, uint16_t client_id, uint8_t pf_stage, uint8_t parent_feat)
 {
     struct mem_slot *sl;
     u32 idx;
-    u8 bp;
     if (!h || !h->id || !client_id) return 0u;
     sl = mem_slot_find(h->id);
     if (!sl || (sl->profile != (u8)MEM_PROFILE_STEPPED && sl->profile != (u8)MEM_PROFILE_CONTINUOUS)) return 0u;
-    bp = base_prio ? (base_prio > (u8)MEM_PRIO_ELASTIC_MAX ? (u8)MEM_PRIO_ELASTIC_MAX : base_prio) : (u8)MEM_PRIO_DEFAULT;
-    sl->base_prio = bp;
-    sl->eff_prio  = bp;
+    sl->parent_feat = parent_feat < (u8)MM_FEAT_COUNT ? parent_feat : (u8)MM_FEAT_NONE;
+    sl->refault_guard = 0u;
     idx = (u32)(sl - mem_sl);
     memset(&mem_el[idx], 0, sizeof mem_el[idx]);
     mem_el[idx].client_id = client_id;
@@ -1738,8 +1742,8 @@ uint32_t mem_elastic_snapshot(mem_elastic_stat_t *out, uint32_t cap)
         out[n].degraded_frames = mem_el[i].deg_fr;
         out[n].oom_count       = mem_el[i].ooms;
         out[n].pf_stage        = mem_el[i].pf_stage;
-        out[n].base_prio       = mem_sl[i].base_prio;
-        out[n].eff_prio        = mem_sl[i].eff_prio;
+        out[n].parent_feat     = mem_sl[i].parent_feat;
+        out[n].refault_guard   = mem_sl[i].refault_guard;
         out[n].flags           = (uint8_t)(((mem_sl[i].flags & MEM_FL_Z_LRU) ? MEM_ELAST_FL_Z_LRU : 0u)
                                | ((mem_sl[i].flags & MEM_FL_SHRINK) ? MEM_ELAST_FL_SHRINK : 0u)
                                | ((mem_sl[i].size < mem_sl[i].max_b && mem_el[i].deg_fr) ? MEM_ELAST_FL_DEGRADED : 0u));
@@ -1761,7 +1765,9 @@ uint32_t mem_bind_client(mem_handle_t *h, const mem_client_desc_t *d)
     sl = mem_slot_find(h->id);
     if (sl) {
         if (sl->profile == (u8)MEM_PROFILE_STEPPED || sl->profile == (u8)MEM_PROFILE_CONTINUOUS) {
-            (void)mem_elastic_bind(h, d->client_id, d->pf_stage, d->base_prio);
+            (void)mem_elastic_bind(h, d->client_id, d->pf_stage, d->parent_feat);
+        } else {
+            sl->parent_feat = d->parent_feat < (u8)MM_FEAT_COUNT ? d->parent_feat : (u8)MM_FEAT_NONE;
         }
         el = &mem_el[sl - mem_sl];
         el->hptr = h; el->on_rebind = d->on_rebind; el->ctx = d->ctx;
@@ -1818,18 +1824,23 @@ void *mem_need(mem_handle_t *h, uint32_t need_elems)
 void mem_miss(mem_handle_t *h)
 {
     struct mem_slot *sl = (h && h->id) ? mem_slot_find(h->id) : 0;
-    if (sl && mem_el[sl - mem_sl].misses < 0xFFFFu) mem_el[sl - mem_sl].misses++;
+    if (!sl) return;
+    {
+        struct mem_elast_ent *el = &mem_el[sl - mem_sl];
+        if (el->misses < 0xFFFFu) el->misses++;
+        if (el->last_shrink_epoch && (mem_reclaim_epoch - el->last_shrink_epoch) <= 4u && sl->refault_guard < 16u)
+            sl->refault_guard = (u8)(sl->refault_guard + 2u);
+    }
 }
 
-uint32_t mem_step_grow(mem_handle_t *h, uint32_t delta_bytes, uint32_t owner_id, uint8_t bump_prio)
+uint32_t mem_step_grow(mem_handle_t *h, uint32_t delta_bytes, uint32_t owner_id)
 {
     struct mem_slot *sl = (h && h->id) ? mem_slot_find(h->id) : 0;
     struct mem_elast_ent *el;
     u32 st;
+    (void)owner_id;
     if (!sl) return (u32)MEM_ST_REFUSED;
     st = mem_resize(h, h->granted_bytes + delta_bytes);
-    if (st == (u32)MEM_ST_REFUSED && bump_prio && mem_temp_bump(h, owner_id, bump_prio))
-        st = mem_resize(h, h->granted_bytes + delta_bytes);
     el = &mem_el[sl - mem_sl];
     if (st == (u32)MEM_ST_GRANTED && el->on_rebind)
         el->on_rebind((void *)(uintptr_t)h->base_addr, h->granted_bytes, el->ctx);
@@ -2121,9 +2132,12 @@ static void mem_drill_run(void)
     c.req.min_bytes = 4096u; c.req.target_bytes = 4096u; c.req.max_bytes = 4096u;
     c.profile = (u8)MEM_PROFILE_FIXED; c.zone = (u8)MEM_ZONE_LOW_DMA;
     if (mem_acquire(&c, &hl) == (u32)MEM_ST_GRANTED && hl.base_addr) ok++; else { bad++; last = 12u; }
-    /* 7. Priority set/get + FIXED immunity + report-slot pool bounds (#1206 Slice 2) */
-    if (mem_get_priority(&hf) == MEM_PRIO_FIXED && !mem_set_priority(&hf, 50u)) ok++; else { bad++; last = 13u; }
-    if (mem_set_priority(&hs, 180u) && mem_get_priority(&hs) == 180u) ok++; else { bad++; last = 14u; }
+    /* 7. Zero static priorities in req.flags + report-slot pool bounds (#1380/#1206) */
+    {
+        mem_contract_t cbad = c;
+        cbad.req.flags = 80u; /* low-byte static priority bits must be rejected fail-closed */
+        if (mem_acquire(&cbad, &hbad) == (u32)MEM_ST_REFUSED) ok += 2u; else { bad++; last = 13u; }
+    }
     {
         u16 r0 = mem_report_alloc(0xD1u), r1 = mem_report_alloc(0xD1u);
         if (r0 >= MEM_REPORT_BASE && r0 < MEM_REPORT_BASE + MEM_REPORT_COUNT &&
@@ -2136,20 +2150,20 @@ static void mem_drill_run(void)
     /* 8. Z_LRU disk-backing policy: fail-closed on FIXED, accepted on elastic (#1206) */
     {
         mem_handle_t hz;
-        c.req.flags = MEM_FLAG_BACK_Z_LRU | 80u;
+        c.req.flags = MEM_FLAG_BACK_Z_LRU;
         if (mem_acquire(&c, &hbad) == (u32)MEM_ST_REFUSED) {
             c.req.min_bytes = 4096u; c.req.target_bytes = 8192u; c.req.max_bytes = 16384u;
             c.step_bytes = 4096u; c.profile = (u8)MEM_PROFILE_STEPPED; c.zone = (u8)MEM_ZONE_GENERAL;
             if (mem_acquire(&c, &hz) == (u32)MEM_ST_GRANTED &&
                 mem_is_disk_backed(&hz) == 1u && mem_is_disk_backed(&hs) == 0u) ok++;
             else { bad++; last = 16u; }
-            /* 9. #1243 closed-loop elastic bind/ensure/hwm/arbiter/unbind/map_end drill (zero-leak) */
+            /* 9. #1243/#1380 closed-loop elastic bind/ensure/hwm/keep_score/unbind drill (zero-leak) */
             {
                 mem_elastic_stat_t snap[4];
                 mem_handle_t hinv = {0};
-                u32 b_ok = mem_elastic_bind(&hz, 0xD2u, 1u, 120u) &
-                           mem_elastic_bind(&hs, 0xD1u, 2u, 100u) &
-                           mem_elastic_bind(&hc, 0xD3u, 1u, 90u);
+                u32 b_ok = mem_elastic_bind(&hz, 0xD2u, 1u, (u8)MM_FEAT_CULLER) &
+                           mem_elastic_bind(&hs, 0xD1u, 2u, (u8)MM_FEAT_GEAA) &
+                           mem_elastic_bind(&hc, 0xD3u, 1u, (u8)MM_FEAT_TICK);
                 u32 sn = mem_elastic_snapshot(snap, 4u);
                 u32 e1 = mem_ensure(&hz, 8192u);
                 u32 e2 = mem_ensure(&hz, 12288u);
@@ -2184,15 +2198,15 @@ static void mem_drill_run(void)
         struct mem_slot *slu;
         c.req.min_bytes = 4096u; c.req.target_bytes = 4096u; c.req.max_bytes = 4096u;
         c.step_bytes = 0u; c.profile = (u8)MEM_PROFILE_FIXED; c.zone = (u8)MEM_ZONE_GENERAL;
-        c.req.flags = (u16)(MEM_PRIO_DEFAULT | MEM_FLAG_USAGE_FLOOR);
+        c.req.flags = (u16)MEM_FLAG_USAGE_FLOOR;
         r1 = (mem_acquire(&c, &hbad) == (u32)MEM_ST_REFUSED);
         c.req.max_bytes = 32768u; c.profile = (u8)MEM_PROFILE_CONTINUOUS;
         r2 = (mem_acquire(&c, &hu) == (u32)MEM_ST_GRANTED);
-        (void)mem_elastic_bind(&hu, 0xD4u, 0u, 80u);
+        (void)mem_elastic_bind(&hu, 0xD4u, 1u, (u8)MM_FEAT_CULLER);
         (void)mem_ensure(&hu, 16000u);
         slu = mem_slot_find(hu.id);
         if (slu) slu->dwell_until = mem_frame_seq;
-        (void)mem_reclaim_for((u8)MEM_ZONE_GENERAL, 4096u, 200u, 0u);
+        (void)mem_reclaim_for((u8)MEM_ZONE_GENERAL, 4096u, OXOS_MM_SCORE_UNLIM, 0u);
         if (mem_pending_shrink(&hu)) (void)mem_ack_shrink(&hu, (u16)MEM_REPORT_NONE);
         if (slu) slu->dwell_until = mem_frame_seq;
         for (k = 0u; k < 4u; k++) (void)mem_hwm_tick(&hu, 6000u, 2u);
@@ -2218,17 +2232,17 @@ static void mem_drill_run(void)
         memset(&d_ioc, 0, sizeof d_ioc);
         d_ioc.contract.req.owner_id = 0xD5u; d_ioc.contract.req.align = 64u;
         d_ioc.contract.req.min_bytes = 4096u; d_ioc.contract.req.target_bytes = 4096u; d_ioc.contract.req.max_bytes = 32768u;
-        d_ioc.contract.req.flags = 80u; d_ioc.contract.req.lifetime = (u8)MEM_LIFE_MAP;
+        d_ioc.contract.req.flags = 0u; d_ioc.contract.req.lifetime = (u8)MEM_LIFE_MAP;
         d_ioc.contract.req.mem_class = (u8)MEM_CLASS_CPU; d_ioc.contract.req.oom_policy = (u8)MEM_OOM_DEGRADE;
         d_ioc.contract.profile = (u8)MEM_PROFILE_CONTINUOUS; d_ioc.contract.zone = (u8)MEM_ZONE_GENERAL;
         d_ioc.fixed_hdr_bytes = 256u; d_ioc.elem_bytes = 64u; d_ioc.grow_quantum = 4096u;
-        d_ioc.on_rebind = drill_ioc_cb; d_ioc.ctx = &cb_cnt; d_ioc.client_id = 0xD5u; d_ioc.pf_stage = 1u; d_ioc.base_prio = 80u;
+        d_ioc.on_rebind = drill_ioc_cb; d_ioc.ctx = &cb_cnt; d_ioc.client_id = 0xD5u; d_ioc.pf_stage = 1u; d_ioc.parent_feat = (u8)MM_FEAT_CULLER;
         if (mem_bind_client(&h_im, &d_ioc) <= (u32)MEM_ST_DEGRADED) {
             (void)mem_need(&h_im, 200u);
             mem_miss(&h_im);
-            (void)mem_step_grow(&h_im, 4096u, 0xD5u, 0u);
+            (void)mem_step_grow(&h_im, 4096u, 0xD5u);
             mem_inj_mode = 5u;
-            (void)mem_step_grow(&h_im, 4096u, 0xD5u, 140u);
+            (void)mem_step_grow(&h_im, 4096u, 0xD5u);
             mem_inj_mode = 0u;
             slim = mem_slot_find(h_im.id);
             if (slim) { slim->dwell_until = mem_frame_seq; if (!(slim->flags & MEM_FL_SHRINK)) mem_shrink_pend++; slim->flags |= MEM_FL_SHRINK; slim->want_size = 4096u; }
@@ -2257,7 +2271,7 @@ static void mem_drill_run(void)
             (void)mem_need_v2(0u, 0u);
             (void)g_mm_api->tlsf_alloc(0u);
             g_mm_api->tlsf_free(0);
-            (void)mem_shrink_sync_v2(0u, MEM_PRIO_ELASTIC_MAX);
+            (void)mem_shrink_sync_v2(0u, OXOS_MM_SCORE_UNLIM);
             (void)g_mm_api->inflate_free_pages();
             (void)g_mm_api->register_backend(0);
             (void)mem_disk_store_v2(0u, 0u, &vc, 4u);

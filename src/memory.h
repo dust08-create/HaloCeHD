@@ -24,13 +24,9 @@ typedef enum mem_zone_e {
     MEM_ZONE_LOW_DMA = 1  /* write-combined < 0x03FFB000 */
 } mem_zone_t;
 
-/* Hybrid priority floors (0..254 elastic, 255 unstealable FIXED) & report-slot pool (#1206 Slice 2). */
-#define MEM_PRIO_FIXED         255u
-#define MEM_PRIO_ARENA         200u
-#define MEM_PRIO_DEFAULT       120u
-#define MEM_PRIO_ELASTIC_MAX   254u
+/* Elastic flags & report-slot pool (#1206 Slice 2; #1380: ZERO static priorities —
+ * req.flags bits 0..7 are reserved 0 and compile/runtime rejected if non-zero). */
 #define MEM_STEAL_DWELL_FRAMES 90u
-#define MEM_FLAG_PRIO_MASK     0xFFu  /* req.flags bits 0..7: base elastic priority (0=default) */
 #define MEM_FLAG_BACK_Z_LRU    0x100u /* req.flags bit 8: Z: LRU disk-backed elastic cache */
 #define MEM_FLAG_LOW_64M       0x200u /* req.flags bit 9: FIXED cached GENERAL < 64 MiB (NV2A DMA_ZETA) */
 #define MEM_FLAG_USAGE_FLOOR   0x400u /* req.flags bit 10: CONTINUOUS reclaim floor = live used_bytes (#1344) */
@@ -52,9 +48,6 @@ _Static_assert(sizeof(mem_contract_t) == 36, "mem_contract_t layout");
 
 uint32_t           mem_acquire(const mem_contract_t *c, mem_handle_t *out);
 void               mem_release(mem_handle_t *h);
-uint32_t           mem_set_priority(const mem_handle_t *h, uint8_t prio);
-uint32_t           mem_get_priority(const mem_handle_t *h);
-uint32_t           mem_temp_bump(mem_handle_t *h, uint32_t owner_id, uint8_t boost_prio);
 uint32_t           mem_is_disk_backed(const mem_handle_t *h);
 uint32_t           mem_pending_shrink(const mem_handle_t *h);
 uint32_t           mem_ack_shrink(mem_handle_t *h, uint16_t retire_slot);
@@ -87,8 +80,8 @@ typedef struct mem_elastic_stat_s {
     uint16_t degraded_frames;
     uint16_t oom_count;
     uint8_t  pf_stage;
-    uint8_t  base_prio;
-    uint8_t  eff_prio;
+    uint8_t  parent_feat;   /* oxos_mm_parent_feat_t (owner-rated vis/play only) */
+    uint8_t  refault_guard; /* live PSI refault protection */
     uint8_t  flags;
     uint16_t miss_count; /* #1360: saturating mem_miss() feedback */
 } mem_elastic_stat_t;
@@ -104,18 +97,20 @@ typedef struct mem_oom_fault_s {
 _Static_assert(sizeof(mem_oom_fault_t) == 16, "mem_oom_fault_t layout");
 
 #define MEM_CONTRACT_STATIC_CHECK(prof, life, minb, tgtb, maxb, stpb, flg) \
-    _Static_assert(((maxb) > 0u) && ((minb) <= (tgtb)) && ((tgtb) <= (maxb)) && \
+    _Static_assert((((flg) & 0xFFu) == 0u) && \
+        ((maxb) > 0u) && ((minb) <= (tgtb)) && ((tgtb) <= (maxb)) && \
         ((prof) != MEM_PROFILE_FIXED || ((minb) == (maxb) && (stpb) == 0u && !((flg) & MEM_FLAG_BACK_Z_LRU))) && \
         ((prof) != MEM_PROFILE_STEPPED || ((stpb) > 0u && (maxb) > (minb))) && \
         ((prof) != MEM_PROFILE_CONTINUOUS || ((stpb) == 0u && (maxb) > (minb))) && \
         ((prof) != MEM_PROFILE_ARENA || ((life) == MEM_LIFE_FRAME && (stpb) == 0u && !((flg) & MEM_FLAG_BACK_Z_LRU))), \
-        "mem_contract profile invariant")
+        "mem_contract profile invariant (zero static priority bits in req.flags)")
 
-#define MEM_CLIENT_CHECK(prof, life, minb, tgtb, maxb, stpb, flg, hdrb, pfs) \
+#define MEM_CLIENT_CHECK(prof, life, minb, tgtb, maxb, stpb, flg, hdrb, pfs, feat) \
     MEM_CONTRACT_STATIC_CHECK(prof, life, minb, tgtb, maxb, stpb, flg); \
     _Static_assert((((hdrb) & 3u) == 0u) && \
-        (((prof) != MEM_PROFILE_STEPPED && (prof) != MEM_PROFILE_CONTINUOUS) || ((pfs) != 0u)), \
-        "mem_client_desc invariant: 4B-aligned hdr & non-zero pf_stage for elastic")
+        (((prof) != MEM_PROFILE_STEPPED && (prof) != MEM_PROFILE_CONTINUOUS) || \
+         (((pfs) != 0u) && ((feat) > MM_FEAT_NONE) && ((feat) < MM_FEAT_COUNT))), \
+        "mem_client_desc invariant: 4B-aligned hdr, live pf_stage & valid MM_FEAT_* for elastic")
 
 /* #1360 IoC client surface (2-3 calls: mem_bind_client / mem_need / optional mem_miss). */
 typedef void (*mem_rebind_fn)(void *base, uint32_t granted_bytes, void *ctx);
@@ -131,15 +126,15 @@ typedef struct mem_client_desc_s {
     uint16_t       client_id;
     uint8_t        pf_stage;
     uint8_t        domain;
-    uint8_t        base_prio;
+    uint8_t        parent_feat; /* oxos_mm_parent_feat_t (zero static priority) */
     uint8_t        reserved[3];
 } mem_client_desc_t;
 
 uint32_t               mem_bind_client(mem_handle_t *h, const mem_client_desc_t *desc);
 void                  *mem_need(mem_handle_t *h, uint32_t need_elems);
 void                   mem_miss(mem_handle_t *h);
-uint32_t               mem_step_grow(mem_handle_t *h, uint32_t delta_bytes, uint32_t owner_id, uint8_t bump_prio);
-uint32_t               mem_elastic_bind(const mem_handle_t *h, uint16_t client_id, uint8_t pf_stage, uint8_t base_prio);
+uint32_t               mem_step_grow(mem_handle_t *h, uint32_t delta_bytes, uint32_t owner_id);
+uint32_t               mem_elastic_bind(const mem_handle_t *h, uint16_t client_id, uint8_t pf_stage, uint8_t parent_feat);
 uint32_t               mem_elastic_unbind(const mem_handle_t *h);
 uint32_t               mem_elastic_snapshot(mem_elastic_stat_t *out, uint32_t cap);
 uint32_t               mem_ensure(mem_handle_t *h, uint32_t need_bytes);
@@ -167,7 +162,7 @@ const oxos_mm_v2_api_t *mem_v2_api_get(void);
 uint32_t mem_bind_client_v2(uint32_t *h, const oxos_mm_contract_t *c, uint32_t init_b);
 void     mem_unbind_client_v2(uint32_t h);
 uint32_t mem_need_v2(uint32_t h, uint32_t live_b);
-uint32_t mem_shrink_sync_v2(uint32_t need_b, uint8_t max_prio);
+uint32_t mem_shrink_sync_v2(uint32_t need_b, uint32_t max_score);
 int      mem_disk_store_v2(uint32_t h, uint32_t key, const void *buf, uint32_t len);
 uint32_t mem_disk_fetch_v2(uint32_t h, uint32_t key, void *dst, uint32_t cap);
 uint32_t mem_unaccounted_v2(void);

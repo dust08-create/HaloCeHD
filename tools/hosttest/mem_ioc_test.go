@@ -34,7 +34,7 @@ static void test_rebind(void *base, uint32_t granted, void *ctx)
 }
 
 MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 4096u, 4096u, 32768u, 0u,
-                 MEM_PRIO_DEFAULT | MEM_FLAG_USAGE_FLOOR, 1024u, 7u);
+                 MEM_FLAG_USAGE_FLOOR, 1024u, 7u, MM_FEAT_CULLER);
 
 int main(void)
 {
@@ -51,7 +51,7 @@ int main(void)
     d.contract.req.min_bytes = 4096u;
     d.contract.req.target_bytes = 4096u;
     d.contract.req.max_bytes = 32768u;
-    d.contract.req.flags = (u16)(MEM_PRIO_DEFAULT | MEM_FLAG_USAGE_FLOOR);
+    d.contract.req.flags = (u16)MEM_FLAG_USAGE_FLOOR;
     d.contract.req.lifetime = (u8)MEM_LIFE_MAP;
     d.contract.req.mem_class = (u8)MEM_CLASS_CPU;
     d.contract.req.oom_policy = (u8)MEM_OOM_DEGRADE;
@@ -63,7 +63,7 @@ int main(void)
     d.on_rebind = test_rebind;
     d.client_id = 0xC199u;
     d.pf_stage = 7u;
-    d.base_prio = (u8)MEM_PRIO_DEFAULT;
+    d.parent_feat = (u8)MM_FEAT_CULLER;
 
     /* 1. Bind at floor (4 KB) */
     eq("bind_ok", mem_bind_client(&h, &d), MEM_ST_GRANTED);
@@ -103,7 +103,7 @@ int main(void)
     eq("map_end_hid0", h.id, 0u);
 
     /* 6. MEM_FLAG_FENCE_DEFER prevents synchronous decay in mem_frame_tick() */
-    d.contract.req.flags = (u16)(MEM_PRIO_DEFAULT | MEM_FLAG_FENCE_DEFER);
+    d.contract.req.flags = (u16)MEM_FLAG_FENCE_DEFER;
     d.contract.req.target_bytes = 16384u;
     cb_calls = 0u;
     eq("fd_bind", mem_bind_client(&h, &d), MEM_ST_GRANTED);

@@ -167,7 +167,7 @@ int main(void) {
 
     /* 6. Live Ring-0 instrumentation check (reclaim_sync + WKdm-P3 zram store/load) */
     uint32_t r0 = api->kern_prof->reclaim_cnt;
-    (void)api->reclaim_sync(4096u, OXOS_MM_PRIO_DYNRES);
+    (void)api->reclaim_sync(4096u, OXOS_MM_SCORE_UNLIM);
     assert(api->kern_prof->reclaim_cnt == r0 + 1u);
 
     oxos_zram_ctx_t *z = (oxos_zram_ctx_t *)calloc(1u, sizeof(*z));

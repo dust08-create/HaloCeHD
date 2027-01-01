@@ -497,7 +497,7 @@ static const mem_contract_t k_ui_scratch_c = {
         .min_bytes    = UI_SCRATCH,
         .target_bytes = UI_SCRATCH,
         .max_bytes    = UI_SCRATCH,
-        .flags        = 255u,
+        .flags        = 0u,
         .lifetime     = (uint8_t)MEM_LIFE_PERM,
         .mem_class    = (uint8_t)MEM_CLASS_CPU,
         .oom_policy   = (uint8_t)MEM_OOM_REFUSE,
@@ -508,7 +508,7 @@ static const mem_contract_t k_ui_scratch_c = {
     .zone       = (uint8_t)MEM_ZONE_GENERAL,
     .reserved   = 0u,
 };
-MEM_CONTRACT_STATIC_CHECK(MEM_PROFILE_FIXED, MEM_LIFE_PERM, UI_SCRATCH, UI_SCRATCH, UI_SCRATCH, 0u, 255u);
+MEM_CONTRACT_STATIC_CHECK(MEM_PROFILE_FIXED, MEM_LIFE_PERM, UI_SCRATCH, UI_SCRATCH, UI_SCRATCH, 0u, 0u);
 
 static void ui_scratch_release(void)
 {

@@ -99,7 +99,7 @@ static mem_handle_t tick_h_tbl;                   /* #1380 Wave B1: MEM_LIFE_MAP
 static void *tick_tbl_base;
 
 MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 0u, TICK_NMX_BYTES, TICK_NMX_BYTES,
-                 0u, MEM_PRIO_DEFAULT, 0u, PQ_TICK);
+                 0u, 0u, 0u, PQ_TICK, MM_FEAT_TICK);
 
 static void tick_tables_rebind(void *base, uint32_t granted, void *ctx)
 {
@@ -135,12 +135,12 @@ static int tick_tables_ensure(void)
     if (!tick_h_tbl.id) {
         static const mem_client_desc_t d = {
             .contract = { .req = { 0xC119u, 64u, 0u, TICK_NMX_BYTES, TICK_NMX_BYTES,
-                (u16)MEM_PRIO_DEFAULT, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU,
+                0u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU,
                 (u8)MEM_OOM_DEGRADE, 0u }, .step_bytes = 0u,
                 .profile = (u8)MEM_PROFILE_CONTINUOUS, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0u },
             .fixed_hdr_bytes = 0u, .elem_bytes = 4096u, .grow_quantum = 4096u,
             .disk_max_bytes = 0u, .on_rebind = tick_tables_rebind, .ctx = 0,
-            .client_id = 0xC119u, .pf_stage = PQ_TICK, .domain = MEM_DOM_CPU_CACHE, .base_prio = MEM_PRIO_DEFAULT
+            .client_id = 0xC119u, .pf_stage = PQ_TICK, .domain = MEM_DOM_CPU_CACHE, .parent_feat = (u8)MM_FEAT_TICK
         };
         if (mem_pressure_active()) return 0;        /* #1380 zero-veto: the exact-skip tables are a pure optimisation; none while RAM is tight */
         if (mem_bind_client(&tick_h_tbl, &d) > (u32)MEM_ST_DEGRADED) return 0;

@@ -185,31 +185,28 @@ static void mm_tlsf_free(void *ptr)
 }
 
 /* #1380/#1490 parent-feature importance: ONE shared (vis, play) rating per parent feature, 0..10.
- * #1380 UCP owner-rated parent-feature (vis, play) impact table (0..10, row order == oxos_mm_parent_feat_t).
- * No performance constant lives here: the cost term of mm_keep_score() is the LIVE profiler cost (pf_cost_us) only. */
-static const struct { uint8_t vis, play; } mm_feat_imp[MM_FEAT_COUNT] = {
-    /* MM_FEAT_NONE   */ {  0u,  0u },
-    /* MM_FEAT_GEAA   */ {  8u,  0u },   /* owner-rated: visual AA quality only, 0 gameplay */
-    /* MM_FEAT_CULLER */ {  0u,  0u },   /* owner-rated: pure profiler-driven perf optimization */
-    /* MM_FEAT_INTERP */ {  4u,  2u },   /* owner-rated: 60 Hz smoothing & mild feel on >184 objs */
-    /* MM_FEAT_UI     */ { 10u, 10u },   /* owner-rated: 0 B in gameplay; protect Main Menu UI */
-    /* MM_FEAT_TICK   */ {  0u,  0u },   /* owner-rated: pure profiler-driven exact-skip optimization */
-    /* MM_FEAT_FB     */ { 10u, 10u }    /* owner-rated: static within mode; absolute last resort */
-};
+ * Zero static priorities and zero static performance constants: cost comes strictly from live profiler (pf_cost_us). */
+static const struct { uint8_t vis, play; } mm_feat_imp[MM_FEAT_COUNT] = OXOS_MM_FEAT_IMP_INIT;
+
+static uint32_t mm_keep_score_raw(uint8_t parent_feat, uint32_t pf_cost_us, uint16_t miss_cnt,
+                                  uint8_t refault_guard, uint32_t reclaimable_b)
+{
+    uint32_t bn = g_bn_cpu_q8 > g_bn_gpu_q8 ? g_bn_cpu_q8 : g_bn_gpu_q8;
+    if (!bn) bn = 256u; /* 1.0x Q8 neutral scale before live frame bottleneck weights arrive */
+    /* UCP (#1380): marginal utility per reclaimable KiB (lowest = evicted first); one 32-bit divl, no __udivdi3. */
+    uint32_t delta_kb = reclaimable_b >= 1024u ? ((reclaimable_b + 1023u) >> 10) : 1u;
+    uint32_t pf = parent_feat < MM_FEAT_COUNT ? parent_feat : (uint32_t)MM_FEAT_NONE;
+    uint32_t num = (bn * pf_cost_us)
+                 + (((uint32_t)mm_feat_imp[pf].vis + (uint32_t)mm_feat_imp[pf].play) << 10)
+                 + ((uint32_t)miss_cnt << 8)
+                 + ((uint32_t)refault_guard << 11);
+    return num / delta_kb;
+}
 
 static uint32_t mm_keep_score(const mm_slot_t *s)
 {
-    uint32_t bn = g_bn_cpu_q8 > g_bn_gpu_q8 ? g_bn_cpu_q8 : g_bn_gpu_q8;
-    /* UCP (#1380): marginal utility per reclaimable KiB (lowest = evicted first); one 32-bit divl, no __udivdi3. */
     uint32_t delta_b = s->granted_b > s->c.floor_b ? (s->granted_b - s->c.floor_b) : 4096u;
-    uint32_t delta_kb = (delta_b + 1023u) >> 10;
-    uint32_t pf = s->c.parent_feat < MM_FEAT_COUNT ? s->c.parent_feat : (uint32_t)MM_FEAT_NONE;
-    /* cost = live profiler us (pf_us[pf_stage] via oxos_mm_v2_sync_pf_us); 0 until measured, never a static fallback. */
-    uint32_t num = (bn * s->pf_cost_us)
-                 + (((uint32_t)mm_feat_imp[pf].vis + (uint32_t)mm_feat_imp[pf].play) << 10)
-                 + ((uint32_t)s->miss_cnt << 8)
-                 + ((uint32_t)s->refault_guard << 11);
-    return num / delta_kb;
+    return mm_keep_score_raw(s->c.parent_feat, s->pf_cost_us, s->miss_cnt, s->refault_guard, delta_b);
 }
 void oxos_mm_v2_sync_pf_us(const uint32_t *pf_us_tbl, uint32_t pf_n)
 {
@@ -221,30 +218,25 @@ void oxos_mm_v2_sync_pf_us(const uint32_t *pf_us_tbl, uint32_t pf_n)
     }
 }
 
-static uint32_t mm_reclaim_sync(uint32_t need_b, uint8_t max_prio)
+static uint32_t mm_reclaim_sync(uint32_t need_b, uint32_t max_score)
 {
     uint32_t kp_t0 = oxos_mm_rdtsc32();
     uint32_t freed = 0u;
-    if (max_prio >= OXOS_MM_PRIO_PINNED) max_prio = OXOS_MM_PRIO_DYNRES;
     g_reclaim_epoch++;
     while (freed < need_b) {
         int best = -1;
         uint32_t best_sc = 0xFFFFFFFFu;
         uint8_t best_is_z = 0u;
-        for (int pass = 0; pass < 2 && best < 0; pass++) {
-            uint8_t lim = (pass == 0)
-                ? (max_prio < OXOS_MM_PRIO_DYNRES ? max_prio : (uint8_t)(OXOS_MM_PRIO_DYNRES - 1u))
-                : max_prio;
-            for (int i = 0; i < (int)OXOS_MM_MAX_CLIENTS; i++) {
-                mm_slot_t *s = &g_slots[i];
-                if (!s->active || s->c.base_prio > lim || s->granted_b <= s->c.floor_b) continue;
-                uint32_t sc = mm_keep_score(s);
-                uint8_t is_z = (s->c.cls == (uint8_t)MM_CLS_Z_LRU) ? 1u : 0u;
-                if (sc < best_sc || (sc == best_sc && is_z > best_is_z)) {
-                    best_sc = sc;
-                    best_is_z = is_z;
-                    best = i;
-                }
+        for (int i = 0; i < (int)OXOS_MM_MAX_CLIENTS; i++) {
+            mm_slot_t *s = &g_slots[i];
+            if (!s->active || s->granted_b <= s->c.floor_b) continue;
+            uint32_t sc = mm_keep_score(s);
+            if (max_score != OXOS_MM_SCORE_UNLIM && sc >= max_score) continue;
+            uint8_t is_z = (s->c.cls == (uint8_t)MM_CLS_Z_LRU) ? 1u : 0u;
+            if (best < 0 || sc < best_sc || (sc == best_sc && is_z > best_is_z)) {
+                best_sc = sc;
+                best_is_z = is_z;
+                best = i;
             }
         }
         if (best < 0) break;
@@ -319,7 +311,7 @@ static uint32_t mm_bind(uint32_t *h_out, const oxos_mm_contract_t *c, uint32_t i
     for (uint32_t i = 0u; i < OXOS_MM_MAX_CLIENTS; i++) {
         if (!g_slots[i].active) {
             if (init_b > g_free_b) {
-                mm_reclaim_sync(init_b - g_free_b, OXOS_MM_PRIO_DYNRES);
+                mm_reclaim_sync(init_b - g_free_b, OXOS_MM_SCORE_UNLIM);
             }
             if (init_b > g_free_b) return 0u;
             g_slots[i].c = *c;
@@ -364,8 +356,9 @@ static uint32_t mm_need(uint32_t h, uint32_t live_b)
     s->live_need_b = target;
     if (target > s->granted_b) {
         uint32_t need_more = target - s->granted_b;
-        if (need_more > g_free_b && s->c.base_prio > 0u) {
-            mm_reclaim_sync(need_more - g_free_b, (uint8_t)(s->c.base_prio - 1u));
+        if (need_more > g_free_b) {
+            uint32_t my_sc = mm_keep_score(s);
+            if (my_sc > 0u) mm_reclaim_sync(need_more - g_free_b, my_sc);
         }
         uint32_t add = need_more <= g_free_b ? need_more : g_free_b;
         if (s->c.step_b) add = (add / s->c.step_b) * s->c.step_b;
@@ -474,7 +467,8 @@ static const oxos_mm_v2_api_t g_ops = {
     mm_ledger,
     mm_zram_stats,
     &g_oxos_kern_prof,
-    oxos_mm_v2_sync_pf_us
+    oxos_mm_v2_sync_pf_us,
+    mm_keep_score_raw
 };
 
 void oxos_mm_v2_attach_disk(oxos_mm_disk_w_cb wf, oxos_mm_disk_r_cb rf, void *ctx)

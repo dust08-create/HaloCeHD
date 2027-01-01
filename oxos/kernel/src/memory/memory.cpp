@@ -45,7 +45,7 @@ XBAPI PVOID NTAPI MmAllocateContiguousMemoryEx(ULONG NumberOfBytes, ULONG Lowest
         ok = AllocateContiguousPages(pages, lowPfn, highPfn, alignPages, pteBits, &first);
     if (!ok) {
         const oxos_mm_v2_api_t *mm = oxos_mm_v2_ops();
-        if (!mm->reclaim_sync(NumberOfBytes, OXOS_MM_PRIO_DYNRES) ||
+        if (!mm->reclaim_sync(NumberOfBytes, OXOS_MM_SCORE_UNLIM) ||
             !AllocateContiguousPages(pages, lowPfn, highPfn, alignPages, pteBits, &first)) {
 #if H720_PROBE1 && H720_WATCHDOG
             diagnostics::WdNoteOom((ULONG)__builtin_return_address(0), NumberOfBytes);

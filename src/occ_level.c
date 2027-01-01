@@ -98,8 +98,8 @@ static void occ_level_apply_aux(void)
         for (i = 0; i < n; i++) { occ_rbc[i].ch = 0; occ_rbc[i].tv4 = 0; }
     }
 }
-MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 92u << 10, 152u << 10, 152u << 10, 0u, 140u, 0u, PQ_CULL_RBC_MISS);
-MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 96u << 10, 384u << 10, 512u << 10, 0u, MEM_FLAG_BACK_Z_LRU | 110u, 0u, PQ_CULL_RBC_MISS);
+MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 92u << 10, 152u << 10, 152u << 10, 0u, 0u, 0u, PQ_CULL_RBC_MISS, MM_FEAT_CULLER);
+MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 96u << 10, 384u << 10, 512u << 10, 0u, MEM_FLAG_BACK_Z_LRU, 0u, PQ_CULL_RBC_MISS, MM_FEAT_CULLER);
 
 static void occ_rbc_rebind(void *base, uint32_t granted, void *ctx)
 {
@@ -129,12 +129,12 @@ static void occ_level_mem_init(void)
     if (!occ_rbc) {
         static const mem_client_desc_t d = {
             .contract = {
-                .req = { 0xC105u, 64u, 92u << 10, 152u << 10, 152u << 10, 140u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
+                .req = { 0xC105u, 64u, 92u << 10, 152u << 10, 152u << 10, 0u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
                 .step_bytes = 0u, .profile = (u8)MEM_PROFILE_CONTINUOUS, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
             },
             .fixed_hdr_bytes = 0u, .elem_bytes = 1u, .grow_quantum = 16u << 10, .disk_max_bytes = 0u,
             .on_rebind = occ_rbc_rebind, .ctx = 0, .client_id = 0xC105u,
-            .pf_stage = PQ_CULL_RBC_MISS, .domain = MEM_DOM_CPU_CACHE, .base_prio = 140u, .reserved = { 0, 0, 0 }
+            .pf_stage = PQ_CULL_RBC_MISS, .domain = MEM_DOM_CPU_CACHE, .parent_feat = (u8)MM_FEAT_CULLER, .reserved = { 0, 0, 0 }
         };
         (void)mem_bind_client(&occ_h_rbc, &d);
     } else {
@@ -144,12 +144,12 @@ static void occ_level_mem_init(void)
     if (!occ_rbc_aux) {
         static const mem_client_desc_t d = {
             .contract = {
-                .req = { 0xC106u, 64u, 96u << 10, 384u << 10, 512u << 10, MEM_FLAG_BACK_Z_LRU | 110u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
+                .req = { 0xC106u, 64u, 96u << 10, 384u << 10, 512u << 10, MEM_FLAG_BACK_Z_LRU, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
                 .step_bytes = 0u, .profile = (u8)MEM_PROFILE_CONTINUOUS, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
             },
             .fixed_hdr_bytes = 0u, .elem_bytes = 1u, .grow_quantum = 64u << 10, .disk_max_bytes = 512u << 10,
             .on_rebind = occ_rbc_aux_rebind, .ctx = 0, .client_id = 0xC106u,
-            .pf_stage = PQ_CULL_RBC_MISS, .domain = MEM_DOM_CPU_CACHE, .base_prio = 110u, .reserved = { 0, 0, 0 }
+            .pf_stage = PQ_CULL_RBC_MISS, .domain = MEM_DOM_CPU_CACHE, .parent_feat = (u8)MM_FEAT_CULLER, .reserved = { 0, 0, 0 }
         };
         (void)mem_bind_client(&occ_h_rbc_aux, &d);
     } else (void)mem_need(&occ_h_rbc_aux, ch_used + tv_used);

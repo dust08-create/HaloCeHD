@@ -261,7 +261,7 @@ static void test_zero_ram_menu_and_30fps(void)
     memset(&c, 0, sizeof c);
     c.req.owner_id = 0xC114u; c.req.align = 64u;
     c.req.min_bytes = 160u << 10; c.req.target_bytes = 160u << 10; c.req.max_bytes = 676u << 10;
-    c.req.flags = (u16)(MEM_PRIO_DEFAULT | MEM_FLAG_USAGE_FLOOR);
+    c.req.flags = (u16)MEM_FLAG_USAGE_FLOOR;
     c.req.lifetime = (u8)MEM_LIFE_MAP; c.req.mem_class = (u8)MEM_CLASS_CPU;
     c.req.oom_policy = (u8)MEM_OOM_DEGRADE;
     c.profile = (u8)MEM_PROFILE_CONTINUOUS; c.zone = (u8)MEM_ZONE_GENERAL;

@@ -297,9 +297,9 @@ static u32 hy_qready(u32 *out_d)
 }
 
 MEM_CLIENT_CHECK(MEM_PROFILE_FIXED, MEM_LIFE_MAP, 2u * HY_BYTES, 2u * HY_BYTES, 2u * HY_BYTES,
-		 0u, MEM_PRIO_FIXED | MEM_FLAG_LOW_64M | MEM_FLAG_FENCE_DEFER, 0u, 0u);
+		 0u, MEM_FLAG_LOW_64M | MEM_FLAG_FENCE_DEFER, 0u, 0u, MM_FEAT_CULLER);
 MEM_CLIENT_CHECK(MEM_PROFILE_STEPPED, MEM_LIFE_MAP, HY_BODY_MIN, HY_BODY, HY_BODY,
-		 HY_BODY_MIN, MEM_PRIO_DEFAULT | MEM_FLAG_FENCE_DEFER, 0u, PQ_CULL);
+		 HY_BODY_MIN, MEM_FLAG_FENCE_DEFER, 0u, PQ_CULL_HYB, MM_FEAT_CULLER);
 
 /* HY_DEPTH_GUARD_BEGIN (tools/hosttest/limit_zeta_1492_test.go compiles this block as is) */
 /* #1492: NV2A DMA_ZETA spans only 64 MiB; a ZETA offset + clear extent past 0x04000000 raises
@@ -343,25 +343,25 @@ static void hy_body_rebind(void *base, uint32_t granted, void *ctx)
 static const mem_client_desc_t hy_depth_desc = {
 	.contract = {
 		.req = { MEM_OWN_OCC_HYB_DEPTH, 0x1000u, 2u * HY_BYTES, 2u * HY_BYTES, 2u * HY_BYTES,
-		         MEM_PRIO_FIXED | MEM_FLAG_LOW_64M | MEM_FLAG_FENCE_DEFER,
+		         MEM_FLAG_LOW_64M | MEM_FLAG_FENCE_DEFER,
 		         (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_GPU_CONTIG, (u8)MEM_OOM_REFUSE, 0u },
 		.step_bytes = 0u, .profile = (u8)MEM_PROFILE_FIXED, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0u
 	},
 	.fixed_hdr_bytes = 0u, .elem_bytes = 2u * HY_BYTES, .grow_quantum = 0u, .disk_max_bytes = 0u,
 	.on_rebind = hy_depth_rebind, .ctx = 0, .client_id = (u16)MEM_OWN_OCC_HYB_DEPTH,
-	.pf_stage = 0u, .domain = 0u, .base_prio = (u8)MEM_PRIO_FIXED, .reserved = { 0, 0, 0 }
+	.pf_stage = 0u, .domain = 0u, .parent_feat = (u8)MM_FEAT_CULLER, .reserved = { 0, 0, 0 }
 };
 
 static const mem_client_desc_t hy_body_desc = {
 	.contract = {
 		.req = { MEM_OWN_OCC_HYB_PUSH, 0x1000u, HY_BODY_MIN, HY_BODY, HY_BODY,
-		         MEM_PRIO_DEFAULT | MEM_FLAG_FENCE_DEFER,
+		         MEM_FLAG_FENCE_DEFER,
 		         (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_GPU_CONTIG, (u8)MEM_OOM_DEGRADE, 0u },
 		.step_bytes = HY_BODY_MIN, .profile = (u8)MEM_PROFILE_STEPPED, .zone = (u8)MEM_ZONE_LOW_DMA, .reserved = 0u
 	},
 	.fixed_hdr_bytes = 0u, .elem_bytes = HY_BODY_MIN, .grow_quantum = HY_BODY_MIN, .disk_max_bytes = 0u,
 	.on_rebind = hy_body_rebind, .ctx = 0, .client_id = (u16)MEM_OWN_OCC_HYB_PUSH,
-	.pf_stage = (u8)PQ_CULL, .domain = MEM_DOM_DMA_STREAM, .base_prio = (u8)MEM_PRIO_DEFAULT, .reserved = { 0, 0, 0 }
+	.pf_stage = (u8)PQ_CULL_HYB, .domain = MEM_DOM_DMA_STREAM, .parent_feat = (u8)MM_FEAT_CULLER, .reserved = { 0, 0, 0 }
 };
 
 static u32 hy_alloc(void)

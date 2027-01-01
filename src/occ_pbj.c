@@ -203,7 +203,7 @@ PBJ_GR __attribute__((unused)) static void pbj_mem_release(void)
     mem_release(&pbj_h_meta);
     pbc_pool = 0; pbc_pool_sz = 0; pbc_t = 0; pbj_c = 0; pbj_alloc_failed = 0; pbj_shrink_pend = 0;
 }
-MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 512u << 10, 1024u << 10, 1536u << 10, 0u, MEM_FLAG_FENCE_DEFER | 130u, 0u, PQ_CULL_PBJ_MISS);
+MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 512u << 10, 1024u << 10, 1536u << 10, 0u, MEM_FLAG_FENCE_DEFER, 0u, PQ_CULL_PBJ_MISS, MM_FEAT_CULLER);
 
 static void pbj_pool_rebind(void *base, uint32_t granted, void *ctx)
 {
@@ -233,12 +233,12 @@ PBJ_GR static int pbj_init(void)
         if (!pbc_pool) {
             static const mem_client_desc_t d = {
                 .contract = {
-                    .req = { 0xC108u, 4096u, 512u << 10, 1024u << 10, 1536u << 10, MEM_FLAG_FENCE_DEFER | 130u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_GPU_CONTIG, (u8)MEM_OOM_DEGRADE, 0 },
+                    .req = { 0xC108u, 4096u, 512u << 10, 1024u << 10, 1536u << 10, MEM_FLAG_FENCE_DEFER, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_GPU_CONTIG, (u8)MEM_OOM_DEGRADE, 0 },
                     .step_bytes = 0u, .profile = (u8)MEM_PROFILE_CONTINUOUS, .zone = (u8)MEM_ZONE_LOW_DMA, .reserved = 0
                 },
                 .fixed_hdr_bytes = 0u, .elem_bytes = 1u, .grow_quantum = 128u << 10, .disk_max_bytes = 0u,
                 .on_rebind = pbj_pool_rebind, .ctx = 0, .client_id = 0xC108u,
-                .pf_stage = PQ_CULL_PBJ_MISS, .domain = MEM_DOM_DMA_STREAM, .base_prio = 130u, .reserved = { 0, 0, 0 }
+                .pf_stage = PQ_CULL_PBJ_MISS, .domain = MEM_DOM_DMA_STREAM, .parent_feat = (u8)MM_FEAT_CULLER, .reserved = { 0, 0, 0 }
             };
             if (mem_bind_client(&pbj_h_pool, &d) > (u32)MEM_ST_DEGRADED || !pbc_pool) {
                 pbj_alloc_failed = 1u; return 0;
@@ -248,7 +248,7 @@ PBJ_GR static int pbj_init(void)
             u32 sz_t = PBC_N * (u32)sizeof(struct pbc_e), sz_c = PBJ_C * (u32)sizeof(struct pbj_cp);
             u32 sz = (sz_t + sz_c + 63u) & ~63u;
             mem_contract_t c = {
-                .req = { 0xC10Au, 64u, sz, sz, sz, 130u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_REFUSE, 0 },
+                .req = { 0xC10Au, 64u, sz, sz, sz, 0u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_REFUSE, 0 },
                 .step_bytes = 0u, .profile = (u8)MEM_PROFILE_FIXED, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
             };
             if (mem_acquire(&c, &pbj_h_meta) != (u32)MEM_ST_GRANTED || !pbj_h_meta.base_addr) {

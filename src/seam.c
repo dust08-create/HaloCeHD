@@ -488,7 +488,7 @@ static const mem_contract_t k_seam_scr_c = {
         .min_bytes    = 0u,
         .target_bytes = SE_MM_SCR_TGT_B,
         .max_bytes    = SE_MM_SCR_MAX_B,
-        .flags        = 40u,
+        .flags        = 0u,
         .lifetime     = (uint8_t)MEM_LIFE_FRAME,
         .mem_class    = (uint8_t)MEM_CLASS_CPU,
         .oom_policy   = (uint8_t)MEM_OOM_REFUSE,
@@ -499,9 +499,9 @@ static const mem_contract_t k_seam_scr_c = {
     .zone       = (uint8_t)MEM_ZONE_GENERAL,
     .reserved   = 0u,
 };
-MEM_CONTRACT_STATIC_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_FRAME, 0u, SE_MM_SCR_TGT_B, SE_MM_SCR_MAX_B, 0u, 40u);
-MEM_CONTRACT_STATIC_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 0u, 256u << 10, SE_MM_CPU_MAX_B, 0u, 60u);
-MEM_CONTRACT_STATIC_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 0u, 128u << 10, SE_MM_GPU_MAX_B, 0u, 70u);
+MEM_CONTRACT_STATIC_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_FRAME, 0u, SE_MM_SCR_TGT_B, SE_MM_SCR_MAX_B, 0u, 0u);
+MEM_CONTRACT_STATIC_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 0u, 256u << 10, SE_MM_CPU_MAX_B, 0u, 0u);
+MEM_CONTRACT_STATIC_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 0u, 128u << 10, SE_MM_GPU_MAX_B, 0u, 0u);
 
 SE_NI u32 se_mm_blk_slot(void)
 {
@@ -575,7 +575,7 @@ SE_NI u32 se_mm_alloc(u32 n, u32 prot)
                 .min_bytes    = 0u,
                 .target_bytes = ext_sz,
                 .max_bytes    = cap,
-                .flags        = wc ? 70u : 60u,
+                .flags        = 0u,
                 .lifetime     = (uint8_t)MEM_LIFE_MAP,
                 .mem_class    = (uint8_t)(wc ? MEM_CLASS_GPU_CONTIG : MEM_CLASS_CPU),
                 .oom_policy   = (uint8_t)MEM_OOM_REFUSE,
@@ -598,7 +598,7 @@ SE_NI u32 se_mm_alloc(u32 n, u32 prot)
             }
         }
     }
-    (void)mem_elastic_bind(&se_mm_exts[ei].h, wc ? SE_MM_CID_GPU : SE_MM_CID_CPU, (u8)PQ_SEAM, wc ? 70u : 60u);
+    (void)mem_elastic_bind(&se_mm_exts[ei].h, wc ? SE_MM_CID_GPU : SE_MM_CID_CPU, (u8)PQ_SEAM, (u8)MM_FEAT_GEAA);
     se_mm_exts[ei].wc = wc; se_mm_exts[ei].used = 1u; se_mm_exts[ei].live_cnt = 1u;
     seam_mm_bytes[wc] += se_mm_exts[ei].h.granted_bytes;
     se_mm_blks[bi].va = se_mm_exts[ei].h.base_addr;

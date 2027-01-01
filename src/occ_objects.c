@@ -182,8 +182,8 @@ static void occ_pcache_apply(void)
     occ_pc_live = 0;
     memset(occ_pcache, 0, sizeof(struct pinfo) << occ_pc_bits);
 }
-MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 16u << 10, 16u << 10, 64u << 10, 0u, MEM_FLAG_BACK_Z_LRU | 100u, 0u, PQ_CULL_PC_MISS);
-MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 2u << 10, 4u << 10, 6u << 10, 0u, MEM_FLAG_USAGE_FLOOR | MEM_PRIO_DEFAULT, 0u, PQ_CULL);
+MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 16u << 10, 16u << 10, 64u << 10, 0u, MEM_FLAG_BACK_Z_LRU, 0u, PQ_CULL_PC_MISS, MM_FEAT_CULLER);
+MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 2u << 10, 4u << 10, 6u << 10, 0u, MEM_FLAG_USAGE_FLOOR, 0u, PQ_CULL, MM_FEAT_CULLER);
 
 static void occ_fxs_rebind(void *base, uint32_t granted, void *ctx)
 {
@@ -208,12 +208,12 @@ static void occ_fxs_ensure(u32 need_n)
     if (!occ_h_fxs.id) {
         static const mem_client_desc_t d = {
             .contract = {
-                .req = { 0xC11Bu, 64u, 2u << 10, 4u << 10, 6u << 10, MEM_FLAG_USAGE_FLOOR | MEM_PRIO_DEFAULT, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
+                .req = { 0xC11Bu, 64u, 2u << 10, 4u << 10, 6u << 10, MEM_FLAG_USAGE_FLOOR, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
                 .step_bytes = 0u, .profile = (u8)MEM_PROFILE_CONTINUOUS, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
             },
             .fixed_hdr_bytes = 0u, .elem_bytes = 16u, .grow_quantum = 2u << 10, .disk_max_bytes = 0u,
             .on_rebind = occ_fxs_rebind, .ctx = 0, .client_id = 0xC11Bu,
-            .pf_stage = PQ_CULL, .domain = MEM_DOM_CPU_CACHE, .base_prio = MEM_PRIO_DEFAULT, .reserved = { 0, 0, 0 }
+            .pf_stage = PQ_CULL, .domain = MEM_DOM_CPU_CACHE, .parent_feat = (u8)MM_FEAT_CULLER, .reserved = { 0, 0, 0 }
         };
         if (mem_bind_client(&occ_h_fxs, &d) > (u32)MEM_ST_DEGRADED) return;
     }
@@ -238,12 +238,12 @@ static void occ_objects_mem_init(void)
     if (!occ_pcache) {
         static const mem_client_desc_t d = {
             .contract = {
-                .req = { 0xC107u, 64u, 16u << 10, 16u << 10, 64u << 10, MEM_FLAG_BACK_Z_LRU | 100u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
+                .req = { 0xC107u, 64u, 16u << 10, 16u << 10, 64u << 10, MEM_FLAG_BACK_Z_LRU, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_DEGRADE, 0 },
                 .step_bytes = 0u, .profile = (u8)MEM_PROFILE_CONTINUOUS, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
             },
             .fixed_hdr_bytes = 0u, .elem_bytes = 1u, .grow_quantum = 8u << 10, .disk_max_bytes = 64u << 10,
             .on_rebind = occ_pcache_rebind, .ctx = 0, .client_id = 0xC107u,
-            .pf_stage = PQ_CULL_PC_MISS, .domain = MEM_DOM_CPU_CACHE, .base_prio = 100u, .reserved = { 0, 0, 0 }
+            .pf_stage = PQ_CULL_PC_MISS, .domain = MEM_DOM_CPU_CACHE, .parent_feat = (u8)MM_FEAT_CULLER, .reserved = { 0, 0, 0 }
         };
         (void)mem_bind_client(&occ_h_pcache, &d);
     } else (void)mem_need(&occ_h_pcache, occ_pc_live << 6);

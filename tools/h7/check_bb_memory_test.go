@@ -416,3 +416,35 @@ func TestBBMemRejectsStaticPerfConstants(t *testing.T) {
 		t.Fatalf("live-profiler-only code must pass, got %+v", got)
 	}
 }
+
+func TestBBMemRejectsStaticPriorities(t *testing.T) {
+	badMM := sxStrMap{
+		"oxos/kernel/modules/mm_v2/oxos_mm_v2.h":      "typedef struct { uint8_t base_prio; } c_t;\n",
+		"oxos/kernel/modules/mm_v2/oxos_mm_v2_core.c": "uint32_t x = OXOS_MM_PRIO_DYNRES;\n",
+	}
+	badSrc := sxStrMap{
+		"src/memory.c":   "sl->eff_prio = MEM_PRIO_DEFAULT;\n",
+		"src/occ_cull.c": "d.base_prio = 120u;\n",
+		"src/memory.h":   "/* base_prio was deleted */\n",
+	}
+	got := judgeBBMemStaticPrio(badSrc, badMM)
+	want := map[string]bool{
+		"oxos/kernel/modules/mm_v2/oxos_mm_v2.h":      true,
+		"oxos/kernel/modules/mm_v2/oxos_mm_v2_core.c": true,
+		"src/memory.c":                                true,
+		"src/occ_cull.c":                              true,
+	}
+	if len(got) != len(want) {
+		t.Fatalf("want %d static-prio findings, got %d: %+v", len(want), len(got), got)
+	}
+	for _, f := range got {
+		if !want[f.File] || f.Rule != "bb-memory/static-prio" {
+			t.Fatalf("unexpected finding %+v", f)
+		}
+	}
+	cleanMM := sxStrMap{"oxos/kernel/modules/mm_v2/oxos_mm_v2_core.c": "uint32_t f(void){ return mm_feat_imp[pf].vis + mm_feat_imp[pf].play; }\n"}
+	cleanSrc := sxStrMap{"src/occ_cull.c": "d.parent_feat = MM_FEAT_CULLER; d.pf_stage = PQ_CULL;\n"}
+	if got := judgeBBMemStaticPrio(cleanSrc, cleanMM); len(got) != 0 {
+		t.Fatalf("clean parent_feat + pf_stage code must pass, got %+v", got)
+	}
+}

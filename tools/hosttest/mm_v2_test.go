@@ -192,13 +192,14 @@ int main(void) {
     cli_state_t st_b   = { 8u<<20,  12u<<20, 0, 0, 0 }; /* ELASTIC, slightly higher score */
     cli_state_t st_c   = { 1u<<20,  20u<<20, 0, 0, 0 }; /* greedy inflator consumer */
     /* UCP: cost = LIVE profiler us (pf_stage -> pf_us[] via oxos_mm_v2_sync_pf_us); importance = shared parent-feature rating (no static perf constants) */
-    oxos_mm_contract_t c_pin = { .floor_b = 90u<<20, .ceil_b = 90u<<20, .cls = MM_CLS_PINNED_DMA, .base_prio = 255, .ctx = &st_pin };
-    oxos_mm_contract_t c_a   = { .floor_b = 64u<<10, .ceil_b = 12u<<20, .step_b = 512u<<10, .disk_max_b = 4u<<20, .cls = MM_CLS_Z_LRU,   .base_prio = 120, .pf_stage = 1, .parent_feat = MM_FEAT_UI,
+    oxos_mm_contract_t c_pin = { .floor_b = 90u<<20, .ceil_b = 90u<<20, .cls = MM_CLS_PINNED_DMA, .ctx = &st_pin };
+    oxos_mm_contract_t c_a   = { .floor_b = 64u<<10, .ceil_b = 12u<<20, .step_b = 512u<<10, .disk_max_b = 4u<<20, .cls = MM_CLS_Z_LRU,   .pf_stage = 1, .parent_feat = MM_FEAT_UI,
                                  .live_need = cli_need_cb, .grow = cli_grow_cb, .shrink = cli_shrink_cb, .spill_z = cli_spill_cb, .ctx = &st_a };
-    oxos_mm_contract_t c_b   = { .floor_b = 64u<<10, .ceil_b = 12u<<20, .step_b = 512u<<10, .cls = MM_CLS_ELASTIC, .base_prio = 120, .pf_stage = 2, .parent_feat = MM_FEAT_FB,
+    oxos_mm_contract_t c_b   = { .floor_b = 64u<<10, .ceil_b = 12u<<20, .step_b = 512u<<10, .cls = MM_CLS_ELASTIC, .pf_stage = 2, .parent_feat = MM_FEAT_FB,
                                  .live_need = cli_need_cb, .grow = cli_grow_cb, .shrink = cli_shrink_cb, .ctx = &st_b };
-    oxos_mm_contract_t c_c   = { .floor_b = 64u<<10, .ceil_b = 24u<<20, .step_b = 4096u, .cls = MM_CLS_ELASTIC, .base_prio = 150, .pf_stage = 3, .parent_feat = MM_FEAT_FB,
-                                 .live_need = cli_need_cb, .grow = cli_grow_cb, .shrink = cli_shrink_cb, .ctx = &st_c };    uint32_t hp = 0, ha = 0, hb = 0, hc = 0;
+    oxos_mm_contract_t c_c   = { .floor_b = 64u<<10, .ceil_b = 24u<<20, .step_b = 4096u, .cls = MM_CLS_ELASTIC, .pf_stage = 3, .parent_feat = MM_FEAT_FB,
+                                 .live_need = cli_need_cb, .grow = cli_grow_cb, .shrink = cli_shrink_cb, .ctx = &st_c };
+    uint32_t hp = 0, ha = 0, hb = 0, hc = 0;
     assert(ops->bind(&hp, &c_pin, 90u<<20));
     assert(ops->bind(&ha, &c_a, 8u<<20));
     assert(ops->bind(&hb, &c_b, 8u<<20));
@@ -207,14 +208,14 @@ int main(void) {
     ops->set_gov_weights(200u, 100u, 1u);
     { static const uint32_t live_pf_us[3] = { 100u, 120u, 500u }; oxos_mm_v2_sync_pf_us(live_pf_us, 3u); } /* A < B < C live cost */
     /* First reclaim must hit lower-score Z_LRU client A and invoke spill_z + shrink, never PINNED */
-    assert(ops->reclaim_sync(1u<<20, 255u) >= (1u<<20));
+    assert(ops->reclaim_sync(1u<<20, OXOS_MM_SCORE_UNLIM) >= (1u<<20));
     assert(st_a.spills >= 1u && st_a.shrinks >= 1u && st_a.granted == (7u<<20));
     assert(st_pin.shrinks == 0u);
 
     /* PSI refault guard: A refaults immediately after shrink -> keep_score jumps above B! */
     for (int m = 0; m < 8; ++m) ops->note_miss(ha);
     uint32_t a_before = st_a.granted;
-    assert(ops->reclaim_sync(1u<<20, 254u) >= (1u<<20));
+    assert(ops->reclaim_sync(1u<<20, OXOS_MM_SCORE_UNLIM) >= (1u<<20));
     assert(st_b.shrinks >= 1u && st_b.granted == (7u<<20));
     assert(st_a.granted == a_before); /* protected from thrashing by PSI refault guard */
 
@@ -329,7 +330,7 @@ int main(void) {
 
     /* 8. Real src/memory.c branchless bridge + closed-loop 64MB SIM sim_pg pressure trigger */
     mm_bridge_attach(NULL); /* noop fallback */
-    assert(mem_shrink_sync_v2(4096u, OXOS_MM_PRIO_DYNRES) == 0u && mem_unaccounted_v2() == 0u);
+    assert(mem_shrink_sync_v2(4096u, OXOS_MM_SCORE_UNLIM) == 0u && mem_unaccounted_v2() == 0u);
     mm_bridge_attach(ops);  /* real OXOS MM v2 engine */
     assert(mem_unaccounted_v2() == 0u);
 
@@ -342,7 +343,7 @@ int main(void) {
     uint32_t sim_pg = mem_sim64_pressure_pg(63488u);
     assert(sim_pg == 512u);
     uint32_t deficit = 1024u - sim_pg;
-    uint32_t reclaimed = mem_shrink_sync_v2(deficit << 12, OXOS_MM_PRIO_DYNRES);
+    uint32_t reclaimed = mem_shrink_sync_v2(deficit << 12, OXOS_MM_SCORE_UNLIM);
     assert(reclaimed >= (deficit << 12));
 
     printf("PASS mm_v2_all (limit=%u MiB, zram_0B_deflate=ok, sim64_reclaim=%u KiB)\n",
@@ -411,7 +412,7 @@ int main(void) {
     oxos_mm_contract_t c;
     memset(&c, 0, sizeof(c));
     c.cls = (uint8_t)MM_CLS_ELASTIC;
-    c.base_prio = 80u;
+    c.parent_feat = (uint8_t)MM_FEAT_CULLER;
     c.floor_b = 0u;
     c.ceil_b = 4u << 20;
     c.step_b = 4096u;
@@ -484,16 +485,16 @@ int main(void) {
     /* Pin 32 KiB so avail == 32 KiB (< 64 KiB step_b of high-prio client A). */
     oxos_mm_contract_t cpin;
     memset(&cpin, 0, sizeof(cpin));
-    cpin.cls = (uint8_t)MM_CLS_PINNED_DMA; cpin.base_prio = 255u;
+    cpin.cls = (uint8_t)MM_CLS_PINNED_DMA;
     cpin.floor_b = 32u << 10; cpin.ceil_b = 32u << 10;
     uint32_t hpin = 0u;
     assert(api->bind(&hpin, &cpin, 32u << 10) == 1u);
 
-    /* 1. step_b > avail starvation: high-prio A (step=64K) must not starve low-prio B (step=0). */
+    /* 1. step_b > avail starvation: higher-rated A (step=64K) must not starve B (step=0). */
     p168_cli_t cliA = {0u, 0u, 128u << 10}, cliB = {0u, 0u, 128u << 10};
     oxos_mm_contract_t cA = {0}, cB = {0};
-    cA.cls = (uint8_t)MM_CLS_ELASTIC; cA.base_prio = 90u; cA.ceil_b = 128u << 10; cA.step_b = 64u << 10; cA.grow = p168_grow; cA.ctx = &cliA;
-    cB.cls = (uint8_t)MM_CLS_ELASTIC; cB.base_prio = 50u; cB.ceil_b = 128u << 10; cB.step_b = 0u;        cB.grow = p168_grow; cB.ctx = &cliB;
+    cA.cls = (uint8_t)MM_CLS_ELASTIC; cA.parent_feat = (uint8_t)MM_FEAT_GEAA;   cA.ceil_b = 128u << 10; cA.step_b = 64u << 10; cA.grow = p168_grow; cA.ctx = &cliA;
+    cB.cls = (uint8_t)MM_CLS_ELASTIC; cB.parent_feat = (uint8_t)MM_FEAT_CULLER; cB.ceil_b = 128u << 10; cB.step_b = 0u;        cB.grow = p168_grow; cB.ctx = &cliB;
     uint32_t hA = 0u, hB = 0u;
     assert(api->bind(&hA, &cA, 0u) == 1u && api->bind(&hB, &cB, 0u) == 1u);
     g_slots[hA - 1u].live_need_b = 64u << 10;
@@ -507,7 +508,7 @@ int main(void) {
     /* 2. grow() OOM (0 B) and partial-grant (8 KiB of 32 KiB) rollback in mm_need & mm_inflate_free. */
     p168_cli_t cliC = {0u, 0u, 0u};
     oxos_mm_contract_t cC = {0};
-    cC.cls = (uint8_t)MM_CLS_ELASTIC; cC.base_prio = 80u; cC.ceil_b = 64u << 10; cC.grow = p168_grow; cC.ctx = &cliC;
+    cC.cls = (uint8_t)MM_CLS_ELASTIC; cC.parent_feat = (uint8_t)MM_FEAT_CULLER; cC.ceil_b = 64u << 10; cC.grow = p168_grow; cC.ctx = &cliC;
     uint32_t hC = 0u;
     assert(api->bind(&hC, &cC, 0u) == 1u);
     uint32_t free0 = g_free_b;

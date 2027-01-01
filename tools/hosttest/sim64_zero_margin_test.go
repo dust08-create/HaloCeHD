@@ -242,7 +242,7 @@ static void tick_rebind_cb(void *b, uint32_t g, void *ctx) { (void)b; (void)ctx;
 static void zlru_rebind_cb(void *b, uint32_t g, void *ctx) { (void)b; (void)ctx; zlru_rebind_cnt++; zlru_last_b = g; }
 static void norm_rebind_cb(void *b, uint32_t g, void *ctx) { (void)b; (void)ctx; norm_rebind_cnt++; norm_last_b = g; }
 
-static mem_client_desc_t make_ioc_desc(u16 cid, u32 min_b, u32 tgt_b, u32 max_b, u16 flags, u8 zone, mem_rebind_fn cb)
+static mem_client_desc_t make_ioc_desc(u16 cid, u32 min_b, u32 tgt_b, u32 max_b, u16 flags, u8 zone, u8 feat, mem_rebind_fn cb)
 {
     mem_client_desc_t d;
     memset(&d, 0, sizeof d);
@@ -261,7 +261,7 @@ static mem_client_desc_t make_ioc_desc(u16 cid, u32 min_b, u32 tgt_b, u32 max_b,
     d.on_rebind = cb;
     d.client_id = cid;
     d.pf_stage = 1u;
-    d.base_prio = (u8)(flags & MEM_FLAG_PRIO_MASK);
+    d.parent_feat = feat;
     return d;
 }
 
@@ -276,13 +276,13 @@ int main(void)
     chk("t1_avail_pg_zero", sim_avail_pg == 0u);
     {
         mem_handle_t h_zlru = {0}, h_norm = {0}, h_big = {0};
-        /* Bind two equal-priority (100) elastic clients filling all 4 MiB: one Z_LRU, one RAM-only */
-        mem_client_desc_t d_zlru = make_ioc_desc(0xC104u, 256u << 10, 2u << 20, 2u << 20, MEM_FLAG_BACK_Z_LRU | 100u, MEM_ZONE_GENERAL, zlru_rebind_cb);
-        mem_client_desc_t d_norm = make_ioc_desc(0xC105u, 256u << 10, 1536u << 10, 1536u << 10, 100u, MEM_ZONE_GENERAL, norm_rebind_cb);
+        /* Bind two equal-score elastic clients filling all 4 MiB: one Z_LRU, one RAM-only */
+        mem_client_desc_t d_zlru = make_ioc_desc(0xC104u, 256u << 10, 2u << 20, 2u << 20, MEM_FLAG_BACK_Z_LRU, MEM_ZONE_GENERAL, (u8)MM_FEAT_CULLER, zlru_rebind_cb);
+        mem_client_desc_t d_norm = make_ioc_desc(0xC105u, 256u << 10, 1536u << 10, 1536u << 10, 0u, MEM_ZONE_GENERAL, (u8)MM_FEAT_CULLER, norm_rebind_cb);
         mem_contract_t c_fixed;
         chk("t1_bind_zlru", mem_bind_client(&h_zlru, &d_zlru) == MEM_ST_GRANTED);
         chk("t1_bind_norm", mem_bind_client(&h_norm, &d_norm) == MEM_ST_GRANTED);
-        /* Arena is now at 3.5/4.0 MiB (only 512 KiB free, 0 kernel pages). Request 1.5 MiB FIXED (prio 255):
+        /* Arena is now at 3.5/4.0 MiB (only 512 KiB free, 0 kernel pages). Request 1.5 MiB FIXED:
          * MUST synchronously reclaim Z_LRU victim FIRST before touching RAM-only victim, then succeed! */
         memset(&c_fixed, 0, sizeof c_fixed);
         c_fixed.req.owner_id = 0xF001u; c_fixed.req.align = 64u;
@@ -306,8 +306,8 @@ int main(void)
     {
         /* Bind real mem_sl[] elastic clients: tick_h_tbl (IoC CPU), pbj_h_pool (LOW_DMA fence-defer), seam_cpu (manual-ack) */
         mem_handle_t h_tick = {0}, h_pbj = {0}, h_seam = {0}, h_pin = {0};
-        mem_client_desc_t d_tick = make_ioc_desc(0xC201u, 0u, 1024u << 10, 1024u << 10, 90u, MEM_ZONE_GENERAL, tick_rebind_cb);
-        mem_client_desc_t d_pbj  = make_ioc_desc(0xC108u, 512u << 10, 1024u << 10, 1536u << 10, MEM_FLAG_FENCE_DEFER | 130u, MEM_ZONE_LOW_DMA, 0);
+        mem_client_desc_t d_tick = make_ioc_desc(0xC201u, 0u, 1024u << 10, 1024u << 10, 0u, MEM_ZONE_GENERAL, (u8)MM_FEAT_TICK, tick_rebind_cb);
+        mem_client_desc_t d_pbj  = make_ioc_desc(0xC108u, 512u << 10, 1024u << 10, 1536u << 10, MEM_FLAG_FENCE_DEFER, MEM_ZONE_LOW_DMA, (u8)MM_FEAT_CULLER, 0);
         mem_contract_t c_seam, c_pin;
         u32 f, press_hits = 0u;
         chk("t2_bind_tick", mem_bind_client(&h_tick, &d_tick) == MEM_ST_GRANTED);
@@ -315,12 +315,12 @@ int main(void)
         memset(&c_seam, 0, sizeof c_seam);
         c_seam.req.owner_id = 0x5E01u; c_seam.req.align = 64u;
         c_seam.req.min_bytes = 0u; c_seam.req.target_bytes = 1024u << 10; c_seam.req.max_bytes = 2048u << 10;
-        c_seam.req.flags = MEM_FLAG_BACK_Z_LRU | 60u;
+        c_seam.req.flags = MEM_FLAG_BACK_Z_LRU;
         c_seam.req.lifetime = (u8)MEM_LIFE_MAP; c_seam.req.mem_class = (u8)MEM_CLASS_CPU;
         c_seam.req.oom_policy = (u8)MEM_OOM_DEGRADE;
         c_seam.profile = (u8)MEM_PROFILE_CONTINUOUS; c_seam.zone = (u8)MEM_ZONE_GENERAL;
         chk("t2_acq_seam", mem_acquire(&c_seam, &h_seam) == MEM_ST_GRANTED);
-        chk("t2_bind_seam", mem_elastic_bind(&h_seam, 0x5E01u, 1u, 60u) == 1u);
+        chk("t2_bind_seam", mem_elastic_bind(&h_seam, 0x5E01u, 1u, (u8)MM_FEAT_GEAA) == 1u);
         /* Pin 3 MiB FIXED -> total retail = 58 + 1 + 1 + 1 + 3 = 64.0 MiB (exact cap!) */
         memset(&c_pin, 0, sizeof c_pin);
         c_pin.req.owner_id = 0xF002u; c_pin.req.align = 64u;
@@ -451,8 +451,8 @@ int main(void)
     mem_arena_sweep();
     {
         mem_handle_t h_floor = {0}, h_grow = {0}, h_new = {0};
-        mem_client_desc_t d_fl = make_ioc_desc(0xC301u, 64u << 10, 64u << 10, 128u << 10, 80u, MEM_ZONE_GENERAL, 0);
-        mem_client_desc_t d_gr = make_ioc_desc(0xC302u, 64u << 10, 64u << 10, 256u << 10, 90u, MEM_ZONE_GENERAL, 0);
+        mem_client_desc_t d_fl = make_ioc_desc(0xC301u, 64u << 10, 64u << 10, 128u << 10, 0u, MEM_ZONE_GENERAL, (u8)MM_FEAT_CULLER, 0);
+        mem_client_desc_t d_gr = make_ioc_desc(0xC302u, 64u << 10, 64u << 10, 256u << 10, 0u, MEM_ZONE_GENERAL, (u8)MM_FEAT_CULLER, 0);
         mem_contract_t c_fr, c_map;
         u32 f, press_hits = 0u, rc0, kq0;
         chk("t6_bind_floor", mem_bind_client(&h_floor, &d_fl) == MEM_ST_GRANTED);

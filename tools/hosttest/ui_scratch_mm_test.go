@@ -202,7 +202,7 @@ int main(void)
                 memset(&fc, 0, sizeof fc);
                 fc.req.owner_id = 0x4999u; fc.req.align = 0x1000u;
                 fc.req.min_bytes = UI_SCRATCH; fc.req.target_bytes = UI_SCRATCH; fc.req.max_bytes = UI_SCRATCH;
-                fc.req.flags = 200u; fc.req.lifetime = (uint8_t)MEM_LIFE_PERM;
+                fc.req.flags = 0u; fc.req.lifetime = (uint8_t)MEM_LIFE_PERM;
                 fc.req.mem_class = (uint8_t)MEM_CLASS_CPU; fc.req.oom_policy = (uint8_t)MEM_OOM_REFUSE;
                 fc.profile = (uint8_t)MEM_PROFILE_FIXED; fc.zone = (uint8_t)MEM_ZONE_GENERAL;
                 for (fi = 0u; fi < 3u; fi++) { memset(&fh[fi], 0, sizeof fh[fi]); eq("r4_fill", mem_acquire(&fc, &fh[fi]), (u32)MEM_ST_GRANTED); }

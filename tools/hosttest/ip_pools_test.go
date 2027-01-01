@@ -87,7 +87,7 @@ int main(void)
     c.req.min_bytes = 4096u; c.req.target_bytes = 4096u; c.req.max_bytes = 4096u;
     c.req.lifetime = (u8)MEM_LIFE_MAP; c.req.mem_class = (u8)MEM_CLASS_CPU;
     c.req.oom_policy = (u8)MEM_OOM_DEGRADE;
-    c.req.flags = (u16)(MEM_PRIO_DEFAULT | MEM_FLAG_USAGE_FLOOR);
+    c.req.flags = (u16)MEM_FLAG_USAGE_FLOOR;
     c.profile = (u8)MEM_PROFILE_FIXED; c.zone = (u8)MEM_ZONE_GENERAL;
     chk("uf_reject_fixed", mem_acquire(&c, &hbad) == (u32)MEM_ST_REFUSED);
 
@@ -100,7 +100,7 @@ int main(void)
     c.req.min_bytes = 4096u; c.req.target_bytes = 4096u; c.req.max_bytes = 32768u;
     c.step_bytes = 0u; c.profile = (u8)MEM_PROFILE_CONTINUOUS;
     chk("uf_accept_cont", mem_acquire(&c, &hc) == (u32)MEM_ST_GRANTED && hc.granted_bytes == 4096u);
-    chk("uf_bind", mem_elastic_bind(&hc, 0xC114u, 0u, (u8)MEM_PRIO_DEFAULT) == 1u);
+    chk("uf_bind", mem_elastic_bind(&hc, 0xC114u, 1u, (u8)MM_FEAT_INTERP) == 1u);
 
     /* Tight inflate: need 16000 -> +1000 pad = 17000 -> ceil 1KB = 17408 */
     chk("cont_tight_grow", mem_ensure(&hc, 16000u) == (u32)MEM_ST_GRANTED && hc.granted_bytes == 17408u);
@@ -134,7 +134,7 @@ int main(void)
         mem_contract_t cf = c, ca = c;
         mem_handle_t hfill, ha;
         cf.req.min_bytes = 700u << 10; cf.req.target_bytes = 700u << 10; cf.req.max_bytes = 700u << 10;
-        cf.profile = (u8)MEM_PROFILE_FIXED; cf.req.flags = (u16)MEM_PRIO_FIXED;
+        cf.profile = (u8)MEM_PROFILE_FIXED; cf.req.flags = 0u;
         chk("fill_chunk0", mem_acquire(&cf, &hfill) == (u32)MEM_ST_GRANTED);
         chk("refill_on_ensure", mem_ensure(&hbig, 320000u) == (u32)MEM_ST_GRANTED && g_refill_calls == 1u);
         mem_release(&hfill);

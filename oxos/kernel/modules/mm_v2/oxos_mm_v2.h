@@ -25,8 +25,7 @@ extern "C" {
 #define OXOS_KP_FL_ZSWAP_ON      0x02u /* XCRSWAP Z: cold-tail swap active */
 #define OXOS_MM_RESERVE_MAX  (16u * 1024u)
 #define OXOS_MM_REL_CAP_B    (118u * 1024u * 1024u) /* 30,208 pages non-waivable release cap */
-#define OXOS_MM_PRIO_DYNRES  254u
-#define OXOS_MM_PRIO_PINNED  255u
+#define OXOS_MM_SCORE_UNLIM  0xFFFFFFFFu /* unconstrained system/OOM reclaim ceiling (zero static priorities) */
 #define OXOS_MM_MAX_CLIENTS  32u
 #define MM_BK_FL_INRAM_COMP  0x01u /* #1295/#1312 WKdm-P3 zram */
 #define MM_BK_FL_DISK_SWAP   0x02u /* Z: zswap */
@@ -54,11 +53,23 @@ typedef enum {
     MM_FEAT_COUNT
 } oxos_mm_parent_feat_t;
 
+/* #1380/#1490 UCP owner-rated parent-feature (vis, play) impact table (0..10, row order == oxos_mm_parent_feat_t).
+ * The ONLY constants allowed in deflation scoring; all performance terms come strictly from the live profiler. */
+#define OXOS_MM_FEAT_IMP_INIT { \
+    {  0u,  0u }, /* MM_FEAT_NONE   */ \
+    {  8u,  0u }, /* MM_FEAT_GEAA   */ \
+    {  0u,  0u }, /* MM_FEAT_CULLER */ \
+    {  4u,  2u }, /* MM_FEAT_INTERP */ \
+    { 10u, 10u }, /* MM_FEAT_UI     */ \
+    {  0u,  0u }, /* MM_FEAT_TICK   */ \
+    { 10u, 10u }  /* MM_FEAT_FB     */ \
+}
+
 typedef struct {
     uint32_t floor_b, ceil_b, step_b, disk_max_b;
-    uint8_t  cls, base_prio;
-    uint8_t  pf_stage;    /* 1-based (PQ index + 1, 0 = none): live per-frame pf_us[] cost via oxos_mm_v2_sync_pf_us() (no static perf constant) */
-    uint8_t  parent_feat; /* oxos_mm_parent_feat_t: shared vis/play rating via mm_feat_imp[] in oxos_mm_v2_core.c */
+    uint8_t  cls, reserved0;
+    uint8_t  pf_stage;    /* 1-based (PQ index + 1, 0 = none): live per-frame pf_us[] cost via oxos_mm_v2_sync_pf_us() */
+    uint8_t  parent_feat; /* oxos_mm_parent_feat_t: shared owner-rated (vis, play) impact */
     uint32_t (*live_need)(void *ctx);
     uint32_t (*grow)(void *base, uint32_t new_b, void *ctx);
     uint32_t (*shrink)(void *base, uint32_t new_b, void *ctx);
@@ -135,7 +146,7 @@ typedef struct {
     void     (*tlsf_free)(void *ptr);
     void     (*set_gov_weights)(uint16_t bn_cpu_q8, uint16_t bn_gpu_q8, uint8_t mem_press);
     void     (*note_miss)(uint32_t h);
-    uint32_t (*reclaim_sync)(uint32_t need_b, uint8_t max_prio);
+    uint32_t (*reclaim_sync)(uint32_t need_b, uint32_t max_score);
     uint32_t (*inflate_free_pages)(void);
     uint32_t (*register_backend)(const mm_page_backend_ops_t *ops);
     int      (*disk_store)(uint32_t h, uint32_t key, const void *buf, uint32_t len);
@@ -144,11 +155,12 @@ typedef struct {
     void     (*zram_stats)(oxos_zram_stats_t *out);
     const oxos_kern_prof_t *kern_prof; /* #1411 backwards-safe tail pointer */
     void     (*sync_pf_us)(const uint32_t *pf_us_tbl, uint32_t pf_n); /* #1380 UCP live pf_us[] */
+    uint32_t (*keep_score)(uint8_t parent_feat, uint32_t pf_cost_us, uint16_t miss_cnt, uint8_t refault_guard, uint32_t reclaimable_b);
 } oxos_mm_v2_api_t;
 
 OXOS_MM_STATIC_ASSERT(MM_CLS_Z_LRU == 0 && MM_CLS_PINNED_DMA == 4, "Optimality ladder order");
 OXOS_MM_STATIC_ASSERT(OXOS_MM_V2_ABI_VER == 2u && OXOS_MM_V2_ORDINAL == 453u, "Ordinal 453 ABI v2");
-OXOS_MM_STATIC_ASSERT(sizeof(oxos_mm_v2_api_t) == 2u * sizeof(uint32_t) + 16u * sizeof(void *), "vtable layout");
+OXOS_MM_STATIC_ASSERT(sizeof(oxos_mm_v2_api_t) == 2u * sizeof(uint32_t) + 17u * sizeof(void *), "vtable layout");
 
 /* Ring-0 mutable counter block (owned by oxos_mm_v2_core.c .bss) + inline rdtsc */
 extern oxos_kern_prof_t g_oxos_kern_prof;

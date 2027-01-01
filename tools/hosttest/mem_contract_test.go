@@ -296,109 +296,117 @@ int main(void) {
 	for (i = 1u; i < MEM_REPORT_COUNT; i++) eq("rep_free_i", mem_report_free(slots[i]), 1u);
 	eq("rep_used_zero", mem_report_used_count(), 0u);
 
-	/* 2. FIXED (255) & ARENA (200) priority immunity. */
+	/* 2. Static priority bits in req.flags rejected fail-closed; FIXED & ARENA immune to elastic stealing. */
 	c = mk(1u, MEM_PROFILE_FIXED, MEM_ZONE_GENERAL, MEM_LIFE_PERM, 16u << 10, 16u << 10, 16u << 10, 0u, 10u);
+	eq("reject_static_prio_flags", mem_acquire(&c, &hfix), MEM_ST_REFUSED);
+	c = mk(1u, MEM_PROFILE_FIXED, MEM_ZONE_GENERAL, MEM_LIFE_PERM, 16u << 10, 16u << 10, 16u << 10, 0u, 0u);
 	eq("acq_fix", mem_acquire(&c, &hfix), MEM_ST_GRANTED);
-	eq("prio_fix", mem_get_priority(&hfix), MEM_PRIO_FIXED);
-	eq("set_fix_fail", mem_set_priority(&hfix, 50u), 0u);
 
-	c = mk(2u, MEM_PROFILE_ARENA, MEM_ZONE_GENERAL, MEM_LIFE_FRAME, 16u << 10, 16u << 10, 16u << 10, 0u, 10u);
+	c = mk(2u, MEM_PROFILE_ARENA, MEM_ZONE_GENERAL, MEM_LIFE_FRAME, 16u << 10, 16u << 10, 16u << 10, 0u, 0u);
 	eq("acq_arena", mem_acquire(&c, &harena), MEM_ST_GRANTED);
-	eq("prio_arena", mem_get_priority(&harena), MEM_PRIO_ARENA);
-	eq("set_arena_fail", mem_set_priority(&harena, 50u), 0u);
 	mem_frame_tick(); /* reclaims arena */
 
-	/* 3. Fill remaining 112 KiB of GENERAL: hhi (32 KiB, max 80 KiB, prio 120->254) + hlo (80 KiB, min 16 KiB, prio 60). */
-	c = mk(3u, MEM_PROFILE_STEPPED, MEM_ZONE_GENERAL, MEM_LIFE_MAP, 16u << 10, 32u << 10, 80u << 10, 16u << 10, 0u);
-	eq("acq_hi", mem_acquire(&c, &hhi), MEM_ST_GRANTED);
-	eq("prio_def", mem_get_priority(&hhi), MEM_PRIO_DEFAULT);
-	c = mk(4u, MEM_PROFILE_STEPPED, MEM_ZONE_GENERAL, MEM_LIFE_MAP, 16u << 10, 80u << 10, 80u << 10, 16u << 10, 60u);
-	eq("acq_lo", mem_acquire(&c, &hlo), MEM_ST_GRANTED);
-	eq("prio_lo", mem_get_priority(&hlo), 60u);
-
-	/* Equal/lower priority cannot steal. */
-	eq("set_hi_60", mem_set_priority(&hhi, 60u), 1u);
-	eq("grow_eq_refused", mem_resize(&hhi, 64u << 10), MEM_ST_REFUSED);
-	eq("lo_pend_none", mem_pending_shrink(&hlo), 0u);
-
-	/* Boost hhi to 255 -> clamped to 254; grow 32 -> 64 KiB (+32 KiB) steals 32 KiB from hlo (80 -> 48 KiB). */
-	eq("set_hi_clamp", mem_set_priority(&hhi, 255u), 1u);
-	eq("prio_hi_254", mem_get_priority(&hhi), MEM_PRIO_ELASTIC_MAX);
-	eq("grow_steal_blk", mem_resize(&hhi, 64u << 10), MEM_ST_BLOCKED);
-	eq("lo_pend_48k", mem_pending_shrink(&hlo), 48u << 10);
-
-	/* Victim acks at safe point -> GENERAL shrinks to 48 KiB; hhi retries and relocates cleanly? No, 32K free is at tail, so wait: 32K free is at [96K..128K), hhi is [16K..48K), hlo is [48K..96K) -> still needs 64K contiguous or shrink hlo to 16K! */
-	eq("lo_ack", mem_ack_shrink(&hlo, (u16)MEM_REPORT_NONE), MEM_ST_DEGRADED);
-	eq("lo_sz_48k", hlo.granted_bytes, 48u << 10);
-	eq("lo_pend_clr", mem_pending_shrink(&hlo), 0u);
-	/* hlo is in 90-frame dwell now, and 32 KiB free is non-adjacent to hhi -> hhi cannot steal again yet! */
-	eq("dwell_blocks_steal", mem_resize(&hhi, 64u << 10), MEM_ST_REFUSED);
-	eq("lo_pend_dwell", mem_pending_shrink(&hlo), 0u);
-
-	/* 4. After dwell expires, hhi steals another 32 KiB from hlo (48 -> 16 KiB) -> 64 KiB contiguous at [64K..128K), hhi relocates! */
-	for (i = 0; i < MEM_STEAL_DWELL_FRAMES; i++) mem_frame_tick();
-	eq("post_dwell_steal", mem_resize(&hhi, 64u << 10), MEM_ST_BLOCKED);
-	eq("lo_pend_16k", mem_pending_shrink(&hlo), 16u << 10);
-	eq("post_dwell_ack", mem_ack_shrink(&hlo, (u16)MEM_REPORT_NONE), MEM_ST_DEGRADED);
-	eq("hi_grow_ok", mem_resize(&hhi, 64u << 10), MEM_ST_GRANTED);
-	eq("hi_sz_64k", hhi.granted_bytes, 64u << 10);
-	eq("reloc_copied", host_reloc_cnt, 1u);
-	eq("reloc_bytes", host_reloc_bytes, 32u << 10);
-	/* Now [16K..48K) is free right BEFORE hlo ([48K..64K)) -> hlo regrows 16 -> 48 KiB via preceding-span coalesce! */
-	eq("lo_regrow_prev", mem_resize(&hlo, 48u << 10), MEM_ST_GRANTED);
-	eq("lo_sz_48k_again", hlo.granted_bytes, 48u << 10);
-
-	/* 5. Deferred LOW_DMA retirement via managed NV2A report slot & mem_safe_tick(). */
-	c = mk(5u, MEM_PROFILE_STEPPED, MEM_ZONE_LOW_DMA, MEM_LIFE_MAP, 16u << 10, 16u << 10, 32u << 10, 16u << 10, 180u);
-	eq("acq_dma_hi", mem_acquire(&c, &hdma_hi), MEM_ST_GRANTED);
-	c = mk(6u, MEM_PROFILE_STEPPED, MEM_ZONE_LOW_DMA, MEM_LIFE_MAP, 16u << 10, 48u << 10, 48u << 10, 16u << 10, 70u);
-	eq("acq_dma_lo", mem_acquire(&c, &hdma_lo), MEM_ST_GRANTED);
-	eq("dma_steal_blk", mem_resize(&hdma_hi, 32u << 10), MEM_ST_BLOCKED);
-	eq("dma_lo_pend", mem_pending_shrink(&hdma_lo), 32u << 10);
-
+	/* 3. Live profiler-driven keep_score stealing (zero static priorities):
+	 * Fill remaining 112 KiB of GENERAL: hhi (32 KiB, max 80 KiB, pf_stage=1) + hlo (80 KiB, min 16 KiB, pf_stage=2). */
 	{
-		u16 rslot = mem_report_alloc(6u);
-		u32 used_before = mem_stat_current()->used_bytes;
-		eq("dma_rslot_valid", (u32)(rslot >= MEM_REPORT_BASE && rslot < MEM_REPORT_BASE + MEM_REPORT_COUNT), 1u);
-		/* Invalid / unallocated report slot fails closed. */
-		eq("dma_bad_slot", mem_ack_shrink(&hdma_lo, 0x100u), MEM_ST_REFUSED);
-		eq("dma_ack_defer", mem_ack_shrink(&hdma_lo, rslot), MEM_ST_DEGRADED);
-		eq("dma_lo_sz", hdma_lo.granted_bytes, 32u << 10);
-		/* GPU not ready yet: tail stays held (used_bytes unchanged, report slot still allocated). */
-		eq("safe_tick_wait", mem_safe_tick(), 0u);
-		eq("dma_used_held", mem_stat_current()->used_bytes, used_before);
-		eq("dma_rep_held", mem_report_used_count(), 1u);
-		/* Release handle BEFORE GPU report lands: retirement still completes cleanly with 0 leaks. */
-		mem_release(&hdma_lo);
-		host_vis_ready[rslot - MEM_REPORT_BASE] = 1u;
-		eq("safe_tick_retire", mem_safe_tick(), 1u);
-		eq("dma_rep_freed", mem_report_used_count(), 0u);
-		/* Now hdma_hi can grow in-place into the retired+freed LOW_DMA space! */
-		eq("dma_hi_grow", mem_resize(&hdma_hi, 32u << 10), MEM_ST_GRANTED);
-	}
+		static uint32_t live_pf[4] = { 0u, 100u, 100u, 0u };
+		mem_ht_pf_us = live_pf; mem_ht_pf_n = 4u;
+		c = mk(3u, MEM_PROFILE_STEPPED, MEM_ZONE_GENERAL, MEM_LIFE_MAP, 16u << 10, 32u << 10, 80u << 10, 16u << 10, 0u);
+		eq("acq_hi", mem_acquire(&c, &hhi), MEM_ST_GRANTED);
+		eq("bind_hi", mem_elastic_bind(&hhi, 3u, 1u, (u8)MM_FEAT_CULLER), 1u);
+		c = mk(4u, MEM_PROFILE_STEPPED, MEM_ZONE_GENERAL, MEM_LIFE_MAP, 16u << 10, 80u << 10, 80u << 10, 16u << 10, 0u);
+		eq("acq_lo", mem_acquire(&c, &hlo), MEM_ST_GRANTED);
+		eq("bind_lo", mem_elastic_bind(&hlo, 4u, 2u, (u8)MM_FEAT_CULLER), 1u);
 
-	/* 6. Disk-backing policy (MEM_FLAG_BACK_Z_LRU): fail-closed on FIXED/ARENA; equal-prio Z_LRU-first tie-breaker. */
-	{
-		mem_handle_t hbad, hram, hdisk, hneed;
-		c = mk(7u, MEM_PROFILE_FIXED, MEM_ZONE_GENERAL, MEM_LIFE_PERM, 16u << 10, 16u << 10, 16u << 10, 0u, MEM_FLAG_BACK_Z_LRU | 80u);
-		eq("zlru_fixed_refused", mem_acquire(&c, &hbad), MEM_ST_REFUSED);
-		c = mk(7u, MEM_PROFILE_ARENA, MEM_ZONE_GENERAL, MEM_LIFE_FRAME, 16u << 10, 16u << 10, 16u << 10, 0u, MEM_FLAG_BACK_Z_LRU | 80u);
-		eq("zlru_arena_refused", mem_acquire(&c, &hbad), MEM_ST_REFUSED);
-		mem_release(&hhi); mem_release(&hlo);
-		/* Fill 112 KiB of GENERAL: hram (48 KiB, prio 80, NONE), hdisk (48 KiB, prio 80, Z_LRU), hneed (16 KiB, prio 160). */
-		c = mk(8u, MEM_PROFILE_STEPPED, MEM_ZONE_GENERAL, MEM_LIFE_MAP, 16u << 10, 48u << 10, 48u << 10, 16u << 10, 80u);
-		eq("acq_ram80", mem_acquire(&c, &hram), MEM_ST_GRANTED);
-		eq("ram_not_disk", mem_is_disk_backed(&hram), 0u);
-		c = mk(9u, MEM_PROFILE_STEPPED, MEM_ZONE_GENERAL, MEM_LIFE_MAP, 16u << 10, 48u << 10, 48u << 10, 16u << 10, MEM_FLAG_BACK_Z_LRU | 80u);
-		eq("acq_disk80", mem_acquire(&c, &hdisk), MEM_ST_GRANTED);
-		eq("disk_is_backed", mem_is_disk_backed(&hdisk), 1u);
-		c = mk(10u, MEM_PROFILE_STEPPED, MEM_ZONE_GENERAL, MEM_LIFE_MAP, 16u << 10, 16u << 10, 32u << 10, 16u << 10, 160u);
-		eq("acq_need160", mem_acquire(&c, &hneed), MEM_ST_GRANTED);
-		/* Equal priority (80 vs 80): hdisk (Z_LRU) must be stolen BEFORE hram (unbacked)! */
-		eq("tie_steal_blk", mem_resize(&hneed, 32u << 10), MEM_ST_BLOCKED);
-		eq("tie_disk_shrunk", mem_pending_shrink(&hdisk), 32u << 10);
-		eq("tie_ram_spared", mem_pending_shrink(&hram), 0u);
-		mem_release(&hram); mem_release(&hdisk); mem_release(&hneed);
+		/* Lower live pf_us (stage 1 = 10 us vs stage 2 = 2000 us) cannot steal. */
+		live_pf[1] = 10u; live_pf[2] = 2000u;
+		eq("grow_lo_pf_refused", mem_resize(&hhi, 64u << 10), MEM_ST_REFUSED);
+		eq("lo_pend_none", mem_pending_shrink(&hlo), 0u);
+
+		/* Live profiler spike on stage 1 (3000 us vs stage 2 = 100 us) elevates hhi's keep_score -> steals 32 KiB from hlo (80 -> 48 KiB)! */
+		live_pf[1] = 3000u; live_pf[2] = 100u;
+		eq("grow_steal_blk", mem_resize(&hhi, 64u << 10), MEM_ST_BLOCKED);
+		eq("lo_pend_48k", mem_pending_shrink(&hlo), 48u << 10);
+
+		/* Victim acks at safe point -> GENERAL shrinks to 48 KiB. */
+		eq("lo_ack", mem_ack_shrink(&hlo, (u16)MEM_REPORT_NONE), MEM_ST_DEGRADED);
+		eq("lo_sz_48k", hlo.granted_bytes, 48u << 10);
+		eq("lo_pend_clr", mem_pending_shrink(&hlo), 0u);
+		/* hlo is in 90-frame dwell now, and 32 KiB free is non-adjacent to hhi -> hhi cannot steal again yet! */
+		eq("dwell_blocks_steal", mem_resize(&hhi, 64u << 10), MEM_ST_REFUSED);
+		eq("lo_pend_dwell", mem_pending_shrink(&hlo), 0u);
+
+		/* 4. After dwell expires, hhi steals another 32 KiB from hlo (48 -> 16 KiB) -> 64 KiB contiguous at [64K..128K), hhi relocates! */
+		for (i = 0; i < MEM_STEAL_DWELL_FRAMES; i++) mem_frame_tick();
+		eq("post_dwell_steal", mem_resize(&hhi, 64u << 10), MEM_ST_BLOCKED);
+		eq("lo_pend_16k", mem_pending_shrink(&hlo), 16u << 10);
+		eq("post_dwell_ack", mem_ack_shrink(&hlo, (u16)MEM_REPORT_NONE), MEM_ST_DEGRADED);
+		eq("hi_grow_ok", mem_resize(&hhi, 64u << 10), MEM_ST_GRANTED);
+		eq("hi_sz_64k", hhi.granted_bytes, 64u << 10);
+		eq("reloc_copied", host_reloc_cnt, 1u);
+		eq("reloc_bytes", host_reloc_bytes, 32u << 10);
+		/* Now [16K..48K) is free right BEFORE hlo ([48K..64K)) -> hlo regrows 16 -> 48 KiB via preceding-span coalesce! */
+		eq("lo_regrow_prev", mem_resize(&hlo, 48u << 10), MEM_ST_GRANTED);
+		eq("lo_sz_48k_again", hlo.granted_bytes, 48u << 10);
+
+		/* 5. Deferred LOW_DMA retirement via managed NV2A report slot & mem_safe_tick(). */
+		c = mk(5u, MEM_PROFILE_STEPPED, MEM_ZONE_LOW_DMA, MEM_LIFE_MAP, 16u << 10, 16u << 10, 32u << 10, 16u << 10, 0u);
+		eq("acq_dma_hi", mem_acquire(&c, &hdma_hi), MEM_ST_GRANTED);
+		eq("bind_dma_hi", mem_elastic_bind(&hdma_hi, 5u, 1u, (u8)MM_FEAT_GEAA), 1u);
+		c = mk(6u, MEM_PROFILE_STEPPED, MEM_ZONE_LOW_DMA, MEM_LIFE_MAP, 16u << 10, 48u << 10, 48u << 10, 16u << 10, 0u);
+		eq("acq_dma_lo", mem_acquire(&c, &hdma_lo), MEM_ST_GRANTED);
+		eq("bind_dma_lo", mem_elastic_bind(&hdma_lo, 6u, 2u, (u8)MM_FEAT_CULLER), 1u);
+		eq("dma_steal_blk", mem_resize(&hdma_hi, 32u << 10), MEM_ST_BLOCKED);
+		eq("dma_lo_pend", mem_pending_shrink(&hdma_lo), 32u << 10);
+
+		{
+			u16 rslot = mem_report_alloc(6u);
+			u32 used_before = mem_stat_current()->used_bytes;
+			eq("dma_rslot_valid", (u32)(rslot >= MEM_REPORT_BASE && rslot < MEM_REPORT_BASE + MEM_REPORT_COUNT), 1u);
+			/* Invalid / unallocated report slot fails closed. */
+			eq("dma_bad_slot", mem_ack_shrink(&hdma_lo, 0x100u), MEM_ST_REFUSED);
+			eq("dma_ack_defer", mem_ack_shrink(&hdma_lo, rslot), MEM_ST_DEGRADED);
+			eq("dma_lo_sz", hdma_lo.granted_bytes, 32u << 10);
+			/* GPU not ready yet: tail stays held (used_bytes unchanged, report slot still allocated). */
+			eq("safe_tick_wait", mem_safe_tick(), 0u);
+			eq("dma_used_held", mem_stat_current()->used_bytes, used_before);
+			eq("dma_rep_held", mem_report_used_count(), 1u);
+			/* Release handle BEFORE GPU report lands: retirement still completes cleanly with 0 leaks. */
+			mem_release(&hdma_lo);
+			host_vis_ready[rslot - MEM_REPORT_BASE] = 1u;
+			eq("safe_tick_retire", mem_safe_tick(), 1u);
+			eq("dma_rep_freed", mem_report_used_count(), 0u);
+			/* Now hdma_hi can grow in-place into the retired+freed LOW_DMA space! */
+			eq("dma_hi_grow", mem_resize(&hdma_hi, 32u << 10), MEM_ST_GRANTED);
+		}
+
+		/* 6. Disk-backing policy (MEM_FLAG_BACK_Z_LRU): fail-closed on FIXED/ARENA; equal-score Z_LRU-first tie-breaker. */
+		{
+			mem_handle_t hbad, hram, hdisk, hneed;
+			c = mk(7u, MEM_PROFILE_FIXED, MEM_ZONE_GENERAL, MEM_LIFE_PERM, 16u << 10, 16u << 10, 16u << 10, 0u, MEM_FLAG_BACK_Z_LRU);
+			eq("zlru_fixed_refused", mem_acquire(&c, &hbad), MEM_ST_REFUSED);
+			c = mk(7u, MEM_PROFILE_ARENA, MEM_ZONE_GENERAL, MEM_LIFE_FRAME, 16u << 10, 16u << 10, 16u << 10, 0u, MEM_FLAG_BACK_Z_LRU);
+			eq("zlru_arena_refused", mem_acquire(&c, &hbad), MEM_ST_REFUSED);
+			mem_release(&hhi); mem_release(&hlo);
+			/* Fill 112 KiB of GENERAL: hram (48 KiB, CULLER pf=100us, NONE), hdisk (48 KiB, CULLER pf=100us, Z_LRU), hneed (16 KiB, GEAA pf=3000us). */
+			c = mk(8u, MEM_PROFILE_STEPPED, MEM_ZONE_GENERAL, MEM_LIFE_MAP, 16u << 10, 48u << 10, 48u << 10, 16u << 10, 0u);
+			eq("acq_ram", mem_acquire(&c, &hram), MEM_ST_GRANTED);
+			eq("bind_ram", mem_elastic_bind(&hram, 8u, 2u, (u8)MM_FEAT_CULLER), 1u);
+			eq("ram_not_disk", mem_is_disk_backed(&hram), 0u);
+			c = mk(9u, MEM_PROFILE_STEPPED, MEM_ZONE_GENERAL, MEM_LIFE_MAP, 16u << 10, 48u << 10, 48u << 10, 16u << 10, MEM_FLAG_BACK_Z_LRU);
+			eq("acq_disk", mem_acquire(&c, &hdisk), MEM_ST_GRANTED);
+			eq("bind_disk", mem_elastic_bind(&hdisk, 9u, 2u, (u8)MM_FEAT_CULLER), 1u);
+			eq("disk_is_backed", mem_is_disk_backed(&hdisk), 1u);
+			c = mk(10u, MEM_PROFILE_STEPPED, MEM_ZONE_GENERAL, MEM_LIFE_MAP, 16u << 10, 16u << 10, 32u << 10, 16u << 10, 0u);
+			eq("acq_need", mem_acquire(&c, &hneed), MEM_ST_GRANTED);
+			eq("bind_need", mem_elastic_bind(&hneed, 10u, 1u, (u8)MM_FEAT_GEAA), 1u);
+			/* Equal keep_score: hdisk (Z_LRU) must be stolen BEFORE hram (unbacked)! */
+			eq("tie_steal_blk", mem_resize(&hneed, 32u << 10), MEM_ST_BLOCKED);
+			eq("tie_disk_shrunk", mem_pending_shrink(&hdisk), 32u << 10);
+			eq("tie_ram_spared", mem_pending_shrink(&hram), 0u);
+			mem_release(&hram); mem_release(&hdisk); mem_release(&hneed);
+		}
+		mem_ht_pf_us = 0; mem_ht_pf_n = 0u;
 	}
 
 	/* 7. Regression tests (#1206 Slice 5): CONTINUOUS OOM termination + multi-handle ARENA refcount. */
@@ -406,7 +414,7 @@ int main(void) {
 		mem_handle_t hoom, ha1, ha2, ha3;
 		u32 leaks_before = mem_frame_leaks;
 		/* Request CONTINUOUS larger than LOW_DMA capacity with 4 KiB align: must return REFUSED immediately (no infinite loop). */
-		c = mk(11u, MEM_PROFILE_CONTINUOUS, MEM_ZONE_LOW_DMA, MEM_LIFE_MAP, 128u << 10, 256u << 10, 512u << 10, 0u, 100u);
+		c = mk(11u, MEM_PROFILE_CONTINUOUS, MEM_ZONE_LOW_DMA, MEM_LIFE_MAP, 128u << 10, 256u << 10, 512u << 10, 0u, 0u);
 		c.req.align = 4096u;
 		eq("cont_oom_refused", mem_acquire(&c, &hoom), MEM_ST_REFUSED);
 		/* Acquire two sibling ARENA handles; releasing the first must NOT rewind frame_top over the second. */

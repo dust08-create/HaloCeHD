@@ -278,7 +278,7 @@ struct ip_hdr {
 };
 _Static_assert(sizeof(struct ip_hdr) == PP_IP_FIXED_B, "ip_hdr exact fixed prefix");
 MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, PP_IP_MIN_BYTES, PP_IP_MIN_BYTES,
-                 PP_IP_MAX_BYTES, 0u, MEM_PRIO_DEFAULT | MEM_FLAG_USAGE_FLOOR, sizeof(struct ip_hdr), PQ_IP);
+                 PP_IP_MAX_BYTES, 0u, MEM_FLAG_USAGE_FLOOR, sizeof(struct ip_hdr), PQ_IP, MM_FEAT_INTERP);
 
 static mem_handle_t pp_h_ip;
 
@@ -352,12 +352,12 @@ void pp_ip_render_pre_c(u32 ip_en)
     if (!ip_prev) {
         static const mem_client_desc_t d = {
             .contract = { .req = { 0xC114u, 64u, PP_IP_MIN_BYTES, PP_IP_MIN_BYTES, PP_IP_MAX_BYTES,
-                (u16)(MEM_PRIO_DEFAULT | MEM_FLAG_USAGE_FLOOR), (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU,
+                (u16)MEM_FLAG_USAGE_FLOOR, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU,
                 (u8)MEM_OOM_DEGRADE, 0u }, .step_bytes = 0u,
                 .profile = (u8)MEM_PROFILE_CONTINUOUS, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0u },
             .fixed_hdr_bytes = sizeof(struct ip_hdr), .elem_bytes = PP_IP_NODE_BYTES, .grow_quantum = 4096u,
             .disk_max_bytes = 0u, .on_rebind = pp_ip_rebind, .ctx = 0,
-            .client_id = 0xC114u, .pf_stage = PQ_IP, .domain = MEM_DOM_CPU_CACHE, .base_prio = MEM_PRIO_DEFAULT
+            .client_id = 0xC114u, .pf_stage = PQ_IP, .domain = MEM_DOM_CPU_CACHE, .parent_feat = (u8)MM_FEAT_INTERP
         };
         if (mem_bind_client(&pp_h_ip, &d) > (u32)MEM_ST_DEGRADED) ip_alloc_failed = 1;
         return;
