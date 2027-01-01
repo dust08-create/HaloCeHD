@@ -1455,21 +1455,8 @@ void mem_sim64_fb_before_resize(u32 old_bytes)
 
 void mem_sim64_fb_before_alloc(u32 req_bytes)
 {
-    if (set_sim64 && !g_ram64) {
-        (void)mem_sim64_prepare_alloc(req_bytes, MEM_PRIO_ELASTIC_MAX, 0u, (u8)MEM_LIFE_PERM);
-        return;
-    }
-    {
-        u32 tot_pg = 0u, avail_pg = 0u;
-        u32 need_pg = (req_bytes + 0xFFFu) >> 12;
-        u32 async_n = 0u;
-        mem_trim_all_idle();
-        if (mem_krnl_query(&tot_pg, &avail_pg) && avail_pg < need_pg) {
-            u32 deficit_b = (need_pg - avail_pg) << 12;
-            (void)mem_direct_reclaim(MEM_ZONE_MASK_ALL, deficit_b,
-                                     MEM_PRIO_ELASTIC_MAX, 0u, 1u, &async_n);
-        }
-    }
+    if (!set_sim64 || g_ram64) return;
+    (void)mem_sim64_prepare_alloc(req_bytes, MEM_PRIO_ELASTIC_MAX, 0u, (u8)MEM_LIFE_PERM);
 }
 
 void mem_sim64_fb_after_alloc(u32 got_bytes, u16 cid)
@@ -1521,6 +1508,28 @@ void mem_sim64_toggle_live(void)
     }
 }
 #endif
+
+/* #1380: Unconditional (RELEASE + PLAYTEST + DEV) mode-switch reclaim before fb_pool_resize MEM_KALLOC. */
+void mem_fb_before_alloc(u32 req_bytes)
+{
+#if (defined(TELEM) || defined(PLAYTEST)) && !defined(H7_MEMORY_HOSTTEST)
+    if (set_sim64 && !g_ram64) {
+        mem_sim64_fb_before_alloc(req_bytes);
+        return;
+    }
+#endif
+    {
+        u32 tot_pg = 0u, avail_pg = 0u;
+        u32 need_pg = (req_bytes + 0xFFFu) >> 12;
+        u32 async_n = 0u;
+        mem_trim_all_idle();
+        if (mem_krnl_query(&tot_pg, &avail_pg) && avail_pg < need_pg) {
+            u32 deficit_b = (need_pg - avail_pg) << 12;
+            (void)mem_direct_reclaim(MEM_ZONE_MASK_ALL, deficit_b,
+                                     MEM_PRIO_ELASTIC_MAX, 0u, 1u, &async_n);
+        }
+    }
+}
 
 void mem_frame_tick(void)
 {

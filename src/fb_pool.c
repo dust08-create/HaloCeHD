@@ -23,6 +23,7 @@
 #define MEM_KFREE  (*(void (GC_STD **)(u32))0x1D66DC)
 
 void mem_trim_all_idle(void);           /* memory.c: return idle arena chunks before resizing fb_pool */
+void mem_fb_before_alloc(u32 req_bytes); /* #1380: unconditional reclaim before fb_pool_resize MEM_KALLOC */
 extern u32 g_ram_mb, g_ram64;           /* memory.c: detected via MmQueryStatistics (#1367) */
 void mem_ram_detect(void);
 #if defined(TELEM) || defined(PLAYTEST)
@@ -145,10 +146,7 @@ void fb_pool_resize(u32 phys_w, u32 phys_h, u32 ms, u32 ir, u32 bbcount, u32 log
         mem_sim64_fb_before_resize(old_sz);
 #endif
     }
-    mem_trim_all_idle();
-#if defined(TELEM) || defined(PLAYTEST)
-    mem_sim64_fb_before_alloc(want);
-#endif
+    mem_fb_before_alloc(want);
     base = MEM_KALLOC(want, lo, FB_POOL_HIGH, FB_POOL_ALIGN, FB_POOL_PROT);
     g_fbpool_base = g_fbpool_bump = base;
     g_fbpool_end = base + (want & (0u - (u32)(base != 0u)));
