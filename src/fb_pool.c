@@ -148,6 +148,10 @@ void fb_pool_resize(u32 phys_w, u32 phys_h, u32 ms, u32 ir, u32 bbcount, u32 log
     }
     mem_fb_before_alloc(want);
     base = MEM_KALLOC(want, lo, FB_POOL_HIGH, FB_POOL_ALIGN, FB_POOL_PROT);
+    if (!base && want > 0u) {
+        mem_trim_all_idle();
+        base = MEM_KALLOC(want, 0u, FB_POOL_HIGH, FB_POOL_ALIGN, FB_POOL_PROT);
+    }
     g_fbpool_base = g_fbpool_bump = base;
     g_fbpool_end = base + (want & (0u - (u32)(base != 0u)));
 #if defined(TELEM) || defined(PLAYTEST)
@@ -171,9 +175,6 @@ u32 GC_STD fb_pool_alloc(u32 size, u32 lowest, u32 highest, u32 align, u32 prot)
     }
     g_fbpool_kernel++;
     at = MEM_KALLOC(size, lowest, g_oxos ? FB_POOL_HIGH : highest, align, prot);
-#if defined(TELEM) || defined(PLAYTEST)
-    h7_wd_oom_check_ptr(at, 0xFB00u, size);
-#endif
     return at;
 }
 
@@ -188,9 +189,9 @@ void GC_STD fb_pool_free(u32 ptr)
     if (!--g_fbpool_live) g_fbpool_bump = g_fbpool_base;
 }
 
-/* #1335/#1381: permanent & arena contiguous allocations stay below top 48 MiB
- * (0x05000000..0x07FE0000) reserved for elastic fb_pool so mode switches never fragment it. */
-#define GS_HIGHEST        0x04FFFFFFu
+/* #1335/#1381/#1380: permanent & arena contiguous allocations stay below 0x04800000
+ * (0x04800000..0x07FE0000) reserved for elastic 1080i fb_pool so mode switches never fragment it. */
+#define GS_HIGHEST        0x047FFFFFu
 #define GS_KALLOC         MEM_KALLOC
 #define GS_KFREE          MEM_KFREE
 

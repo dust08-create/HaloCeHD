@@ -52,7 +52,7 @@ static u8 g_dv_arena_tried;
 
 #define DV_PG(n)        (((n) + 0xFFFu) & ~0xFFFu)
 #define DV_ARENA_LO     0x04000000u   /* strictly above 64 MiB */
-#define DV_ARENA_HI_P   0x04FFAFFFu   /* preferred ceiling: below top 48 MiB fb_pool zone */
+#define DV_ARENA_HI_P   0x047FAFFFu   /* preferred ceiling: below 0x04800000 1080i fb_pool zone */
 #define DV_ARENA_HI_F   0x07FFAFFFu   /* fallback ceiling: upper 64 MiB */
 #define DV_BLK_MAGIC    0x44564D45u   /* 'DVME' */
 #define DV_BLK_USED     1u
@@ -372,7 +372,7 @@ u32 WS_STDCALL dv_contig_alloc(u32 n, u32 lo, u32 hi, u32 align, u32 prot)
         }
     }
     if (!dv_take(sz)) return 0;
-    if (hi > 0x04FFFFFFu) hi = 0x04FFFFFFu;                        /* #1335/#1381: keep top 48 MiB unfragmented for elastic fb_pool */
+    if (hi > 0x047FFFFFu) hi = 0x047FFFFFu;                        /* #1335/#1381/#1380: keep 0x04800000..0x07FE0000 unfragmented for 1080i fb_pool */
     va = dv_kmem(0, n, lo, hi, align, prot);
 #ifndef H7_DV_MEM_HOSTTEST
     if (!va) {                                                     /* #95: release idle MEM_ZONE_GENERAL chunks hoarded below 0x04FFFFFF */
