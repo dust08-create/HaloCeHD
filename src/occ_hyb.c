@@ -402,9 +402,20 @@ static u32 hy_body_idle_k(u32 k)
 	return 1u;
 }
 
+static u32 hy_res_gen;
+
 static void hy_poll_idle(void)
 {
 	u32 k;
+	if (hy_res_gen != gown_gen[GOG_RES]) {
+		/* res_switch drained GPU to 100% idle in res_gpu_idle_c(): retire stale pre-switch fences */
+		hy_res_gen = gown_gen[GOG_RES];
+		hy_body_inuse[0] = hy_body_inuse[1] = 0u;
+		hy_body_fence[0] = hy_body_fence[1] = 0u;
+		hy_z_fence[0] = hy_z_fence[1] = 0u;
+		hy_z_rlin_valid = 0u;
+		hp.on = 0u;
+	}
 	for (k = 0; k < 2u; k++) {
 		if (hy_z_fence[k] && hy_landed(hy_z_fence[k]))
 			hy_z_fence[k] = 0u;

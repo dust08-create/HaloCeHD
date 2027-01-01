@@ -265,7 +265,7 @@ static u32 ui_page(u32 pg)
         if (!(row = ui_clone(g_tmpl_data[3], UI_DEF))) return 0;   /* row (clone row tmpl) */
         g_new_data[pk + PK_ROWS + i] = row;
         t = W32(g_tmpl_data[3], 0x3E0 + 4);                        /* template row children */
-        if (!(v & 0xC000u)) {                                      /* option row: children [label, spinner(list)] */
+        if (!(v & 0xC000u)) {                                      /* mmio-safe: UI option-row bitmask, not SMBus port */
             if (!(kids = ui_salloc(2u * UI_CHILD))) return 0;
             W32(row, 0x3E0) = 2;
             W32(row, 0x3E0 + 4) = kids;

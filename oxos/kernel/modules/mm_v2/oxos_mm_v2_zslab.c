@@ -41,7 +41,7 @@ typedef struct {
     uint32_t           disk_max_b;
     uint32_t           tick;
     uint32_t           map_crc;
-    uint32_t           spill_us_per_mb;
+    uint32_t           measured_spill_ewma;
     uint32_t           evictions;
     uint32_t           crc_rejects;
     zslab_io_write_fn  write_fn;
@@ -67,7 +67,7 @@ static void zslab_update_udma_cost(zslab_ring_t *r, uint32_t bytes, uint32_t us)
     if (!kb || !us) return;
     uint32_t sample = (us <= 0x3FFFFFu) ? ((us << 10) / kb) : 200000u;
     if (sample > 200000u) sample = 200000u;
-    r->spill_us_per_mb = r->spill_us_per_mb ? ((r->spill_us_per_mb * 3u + sample) >> 2) : sample;
+    r->measured_spill_ewma = r->measured_spill_ewma ? ((r->measured_spill_ewma * 3u + sample) >> 2) : sample;
 }
 
 void zslab_init(zslab_ring_t *r, uint32_t map_crc, uint32_t disk_max_b,
@@ -80,7 +80,7 @@ void zslab_init(zslab_ring_t *r, uint32_t map_crc, uint32_t disk_max_b,
     r->read_fn = rf;
     r->unlink_fn = uf;
     r->io_ctx = io;
-    r->spill_us_per_mb = 30000u; /* UDMA2 default ~33 MiB/s */
+    r->measured_spill_ewma = 0u; /* purely measured via zslab_note_io(); zero static perf defaults (#1380) */
 }
 
 static void zslab_evict_lru(zslab_ring_t *r)

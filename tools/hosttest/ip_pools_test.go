@@ -105,8 +105,8 @@ int main(void)
     /* Tight inflate: need 16000 -> +1000 pad = 17000 -> ceil 1KB = 17408 */
     chk("cont_tight_grow", mem_ensure(&hc, 16000u) == (u32)MEM_ST_GRANTED && hc.granted_bytes == 17408u);
 
-    /* Reclaim floor pin: victim used=16000 cannot be shrunk below 16000 by higher-prio reclaim */
-    chk("reclaim_floor_pin", mem_reclaim_for((u8)MEM_ZONE_GENERAL, 8192u, 200u, 0x9999u) == 1u);
+    /* Reclaim floor pin: victim used=16000 cannot be shrunk below 16000 by system reclaim */
+    chk("reclaim_floor_pin", mem_reclaim_for((u8)MEM_ZONE_GENERAL, 8192u, OXOS_MM_SCORE_UNLIM, 0x9999u) == 1u);
     chk("reclaim_want_ge_used", mem_pending_shrink(&hc) >= 16000u && mem_pending_shrink(&hc) < 17408u);
     chk("reclaim_ack", mem_ack_shrink(&hc, (u16)MEM_REPORT_NONE) == (u32)MEM_ST_DEGRADED && hc.granted_bytes >= 16000u);
 

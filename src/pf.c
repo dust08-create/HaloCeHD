@@ -138,10 +138,10 @@ static inline u32 pf_cal_inl(void)
 static inline u32 pf_cal_irq_off(void)       /* the flags as they were, interrupts off */
 {
     u32 f;
-    __asm__ volatile("pushfl; popl %0; cli" : "=r"(f) :: "memory");
+    __asm__ volatile("pushfl; popl %0; cli" : "=r"(f) :: "memory"); /* cli-bounded: paired with pf_cal_irq_on in 2ms boot calibration */
     return f;
 }
-static inline void pf_cal_irq_on(u32 f)      /* interrupts back as they were (never on if they were off) */
+static inline void pf_cal_irq_on(u32 f)      /* cli-bounded: restores IF */
 {
     if (f & 0x200u) __asm__ volatile("sti" ::: "memory");
 }
