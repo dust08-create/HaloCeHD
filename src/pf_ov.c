@@ -623,8 +623,9 @@ extern const char *ab_pt_cur_label(void);
 #endif
 static u16 *ov_dev_tag(u16 *d)                          /* DEV level: the A/B slots and the build tag (was the tail of ov_d_state) */
 {
+    d = pf_put(d, "BACK+UP:64M SIM");
 #if defined(PLAYTEST) && !defined(OWNERTEST)
-    d = pf_put(d, "BACK+UP: 64MB SIM  BACK+L/R ");
+    d = pf_put(d, "  BACK+L/R ");
     d = pf_put(d, ab_pt_cur_label());
 #else
     const u32 *ab = OV_A32(OVS_AB);
