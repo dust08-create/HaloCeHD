@@ -93,15 +93,17 @@ static NTSTATUS SMBusAttempt(UCHAR Address, UCHAR Command, ULONG Size, bool Read
     outw(SMB_STATUS, inw(SMB_STATUS)); // clear
     outb(SMB_CONTROL, Size == 4 ? 0x0D : Size == 2 ? 0x0B : 0x0A); // start; block/word/byte (polled)
     UCHAR status = 0;
-    for (ULONG us = 0; us < 2000; us += 10) { // #1499: cap cli SMBus poll to <= 2 ms (was 50 ms)
+    const ULONG maxUs = (Size == 4) ? 15000 : 4000; // #1499: Xcalibur 4-byte block transfers clock-stretch > 2 ms
+    for (ULONG us = 0; us < maxUs; us += 10) {
         status = inb(SMB_STATUS);
         if (status & (SMB_STATUS_DONE | SMB_STATUS_TIMEOUT | SMB_STATUS_COLLISION | SMB_STATUS_PROTOCOL))
             break;
         KeStallExecutionProcessor(10);
     }
     if (!(status & (SMB_STATUS_DONE | SMB_STATUS_TIMEOUT | SMB_STATUS_COLLISION | SMB_STATUS_PROTOCOL))) {
-        outb(SMB_CONTROL, 0x20); // #1499: abort wedged MCPX SMBus host transfer before releasing cli
-        status = SMB_STATUS_TIMEOUT;
+        outw(SMB_STATUS, inw(SMB_STATUS)); // #1499: clear latched status; never yank 0x20 mid-byte (wedges Xcalibur SDA)
+        *Status = SMB_STATUS_TIMEOUT;
+        return SMB_TRY_AGAIN;
     }
     if (status & SMB_STATUS_DONE) {
         if (Read && Size == 4) {
@@ -139,9 +141,10 @@ static NTSTATUS SMBusTransaction(UCHAR Address, UCHAR Command, ULONG Size, bool 
     XK_MARK("mark: SMBus transaction");
     for (int attempt = 0; attempt < 20; attempt++) {
         UCHAR status;
-        ULONG flags = save_flags_cli();
+        const bool raised = (KeGetCurrentIrql() >= DISPATCH_LEVEL);
+        ULONG flags = raised ? save_flags_cli() : 0;
         NTSTATUS result = SMBusAttempt(Address, Command, Size, Read, Value, &status);
-        restore_flags(flags);
+        if (raised) restore_flags(flags);
         if (result != SMB_TRY_AGAIN) {
             XK_MARK(NT_SUCCESS(result) ? "mark: SMBus done" : "mark: SMBus failed");
             return result;
