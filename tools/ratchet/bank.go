@@ -97,6 +97,8 @@ type HWSceneSample struct {
 	BaseRAMKB, HeadRAMKB     int64
 	BaseFrameUs, HeadFrameUs int64
 	NoiseUs                  int64
+	CPUNoiseUs               int64
+	GPUNoiseUs               int64
 }
 
 // HWBankInput is the console release XBE judgement input.
@@ -149,8 +151,8 @@ func JudgeHWBank(in HWBankInput) HWBankResult {
 		if s.BaseFrameUs > 0 && s.HeadFrameUs > s.BaseFrameUs+max(s.NoiseUs, 0)+frameBand {
 			r.StallScenes = append(r.StallScenes, s.Scene)
 		}
-		cpu := bandClamp(s.BaseCPUUs-s.HeadCPUUs, cpuBand) * 3 / 10
-		gpu := bandClamp(s.BaseGPUUs-s.HeadGPUUs, gpuBand) * 3 / 10
+		cpu := bandClamp(s.BaseCPUUs-s.HeadCPUUs, max(cpuBand, s.CPUNoiseUs)) * 3 / 10
+		gpu := bandClamp(s.BaseGPUUs-s.HeadGPUUs, max(gpuBand, s.GPUNoiseUs)) * 3 / 10
 		ram := bandClamp(s.BaseRAMKB-s.HeadRAMKB, ramBand) * PtsPerMB / 1024
 		p := cpu + gpu + ram
 		r.ScenePts = append(r.ScenePts, p)
@@ -195,13 +197,14 @@ func (r HWBankResult) Line() string {
 
 // ToolBankInput is one PC tool executable judgement input.
 type ToolBankInput struct {
-	Tool                 string
-	BaseCode, HeadCode   int64
-	BaseCPUMs, HeadCPUMs int64
-	BaseRSSKB, HeadRSSKB int64
-	BankPts              int64
-	BugIssue, Waived     bool
-	PctBandBps           int64 // 0 = default 200
+	Tool                   string
+	BaseCode, HeadCode     int64
+	BaseCPUMs, HeadCPUMs   int64
+	BaseRSSKB, HeadRSSKB   int64
+	NoiseCPUMs, NoiseRSSKB int64
+	BankPts                int64
+	BugIssue, Waived       bool
+	PctBandBps             int64 // 0 = default 200
 }
 
 // ToolBankResult is the per-tool judgement.
@@ -238,9 +241,20 @@ func JudgeToolBank(in ToolBankInput) ToolBankResult {
 	}
 	r.Key = ToolBankPrefix + in.Tool
 	band := bankOr(in.PctBandBps, DefaultToolPctBandBps)
+	cpuBand, rssBand := band, band
+	if in.BaseCPUMs > 0 && in.NoiseCPUMs > 0 {
+		if nb := (2 * in.NoiseCPUMs * 10000) / in.BaseCPUMs; nb > cpuBand {
+			cpuBand = nb
+		}
+	}
+	if in.BaseRSSKB > 0 && in.NoiseRSSKB > 0 {
+		if nb := (2 * in.NoiseRSSKB * 10000) / in.BaseRSSKB; nb > rssBand {
+			rssBand = nb
+		}
+	}
 	r.CodePts = pctPts(in.BaseCode, in.HeadCode)
-	r.CPUPts = bandClamp(pctPts(in.BaseCPUMs, in.HeadCPUMs), band)
-	r.RSSPts = bandClamp(pctPts(in.BaseRSSKB, in.HeadRSSKB), band)
+	r.CPUPts = bandClamp(pctPts(in.BaseCPUMs, in.HeadCPUMs), cpuBand)
+	r.RSSPts = bandClamp(pctPts(in.BaseRSSKB, in.HeadRSSKB), rssBand)
 	r.NetPts = r.CodePts + r.CPUPts + r.RSSPts
 	r.Verdict, r.Fee, r.BankDelta, r.ShortfallPts = settle(r.NetPts, in.BankPts, in.BugIssue, in.Waived, false)
 	r.NewBank = in.BankPts + r.BankDelta

@@ -133,8 +133,10 @@ type hwBuild struct {
 }
 
 type hwSceneDelta struct {
-	Scene   string  `json:"scene"`
-	NoiseMS float64 `json:"noise_ms"`
+	Scene      string  `json:"scene"`
+	NoiseMS    float64 `json:"noise_ms"`
+	CPUNoiseMS float64 `json:"cpu_noise_ms"`
+	GPUNoiseMS float64 `json:"gpu_noise_ms"`
 }
 
 type hwReceipt struct {

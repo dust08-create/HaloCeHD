@@ -50,13 +50,13 @@ static void chk_tear(u32 phys_h, u32 res_cur, u32 mode, u32 late, u32 soft_ok, u
     }
 }
 
-static void chk_clr(u32 bink, u32 map_type, u32 occ_on, u32 cam_mirror, u32 want_defer) {
-    u32 defer = gown_clr_should_defer(bink, map_type, occ_on, cam_mirror);
+static void chk_clr(u32 bink, u32 map_type, u32 occ_on, u32 cam_mirror, u32 bsp1_en, u32 want_defer) {
+    u32 defer = gown_clr_should_defer(bink, map_type, occ_on, cam_mirror, bsp1_en);
     u32 flags = 0xF3u - (defer * 0xF0u);
     u32 want_flags = want_defer ? 0x03u : 0xF3u;
     if (defer != want_defer || flags != want_flags) {
-        fprintf(stderr, "gown_clr_should_defer(bink=%u,map=%u,occ=%u,mir=%u)=%u (flags=0x%x) want %u (0x%x)\n",
-                bink, map_type, occ_on, cam_mirror, defer, flags, want_defer, want_flags);
+        fprintf(stderr, "gown_clr_should_defer(bink=%u,map=%u,occ=%u,mir=%u,bsp1=%u)=%u (flags=0x%x) want %u (0x%x)\n",
+                bink, map_type, occ_on, cam_mirror, bsp1_en, defer, flags, want_defer, want_flags);
         exit(2);
     }
 }
@@ -85,18 +85,19 @@ int main(void) {
     chk_tear(480, 0, 2, 1, 0, 1);
     chk_tear(480, 2, 1, 1, 1, 1);
 
-    /* Trigger 2: ui.map (map_type=2), Bink, culler-off (occ_on=0), and mirror keep native 0xF3 clear */
-    chk_clr(0, 2, 0, 0, 0);  /* ui.map normal (occ_on=0) -> native 0xF3 */
-    chk_clr(0, 2, 2, 0, 0);  /* ui.map frame 0 before occ_on_tick -> still native 0xF3 */
-    chk_clr(1, 0, 2, 0, 0);  /* Bink playing -> native 0xF3 */
-    chk_clr(0, 0, 0, 0, 0);  /* SP culler disabled -> native 0xF3 */
-    chk_clr(0, 1, 0, 0, 0);  /* MP culler disabled -> native 0xF3 */
-    chk_clr(0, 0, 2, 1, 0);  /* Planar mirror window -> native 0xF3 */
+    /* Trigger 2: ui.map (map_type=2), Bink, culler-off (occ_on=0), mirror, and bsp1_en=0 (#1496 a10 cutscene) keep native 0xF3 clear */
+    chk_clr(0, 2, 0, 0, 1, 0);  /* ui.map normal (occ_on=0) -> native 0xF3 */
+    chk_clr(0, 2, 2, 0, 1, 0);  /* ui.map frame 0 before occ_on_tick -> still native 0xF3 */
+    chk_clr(1, 0, 2, 0, 1, 0);  /* Bink playing -> native 0xF3 */
+    chk_clr(0, 0, 0, 0, 1, 0);  /* SP culler disabled -> native 0xF3 */
+    chk_clr(0, 1, 0, 0, 1, 0);  /* MP culler disabled -> native 0xF3 */
+    chk_clr(0, 0, 2, 1, 1, 0);  /* Planar mirror window -> native 0xF3 */
+    chk_clr(0, 0, 2, 0, 0, 0);  /* #1496: BSP-less cutscene (g_bsp1_enabled==0) -> native 0xF3 */
 
-    /* Gameplay SP (map=0) and MP (map=1) with culler active defer color clear (0x03) to gown_clrfix */
-    chk_clr(0, 0, 2, 0, 1);
-    chk_clr(0, 0, 1, 0, 1);
-    chk_clr(0, 1, 2, 0, 1);
+    /* Gameplay SP (map=0) and MP (map=1) with culler active and BSP1 enabled defer color clear (0x03) to gown_clrfix */
+    chk_clr(0, 0, 2, 0, 1, 1);
+    chk_clr(0, 0, 1, 0, 1, 1);
+    chk_clr(0, 1, 2, 0, 1, 1);
     return 0;
 }
 `
