@@ -290,9 +290,9 @@ GO_GR __attribute__((optimize("Os"))) void GC_STD gown_clear(u32 n, const s32 *r
  * (0.00 ms NV2A fast tile-tag clear, gown_clr_pend = 0) and triple-buffered BB(N-3) never holds stale blocks on frames that skip gm_sky.
  * When deferred, gown_clrfix clears the culler's open tiles (occ_clear_tiles, #516: 0 none open, n exact tile-run rects, -1 full clear). */
 /* GOWN_CLR_BEGIN (tools/hosttest/h1386_ui_flash_test.go compiles this block as is) */
-static inline u32 gown_clr_should_defer(u32 bink_handle, u32 map_type, u32 occ_on, u32 cam_mirror)
+static inline u32 gown_clr_should_defer(u32 bink_handle, u32 map_type, u32 occ_on, u32 cam_mirror, u32 bsp1_en)
 {
-    return (u32)(bink_handle == 0u) & (u32)(map_type != 2u) & (u32)(occ_on != 0u) & (u32)(cam_mirror == 0u);
+    return (u32)(bink_handle == 0u) & (u32)(map_type != 2u) & (u32)(occ_on != 0u) & (u32)(cam_mirror == 0u) & (u32)(bsp1_en != 0u);
 }
 /* GOWN_CLR_END */
 u32 gown_clr_pend;                                               /* set while a colour clear is owed to this window (clr_fix reads it) */
@@ -310,7 +310,8 @@ GO_GR u32 gown_clr_hook(u32 color)
     u32 defer = gown_clr_should_defer(*(volatile const u32 *)0x2E3198u,
                                       (u32)*(volatile const u16 *)STK_MAP_TYPE,
                                       (u32)g_occ_on,
-                                      (u32)*(volatile const u8 *)STK_CAM_MIRROR);
+                                      (u32)*(volatile const u8 *)STK_CAM_MIRROR,
+                                      (u32)*(volatile const u8 *)0x2D2B80u);
     gown_clr_color = color;
     gown_clr_pend = defer;
     gown_clr_farz_pend = 0u;
