@@ -141,7 +141,9 @@ uint32_t               mem_ensure(mem_handle_t *h, uint32_t need_bytes);
 void                  *mem_alloc_persist_page(void);
 uint32_t               mem_map_end(void);
 uint32_t               mem_frame_leak_count(void);
+#if defined(TELEM) || defined(PLAYTEST) || defined(H7_MEMORY_HOSTTEST)
 const mem_oom_fault_t *mem_last_oom_fault(void);
+#endif
 
 /* #1293 Slice 1: stock 22 MiB tag-cache unused per-map middle gap reclamation
  * (tag_data grows bottom-up from tag_base; structure_bsps pack top-down from tag_base + 22 MiB). */

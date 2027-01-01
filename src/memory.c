@@ -119,7 +119,9 @@ static struct mem_span  mem_sp[MEM_MAX_SPANS]  __attribute__((aligned(4)));
 static struct mem_slot  mem_sl[MEM_MAX_SLOTS]  __attribute__((aligned(4)));
 static struct mem_elast_ent mem_el[MEM_MAX_SLOTS] __attribute__((aligned(4)));
 static struct mem_retire_ent mem_ret[MEM_MAX_RETIRE] __attribute__((aligned(4)));
+#if defined(TELEM) || defined(PLAYTEST) || defined(H7_MEMORY_HOSTTEST)
 static mem_oom_fault_t  mem_oom_last __attribute__((aligned(4)));
+#endif
 static u32              mem_rep_bm[MEM_REP_WORDS] __attribute__((aligned(4)));
 static mem_stats_t      mem_st_own __attribute__((aligned(4)));
 static mem_stats_t      mem_st_comb __attribute__((aligned(4)));
@@ -1679,6 +1681,7 @@ uint32_t mem_arena_free_min_bytes(void)
 
 static void mem_record_oom(u32 need_b, u32 max_b, u16 cid, u16 fl)
 {
+#if defined(TELEM) || defined(PLAYTEST) || defined(H7_MEMORY_HOSTTEST)
     mem_oom_last.need_bytes = need_b;
     mem_oom_last.max_bytes  = max_b;
     mem_oom_last.frame_seq  = mem_frame_seq;
@@ -1692,6 +1695,9 @@ static void mem_record_oom(u32 need_b, u32 max_b, u16 cid, u16 fl)
         h7_wd_oom_recover_gated(0u, 4u, cid, need_b, mem_arena_free_bytes() >> 10);
 #endif
     }
+#endif
+#else
+    (void)need_b; (void)max_b; (void)cid; (void)fl;
 #endif
 }
 
@@ -1980,7 +1986,9 @@ uint32_t mem_map_end(void)
 }
 
 __attribute__((noinline)) uint32_t mem_frame_leak_count(void) { return mem_frame_leaks; }
+#if defined(TELEM) || defined(PLAYTEST) || defined(H7_MEMORY_HOSTTEST)
 __attribute__((noinline)) const mem_oom_fault_t *mem_last_oom_fault(void) { return &mem_oom_last; }
+#endif
 
 /* ---- #1293 Slice 1: stock 22 MiB tag-cache unused per-map gap reclamation ----
  * Halo CE packs tag_data bottom-up from tag_base (0x803A6000) and every structure_bsp
