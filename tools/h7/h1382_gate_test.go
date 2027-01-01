@@ -11,10 +11,10 @@ import (
 func TestH1382SlashWaiverParse(t *testing.T) {
 	now := time.Date(2026, 12, 27, 16, 0, 0, 0, time.UTC)
 	_, appr := parseOwnerComments([]ghComment{
-		{Login: repoOwner, Body: "waive bb-memory/src/seam.c\nplaytest-ok xbox16", CreatedAt: now},
+		{Login: repoOwner, Body: "waive meter/src/seam.c\nplaytest-ok xbox16", CreatedAt: now},
 	}, "1382")
 	got := string(appr)
-	if !strings.Contains(got, "waive bb-memory/src/seam.c") {
+	if !strings.Contains(got, "waive meter/src/seam.c") {
 		t.Fatalf("slash waiver not parsed: %q", got)
 	}
 	if !strings.Contains(got, "playtest-ok xbox16") {

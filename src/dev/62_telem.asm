@@ -24,7 +24,7 @@ telem_boot:                                   ; kernel_init: addresses the C sid
     mov     dword [edi + 0], 0                      ; retired pacing source
     mov     dword [edi + 4], g_tl_late
     mov     dword [edi + 8], 0                      ; retired slot
-    mov     dword [edi + 12], g_occ_on
+    mov     dword [edi + 12], 0                     ; retired slot
     mov     dword [edi + 16], 0                      ; retired pacing source
     mov     dword [edi + 20], 0                      ; retired slot
     mov     dword [edi + 24], 0                      ; retired pacing source
@@ -48,11 +48,6 @@ telem_boot:                                   ; kernel_init: addresses the C sid
     mov     dword [edi + 84], g_tl_memcyc
     mov     dword [edi + 88], OCC_dev_last
     mov     dword [OCC_slw_fn], slow_rpt      ; C region points (helpers.h rt_tsc, fa.c thunks)
-    mov     edi, OCC_t0d_src                  ; (T0d-2): vblank time / period, burn, fps target for src/dev/t0d.c
-    mov     dword [edi + 0], g_vbl_tsc
-    mov     dword [edi + 4], g_vbl_per
-    mov     dword [edi + 8], g_tl_burn
-    mov     dword [edi + 12], set_fps
     call    OCC_rl_boot                       ; #477 B1b: recovery boot direct from telem_boot, before pf_pmc_boot / install_cold_boot_handler
     call    OCC_pf_pmc_boot
     popad

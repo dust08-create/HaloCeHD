@@ -201,6 +201,20 @@ void hybrid_free(void)
  * targets back before the HUD / Present; sync_screen_alias in the present hook repairs the NEXT parity after the flip rotates Data. No additional GPU copy. */
 static u32 rtt_size, rtt_halo_bb, rtt_alias, rtt_alias_data;   /* the temp's full Size; Halo's screen target; the alias descriptor and the Data it had */
 
+/* render-to-temp breaks zoom (scope convolution 0x6C460 reads the back buffer, not the temp). */
+u32 hy_zoom_t, hy_zoom_ref, hy_zoom_n;
+extern u32 pf_ph[];
+u32 hy_zoomed(void)
+{
+    u32 t = (u32)(fc_w.htan_scr * 1000.0f), z;
+    hy_zoom_t = t;
+    if (t > hy_zoom_ref) hy_zoom_ref = t;
+    else if (hy_zoom_ref) hy_zoom_ref -= (hy_zoom_ref - t + 1023u) >> 10;
+    z = (t && t * 100u < hy_zoom_ref * 85u) || pf_ph[23] > 300u;
+    hy_zoom_n += z;
+    return z;
+}
+
 /* gm_wb, before window begin sets the target (the stub keeps g_hy_va = 0 out of here and saves XMM around this call: hy_zoomed is SSE) */
 void GC_STD hy_rtt_begin(const struct hy_at *at)
 {

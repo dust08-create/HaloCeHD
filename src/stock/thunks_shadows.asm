@@ -113,7 +113,7 @@ shd_t_rdraw:
     test    eax, eax
     popad                                     ; (flags kept)
     jz      .skip
-    jmp     o3_sub
+    jmp     0x07A3D0
 .skip:
     ret     0xC                               ; no triangle reaches the volume: no pixel would change
 

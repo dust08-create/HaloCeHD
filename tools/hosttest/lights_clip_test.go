@@ -23,35 +23,23 @@ func TestLightClipPlaneTable(t *testing.T) {
 	}
 
 	repo := filepath.Join("..", "..")
-	occCullBytes, err := os.ReadFile(filepath.Join(repo, "src", "occ_cull.c"))
-	if err != nil {
-		t.Fatalf("read src/occ_cull.c: %v", err)
-	}
 	lightsBytes, err := os.ReadFile(filepath.Join(repo, "src", "lights.c"))
 	if err != nil {
 		t.Fatalf("read src/lights.c: %v", err)
 	}
-	occCull := string(occCullBytes)
 	lights := string(lightsBytes)
 
-	// Extract verbatim struct lsc_plane and lsc_clip_poly from src/occ_cull.c.
-	planeIdx := strings.Index(occCull, "struct lsc_plane {")
+	// Extract verbatim struct lsc_plane, lsc_clip_poly, and lsc_ltab from src/lights.c.
+	planeIdx := strings.Index(lights, "struct lsc_plane {")
 	if planeIdx < 0 {
-		t.Fatalf("struct lsc_plane not found in src/occ_cull.c")
+		t.Fatalf("struct lsc_plane not found in src/lights.c")
 	}
-	planeEnd := strings.Index(occCull[planeIdx:], "};")
+	planeEnd := strings.Index(lights[planeIdx:], "};")
 	if planeEnd < 0 {
 		t.Fatalf("struct lsc_plane end not found")
 	}
-	planeDef := occCull[planeIdx : planeIdx+planeEnd+2]
+	planeDef := lights[planeIdx : planeIdx+planeEnd+2]
 
-	clipIdx := strings.Index(occCull, "u32 lsc_clip_poly(")
-	if clipIdx < 0 {
-		t.Fatalf("lsc_clip_poly not found in src/occ_cull.c")
-	}
-	clipBody := occCull[clipIdx:]
-
-	// Extract verbatim lsc_ltab definition from src/lights.c.
 	ltabIdx := strings.Index(lights, "struct lsc_plane lsc_ltab[6]")
 	if ltabIdx < 0 {
 		t.Fatalf("struct lsc_plane lsc_ltab[6] not found in src/lights.c (must use float signs, not s32 -1/+1)")
@@ -61,6 +49,12 @@ func TestLightClipPlaneTable(t *testing.T) {
 		t.Fatalf("lsc_ltab end not found in src/lights.c")
 	}
 	ltabDef := lights[ltabIdx : ltabIdx+ltabEnd+2]
+
+	clipIdx := strings.Index(lights, "u32 lsc_clip_poly(")
+	if clipIdx < 0 || clipIdx >= ltabIdx {
+		t.Fatalf("lsc_clip_poly not found before lsc_ltab in src/lights.c")
+	}
+	clipBody := lights[clipIdx:ltabIdx]
 
 	driver := `#include <stdio.h>
 #include <stdint.h>

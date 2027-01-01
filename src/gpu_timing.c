@@ -149,7 +149,6 @@ GT_GR u32 gm_seam_vis_c(void)
  * g_vsm_win / g_vsm_inf are gpu_ctx.c's, included before this file. The stub tail-jumps to
  * 0x183F90 with the stack as the stock call left it; ESI / EDI are callee-saved here and the
  * stub keeps ECX, as the asm body did. */
-extern u8 g_late_sky_mode;              /* late_sky.c (#1192): 2 = LSKY_DRAW (clamp Z_clip == W_clip) */
 struct vsm_blk { u32 w[32]; };          /* one block copy = the asm rep movsd (DF clear, as at the stock call) */
 
 /* FP_ZPART_BEGIN (tools/hosttest/fp_depth_partition_test.go compiles this block directly) */
@@ -203,17 +202,11 @@ GT_GR void vsm_hook_c(u32 *rows, u32 z0, u32 z1)
         *(struct vsm_blk *)&g_vsm_win[0][0] = *(const struct vsm_blk *)rows;
     fp_z0 = *(volatile const u32 *)0x1F8CA4u;
     fp_z1 = *(volatile const u32 *)0x1F8CA8u;
-    if (fp_zpart_should_apply(g_fp_zpart_on, win, z0, z1, fp_z0, fp_z1, g_late_sky_mode)) {
+    if (fp_zpart_should_apply(g_fp_zpart_on, win, z0, z1, fp_z0, fp_z1, 0u)) {
         fp_zpart_apply_row2(rows);
 #ifdef TELEM
         g_fp_zpart_cnt++;
 #endif
-    }
-    if (g_late_sky_mode == 2u) {                 /* #1192/#1381: clamp Z_clip == W_clip BEFORE mirroring g_vsm */
-        rows[8]  = rows[12];
-        rows[9]  = rows[13];
-        rows[10] = rows[14];
-        rows[11] = rows[15];
     }
     *(struct vsm_blk *)&g_vsm[0][0] = *(const struct vsm_blk *)rows;
 }

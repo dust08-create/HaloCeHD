@@ -48,8 +48,8 @@ _Static_assert(OV_PH + 5u == PF_GPH_N && OV_PH + 0u == PF_GPH_UPSC && OV_PH + 1u
 enum {
     OVS_LV, OVS_SET_PSTATS, OVS_TEXT, OVS_FPS10, OVS_TEARS, OVS_IPK, OVS_MMSTATS, OVS_RES_W, OVS_RES_H, OVS_CUR_MS, OVS_RES_CUR,
     OVS_GT_FRAMES, OVS_TSC_US, OVS_VSYNC, OVS_PHYS,
-    OVS_LSC_N, OVS_LSC_C, OVS_LSC_K, OVS_LGT_T, OVS_LGT_US, OVS_LGT_M, OVS_LGT_N, OVS_OCC_ON,
-    OVS_OC_N, OVS_OC_SUM, OVS_AB, OVS_IP_EN, OVS_LD_GPU, OVS_LD_VBL, OVS_LD_FRAME, OVS_LD_N, OVS_X1, OVS_BLD, OVS_WBUF,
+    OVS_LSC_N, OVS_LSC_C, OVS_LSC_K, OVS_LGT_T, OVS_LGT_US, OVS_LGT_M, OVS_LGT_N,
+    OVS_AB, OVS_IP_EN, OVS_LD_GPU, OVS_LD_VBL, OVS_LD_FRAME, OVS_LD_N, OVS_X1, OVS_BLD, OVS_WBUF,
 #if defined(TELEM) || defined(PLAYTEST)
     OVS_LD_DEV_PREV,
 #endif
@@ -259,19 +259,6 @@ static u16 *ov_ph(u16 *d, const u32 *a, const char *nm, u32 first, u32 cnt)     
 #endif
 #define OV_USED_ALL (OV_A32(OVS_MMSTATS)[1] - OV_A32(OVS_MMSTATS)[2])   /* pages in use (a macro: no symbol of its own in release) */
 static u16 *ov_mb(u16 *d, u32 pg) { return ov_tenths(d, (pg * 10u) >> 8); }                                 /* pages -> MB.x */
-#if defined(PLAYTEST) || defined(TELEM)
-/* #1411: XCRSWAP (Xbox Compressed RAM Swap) top-line readout: physical(effective)MB (0 B release, 0 branches). */
-static u16 *ov_xcrswap_fmt(u16 *d, const oxos_kern_prof_t *kp)
-{
-    u32 pt = pf_xcrswap_phys_tenths(kp->zram_stored_b);
-    u32 et = pf_xcrswap_eff_tenths(kp->zram_pages);
-    d = pf_put(d, " XCRSWAP ");
-    d = ov_tenths(d, pt);
-    *d++ = '(';
-    d = ov_tenths(d, et);
-    return pf_put(d, ")MB");
-}
-#endif
 #if defined(TELEM) || defined(DBG_STATS)
 static u16 *ov_ph_head(u16 *d, const u32 *a, const char *nm)   /* #1455: explicit 1:1 profiler phase columns CLR .. SCOPE (no PRE collapsing; GEAA split out of SUN) */
 {
@@ -295,10 +282,7 @@ static u16 *ov_n_l1(u16 *d, u32 lv)                     /* line 1: FPS only at t
     if (vs > 2u) vs = 0u;
     d = pf_put(d, vs == 1u ? "  VSYNC SOFT" : vs == 2u ? "  VSYNC ADAPTIVE" : "  VSYNC ON");
     d = pf_put(d, "  OUT "); d = ov_dec(d, ph[0]); *d++ = 'x'; d = ov_dec(d, ph[1]);
-    { u32 tp = OV_A32(OVS_MMSTATS)[1], af = mem_arena_free_bytes() >> 12, u = OV_USED_ALL > af + OV_DEV_PG ? OV_USED_ALL - af - OV_DEV_PG : 0u; d = pf_put(d, "  FREE "); d = ov_mb(d, tp > u ? tp - u : 0u); d = ov_sl(d, "/", tp >> 8); d = pf_put(d, "MB"); }   /* top FREE = total - (ALL - ARENA_FREE - DEV) */
-#if defined(PLAYTEST) || defined(TELEM)
-    d = ov_xcrswap_fmt(d, pf_kp_ptr);
-#endif
+    { u32 tp = OV_A32(OVS_MMSTATS)[1], u = OV_USED_ALL > OV_DEV_PG ? OV_USED_ALL - OV_DEV_PG : 0u; d = pf_put(d, "  FREE "); d = ov_mb(d, tp > u ? tp - u : 0u); d = ov_sl(d, "/", tp >> 8); d = pf_put(d, "MB"); }
     if (g_thermal_ptr) {
         const volatile u8 *th = (const volatile u8 *)g_thermal_ptr;
         if (*(const volatile u32 *)th == 0x31543748u && (*(const volatile u32 *)(th + 0x2Cu) & 1u)) {
@@ -316,9 +300,6 @@ static u16 *ov_buckets(u16 *d, const char *tick)          /* the CPU work bucket
     static const struct { const char *nm; u8 q; } row[] __attribute__((aligned(4))) = {
         { 0, PQ_TICK }, { " (AI ", PQ_AI }, { " OBJ ", PQ_OBJ }, { " FX ", PQ_FXF }, { " GEAA ", PQ_SEAM },
         { " CULL ", PQ_CULL }, { " IP ", PQ_IP }, { " REND ", PQ_REST }
-#if defined(PLAYTEST) || defined(TELEM)
-        , { " KRN_MM ", PQ_KERN_MM }, { " XCRSWAP ", PQ_KERN_ZRAM }, { " KRN_IRQ ", PQ_KERN_IRQ }
-#endif
     };
     u32 i;
     for (i = 0; i < sizeof row / sizeof row[0]; i++) {
@@ -397,7 +378,7 @@ static u16 *ov_d_state(u16 *d)                            /* --dbg-stats: FRAME,
     const u32 *mm = OV_A32(OVS_MMSTATS);
     d = ov_lab(d, "DBG FRAME ", OV_W(FRAME_WALL));
     d = ov_tag_tears(d);
-    d = pf_put(d, "  FREE "); d = ov_mb(d, mm[2] + (mem_arena_free_bytes() >> 12));   /* kernel + arena free pages -> MB.x */
+    d = pf_put(d, "  FREE "); d = ov_mb(d, mm[2]);
     d = ov_sl(d, "/", mm[1] >> 8); d = pf_put(d, "MB");    /* total pages -> MB */
     if (OV_U8(OVS_IP_EN)) d = ov_sl(d, "  IPK ", OV_U32(OVS_IPK));
     *d++ = 0;
@@ -454,24 +435,6 @@ static u16 *ov_d_idle(u16 *d)                               /* the GPU idle spli
     *d++ = 0;
     return d;
 }
-static u16 *ov_d_occ(u16 *d)                               /* the culler: counts of the last frame, from occ_last (their owner) */
-{
-    u32 occ = OV_U8(OVS_OCC_ON);
-    d = pf_put(d, occ ? "OCC ON" : "OCC OFF");
-    if (occ) {
-        d = ov_pair(d, "  OBJ ", occ_last.occl, occ_last.otests);    /* objects hidden / tested */
-        d = ov_pair(d, "  PARTS ", occ_last.pocc, occ_last.ptest);   /* model parts hidden / tested */
-        d = ov_pair(d, "  TRIS ", occ_last.ptocc, occ_last.ptris);   /* level triangles hidden / tested */
-        d = ov_pair(d, "  LGT ", occ_last.lhid, occ_last.ltest);     /* dynamic-light spheres hidden / tested */
-        d = ov_sl(d, "  SHD ", occ_last.shdocc);                    /* whole object shadows culled before their caster */
-        d = ov_pair(d, "  FXP ", occ_last.fxcull, occ_last.fxpart);  /* transparent model parts hidden / tested */
-        d = ov_pair(d, "  PTL ", occ_last.ptlocc, occ_last.ptln);    /* particles hidden / tested */
-        d = ov_pair(d, "  DEC ", occ_last.decocc, occ_last.decn);    /* decals hidden / tested */
-        if (occ >= 2u) { d = ov_sl(d, "  SKY ", occ_last.sky_n); *d++ = ' '; d = ov_dec(d, occ_last.sky_keep / 10u); *d++ = '%'; }   /* sky rects (kept %) */
-    }
-    *d++ = 0;
-    return d;
-}
 #ifdef OV_DETAIL
 static u16 *ov_n_detail(u16 *d)                           /* dev detail lines: the fine GPU phases, the GEAA counters (D-arch-113), the optimisations' state */
 {
@@ -483,7 +446,6 @@ static u16 *ov_n_detail(u16 *d)                           /* dev detail lines: t
     d = pf_put(d, "FLR "); d = ov_gms(d, pf_wph_us[5u]);
     d = pf_put(d, "  SHD "); d = ov_gms(d, pf_wph_us[PF_GPH_OSH]);
     d = pf_put(d, "  DIFF "); d = ov_gms(d, pf_wph_us[8u]);
-    d = ov_sl(d, "  CUL ", occ_last.shdocc);
     *d++ = 0;
     d = ov_phs(d, pf_wph_cpu, "CPU PH CLR "); *d++ = 0;                /* (the CPU the render submission spent in each GPU phase: explicit CLR SKY PREP .. HUD) */
     d = ov_seam_line(d);
@@ -497,19 +459,6 @@ static u16 *ov_n_detail(u16 *d)                           /* dev detail lines: t
     d = pf_put(d, "  GEAA GPU "); d = ov_gg_us == 0xFFFFFFFFu ? ov_dash(d) : ov_us(d, ov_gg_us);   /* seam.c's GPU span of GEAA (arrives two frames late) */
     d = ov_lab(d, "  WAITS VSYNC ", OV_W(VBL_WAIT)); d = ov_lab(d, " FLARE ", OV_W(FLARE_WAIT));
     *d++ = 0;
-    if (OV_U8(OVS_OCC_ON)) {                                /* the culler's per-second breakdown (the XS sums of 45_occ_glue.asm: BSP / SCN / ENV in us, TESTS = the rest of its total) */
-        const u32 *sm = OV_A32(OVS_OC_SUM); u32 k = OV_U32(OVS_TSC_US), tot;
-        n = OV_U32(OVS_OC_N);
-        d = pf_put(d, "CULL AVG ");
-        if (n) {
-            tot = ov_avg(sm[0], k, n); d = ov_us(d, tot); d = pf_put(d, " MS");
-            d = ov_sl(d, "  BSP ", ov_avg(sm[1], k, n)); tot -= ov_avg(sm[1], k, n);
-            d = ov_sl(d, "  SCN ", ov_avg(sm[2], k, n)); tot -= ov_avg(sm[2], k, n);
-            d = ov_sl(d, "  ENV ", ov_avg(sm[3], k, n)); tot -= ov_avg(sm[3], k, n);
-            d = ov_sl(d, "  TESTS ", (s32)tot < 0 ? 0u : tot); d = pf_put(d, " US");
-        } else d = ov_dash(d);
-        *d++ = 0;
-    }
 #ifdef TELEM
     {   /* telem: the thunk sites, the culler parts, the GEAA record path, the cost of the meters and of this text */
         static const struct { u8 q; const char *n; } st[] __attribute__((aligned(4))) = {
@@ -602,7 +551,6 @@ static void ov_new_reset(void)                            /* the asm-owned cells
     OV_U32(OVS_LD_GPU) = 0; OV_U32(OVS_LD_FRAME) = 0; OV_U32(OVS_LD_N) = 0; OV_U32(OVS_GT_FRAMES) = 0;   /* (the VBL_WAIT sum is cleared below; FLARE_WAIT closes per-frame via pf_cyc) */
     pf_ps[PQ_PACE_WAIT] = 0; pf_ps[PQ_OVL_CPU] = 0;
     OV_U32(OVS_LD_VBL) = 0; pf_vbl0 = 0;   /* (the VSYNC sum with its frame-close snapshot; FLARE_WAIT closes per-frame via pf_cyc) */
-    OV_U32(OVS_OC_N) = 0; OV_A32(OVS_OC_SUM)[0] = 0; OV_A32(OVS_OC_SUM)[1] = 0; OV_A32(OVS_OC_SUM)[2] = 0; OV_A32(OVS_OC_SUM)[3] = 0;
 #if defined(TELEM) || defined(PLAYTEST)
     OV_U32(OVS_LD_DEV_PREV) = dev_total;
 #endif
@@ -636,16 +584,6 @@ static void ov_crash_banner_update(void)
     }
     g_h7_shell_banner_ready = 0u;
 #endif
-    if (set_sim64 && g_sim64_oom_hit) {
-        g_sim64_oom_hit -= (u32)(g_sim64_est_rel_kb <= 65536u);
-        if (g_sim64_oom_hit) {
-            static const char sim_msg[] = "64MB OOM! PRESS SCREENSHOT FOR BUG PACKET";
-            for (i = 0u; i + 1u < (u32)sizeof(sim_msg) && i < 127u; i++)
-                g_h7_crash_banner_wstr[i] = (u16)(u8)sim_msg[i];
-            g_h7_crash_banner_wstr[i] = 0u;
-            return;
-        }
-    }
     if (!g_h7_crash_ui.pending) {
         ov_crash_ticks = 0u;
         g_h7_crash_banner_wstr[0] = 0u;
@@ -679,7 +617,7 @@ static u16 *ov_build_new(u16 *d)
 #endif
             OV_TEST_LINES(d);
 #ifdef PFDBG
-            d = ov_d_state(d); d = ov_d_load(d); d = ov_d_cpu(d); d = ov_d_gpu(d); d = ov_d_idle(d); d = ov_d_occ(d);   /* --dbg-stats: the debug lines */
+            d = ov_d_state(d); d = ov_d_load(d); d = ov_d_cpu(d); d = ov_d_gpu(d); d = ov_d_idle(d);   /* --dbg-stats: the debug lines */
 #if defined(TELEM) || defined(PLAYTEST)
             if (!ov_rel) d = ov_n_detail(d);
 #endif
@@ -763,14 +701,8 @@ u32 pf_ov_snapshot(pf_ov_state_t *out)
         u32 d = fr - pf_cap;
         out->headroom_us = d > 0x7FFFFFFFu ? -0x7FFFFFFF : -(int32_t)d;
     }
-#ifdef PFDBG
-    out->visible_count = occ_last.otests > occ_last.occl ? occ_last.otests - occ_last.occl : 0u;
-    out->culled_count = occ_last.occl;
-    fl |= (u8)PF_OV_F_CULL_VALID;
-#else
     out->visible_count = 0u;
     out->culled_count = 0u;
-#endif
     out->rsv_level = 0u;
     out->flags = fl;
     out->reserved = 0u;

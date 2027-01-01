@@ -80,9 +80,6 @@ present_hook:
     call    vsync_apply                   ; VSYNC: right before the flip
     call    hy_rtt_present                ; 3D still in the temp (no HUD hook this frame) -> stretch now
     call    aa1x_present                  ; AA + dyn: targets back, Present copies the 1x composite
-%ifdef TELEM
-    call    cv0_p0                        ; culler v2 V0 fence right before the flip (40_gpu_timing.asm)
-%endif
     pushfd                                ; #1171 Slice 1: triple-buffer flip-ring tick (no-SSE, preserves regs)
     cld
     push    eax
@@ -95,16 +92,10 @@ present_hook:
     pop     ecx
     pop     eax
     popfd
-%ifdef OCC_HYB
-    call    hyb_p0                        ; D-STALL - our target bound, D3D defers FLIP_STALL behind N+1's depth pass
-%endif
     call    fl0_gmark                     ; #1171: GPU timestamp right before D3D_PRESENT (real FLIP wait start)
     call    D3D_PRESENT                   ; stdcall, consumes caller's args
     mov     byte [g_aa1x_pres], 0
     call    pp_gmark                      ; GPU time of Present's copy / flip (+ our overlay)
-%ifdef TELEM
-    call    t0d_pr                        ; end-of-frame fence probe (bit 32) right after Present (40_gpu_timing.asm)
-%endif
     pushfd                                    ; Present copied 1:1 after a late upscale: back to IR state
     cld
     push    eax

@@ -4,7 +4,6 @@
 #include <arch/arch.h>
 #include <core/core.h>
 #include <runtime/runtime.h>
-#include <oxos_mm_v2.h>
 
 namespace xk::memory {
 
@@ -34,14 +33,10 @@ XBAPI PVOID NTAPI MmAllocateContiguousMemoryEx(ULONG NumberOfBytes, ULONG Lowest
         alignPages = 1;
     ULONG pages = BytesToPages(NumberOfBytes), first;
     if (!AllocateContiguousPages(pages, lowPfn, highPfn, alignPages, pteBits, &first)) {
-        const oxos_mm_v2_api_t *mm = oxos_mm_v2_ops();
-        if (!mm->reclaim_sync(NumberOfBytes, OXOS_MM_PRIO_DYNRES) ||
-            !AllocateContiguousPages(pages, lowPfn, highPfn, alignPages, pteBits, &first)) {
 #if H720_PROBE1 && H720_WATCHDOG
-            diagnostics::WdNoteOom((ULONG)__builtin_return_address(0), NumberOfBytes);
+        diagnostics::WdNoteOom((ULONG)__builtin_return_address(0), NumberOfBytes);
 #endif
-            return nullptr;
-        }
+        return nullptr;
     }
     if (Protect & (PAGE_NOCACHE | PAGE_WRITECOMBINE))
         FlushCaches();
@@ -404,13 +399,6 @@ XBAPI PVOID NTAPI MmClaimGpuInstanceMemory(ULONG NumberOfBytes, ULONG *NumberOfP
         KfLowerIrql(old);
     }
     return (PVOID)(MM_SYSTEM_PHYSICAL_MAP + ((HighestPhysicalPage + 1) << PAGE_SHIFT) - *NumberOfPaddingBytes);
-}
-
-// #1380: Exported at OXOS kernel ordinal 453 (oxos_mm_v2_api, stdcall 4).
-const void *NTAPI MmV2GetApi(ULONG ReqVer) {
-    if (ReqVer != OXOS_MM_V2_ABI_VER)
-        return nullptr;
-    return (const void *)oxos_mm_v2_ops();
 }
 
 } // namespace xk::memory

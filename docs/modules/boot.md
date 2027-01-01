@@ -14,7 +14,7 @@ Matches `docs/modules/modules.json`:
 
 ## Does NOT own
 
-- Release memory arena, `fb_pool`, or dev memory accounting (`dv_*`) — owned by [memory](memory.md).
+- `fb_pool` (`gpu`) or dev memory accounting (`dv_*`, `dev`).
 - Synchronous file, cache, INI, screenshot, or save-import I/O — owned by [filesystem](filesystem.md).
 - Post-mortem recovery harness (`src/dev/rl.c`), crash records, or Tier 2 probes — owned by [recovery](recovery.md) (dev/playtest only, `0 B` release).
 - Typed projection, render-target, and scissor helpers — owned by [hal](hal.md).
@@ -40,7 +40,7 @@ Release map-linked C symbol bytes: not yet measured separately after the Phase B
 
 ## Design
 
-Phase B1 of `#477` splits boot-owned files out of [memory](memory.md) (`src/kern.c`, `src/kio.h`) and [filesystem](filesystem.md) (`src/bootsec.c`, `src/dev/boot_sec.c`) into L0 `boot` so `memory` ↔ `filesystem` and `ui` → `memory` ownership edges are cleanly broken. Phase B1b moved the `rl_boot()` call site from `pf_pmc_boot` (`src/pf.c`) to dev-only `telem_boot` (`src/dev/62_telem.asm`, called from `kernel_init` before `pf_pmc_boot` and `install_cold_boot_handler`), breaking the `profiling` → `recovery` edge at 0 B release / 0 B playtest; L0 `boot` itself makes no upward call.
+Phase B1 of `#477` split boot-owned files (`src/kern.c`, `src/kio.h`, `src/bootsec.c`, `src/dev/boot_sec.c`) into L0 `boot` so ownership edges are cleanly broken. Phase B1b moved the `rl_boot()` call site from `pf_pmc_boot` (`src/pf.c`) to dev-only `telem_boot` (`src/dev/62_telem.asm`, called from `kernel_init` before `pf_pmc_boot` and `install_cold_boot_handler`), breaking the `profiling` → `recovery` edge at 0 B release / 0 B playtest; L0 `boot` itself makes no upward call. `#1507` excised `oxos_mm_v2` (Ordinal 453) from the pinned split OXOS kernels (`src/recipe/kernel.tsv`: release `-watchdog 0` shrunk to `222,048 B` / `40` kept pages; dev `-watchdog 1` shrunk to `250,720 B` / `47` kept pages).
 
 `#1413` updates the pinned OXOS kernel (`src/recipe/kernel.tsv`) with upstream `kooscode/oxos` Dec 12–28 bugfixes (`#PF` at `IF=0`/high IRQL -> bug check `0x0A`, stock IRP completion & UAF fix, non-blocking IDE/DVD reset polling, doubled/trailing FATX/exFAT path separators, quick-reboot display-mode reset, HDD-boot DVD security reply, 1–2 TB single-`F:` FATX detection), Slice 2A upstream trims (`e410299`/`ffb6457`/`6b1250b`: cold-boot `.xkb` `InitVideo`/`CountDiskPowerCycle` preserving `#1062` quick-reboot mode reset, shared `core::WaitForObject`/`SignalEvent`/`SleepMilliseconds` helpers, 144-entry `XcShadow[0x90]`, `XK_SERIAL_NO_MARK`, and dead diagnostic removal), static `H720_BESPOKE` resident strips (including `.cci` removal `#1068`), and 4 KB-aligned boot-time conditional page reclaim (`.xkf_dvd`, `.xkf_exfat`, `.xkf_vdvd` via `oxos/kernel/src/memory/xkf_reclaim.h` + `XK_PERSIST` `H720XkfStats`), shrinking the `-watchdog 0` release kernel from `273,472 B` (`55` kept pages) to `234,336 B` (`44` kept pages / `3,360 B` spare on FATX HDD boot) and `-watchdog 1` dev kernel from `289,376 B` to `263,008 B` (`50` kept pages / `1,504 B` spare).
 

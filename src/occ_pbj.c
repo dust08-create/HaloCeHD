@@ -38,8 +38,7 @@ struct pbj_cp { u32 va, end, rva, rlin; };   /* pool range [va, end), last use: 
 typedef char pbc_e_size_check[(sizeof(struct pbc_e) == 32 && sizeof(struct pbj_cp) == 16) ? 1 : -1];
 static struct pbc_e *pbc_t;
 static struct pbj_cp *pbj_c;
-static mem_handle_t pbj_h_pool, pbj_h_meta;
-static u8 pbj_alloc_failed, pbj_shrink_pend, pbj_stall_logged;
+static u8 pbj_alloc_failed, pbj_stall_logged;
 u32 pbc_on = 4u, pbc_pool, pbc_pool_sz, pbc_used, pbc_mapgen, pbc_gen_seen;
 /* Static tag cache: XPhysicalAlloc(0x1600000, phys 0x3A6000) at 0x32E5C;
  * the base is stored at [0x2E2D18]. Size is constant; no global holds the end.
@@ -191,69 +190,26 @@ PBJ_GR void pbj_gen_flush(void)
     pbj_track(dev);
     pbj_flush_lin = pbj_lap + (dev[0] - dev[4]); pbj_flush_req = 1;
 }
-PBJ_GR __attribute__((unused)) static void pbj_mem_release(void)
-{
-    mem_release(&pbj_h_pool);
-    mem_release(&pbj_h_meta);
-    pbc_pool = 0; pbc_pool_sz = 0; pbc_t = 0; pbj_c = 0; pbj_alloc_failed = 0; pbj_shrink_pend = 0;
-}
-MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, 512u << 10, 1024u << 10, 1536u << 10, 0u, MEM_FLAG_FENCE_DEFER | 130u, 0u, PQ_CULL_PBJ_MISS);
-
-static void pbj_pool_rebind(void *base, uint32_t granted, void *ctx)
-{
-    (void)ctx;
-    if (!base || !granted) {
-        pbc_pool = 0; pbc_pool_sz = 0; pbc_t = 0; pbj_c = 0; pbj_alloc_failed = 0; pbj_shrink_pend = 0;
-        if (pbj_h_meta.id) mem_release(&pbj_h_meta);
-        return;
-    }
-    pbc_pool = (u32)(uintptr_t)base;
-    if (granted >= pbc_pool_sz) pbc_pool_sz = granted; /* in-place LOW_DMA grow: zero GPU race */
-}
-/* #1206 Slice D: polled once a frame from occ_mem_prep; deferred NV2A fence-retire shrink stays gated by pbj_gen_flush + mem_ack_shrink */
-static void pbj_shrink_poll(void)
-{
-    if (pbj_h_pool.id && pbj_c && !pbj_shrink_pend && mem_pending_shrink(&pbj_h_pool)) {
-        pbj_shrink_pend = 1u;
-        if (!pbj_flush_req) pbj_gen_flush();
-    }
-}
 PBJ_GR static int pbj_init(void)
 {
     u32 i;
     if (!pbc_pool || !pbc_t || !pbj_c) {
         if (pbj_alloc_failed) return 0;
         if (!pbc_pool) {
-            static const mem_client_desc_t d = {
-                .contract = {
-                    .req = { 0xC108u, 4096u, 512u << 10, 1024u << 10, 1536u << 10, MEM_FLAG_FENCE_DEFER | 130u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_GPU_CONTIG, (u8)MEM_OOM_DEGRADE, 0 },
-                    .step_bytes = 0u, .profile = (u8)MEM_PROFILE_CONTINUOUS, .zone = (u8)MEM_ZONE_LOW_DMA, .reserved = 0
-                },
-                .fixed_hdr_bytes = 0u, .elem_bytes = 1u, .grow_quantum = 128u << 10, .disk_max_bytes = 0u,
-                .on_rebind = pbj_pool_rebind, .ctx = 0, .client_id = 0xC108u,
-                .pf_stage = PQ_CULL_PBJ_MISS, .domain = MEM_DOM_DMA_STREAM, .base_prio = 130u, .reserved = { 0, 0, 0 }
-            };
-            if (mem_bind_client(&pbj_h_pool, &d) > (u32)MEM_ST_DEGRADED || !pbc_pool) {
-                pbj_alloc_failed = 1u; return 0;
-            }
+            u32 va = (*(u32 (__attribute__((stdcall)) **)(u32, u32, u32, u32, u32))0x1D6728u)(1024u << 10, 0u, 0x03FFAFFF, 4096u, 0x404u);
+            if (!va) { pbj_alloc_failed = 1u; return 0; }
+            pbc_pool = va;
+            pbc_pool_sz = 1024u << 10;
         }
         if (!pbc_t || !pbj_c) {
             u32 sz_t = PBC_N * (u32)sizeof(struct pbc_e), sz_c = PBJ_C * (u32)sizeof(struct pbj_cp);
             u32 sz = (sz_t + sz_c + 63u) & ~63u;
-            mem_contract_t c = {
-                .req = { 0xC10Au, 64u, sz, sz, sz, 130u, (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_REFUSE, 0 },
-                .step_bytes = 0u, .profile = (u8)MEM_PROFILE_FIXED, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
-            };
-            if (mem_acquire(&c, &pbj_h_meta) != (u32)MEM_ST_GRANTED || !pbj_h_meta.base_addr) {
-                pbj_alloc_failed = 1u; pbc_on = 0; return 0;
-            }
-            pbc_t = (struct pbc_e *)(uintptr_t)pbj_h_meta.base_addr;
-            pbj_c = (struct pbj_cp *)(uintptr_t)(pbj_h_meta.base_addr + sz_t);
+            u32 va = (u32)(*(void *(__attribute__((stdcall)) **)(u32))0x1D66A0u)(sz);
+            if (!va) { pbj_alloc_failed = 1u; pbc_on = 0; return 0; }
+            pbc_t = (struct pbc_e *)(uintptr_t)va;
+            pbj_c = (struct pbj_cp *)(uintptr_t)(va + sz_t);
             pbc_gen_seen = pbc_mapgen + 1u;
         }
-    }
-    if (pbj_h_pool.id && pbj_h_pool.granted_bytes > pbc_pool_sz) {
-        pbc_pool_sz = pbj_h_pool.granted_bytes;            /* LOW_DMA in-place tail growth: immediate, zero race */
     }
     if (pbc_gen_seen != pbc_mapgen) {                  /* new map: tag data replaced */
         for (i = 0; i < PBC_N; i++) pbc_t[i].p = 0;
@@ -276,11 +232,6 @@ PBJ_GR static int pbj_init(void)
 #ifdef TELEM
         pbj_t5n = 0;
 #endif
-        if (pbj_shrink_pend) {
-            if (mem_ack_shrink(&pbj_h_pool, (u16)MEM_REPORT_NONE) == (u32)MEM_ST_DEGRADED)
-                pbc_pool_sz = pbj_h_pool.granted_bytes;
-            pbj_shrink_pend = 0;
-        }
     }
     return 1;
 }
@@ -392,43 +343,3 @@ PBJ_GR void pbj_commit(u32 rva)
     c->rlin = pbj_commit_rlin(dev, rva);
 }
 OCC_HOT_END
-
-#ifdef TELEM
-static void occ_hwm_tick(void)
-{
-    u32 i, n;
-    if (occ_hwm_reset) {
-        for (i = 0; i < 14u; i++) occ_hwm[i] = 0;
-        occ_hwm_log = occ_hwm_log_drop = occ_hwm_cbuf = occ_hwm_pbc = occ_hwm_pbj_c = occ_hwm_pc = occ_hwm_dch = occ_hwm_rbc_ch = 0;
-        occ_hwm_reset = 0;
-    }
-    if (occ_log_drop_f > occ_hwm_log_drop) occ_hwm_log_drop = occ_log_drop_f;
-    occ_log_drop_f = 0;
-    if (pbj_nc > occ_hwm_pbj_c) occ_hwm_pbj_c = pbj_nc;
-    if (ch_used > occ_hwm_rbc_ch) occ_hwm_rbc_ch = ch_used;
-    if (sc_used > occ_hwm[2]) occ_hwm[2] = sc_used;
-    if (sv_used > occ_hwm[3]) occ_hwm[3] = sv_used;
-    if (ch_used + tv_used > occ_hwm[5]) occ_hwm[5] = ch_used + tv_used;
-    if (pbc_used > occ_hwm[8]) occ_hwm[8] = pbc_used;
-    if ((occ_frame_no & 31u) == 0u) {
-        for (i = 0; i < SC_N; i++) if (sc[i].datum && sc[i].nv > occ_hwm[4]) occ_hwm[4] = sc[i].nv;
-        if (occ_rbc) {
-            for (i = 0, n = 0; i < (1u << occ_rb_bits); i++) if (occ_rbc[i].vb) n++;
-            if (n > occ_hwm[6]) occ_hwm[6] = n;
-        }
-        if (occ_pcache) {
-            for (i = 0, n = 0; i < (1u << occ_pc_bits); i++) if (occ_pcache[i].part) n++;
-            if (n > occ_hwm[7]) occ_hwm[7] = n;
-            if (n > occ_hwm_pc) occ_hwm_pc = n;
-        }
-        if (pbc_t) {
-            for (i = 0, n = 0; i < PBC_N; i++) if (pbc_t[i].p) n++;
-            if (n > occ_hwm_pbc) occ_hwm_pbc = n;
-        }
-        if (dch_t) {
-            for (i = 0, n = 0; i <= dch_mask; i++) if (DCH_ST(&dch_t[i])) n++;
-            if (n > occ_hwm_dch) occ_hwm_dch = n;
-        }
-    }
-}
-#endif

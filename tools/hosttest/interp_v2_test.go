@@ -16,14 +16,12 @@ func TestInterpV2AllVehiclesVariableFPSAndISA(t *testing.T) {
 	incDir := filepath.Join("..", "..", "src")
 	driver := `
 #define H7_INTERP_HOSTTEST 1
-#define H7_MEMORY_HOSTTEST 1
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "memory.c"
 #include "interp.c"
 
 static int fails;
@@ -253,19 +251,9 @@ static void test_se3_pelican_and_warthog(void)
     }
 }
 
-/* (f) 0 B RAM allocated in main menu (map_type == 2) and locked 30 FPS (locked30 == 1). */
+/* (f) Interpolation active only in gameplay at >30 FPS (inactive on menu or locked 30 FPS). */
 static void test_zero_ram_menu_and_30fps(void)
 {
-    mem_handle_t h = { 0 };
-    mem_contract_t c;
-    memset(&c, 0, sizeof c);
-    c.req.owner_id = 0xC114u; c.req.align = 64u;
-    c.req.min_bytes = 160u << 10; c.req.target_bytes = 160u << 10; c.req.max_bytes = 676u << 10;
-    c.req.flags = (u16)(MEM_PRIO_DEFAULT | MEM_FLAG_USAGE_FLOOR);
-    c.req.lifetime = (u8)MEM_LIFE_MAP; c.req.mem_class = (u8)MEM_CLASS_CPU;
-    c.req.oom_policy = (u8)MEM_OOM_DEGRADE;
-    c.profile = (u8)MEM_PROFILE_CONTINUOUS; c.zone = (u8)MEM_ZONE_GENERAL;
-
     chk("menu_inactive_60fps", ip2_want_active(1u, 2u, 0u) == 0u);
     chk("menu_inactive_30fps", ip2_want_active(1u, 2u, 1u) == 0u);
     chk("sp_inactive_30fps",   ip2_want_active(1u, 0u, 1u) == 0u);
@@ -273,14 +261,6 @@ static void test_zero_ram_menu_and_30fps(void)
     chk("disabled_inactive",   ip2_want_active(0u, 0u, 0u) == 0u);
     chk("sp_active_60fps",     ip2_want_active(1u, 0u, 0u) == 1u);
     chk("mp_active_60fps",     ip2_want_active(1u, 1u, 0u) == 1u);
-
-    chk("start_zero_bytes", mem_st_own.used_bytes == 0u);
-    if (ip2_want_active(1u, 2u, 0u)) (void)mem_acquire(&c, &h);
-    chk("menu_stays_zero_bytes", h.id == 0u && mem_st_own.used_bytes == 0u);
-    if (ip2_want_active(1u, 0u, 0u)) chk("gameplay_acquires", mem_acquire(&c, &h) == (u32)MEM_ST_GRANTED);
-    chk("gameplay_allocated", h.id != 0u && mem_st_own.used_bytes == (160u << 10));
-    if (!ip2_want_active(1u, 0u, 1u) && h.id) mem_release(&h);
-    chk("30fps_releases_to_zero", h.id == 0u && mem_st_own.used_bytes == 0u);
 }
 
 int main(void)

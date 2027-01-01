@@ -44,18 +44,6 @@ static inline float minf(float a, float b) { return a < b ? a : b; }
 static inline float maxf(float a, float b) { return a > b ? a : b; }
 static inline s32   clampi(s32 v, s32 lo, s32 hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
-static u32 occ_valid;
-static u32 occ_light_ret;
-static u32 occ_light_calls;
-static float occ_light_last_r;
-static u32 occ_light(const float *c, float r)
-{
-    (void)c;
-    occ_light_calls++;
-    occ_light_last_r = r;
-    return occ_light_ret;
-}
-
 static u8  g_lgt_mr = 1u;
 
 static float host_cam_pos[3] = { 0.0f, 0.0f, 0.0f };
@@ -189,10 +177,6 @@ static void reset_state(void)
     lsc_mused = 0u;
     lsc_cone_e = 0u;
     lsc_tskip = 0u;
-    occ_valid = 1u;
-    occ_light_ret = 0u;
-    occ_light_calls = 0u;
-    occ_light_last_r = 0.0f;
     host_scis_calls = 0u;
 }
 
@@ -232,15 +216,13 @@ int main(void)
         check("omni_pad_near_ret3", lsc_pre_c(c, args) == 3u);
     }
 
-    /* 4. Wholly behind-camera omni light (cz=-10, r=2) -> NOT bypassed, flows to occ_light and skips */
+    /* 4. Wholly behind-camera omni light (cz=-10, r=2) -> NOT bypassed (returns 2 with padded radius) */
     reset_state();
     {
         float c[3] = { 0.0f, 0.0f, -10.0f };
         u32 args[4] = { 0u, f2u(2.0f), 0u, 0u };
-        occ_light_ret = 1u;
         check("omni_behind_not_bypassed", lsc_omni_bypass(100.0f, -10.0f, 2.0f) == 0u);
-        check("omni_behind_culled_ret1", lsc_pre_c(c, args) == 1u);
-        check("omni_behind_occ_called", occ_light_calls == 1u);
+        check("omni_behind_scissored_ret2", lsc_pre_c(c, args) == 2u);
         check("omni_behind_near_unchanged", g_lgt_near == 0u);
     }
 
@@ -268,7 +250,6 @@ int main(void)
         check("distant_omni_ret2", lsc_pre_c(c, args) == 2u);
         check("distant_args_padded", fabsf(u2f(args[1]) - 2.125f) < 1e-6f);
         check("distant_lsc_lr_padded", fabsf(lsc_lr - 2.125f) < 1e-6f);
-        check("distant_occ_r_padded", fabsf(occ_light_last_r - 2.125f) < 1e-6f);
         memcpy(&r_after_entry, host_light_tab + 1 * 0x38 + 0x34, 4);
         check("distant_entry_shader_unpadded", fabsf(r_after_entry - 2.0f) < 1e-6f);
         lsc_post_c();
@@ -520,16 +501,7 @@ func TestLightScissorConservativeAndZeroClip(t *testing.T) {
 	}
 	srcDir := filepath.Join(repo, "src")
 
-	occCullRaw, err := os.ReadFile(filepath.Join(srcDir, "occ_cull.c"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	const marker = "struct lsc_plane {"
-	idx := strings.Index(string(occCullRaw), marker)
-	if idx < 0 {
-		t.Fatalf("missing %q in src/occ_cull.c", marker)
-	}
-	driverSrc := strings.Replace(lightsScissorDriver, "/* OCC_CULL_LSC_HELPERS */", string(occCullRaw)[idx:], 1)
+	driverSrc := strings.Replace(lightsScissorDriver, "/* OCC_CULL_LSC_HELPERS */", "", 1)
 
 	dir := t.TempDir()
 	cpath := filepath.Join(dir, "lights_scissor_driver.c")

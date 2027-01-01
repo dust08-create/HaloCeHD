@@ -6,11 +6,11 @@
 # Optional dev_size / dev_sha256 pin the watchdog/crash kernel (-watchdog 1) used by playtest and dev (supersedes shared-kernel D-arch-305; owner decision 2026-12-19, #763).
 # When dev_size/dev_sha256 are absent, playtest and dev fall back to size/sha256.
 # The `pages` row (what #808 pagecost reads) is left out on purpose until S4: nothing loads the kernel in S1, so it costs no RAM yet; S4 adds the row with the swap.
-size	234336
-sha256	93d93101f06c72ac266ef2a523a7b6a70aa0c574702a74dd91b10cbfaaf95966
-dev_size	263008
-dev_sha256	0bf89cd8d8a1d74d163f7e6a8b83314ab7b3f3ccd0e3d7a2ae8435790ecd36b1
-source	This repository's oxos/ tree (#1476 4 early-boot/relaunch/SEH watchdog holes & H7CR EIP opcodes on top of #1413 upstream kooscode/oxos Dec 12-29 bugfixes + H720_BESPOKE strip + .xkf_* 4 KB conditional reclaim + #1411 Ring-0 kernel profiler + #1380/#1295 OXOS Ring-0 C MM v2 @453 + #763 S1+S2 watchdog @448..451 + #1053 thermal @452): split -watchdog 0 (release, 44 kept pages / 176 KB with 3840 B spare on FATX HDD boot, 118 MiB cap) and -watchdog 1 (playtest/dev, 51 kept pages with 3680 B spare) kernels; the loader passes 0 as the key argument (#836)
+size	222048
+sha256	2e5aa7c1780ada7b6d441a4f06b1006670a70aa8738823efed018f1b2b664d74
+dev_size	250720
+dev_sha256	6b11a85584a6f41a620b864fe471ea2b2811d77321e88cbeec41a31cff390186
+source	This repository's oxos/ tree (#1476 4 early-boot/relaunch/SEH watchdog holes & H7CR EIP opcodes on top of #1413 upstream kooscode/oxos Dec 12-29 bugfixes + H720_BESPOKE strip + .xkf_* 4 KB conditional reclaim + #763 S1+S2 watchdog @448..451 + #1053 thermal @452; #1507 legacy mm_v2 excised): split -watchdog 0 (release, 40 kept pages) and -watchdog 1 (playtest/dev, 47 kept pages) kernels; the loader passes 0 as the key argument (#836)
 tree	the oxos/ folder of this repository at the commit that pins it (-src oxos; previously `git archive bc3d09f` of the fork) (any folder: the same bytes came out of two different source paths and build folders)
 build	go run ./tools/oxosbuild kernel -src TREE -out DIR -probe1 1 -level2 1 -version 0.6.9 -stamp "Dec 13 2026 12:00:00"   (oxosbuild of #836 or later: -stamp fixes __DATE__ and __TIME__, which the kernel bakes in; without it every build differs in about 20 bytes; the file is DIR/oxoskrnl.flat.exe, the map DIR/oxoskrnl.map)
 flags	-probe1 1 is H720_PROBE1=1, the probe kernel flavour the loader starts; -level2 1 is H720_START_LEVEL2=1 (#908, D-arch-336: a cold start is at write level 2 when the host proof proves a game partition, else level 1 with H720HostProof byte +7 saying why; add `-level2 1` to the build command above); -version 0.6.9 as make release VERSION=. The superseded pin (301,568 B, f55d7036) was halo-806s2 built with the same -probe1 1 -version 0.6.9 and differed from a rebuild only in the build date and time words (21 bytes).

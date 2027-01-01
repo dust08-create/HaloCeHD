@@ -3,7 +3,7 @@
 **Status:** Draft v0.1 — pending owner + PM sign-off before Phase A/B slicing  
 **Base Commit:** `5bfce37f` (reconcile against current `main` at PR merge)  
 **Parent Issues:** `#477` (closed backbone design), `#475` (C ownership pass), `#606` (ASM→C migrations), `#54` (elastic memory contracts)  
-**Companion Docs:** [memory.md](memory.md), [profiling.md](profiling.md), [frame.md](frame.md), [recovery.md](recovery.md), `modules.json`, `entries.toml`
+**Companion Docs:** [profiling.md](profiling.md), [frame.md](frame.md), [recovery.md](recovery.md), `modules.json`, `entries.toml`
 
 This is the **living single source of truth** for the HaloCeHD core backbone modules. Whenever a PR discovers a contract hole, adds an entry point, or alters a hardware assumption, update the relevant section and append a row to `§8 Revision Log` in the same PR.
 
@@ -13,9 +13,9 @@ This is the **living single source of truth** for the HaloCeHD core backbone mod
 
 ### §1.1 Goals
 1. **Closed module boundaries with zero dependency cycles:** Every cross-module call goes through an `entries.toml` entry point or an immutable `const` view struct.
-2. **Deterministic, serial frame control:** Keep `memory` (bytes & OOM safety), `profiling` (measurement), and `frame` (pacing, interpolation, present) strictly decoupled and race-free (`src/sched.c` retired in `#1224`; runtime quality shedding excised in `#1470`).
+2. **Deterministic, serial frame control:** Keep `profiling` (measurement) and `frame` (pacing, interpolation, present) strictly decoupled and race-free (`src/sched.c` retired in `#1224`; runtime quality shedding excised in `#1470`; legacy memory manager and occlusion culler excised in `#1507` for clean-sheet redesign).
 3. **Zero unnecessary cave growth:** Enforce boundaries inside the existing `src/occ.c` unity build via headers and `h7 own` ratchets so `-Os` cross-module inlining stays intact.
-4. **Universal memory tracking:** Route every mod allocation through `memory` (static/on-off for peak tracking; elastic `{min, target, max}` for quality/perf-tradeable buffers).
+4. **Clean-sheet memory baseline:** Legacy `src/memory.*` and `oxos/kernel/modules/mm_v2/` were excised in `#1507`; kept subsystems allocate directly with static sizing until the clean-sheet Ring-0 OXOS memory manager lands.
 5. **Dev-only recovery:** Keep `recovery` strictly dev and playtest only (`0 B` in release builds).
 
 ### §1.2 Non-Goals
@@ -34,13 +34,13 @@ This is the **living single source of truth** for the HaloCeHD core backbone mod
 L0  stock / hal / boot
       stock.h, proj_view, kx_has, kx_export, kern_boot, kern_stop, smc_reset_polled, g_oxos
         ▲
-L1  memory            profiling             recovery (dev/playtest only; 0 B release)
-      (no upward calls; L1 modules do not call each other except explicit read-only gauges)
-        ▲                 ▲                     ▲
-L2  frame ────────────────┴─────────────────────┘
+L1  profiling             recovery (dev/playtest only; 0 B release)
+      (no upward calls; legacy memory manager excised in #1507 pending clean-sheet redesign)
+        ▲                     ▲
+L2  frame ────────────────────┘
       (present pacing, vsync_apply, interpolation, tick skips, fctx window context, frame_waits, pp_frame_end_c)
         ▲
-L3  features (culler, gpu, shadows, geaa, fx, ui)  &  dev / playtest
+L3  features (gpu, shadows, geaa, fx, ui)  &  dev / playtest
 ```
 
 **Hard invariants:**

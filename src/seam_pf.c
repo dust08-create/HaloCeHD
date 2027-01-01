@@ -134,16 +134,13 @@ SE_AI void sem_pfwarm(void)
     if (p->state != 5u && p->state != 1u) return;                                 /* (1: the read completed at once - r1 lost these: never counted / dropped) */
     sem_pfwn++; SEM_T(seam_pfc[PF_WARM]++; p->arb |= 2u);
 }
-/* drawn this render (1), or the culler's just-occluded set (*oc = 1): see the header */
+/* drawn this render (1) */
 SE_AI u32 sem_pfdrawn(const u8 *o, u32 *oc)
 {
-    u32 h = ((u32)o * 0x9E3779B1u) >> (32 - IP_SEEN_BITS), k; const struct vte *e;
+    u32 h = ((u32)o * 0x9E3779B1u) >> (32 - IP_SEEN_BITS);
     *oc = 0;
     if (!ip_seen || ip_seen[2u * h] != (u32)o || ip_seen[2u * h + 1u] != ip_frame) return 0;
-    if (!occ_valid || !occ_rbc) return 1;                                     /* (the culler off: nothing hidden; occ_vt_on 0, a test poke: all look occluded - harmless) */
-    k = vt_key(1, (u32)o, 0); e = VT_TAB + ((k ^ (k >> 15)) & (VT_N - 1));   /* (vt_recent's lookup without its counter) */
-    if (e->key == k && (s32)(e->until - occ_frame_no) > 0) return 1;
-    *oc = 1; return 0;
+    return 1;
 }
 /* an object's sphere moved SEM_PFT ticks along its velocity (root objects; a child's position is parent-relative) */
 PF_CO void sem_pfq(const u8 *o, float *q)
@@ -161,7 +158,7 @@ PF_CO void sem_pf(const struct se_fr *world)
     if (!seam_pf_on) return;
     sem_pfdrop();
     if (sem_buildus < sem_bcap() && arr && (hdr = *(const u32 *)(arr + 0x34u)) != 0u) {
-        (void)fc_pred_extrap_rows(world->R, occ_frame_no, pf_fr_us, R);
+        (void)fc_pred_extrap_rows(world->R, h7_frame_no, pf_fr_us, R);
         sem_pfrows(&f[0], (const float (*)[4])R, 1.0f); sem_pfrows(&f[1], world->R, SEM_PFK); sem_pfrows(&f[2], (const float (*)[4])R, SEM_PFK);
         hw = *(const u16 *)(arr + 0x2Eu); if (hw > 2048u) hw = 2048u;
         k = *(const u16 *)(arr + 0x32u); d = (k - sem_pfsalt) & 0x7FFFu; lo = sem_pfsalt; sem_pfsalt = k;
@@ -211,7 +208,7 @@ PF_CO void sem_pf(const struct se_fr *world)
 /* a record's part (sem_record, after sem_find): arrivals, and the no-data runs of the arrivals that had no data */
 SE_NI void sem_pfnv(struct sem_part *p, u32 ok)
 {
-    u32 k, j = SEM_PFRUN, now = occ_frame_no, w;
+    u32 k, j = SEM_PFRUN, now = h7_frame_no, w;
     if (!p) return;
     for (k = 0; k < SEM_PFRUN; k++) {
         if (sem_pfru[k].p == p) {

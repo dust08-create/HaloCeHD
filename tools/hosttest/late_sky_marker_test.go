@@ -744,19 +744,14 @@ func TestLateSkyMarkerAccounting(t *testing.T) {
 			t.Fatalf("40_gpu_timing.asm still contains retired ASM trampoline %s", retired)
 		}
 	}
-	if !strings.Contains(asm40, "push    dword OCC_late_sky_early_pass") {
-		t.Fatalf("40_gpu_timing.asm gm_sky missing C entry OCC_late_sky_early_pass")
+	if !strings.Contains(asm40, "push    dword 0x17FCC0") {
+		t.Fatalf("40_gpu_timing.asm gm_sky missing stock skybox 0x17FCC0")
 	}
 	idxBsp1e := strings.Index(asm40, "gm_bsp1e:")
-	idxLsky := strings.Index(asm40[idxBsp1e:], "call    OCC_late_sky_draw")
 	idxFlr := strings.Index(asm40[idxBsp1e:], "push    dword GM_FLR")
-	idxFlrWrap := strings.Index(asm40[idxBsp1e:], "push    dword OCC_flr_issue_entry")
-	if idxBsp1e < 0 || idxLsky < 0 || idxFlr < 0 || idxFlrWrap < 0 {
-		t.Fatalf("40_gpu_timing.asm gm_bsp1e missing expected OCC_late_sky_draw / OCC_flr_issue_entry / GM_FLR sequence")
-	}
-	if !(idxLsky < idxFlrWrap && idxFlrWrap < idxFlr) {
-		t.Fatalf("40_gpu_timing.asm gm_bsp1e ordering wrong: OCC_late_sky_draw(%d) < OCC_flr_issue_entry(%d) < GM_FLR(%d)",
-			idxLsky, idxFlrWrap, idxFlr)
+	idxFlrStock := strings.Index(asm40[idxBsp1e:], "push    dword 0x060560")
+	if idxBsp1e < 0 || idxFlr < 0 || idxFlrStock < 0 || !(idxFlrStock < idxFlr) {
+		t.Fatalf("40_gpu_timing.asm gm_bsp1e missing expected stock 0x060560 / GM_FLR sequence")
 	}
 
 	asm49Bytes, err := os.ReadFile(filepath.Join("..", "..", "src", "asm", "49_gpu_markers.asm"))

@@ -65,7 +65,6 @@ patch	0x87EAD:d9,46,10,8b,06:e9,00,00,00,00
 patch	0x12EBB:6a,00,ff,74,24,08:e9,00,00,00,00,90
 patch	0x6AB78:b9:e8
 patch	0xBB4E0:a1:e9
-patch	0x7E9AB:b8:e8
 patch	0x6C460:8b:e9
 patch	0x63E85:ec,18:90,90
 patch	0x72448:d9,5c,24,18:90,90,90,90
@@ -87,13 +86,9 @@ rel32	0x06C61B:0x181950:OCC_zoom_mask_bind4
 rel32	0x05D4DE:0x17FCC0:gm_sky
 rel32	0x05D4E3:0x0D80C0:gm_prep
 rel32	0x05D4ED:0x05B760:gm_obj
-rel32	0x05D4F2:0x0542F0:bsp_collect
-rel32	0x08012D:0x07AA10:dynbuf_reset_hook
 rel32	0x05D4F7:0x054740:gm_bsp1
 rel32	0x05D4FC:0x060560:gm_bsp1e
 rel32	0x0604DB:0x063460:OCC_ld_flare
-rel32	0x080226:0x060460:OCC_flr_update_entry
-rel32	0x060684:0x062240:OCC_flr_test_entry
 rel32	0x05D6C8:0x0769D0:gm_lmap
 rel32	0x05D7EE:0x10C300:gm_bspe
 rel32	0x05D8C2:0x0606B0:gm_post
@@ -130,22 +125,11 @@ rel32	0x06AAD3:0x07E8A0:shb_t_cbind
 rel32	0x06A887:0x07E8A0:shb_t_bbind
 rel32	0x05B60D:0x05B190:shb_t_cdraw
 rel32	0x05B72D:0x05B4A0:shb_t_obj
-rel32	0x0663E6:0x07A2F0:o2_sub
-rel32	0x0769BB:0x07A2F0:o2_sub
-rel32	0x075770:0x07A2F0:o2_sub
-rel32	0x0761EE:0x07A2F0:o2_sub
-rel32	0x05A98F:0x06A910:shd_pre
-rel32	0x05A825:0x052D50:obj_grp
-rel32	0x05E32F:0x066510:fx_wrap
 rel32	0x0A2964:0x0A2380:mdl_ctx
 rel32	0x0A250A:0x06EFC0:fx_sub
-rel32	0x07C1BF:0x184230:dec_wrap
-rel32	0x05A35C:0x059550:ptl_s0
 rel32	0x0A25F0:0x070110:part_wrap
 rel32	0x0D8DFB:0x0A26B0:fp_wpn
 rel32	0x0D8E6D:0x0A26B0:fp_arm
-rel32	0x05B776:0x05A7B0:obj_sortw
-rel32	0x078655:0x07A2F0:o2_bsp1
 rel32	0x05B6F7:0x05B190:obj_wrap
 rel32	0x0BD984:0x0BB060:lim_wrap
 rel32	0x0FAB12:0x109760:ip_tick_wrap
@@ -174,22 +158,8 @@ rel32	0x109794:0x14A162:OCC_fa_s_ai
 rel32	0x1097EA:0x900E0:OCC_fa_s_obj
 rel32	0xFAB5E:0x108FD0:OCC_fa_s_fxf
 rel32	0x7B743:0x183F90:OCC_c36_hook
-rel32	0x58D62:0x35510:OCC_mem_bsp_load_hook
 rel32	0x5D7F3:0x59D80:OCC_gm_ptl_b
 rel32	0x5D7F8:0x110C80:OCC_gm_ptl_e
-# #1291 S1: shrink stock Xbox sound cache boot reservation 4.0 MiB -> 2.0 MiB (0x32E89 XPhysicalAlloc, 0x32D0D lruv_cache_new)
-patch	0x32E89:68,00,00,40,00:68,00,00,20,00
-patch	0x32D0D:68,00,04,00,00:68,00,02,00,00
-# #1314 (#1292 S1): shrink stock Xbox texture cache boot reservation 22.0 MiB -> 18.0 MiB (0x580 -> 0x480 pages, borrow cap 0x57E -> 0x47E)
-patch	0x32E74:68,00,00,60,01:68,00,00,20,01
-patch	0x3238E:68,80,05,00,00:68,80,04,00,00
-patch	0x323D7:68,80,05,00,00:68,80,04,00,00
-patch	0x323EB:68,00,00,60,01:68,00,00,20,01
-patch	0x32419:b8,7e,05,00,00:b8,7e,04,00,00
-patch	0x2CA9B:68,80,05,00,00:68,80,04,00,00
-patch	0x2CAAF:68,00,00,60,01:68,00,00,20,01
-patch	0x33C08:68,80,05,00,00:68,80,04,00,00
-patch	0x33C1C:68,00,00,60,01:68,00,00,20,01
 # task-179: unconditional .d3d (0x180E40..0x18F14B) and remaining .text (0x11000..0x16FFFF) patch/d32/abs32/rel32 rows from src/asm/11_patch_table.asm (applied in file order).
 d32	0x58DB1:0x2E36BF:seam_bsp_stub
 patch	0x181CFA:ff,ff,ff,03:ff,ff,ff,07
@@ -250,7 +220,6 @@ d32	0x181171:0x192390:OCC_ld_vbl
 d32	0x12EBC:0x0:OCC_ld_slp
 d32	0x6AB79:0x3:shd_t_texsel
 d32	0xBB4E1:0x1F8C80:vbl_hook
-d32	0x7E9AC:0xF3:clr_hook
 d32	0x6C461:0x83042444:scope_wrap
 patch	0x181950:51:e9
 d32	0x181951:0x245C8B53:OCC_settex_hook
@@ -322,9 +291,6 @@ d32@!TELEM	0x1842D1:0x0:OCC_div_hook
 patch@!TELEM	0x184230:53,8b,1d,90,23,19,00:e9,00,00,00,00,90,90
 d32@!TELEM	0x184231:0x0:OCC_dv_hook
 rel32@!TELEM	0x08FC08:0x8DDF0:OCC_nmx_wrap_c
-# TELEM + DETCTR (ea_skin, --det-ctr only, #796).
-rel32@DETCTR	0x07039B:0x1820A0:ea_blh
-rel32@DETCTR	0x07040B:0x1820A0:ea_ath
 # TELEM fine frame-time attribution buckets (dev).
 rel32@TELEM	0x10976C:0x1AD88:OCC_fa_s_c87
 rel32@TELEM	0x109774:0x108A10:OCC_fa_s_ofl
@@ -355,7 +321,6 @@ patch@TELEM	0x1842D0:55,8b,ec,83,ec,08:e9,00,00,00,00,90
 d32@TELEM	0x1842D1:0x0:tl_dc_dip
 rel32@TELEM	0x08FC08:0x8DDF0:nm_wrap
 rel32@TELEM	0x08FC47:0x8D760:nm_rwrap
-rel32	0x0BCCCA:0x05DBC0:t0d_rw
 patch@TELEM	0x184230:53,8b,1d,90,23,19,00:e9,00,00,00,00,90,90
 d32@TELEM	0x184231:0x0:tl_dc_dv
 patch@TELEM	0x07E8A0:83,ec,34,0f,bf,cf:e9,00,00,00,00,90
@@ -379,10 +344,6 @@ abs32	0x20903C:0x000CA160:OCC_ui_opts_init
 abs32	0x209040:0x000CA160:mod_opts_save
 abs32	0x208938:0x000C7400:gdi2_dispatch
 # Former [0x170000, 0x180E40) rows (section-generic since PR #1142).
-rel32	0x18014D:0x0A26B0:OCC_sky_draw_hook
-rel32	0x066891:0x182D50:OCC_sky_zenable_hook
-rel32	0x06F8B1:0x182D50:OCC_sky_zenable_hook
-rel32	0x070315:0x182D50:OCC_sky_zenable_hook
 rel32	0x17A800:0x12AA3:ptex_yield
 rel32	0x17A865:0x17A750:ptex_wrap
 # #1386: Guard NULL URB/Endpoint in stock XPP OHCD submit (0x1D6551 -> 0x1D604E crash @0x1D6056 cr2=2)

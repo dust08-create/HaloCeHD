@@ -2,6 +2,56 @@
  * composed into inline constants; indices are copied into the push buffer. Thus
  * none of this arena or the two-frame ring is ever referenced by the GPU. */
 #include "helpers.h"
+/* compressed model normal (type 5 vertex +12: x 11 bits, y 11 bits, z 10 bits, signed) */
+static inline void dec_normal(u32 w, float *n)
+{
+    int x = (int)(w << 21) >> 21, y = (int)(w << 10) >> 21, z = (int)w >> 22;
+    n[0] = (float)x * (1.0f / 1023.0f); n[1] = (float)y * (1.0f / 1023.0f); n[2] = (float)z * (1.0f / 511.0f);
+}
+static int sem_has_sub(const char *s, const char *sub)
+{
+    u32 i, j;
+    if ((u32)s < 0x80000000u) return 0;
+    for (i = 0; s[i] && i < 256; i++) {
+        for (j = 0; sub[j] && s[i + j] == sub[j]; j++) ;
+        if (!sub[j]) return 1;
+    }
+    return 0;
+}
+static const u8 *so_sh[128];
+static u8 so_res[128];
+u32 so_dbgfmt;
+static u32 so_gen = 0xFFFFFFFFu;
+extern u32 pbc_mapgen;
+static int shader_opaque(const u8 *sh)
+{
+    u32 k = ((u32)sh >> 4) & 127, m, id, te, bt, el, fmt, r = 0;
+    const char *nm;
+    const u32 g_tags = *(const u32 *)0x39CE24u;
+    if (so_gen != pbc_mapgen) { for (m = 0; m < 128; m++) so_sh[m] = 0; so_gen = pbc_mapgen; }
+    for (m = 0; m < 128; m++, k = (k + 1) & 127) {
+        if (so_sh[k] == sh) return so_res[k];
+        if (!so_sh[k]) break;
+    }
+    if (sh[0x28] & 4) { r = 1; goto done; }
+    id = *(const u32 *)(sh + 0xB0);
+    if (id == 0xFFFFFFFFu || !g_tags) goto done;
+    te = g_tags + (id & 0xFFFF) * 0x20;
+    bt = *(const u32 *)(te + 0x14);
+    if (bt < 0x80000000u || *(const u32 *)(bt + 0x60) == 0) goto done;
+    el = *(const u32 *)(bt + 0x64);
+    if (el < 0x80000000u) goto done;
+    fmt = *(const u16 *)(el + 0xC);
+    so_dbgfmt = fmt;
+    if (fmt == 1 || fmt == 6 || fmt == 10) { r = 1; goto done; }
+    if (fmt != 14) goto done;
+    nm = (const char *)*(const u32 *)(te + 0x10);
+    if (sem_has_sub(nm, "pelican_bay") || sem_has_sub(nm, "halo_closeup") || sem_has_sub(nm, "hud")) goto done;
+    r = 1;
+done:
+    so_sh[k] = sh; so_res[k] = (u8)r;
+    return r;
+}
 #define SEM_PARTS 256u                        /* Stock arena is 2 MiB; recorded model parts must fit alongside other arena users. */
 #define SEM_NODES 0x10000u
 #define SEM_FPMAX 32u                         /* first-person records per frame (weapon + arms parts) */
@@ -233,11 +283,10 @@ SE_NI void rk_frame(u32 rest, u32 hook, u32 gather, u32 select);
  * / sem_bn / sem_fa / sem_ea / sem_sp / sem_op / sem_el, SEM_E_F1 / SEM_E_F2 / SEM_E_OPEN, the SEM_E_* bits, sem_fd, sem_fpass,
  * sem_pbytes. */
 #define SEM_MAXPART 4096u
-#define SEM_BLK     0x10000u                  /* table block (64 KB: the pool shrinks and grows in small steps) */
-#define SEM_NBLK    64u
-#define SEM_PBIG    0x180000u                 /* One 1.5 MB cap for every flavour. A part may retain both its CPU table and
- * S-HYB edge VB so switching paths does not restream. */
-#define SEM_PSMALL  SEM_PBIG                  /* (the 2 MB stock arena: the same size; se_budget still bounds every new block) */
+#define SEM_BLK     0x10000u                  /* table block (64 KB) */
+#define SEM_NBLK    192u                      /* 12 MiB max pool capacity (static 128 MB GEAA V1 baseline, zero eviction) */
+#define SEM_PBIG    (12u << 20)               /* 12 MiB pool cap: holds all model tables + S-HYB VBs in RAM with zero eviction */
+#define SEM_PSMALL  SEM_PBIG
 #define SEM_EVFR    6u                        /* evictions per frame (each walks every part record; the room for one table is made over frames) */
 #define SEM_EVCALL  32u                       /* evictions one allocation may make (each is a walk of every part record: Hardware: up to 256
                                                * per refused conversion = the 100 ms 'rest' spikes) */
@@ -524,58 +573,8 @@ SE_NI void sem_compact(u32 k)
     if (q == end) { sem_blk[k].bump = d; sem_blk[k].hole = 0; }
     seam_rst[SR_CMPT]++; sem_tcgen++;
 }
-/* the least-recently-recorded table leaves the pool, saved ones (they stream back) before unsaved ones (they rebuild): 0 = none may go
- * (all recorded this / the previous frame, or the writer's part) */
-SE_NI u32 sem_evict_age(u32 minage)
-{
-    struct sem_part *p, *q = 0; u32 age, best = 0, qh = 0, hk;
-    for (p = sem_all; p; p = p->all) {
-        for (hk = 0; hk < 2u; hk++) {                                          /* hk 1 = the part's S-HYB edge VB (header + VB) as a victim */
-        if (hk ? !semh_hv(p) : (p->state != 1u || !p->tab || p == sem_wpart())) continue;
-        age = occ_frame_no - (hk ? p->h.hlast : p->last);
-        if (age < (hk ? SEMH_AGE : 2u) || age < minage || age > 0x7FFFFFFFu) continue; /* raw age before priority weighting; a VB: GPU fence */
-        if ((p->pri & 255u) < SEM_PRI_BIG) {                                  /* last seen small on screen: ages twice as fast per halving
-                                                                               * of its screen radius under ~256 px (at most 32 x); the
-                                                                               * priority is size-weighted (small: ages faster) */
-            u32 sh = (SEM_PRI_BIG - (p->pri & 255u)) >> 2; if (sh > 5u) sh = 5u;
-            age = age >> (31u - sh) ? 0x7FFFFFFFu : age << sh;
-        }
-        if (p->disk || hk) age |= 0x80000000u;                                /* (an edge VB is rebuilt from its table: as cheap as a saved one) */
-        if (!q || age > best) { q = p; best = age; qh = hk; }
-        }
-    }
-    if (!q) return 0;
-    if (qh) { semh_drop(q); seam_hyc[SH_EVICT]++; seam_rst[SR_EVICT]++; return 1; }
-    SEM_T(if (q->arb & 2u) { seam_pfc[PF_WASTE]++; q->arb &= 1u; });   /* prefetched, evicted before it was drawn */
-    sem_tfree(&q->tab); q->had = 1; q->rfr = occ_frame_no; q->pri = 0;
-    q->state = q->disk ? 4u : 0u;
-    seam_rst[SR_EVICT]++;
-    if (!q->disk) { seam_rst[SR_EVUN]++; sem_wurg = 1; }
-    return 1;
-}
-SE_NI u32 sem_evict(void) { return sem_evict_age(0u); }
-/* the pool is over its cap (the cap was lowered: seam_pkb): per frame up to 16 LRU tables leave until the live bytes are under 7 / 8 of
- * it, then the emptiest block is drained into the other blocks' free space and returned to the kernel */
-SE_NI void sem_trim(void)
-{
-    u32 k, b = 0, n = 0, q, t = 0, j, *h, cap = sem_pcap();
-    while (sem_live + (cap >> 3) > cap && n++ < 16u && sem_evict()) ;
-    if (sem_tblk <= cap || !sem_nblk) return;
-    for (k = 1; k < sem_nblk; k++) if (sem_blk[k].bump - sem_blk[k].hole - sem_blk[k].va < sem_blk[b].bump - sem_blk[b].hole - sem_blk[b].va) b = k;
-    if (sem_blk[b].wc && occ_frame_no - semh_dfr < SEMH_AGE) { seam_hyc[SH_CSKIP]++; return; }   /* no VB moves inside the fence */
-    for (q = sem_blk[b].va; q < sem_blk[b].bump; q += t) {
-        h = (u32 *)q; t = h[0];
-        if (!t || (t & 7u) || t > sem_blk[b].bump - q) return;               /* (#179: a damaged head stops the walk, as sem_compact / sem_hfit) */
-        if (!h[1]) continue;
-        for (j = 0; j < sem_nblk; j++) if (j != b && sem_blk[j].wc == sem_blk[b].wc && sem_blk[j].end - sem_blk[j].bump + sem_blk[j].hole >= t) break;
-        if (j == sem_nblk) return;
-        if (sem_blk[j].end - sem_blk[j].bump < t) sem_compact(j);
-        if (sem_blk[j].end - sem_blk[j].bump < t) return;
-        sem_move32((u32 *)sem_blk[j].bump, h, t >> 2); *(u32 *)h[1] = sem_blk[j].bump + 8u; sem_blk[j].bump += t;
-        h[1] = 0; sem_blk[b].hole += t; seam_rst[SR_CMB] += t; sem_tcgen++;
-    }
-    sem_bfree(b); sem_charge();
-}
+/* Disk/LRU eviction removed (#1507): 128 MB static GEAA V1 baseline holds all tables in RAM. */
+SE_NI void sem_trim(void) {}
 /* a hole of at least t bytes in write-combined block k (first fit; runs of holes are merged on the way; take: the chunk is cut
  * from it, a remainder >= 16 B stays a hole). Freed VB chunks are fence-aged (semh_drop) and nothing live moves, so this is safe while
  * S-HYB draws - when compaction of a wc block is not (the fence). Reads only the chunk heads (a few per 64 KB block). 0 = none. */
@@ -610,11 +609,10 @@ SE_AI u32 sem_cfits(u32 t)
     for (k = 0; k < sem_nblk; k++) if (!sem_blk[k].wc && sem_blk[k].end - sem_blk[k].bump + sem_blk[k].hole >= t) return 1;
     return sem_nblk < SEM_NBLK && sem_tblk + b <= cap && se_aused() + b <= se_budget();
 }
-/* Room before computing a table, with the existing per-frame eviction limit. */
+/* Room check before computing a table (no disk/LRU eviction). */
 SE_NI u32 sem_room(u32 n)
 {
-    u32 t = ((n + 7u) & ~7u) + 8u, ok;
-    while (!sem_cfits(t) && sem_evf < SEM_EVFR) { sem_evf++; RK(RK_EVICT, ok = sem_evict()); if (!ok) break; }
+    u32 t = ((n + 7u) & ~7u) + 8u;
     return sem_cfits(t);
 }
 /* a zeroed chunk of n bytes whose only pointer is *slot (set here); 0 = refused. wc bit 0: a write-combined block (an S-HYB edge VB);
@@ -626,7 +624,7 @@ SE_NI u32 sem_talk(u32 *slot, u32 n, u32 wcf)
         for (k = 0; k < sem_nblk; k++) if (sem_blk[k].wc == wc && sem_blk[k].end - sem_blk[k].bump >= t) goto got;
         if (wc) for (k = 0; k < sem_nblk; k++) if (sem_blk[k].wc && (va = sem_hfit(k, t, 1u))) { t = ((u32 *)va)[0]; goto gotv; }
         for (k = 0; k < sem_nblk; k++) if (sem_blk[k].wc == wc && sem_blk[k].end - sem_blk[k].bump + sem_blk[k].hole >= t) {
-            if (wc && occ_frame_no - semh_dfr < SEMH_AGE) { seam_hyc[SH_CSKIP]++; continue; }   /* the GPU may still read the VBs */
+            if (wc && h7_frame_no - semh_dfr < SEMH_AGE) { seam_hyc[SH_CSKIP]++; continue; }   /* the GPU may still read the VBs */
             RK(RK_COMPACT, sem_compact(k));
             if (sem_blk[k].end - sem_blk[k].bump >= t) goto got;
         }
@@ -635,11 +633,8 @@ SE_NI u32 sem_talk(u32 *slot, u32 n, u32 wcf)
             k = sem_nblk++; sem_blk[k].va = sem_blk[k].bump = va; sem_blk[k].end = va + b; sem_blk[k].hole = 0; sem_blk[k].wc = wc; sem_tblk += b;
             goto got;
         }
-        if ((wcf & 2u) || sem_pfm || ev++ >= SEM_EVCALL) break;   /* nor a prefetch; bounded (and none for a conversion) */
-        if (sem_evf >= SEM_EVFR) { sem_evlim = 1; break; }                     /* (and per frame: the rest next frame - sem_evlim: retry then) */
-        sem_evf++;
-        RK(RK_EVICT, b = sem_evict());
-        if (!b) break;
+        (void)wcf; (void)ev;
+        break;
     }
     seam_rst[SR_PFULL]++; se_nomem = 1; sem_charge();
     return 0;
@@ -657,7 +652,7 @@ SE_NI void sem_reset(void)
     /* CPU-only: no GPU fence needed. Halo's VB lifetime remains Halo's. */
     sem_epoch++; sem_wurg = 0;                              /* (the .smm read handle is closed at its next use) */
     sem_lfree(); se_apeak();                                /* the line staging is sized by the map's largest part */
-    sem_bqn = sem_bqoff = sem_bqdefer = 0; sem_tcgen++; sem_gfr = occ_frame_no; sem_pfw = 0; sem_pfwg = 0; SEM_T(se_zero32((u32 *)sem_pfru, sizeof sem_pfru / 4u));
+    sem_bqn = sem_bqoff = sem_bqdefer = 0; sem_tcgen++; sem_gfr = h7_frame_no; sem_pfw = 0; sem_pfwg = 0; SEM_T(se_zero32((u32 *)sem_pfru, sizeof sem_pfru / 4u));
     for (k = 0; k < SEM_AQ; k++) { sem_aq[k].p = 0; if (sem_aq[k].st == 2u) sem_aq[k].st = 0; }   /* (a pending read finishes into its slice: sem_apoll) */
     if (sem_abuf && !sem_abusy()) { GS_KFREE(sem_abuf); sem_abuf = 0; }
     for (k = 0; k < sem_nblk; k++) GS_KFREE(sem_blk[k].va);
@@ -1081,7 +1076,7 @@ SE_AI u32 sem_best(const struct sem_rec *r) { return (*(const u32 *)(r->part + 0
 static u32 sem_agefr = ~0u;                   /* the frame of the last aged build */
 SE_AI u32 sem_aged(const struct sem_part *p)
 {
-    u32 now = occ_frame_no & 0xFFFFu;
+    u32 now = h7_frame_no & 0xFFFFu;
     return ((now - p->pri) & 0xFFFFu) <= SEM_AGEGAP && ((now - (p->pri >> 16)) & 0xFFFFu) >= (sem_bpri == 255u ? SEM_AGEFP : SEM_AGE);
 }
 #ifdef TELEM
@@ -1092,7 +1087,7 @@ u32 seam_skip;                                /* records skipped this frame, aft
 #endif
 SE_NI void sem_wmark(struct sem_part *p)
 {
-    u32 now = occ_frame_no & 0xFFFFu, first = p->pri >> 16, gap = (now - p->pri) & 0xFFFFu;
+    u32 now = h7_frame_no & 0xFFFFu, first = p->pri >> 16, gap = (now - p->pri) & 0xFFFFu;
     if (gap > SEM_AGEGAP) first = now;
     SEM_T(if (gap) sem_wnow++);
     SEM_TMAX(SR_BWMAX, (now - first) & 0xFFFFu);
@@ -1136,12 +1131,12 @@ SE_NI struct sem_part *sem_find(const struct sem_rec *r, u32 final)
     }
     work = (p->state == 4u || !p->state) &&                 /* saved in the .smm: read it; none: built (first draw / after an eviction) */
            !(semh_want && semh_hv(p) && !(p->h.hbytes & SEMH_DEAD));   /* not while S-HYB draws it from its edge VB (either kind) */
-    if (work && (s32)(occ_frame_no - p->rfr) < 0) {         /* A memory failure waits SEM_RETRY frames; seeing the part does not extend the wait. */
+    if (work && (s32)(h7_frame_no - p->rfr) < 0) {         /* A memory failure waits SEM_RETRY frames; seeing the part does not extend the wait. */
         if (!p->state) { se_inc(&seam_rst[SR_RETRY]); if (!sem_pfm) sem_wmark(p); }   /* a retry wait keeps the age stamp alive (it must not restart the wait) */
         work = 0;
     }
     if (sem_pfm && work && !sem_pfok(p, r)) { work = 0; sem_pfres = 2u; }   /* a prefetch never evicts (1/4 of the pool stays free) */
-    want = work && !p->state; aged = want && !sem_pfm && sem_aged(p) && sem_agefr != occ_frame_no;
+    want = work && !p->state; aged = want && !sem_pfm && sem_aged(p) && sem_agefr != h7_frame_no;
     if (work && !final && sem_bqdefer && !aged) { sem_bqoffer(p, r); work = 0; }   /* a backlog: the queue decides at the end of recording */
     if (work) {
         if (p->state == 4u) RK(RK_STREAM, sem_stream(p));
@@ -1150,11 +1145,11 @@ SE_NI struct sem_part *sem_find(const struct sem_rec *r, u32 final)
             u32 us0 = sem_buildus, tri = *(const u32 *)(r->part + 0x48);
             if (!sem_room(28u * tri + 512u)) {               /* Reserve room before building; evictions are paced per frame, so a full
  * pool must not trigger repeated computation of a table that cannot fit. */
-                if (sem_evf >= SEM_EVFR) p->rfr = occ_frame_no + 1u;  /* (the frame's eviction cap: room is being made) */
-                else { p->rfr = occ_frame_no + (byage ? SEM_AGERT : SEM_RETRY); seam_rst[SR_PFULL]++; seam_rst[SR_ARF]++; se_nomem = 1; }   /* (full: nothing may go) */
+                if (sem_evf >= SEM_EVFR) p->rfr = h7_frame_no + 1u;  /* (the frame's eviction cap: room is being made) */
+                else { p->rfr = h7_frame_no + (byage ? SEM_AGERT : SEM_RETRY); seam_rst[SR_PFULL]++; seam_rst[SR_ARF]++; se_nomem = 1; }   /* (full: nothing may go) */
                 goto nobuild;
             }
-            if (byage) { sem_agefr = occ_frame_no; seam_rst[SR_BAGED]++; }   /* (the aged slot is used only when the build really runs) */
+            if (byage) { sem_agefr = h7_frame_no; seam_rst[SR_BAGED]++; }   /* (the aged slot is used only when the build really runs) */
             seam_rst[SR_SMISS]++; SEM_T(seam_rst[SR_BNEW + (p->had < 5u ? p->had : 0u)]++);
             RK(RK_BUILD, if (sem_build(p, r) == 2u) { p->state = 0; sems_build(p, r); });   /* blended / multi-node triangles: the skinned table */
             us0 = sem_buildus - us0; SEM_TMAX(SR_BUSMAX, us0); SEM_T(if (p->state != 1u) seam_rst[SR_BFAIL]++; else if (!p->tab) seam_rst[SR_BEMPTY]++);
@@ -1164,28 +1159,28 @@ SE_NI struct sem_part *sem_find(const struct sem_rec *r, u32 final)
                 us0 = (us0 << 8) / tri; if (us0 > cap) us0 = cap;
                 sem_brate = us0 > sem_brate ? us0 : sem_brate - ((sem_brate - us0) >> 2);
             }
-            if (!p->state) p->rfr = occ_frame_no + (sem_evlim ? 1u : byage ? SEM_AGERT : SEM_RETRY);   /* (reason 0: scratch / arena refused; retried, never every frame;
+            if (!p->state) p->rfr = h7_frame_no + (sem_evlim ? 1u : byage ? SEM_AGERT : SEM_RETRY);   /* (reason 0: scratch / arena refused; retried, never every frame;
                                                              * the frame's eviction cap - room is being made: next frame) */
             sem_evlim = 0;
         }
 nobuild:
-        if (!final && (p->state == 4u || !p->state) && (s32)(occ_frame_no - p->rfr) >= 0) sem_bqoffer(p, r);   /* (the frame's budget: queued) */
+        if (!final && (p->state == 4u || !p->state) && (s32)(h7_frame_no - p->rfr) >= 0) sem_bqoffer(p, r);   /* (the frame's budget: queued) */
     }
     if (sem_pfm) { if (work) sem_pfres = p->state == 1u || p->state == 5u ? 1u : 2u; SEM_T(if (sem_pfres == 1u) p->arb |= 2u); }   /* not drawn: no wait */
     else if (want && !p->state) { sem_wmark(p); sem_wn++; }      /* wanted a build, has none: waiting (counted - conversions wait) */
     SEM_T(if (!sem_pfm && p->state >= 4u && !(semh_want && semh_hv(p))) sem_wmark(p));   /* (telem): a stream wait counts too (BWMAX: the longest no-lines run) */
     if (p->state == 1u && sem_bamap != ~0u && p->amap != sem_bamap) {   /* filtered with another base map (or none): rebuild once */
-        if (!(p->arb & 1u)) { p->arb |= 1u; sem_pfree(p); p->state = 0; p->had = 3; p->rfr = occ_frame_no; sem_serial++; sem_dirty = 1; return 0; }
+        if (!(p->arb & 1u)) { p->arb |= 1u; sem_pfree(p); p->state = 0; p->had = 3; p->rfr = h7_frame_no; sem_serial++; sem_dirty = 1; return 0; }
         se_inc(&seam_rst[SR_AMIS]);
     }
     if (p->state == 1u && p->kind) SEM_ST(SR_SKIN);  /* Skinned draws with a table */
     else if (p->state == 2u) SEM_ST(SR_SKIN);
     else if (p->state == 3u) SEM_ST(SR_BAD);
     if (sem_pfm) return p;                                  /* LRU / priority untouched, no conversion */
-    SEM_T(if (!final) sem_pfg = (s32)(occ_frame_no - sem_pfls(p)) > (s32)SEM_PFGONE);   /* (telem): an arrival (sem_pfnv) */
+    SEM_T(if (!final) sem_pfg = (s32)(h7_frame_no - sem_pfls(p)) > (s32)SEM_PFGONE);   /* (telem): an arrival (sem_pfnv) */
     {   /* in the record ring: not evicted this or the next frame (only the kind it draws with - the other one ages, the LRU drops it) */
         u32 hl = semh_hv(p) && !(p->h.hbytes & SEMH_DEAD);
-        if (p->state == 1u && !(semh_want && hl)) p->last = occ_frame_no;
+        if (p->state == 1u && !(semh_want && hl)) p->last = h7_frame_no;
         if (p->state == 1u || hl) p->pri = sem_bpri;
     }
     sem_lastp = p;
@@ -1235,7 +1230,7 @@ SE_NI void se_model_begin(void)
                                                    * tables stay resident) */
     if (sem_gen != pbc_mapgen || sem_sum != SE_MAPSUM) sem_reset();
     SEM_TMAX(SR_FUS, sem_buildus); SEM_T(seam_rst[SR_BWNOW] = sem_wnow; sem_wnow = 0);
-    GPU_WAIT(sem_rec_wait = 0; sem_rec_culler[0] = sem_rec_culler[1] = 0);
+    GPU_WAIT(sem_rec_wait = 0);
     sem_buildus = 0; sem_bqn = sem_bqoff = 0; sem_wnl = sem_wn; sem_wn = 0; semh_relk = semh_want ? 0u : semh_relk < 255u ? semh_relk + 1u : 255u; semh_wblk = sem_wnl && semh_wblk < 8u ? semh_wblk + 1u : 0u; sem_evf = 0; sem_evlim = 0;
     SEH(seh_begin());
     if (sem_tblk > sem_pcap()) RK(RK_COMPACT, sem_trim());   /* the cap was lowered: evict / drain a little per frame */
@@ -1254,7 +1249,7 @@ SE_NI void se_model_begin(void)
         se_nodebytes = bytes; se_apeak();
     }
     sem_frame = &sem_frames[sem_slot++ & 1u];
-    sem_frame->n = sem_frame->used = sem_frame->nfp = sem_frame->ntr = 0; sem_frame_no = occ_frame_no;
+    sem_frame->n = sem_frame->used = sem_frame->nfp = sem_frame->ntr = 0; sem_frame_no = h7_frame_no;
     sem_nseq0 = g_nup[0]; sem_cseq = 0;               /* only uploads after this point (this frame's) are captured */
     sem_pk[4] = ~0u;                                  /* no priority key yet (se_rows changes now) */
 }
@@ -1338,7 +1333,7 @@ SE_NI u32 sem_shk(const u8 *shader, u32 fl, u32 *am)
 SE_NI void sem_record(const u32 *ctx, const u8 *part, const u8 *shader, u32 fl)
 {
     struct sem_rec *r; const struct sem_rec *q; u32 nn, vb, data, cap, want = fl & SEM_FL_FP ? 8u : 6u, am;
-    if (!g_seam_on || !(SE_SRC & want) || !sem_frame || sem_frame_no != occ_frame_no || TF_WINP[0] || TF_WINP[1]) return;
+    if (!g_seam_on || !(SE_SRC & want) || !sem_frame || sem_frame_no != h7_frame_no || TF_WINP[0] || TF_WINP[1]) return;
     if (!ctx || !part || !shader) { se_inc(&seam_rst[SR_BAD]); return; }
     if ((nn = sem_shk(shader, fl, &am)) != 0u) {
         if (nn == 3u) { se_inc(&seam_rst[SR_ANR]); SEM_SLOG(8u); } else { se_inc(&seam_rst[SR_ALPHA]); if (nn == 1u) SEM_SLOG(1u); }
@@ -1429,10 +1424,10 @@ SE_NI void sem_record(const u32 *ctx, const u8 *part, const u8 *shader, u32 fl)
 SE_NI void sem_rec_wrap(const u32 *ctx, const u8 *part, const u8 *shader, u32 fl)
 {
     CV_SCOPE(CV_OUT);
-    GPU_WAIT(u32 cc0 = cull_time[0]; u32 cw0 = cull_time[1]; u32 w0 = gpu_wait_clock());
+    GPU_WAIT(u32 w0 = gpu_wait_clock());
     PF_LEAFW(GEAA_REC, PF_REC_MASK);
     RK(RK_REC, sem_record(ctx, part, shader, fl));
-    GPU_WAIT(sem_rec_wait += gpu_wait_clock() - w0; sem_rec_culler[0] += cull_time[0] - cc0; sem_rec_culler[1] += cull_time[1] - cw0);
+    GPU_WAIT(sem_rec_wait += gpu_wait_clock() - w0);
 }
 void seam_rec_part(const u32 *ctx, const u8 *part, const u8 *shader)
 {
@@ -1606,7 +1601,7 @@ SE_NI void sem_lod(const struct sem_part *cp, float r, u32 key)
 SE_NI u32 sem_tclook(const struct sem_part *p, const struct se_fr *f, u32 node, u32 objh, u32 fl, u32 lq, u32 cnt, struct sem_tc **out)
 {
     const float *sp = sem_sp(p) + 4u * node; float d[3], D, r = sp[3], mu; struct sem_tc *e, *v = 0;
-    u32 k, key = node | fl << 6, fr = occ_frame_no, h = (((u32)p >> 3) * 2654435761u ^ node * 40503u ^ objh * 0x9E3779B1u) >> 24;
+    u32 k, key = node | fl << 6, fr = h7_frame_no, h = (((u32)p >> 3) * 2654435761u ^ node * 40503u ^ objh * 0x9E3779B1u) >> 24;
     *out = 0;
     if (!sem_tc || seam_tcoff) return 0;
     if (cnt < SEM_TCMIN || cnt > SEM_TCMAX) { se_inc(&seam_rst[SR_TCSMALL]); return 0; }
@@ -1932,7 +1927,7 @@ SE_NI void seh_end(u32 us, u32 uk, u32 tus)
     u32 tot = us + uk, i, *w = seam_hst + SEH_W, *q;
     seh_bump(SEH_HR, us); seh_bump(SEH_HK, uk); seh_bump(SEH_HM, tot); seam_hst[SEH_FR]++; seam_hst[SEH_THR] = SEH_SPIKE;
     if (tot < SEH_SPIKE && tot <= w[SW_US]) return;
-    seh_f[SW_FRAME] = occ_frame_no; seh_f[SW_US] = tot; seh_f[SW_RIG] = us; seh_f[SW_SKN] = uk; seh_f[SW_REC] = pf_rec_cyc() / tus;
+    seh_f[SW_FRAME] = h7_frame_no; seh_f[SW_US] = tot; seh_f[SW_RIG] = us; seh_f[SW_SKN] = uk; seh_f[SW_REC] = pf_rec_cyc() / tus;
     seh_f[SW_BQ] /= tus; seh_f[SW_FIT] /= tus; seh_f[SW_KSET] /= tus; seh_f[SW_SEGUS] /= tus;
     seh_f[SW_RSEL] = sem_cys / tus; seh_f[SW_RDRAW] = sem_cyd / tus; seh_f[SW_KSEL] = sems_cys / tus; seh_f[SW_KDRAW] = sems_cyd / tus;
     seh_f[SW_BUILD] = sem_buildus; seh_f[SW_NREC] = sem_frame ? sem_frame->n : 0u; seh_f[SW_STEP] = se_srcmask << 8;   /* (SW_STEP layout kept: the low byte was the budget level, now 0) */ seh_f[SW_SLACK] = pf_slack_us;
@@ -1997,7 +1992,7 @@ SE_NI void sem_vbprobe(void)
         if (n > bn) { bn = n; best = r; }
     }
     if (bn < 32u) return;                                   /* (nothing large enough in view: the command stays pending) */
-    seam_vbp[0] = bn; seam_vbp[5] = best->data | 0x80000000u; seam_vbp[6] = best->model->tab - 8u; seam_vbp[7] = occ_frame_no;
+    seam_vbp[0] = bn; seam_vbp[5] = best->data | 0x80000000u; seam_vbp[6] = best->model->tab - 8u; seam_vbp[7] = h7_frame_no;
     seam_vbp[1] = sem_rd32((const u8 *)seam_vbp[5], bn); seam_vbp[2] = sem_rd32((const u8 *)seam_vbp[5], bn);
     seam_vbp[3] = sem_rd32((const u8 *)seam_vbp[6], bn); seam_vbp[4] = sem_rd32((const u8 *)seam_vbp[6], bn);
     seam_cmd &= ~128u;

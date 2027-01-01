@@ -61,7 +61,7 @@ stats_build:
     dd st_lv, set_pstats, st_text, st_fps10, st_tears, st_ip, st_mmstats, g_res_W, g_res_H, g_cur_ms, g_res_cur
     dd g_gt_frames, g_tsc_per_us, set_vsync, g_cur_physW
     dd g_lsc_last_n, g_lsc_last_c, g_lsc_last_k, g_lgt_last_t, g_lgt_last_us, g_lgt_last_m, g_lgt_last_n
-    dd g_occ_on, g_oc_n, g_oc_sum, ab_slots, g_ip_en, g_ld_gpu, OCC_pf_s_vbl, g_ld_frame, g_ld_n, g_st_x1, s_st_bld, st_wbuf
+    dd ab_slots, g_ip_en, g_ld_gpu, OCC_pf_s_vbl, g_ld_frame, g_ld_n, g_st_x1, s_st_bld, st_wbuf
 %ifdef DEVFLAV
     dd ld_dev_prev
 %endif
@@ -124,9 +124,8 @@ dbg_draw_overlay:
 .nshb:
 %endif
 %ifdef PLAYTEST
-    mov     eax, [OCC_g_h7_crash_ui]      ; #987 PR 3c / #1367: centered crash or 64MB SIM OOM banner
-    or      eax, [OCC_g_sim64_oom_hit]
-    jz      .ncrash
+    cmp     dword [OCC_g_h7_crash_ui], 0
+    je      .ncrash
     cmp     word [OCC_g_h7_crash_banner_wstr], 0
     je      .ncrash
     pushad
@@ -137,20 +136,13 @@ dbg_draw_overlay:
     je      .cr4
     mov     dword [st_draw_bounds], st_crash_bounds_w
 .cr4:
-    cmp     dword [OCC_g_sim64_oom_hit], 0
-    je      .cr4_y
-    call    .draw_red
-    jmp     .cr4_d
-.cr4_y:
     call    .draw
-.cr4_d:
     popfd
     popad
 .ncrash:
 %elifdef DEVFLAV
-    mov     eax, [OCC_g_h7_crash_ui]      ; #987 PR 3c / #1367: centered crash or 64MB SIM OOM banner
-    or      eax, [OCC_g_sim64_oom_hit]
-    jz      .ncrash
+    cmp     dword [OCC_g_h7_crash_ui], 0
+    je      .ncrash
     cmp     word [OCC_g_h7_crash_banner_wstr], 0
     je      .ncrash
     pushad
@@ -161,13 +153,7 @@ dbg_draw_overlay:
     je      .cr4
     mov     dword [st_draw_bounds], st_crash_bounds_w
 .cr4:
-    cmp     dword [OCC_g_sim64_oom_hit], 0
-    je      .cr4_y
-    call    .draw_red
-    jmp     .cr4_d
-.cr4_y:
     call    .draw
-.cr4_d:
     popfd
     popad
 .ncrash:
@@ -292,7 +278,7 @@ OV_TEXT_N     equ 2048
 ; #843 S2 + #889: virtual-only BSS at the top of .cave: no emitted bytes, so asm_end (and
 ; xbe/release/bytes) drops by ASM_BSS_SIZE, and the XBE loader zero-fills [RawSize, VirtualSize) at boot.
 ; $$ is the cave org. The C module must end at or below asm_bss_start (the #843 spec 3.4 build check).
-ASM_BSS_SIZE  equ 80 + 4*OV_TEXT_N + 4096 + 9*GM_N*4 + 32*4 + 8 + 16384 + 8192
+ASM_BSS_SIZE  equ 80 + 4*OV_TEXT_N + 4096 + 9*GM_N*4 + 32*4 + 8
 asm_bss_start equ $$ + CAVE_SIZE - ASM_BSS_SIZE
 asm_bss_end   equ $$ + CAVE_SIZE
 st_frames     equ asm_bss_start                 ; stats state, zero-filled at boot (80 B: 9 dwords, st_mmstats, st_lbounds)
@@ -306,9 +292,7 @@ st_tears      equ st_draw_bounds + 4
 st_ip         equ st_tears + 4
 st_mmstats    equ st_ip + 4                     ; 9 dwords (mem_query)
 st_lbounds    equ st_mmstats + 36               ; current overlay line (4 words)
-vc_s_buf      equ asm_bss_start + 80            ; occ_draw.c: 512*8 floats (16384 B, 16-byte aligned)
-htab_buf      equ vc_s_buf + 16384              ; occ_level.c: 4096 u16 (8192 B)
-occ_xmm       equ htab_buf + 8192               ; 45_occ_glue: 32 dwords (16-byte aligned)
+occ_xmm       equ asm_bss_start + 80            ; SSE save area: 32 dwords (16-byte aligned)
 g_gm_tsc      equ occ_xmm + 32*4                ; 49_gpu_markers: 3*GM_N dwords
 gt_tsa        equ g_gm_tsc + 3*GM_N*4           ; 49_gpu_markers: GM_N dwords
 gt_tsc        equ gt_tsa + GM_N*4               ; 49_gpu_markers: GM_N dwords
