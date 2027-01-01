@@ -36,7 +36,7 @@ ORG 0x3B5000
 %include "asm/40_gpu_timing.asm"         ; GPU timing via visibility-test reports
 %include "asm/41_clear.asm"              ; colour clear over open bands only (clr_hook / clr_fix)
 %include "asm/43_lights.asm"             ; dynamic light scissor / cone / clip hooks
-%include "asm/45_occ_glue.asm"           ; CPU occlusion culler glue: hooks into BSP / object / decal / particle draws, calls into occ.c
+%include "asm/45_geaa_glue.asm"          ; GEAA V1 (seam) BSP/model/FP recording hooks
 %include "stock/thunks_shadows.asm"      ; L0 thunks of features/shadows (src/features/shadows.c)
 %include "asm/49_gpu_markers.asm"        ; GPU phase markers (gpu_mark / gpu_frame), calibration feed
 %include "asm/60_debug_tools.asm"        ; PART 4  file helpers, present tick, screenshots, ini load/save

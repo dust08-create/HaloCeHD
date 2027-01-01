@@ -421,4 +421,3 @@ ordinal  name                                 convention  arg_bytes  kind   kern
 450      oxos_h7rb                            -           -          data   xk::diagnostics::H720H7Rb
 451      oxos_h7pk                            -           -          data   xk::diagnostics::H720H7Pk
 452      oxos_thermal                         -           -          data   xk::hardware::chipset::H720Thermal
-453      oxos_mm_v2_api                       stdcall     4          func   xk::memory::MmV2GetApi

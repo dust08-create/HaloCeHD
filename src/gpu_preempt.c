@@ -1,5 +1,4 @@
 #include "gpu_preempt.h"
-#include "memory.h"
 
 /* GP_PACK_BEGIN */
 #ifndef GP_SLOT_TYPES_DEFINED
@@ -111,7 +110,6 @@ static void gp_unpack_slot(struct gp_raw_slot *d, const struct gp_slot *s)
 
 struct gp_slot       *gp_slots;
 struct gp_frame_snap *gp_fsnap;
-static mem_handle_t  gp_mem_h;
 u32                  pbj_rgn[GP_MAX_ACTIVE][3]; /* { phys|0x80000000 start, end, ret_va } */
 static u32           gp_rgn_lin[GP_MAX_ACTIVE];
 static u32           gp_wr, gp_fsnap_wr, gp_vs_ceil = 136u;
@@ -121,24 +119,14 @@ static u32           gp_last_va, gp_last_fno, gp_c_fno, gp_c_fidx;
 static u32           gp_c_rt, gp_c_z, gp_c_coff, gp_c_zoff;
 static u32           gp_c_vx, gp_c_vy, gp_c_vw, gp_c_vh, gp_c_z0, gp_c_z1;
 
-static const mem_contract_t gp_mem_contract = {
-    .req = { 0xC110u, 64u, 5120u, 5120u, 5120u, 0u, (u8)MEM_LIFE_PERM, (u8)MEM_CLASS_CPU, (u8)MEM_OOM_REFUSE, 0 },
-    .step_bytes = 0u, .profile = (u8)MEM_PROFILE_FIXED, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0
-};
-
-_Static_assert(sizeof(struct gp_slot) == 32u, "gp_slot must be 32 B");
-_Static_assert(sizeof(struct gp_frame_snap) == 128u, "gp_frame_snap must be 128 B");
-_Static_assert(GP_MAX_SLOTS * sizeof(struct gp_slot) + GP_FSNAP_MAX * sizeof(struct gp_frame_snap) == 5120u,
-               "gpu_preempt pool must match 5120 B mem_contract");
-_Static_assert(sizeof(pbj_rgn) + sizeof(gp_rgn_lin) + sizeof(gp_fsnap_fno) <= 256u,
-               "gpu_preempt residual BSS must stay <= 256 B");
-
 static void gp_ensure_mem(void)
 {
+    void *p;
     if (gp_slots) return;
-    (void)mem_acquire(&gp_mem_contract, &gp_mem_h);
-    if (!gp_mem_h.base_addr) __builtin_trap();
-    gp_slots = (struct gp_slot *)(uintptr_t)gp_mem_h.base_addr;
+    p = (*(void *(__attribute__((stdcall)) **)(u32))0x1D66A0u)(5120u);
+    if (!p) __builtin_trap();
+    memset(p, 0, 5120u);
+    gp_slots = (struct gp_slot *)p;
     gp_fsnap = (struct gp_frame_snap *)(gp_slots + GP_MAX_SLOTS);
 }
 
@@ -189,7 +177,7 @@ void gp_rgn_set_head(u32 bva, u32 bend, u32 ret_va)
     gp_rgn_lin[GP_MAX_ACTIVE - 1u] = pbj_lin(dev, ret_va - 4u);
 #ifdef TELEM
     gp_head_va = ret_va - 4u;
-    gp_head_fno = occ_frame_no;
+    gp_head_fno = h7_frame_no;
 #endif
 }
 
@@ -231,14 +219,14 @@ static u32 gp_fsnap_dedup(const struct gp_frame_snap *cand, u32 *out_fidx)
     u32 i, j;
     for (i = 0u; i < GP_FSNAP_MAX; i++) {
         const u32 *a, *b;
-        if (gp_fsnap_fno[i] != occ_frame_no) continue;
+        if (gp_fsnap_fno[i] != h7_frame_no) continue;
         a = (const u32 *)&gp_fsnap[i]; b = (const u32 *)cand;
         for (j = 0u; j < (u32)(sizeof(*cand) / 4u); j++) if (a[j] != b[j]) break;
         if (j == (u32)(sizeof(*cand) / 4u)) { *out_fidx = i; return 1u; }
     }
     i = gp_fsnap_wr++ & (GP_FSNAP_MAX - 1u);
     gp_fsnap[i] = *cand;
-    gp_fsnap_fno[i] = occ_frame_no;
+    gp_fsnap_fno[i] = h7_frame_no;
     *out_fidx = i;
     return 1u;
 }
@@ -280,7 +268,7 @@ u32 gp_arm(u32 tag)
 
     if (!gp_armed) return GP_SID_NONE;
     va = dev[0];
-    if (gp_last_fno == occ_frame_no && va >= gp_last_va && va - gp_last_va < 256u) return GP_SID_NONE;
+    if (gp_last_fno == h7_frame_no && va >= gp_last_va && va - gp_last_va < 256u) return GP_SID_NONE;
     if (va < dev[4] || va + 8u > dev[1] || va + 8u > dev[5]) { GP_SF(11); return GP_SID_NONE; }
     if (!rt || !z || !obj) { GP_SF(0); return GP_SID_NONE; }
     if (!(*(volatile const u32 *)(obj + 4u) & 4u)) { GP_SF(2); return GP_SID_NONE; }
@@ -310,7 +298,7 @@ u32 gp_arm(u32 tag)
         u32 zoff = *(volatile const u32 *)(z  + 4u) & 0x0FFFFFFFu;
         z0.u = GC_D(0xB10); z1.u = GC_D(0xB14);
         if (!vw || !vh) { GP_SF(9); return GP_SID_NONE; }
-        if (gp_c_fno == occ_frame_no && gp_fsnap_fno[gp_c_fidx] == occ_frame_no &&
+        if (gp_c_fno == h7_frame_no && gp_fsnap_fno[gp_c_fidx] == h7_frame_no &&
             rt == gp_c_rt && z == gp_c_z && coff == gp_c_coff && zoff == gp_c_zoff &&
             vx == gp_c_vx && vy == gp_c_vy && vw == gp_c_vw && vh == gp_c_vh &&
             z0.u == gp_c_z0 && z1.u == gp_c_z1 &&
@@ -351,7 +339,7 @@ u32 gp_arm(u32 tag)
             fu.f = z1.f * zscale; fs.clip_max = fu.u;
             memcpy(fs.vsc, g_vsm, 64u);
             if (!gp_fsnap_dedup(&fs, &fidx)) { GP_SF(11); return GP_SID_NONE; }
-            gp_c_fno = occ_frame_no; gp_c_fidx = fidx;
+            gp_c_fno = h7_frame_no; gp_c_fidx = fidx;
             gp_c_rt = rt; gp_c_z = z; gp_c_coff = coff; gp_c_zoff = zoff;
             gp_c_vx = vx; gp_c_vy = vy; gp_c_vw = vw; gp_c_vh = vh;
             gp_c_z0 = z0.u; gp_c_z1 = z1.u;
@@ -375,7 +363,7 @@ u32 gp_arm(u32 tag)
     raw.ps_texmodes   = GC_D(0x420);
     raw.strm0_stride  = GC_STRM[0];
     raw.strm0_off     = *(volatile const u32 *)(strm0_vb + 4u) & 0x0FFFFFFFu;
-    raw.frame16       = occ_frame_no & 0xFFFFu;
+    raw.frame16       = h7_frame_no & 0xFFFFu;
     raw.gen8          = gown_gen_all & 0xFFu;
     raw.used          = 0u;
     raw.tag           = tag & 0xFu;
@@ -386,7 +374,7 @@ u32 gp_arm(u32 tag)
     *(volatile u32 *)va = GP_NOP(va);
     dev[0] = va + 4u;
     gp_last_va = va;
-    gp_last_fno = occ_frame_no;
+    gp_last_fno = h7_frame_no;
     pbj_track((const u32 *)dev);
     tmp.va  = va;
     tmp.lin = pbj_lin((const u32 *)dev, va);
@@ -536,9 +524,9 @@ GO_GR u32 hs_slotword(u32 p)
     if (!gp_slots) return 0u;
     for (k = 0u; k < GP_MAX_SLOTS; k++)
         if (gp_slots[k].va == p &&
-            (u16)((u16)occ_frame_no - (u16)(gp_slots[k].meta & 0xFFFFu)) <= 2u)
+            (u16)((u16)h7_frame_no - (u16)(gp_slots[k].meta & 0xFFFFu)) <= 2u)
             return 1u;
-    if (gp_head_va == p && gp_head_fno + 2u >= occ_frame_no) return 1u;
+    if (gp_head_va == p && gp_head_fno + 2u >= h7_frame_no) return 1u;
     return 0u;
 }
 #endif

@@ -73,7 +73,6 @@ u32  pf_wait_drain_us(u8 kind);
 u32  pf_life_record(const pf_lifetime_sample_t *s);
 u32  pf_stall_record(const pf_pass_stall_t *s);
 void pf_r3_push(u32 q, u32 us);
-void pf_kern_boot_attach(const oxos_mm_v2_api_t *api);
 void pf_kern_frame_delta(const oxos_kern_prof_t *kp, oxos_kern_prof_t *prev, u32 tsc_per_us, pf_kern_delta_t *out);
 extern const oxos_kern_prof_t *pf_kp_ptr;
 extern pf_kern_delta_t pf_kp_delta;

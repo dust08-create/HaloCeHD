@@ -1,6 +1,11 @@
 package main
 
-import "strings"
+import (
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+)
 
 // meter (#317 S0 = #326, D-arch-86, D-arch-93, D-arch-94; ported from git:archive/gate-pre-h7:gate/crates/archcheck/src/meter.rs): every
 // rdtsc / rdpmc / wrmsr site (also __builtin_ia32_rdtsc, __builtin_ia32_rdpmc, __rdtsc) under src/ outside the
@@ -56,7 +61,7 @@ func meterSites(files sxStrMap) sxIntMap {
 		asm := sxHasSuffix(rel, ".asm") || sxHasSuffix(rel, ".inc")
 		n := 0
 		if !asm { // the comments are blanked, the strings kept: C inline asm spells the instruction in one
-			text = bbMemMaskC(text)
+			text = meterMaskC(text)
 		}
 		for _, line := range strings.Split(text, "\n") {
 			if asm { // ; to the end of the line
@@ -73,21 +78,85 @@ func meterSites(files sxStrMap) sxIntMap {
 	return out
 }
 
+func meterMaskC(text string) string {
+	return sxCMaskRe.ReplaceAllStringFunc(text, func(s string) string {
+		if s[0] == '/' {
+			return sxBlank(s)
+		}
+		return s
+	})
+}
+
+func meterLoadSrc(ctx xctx, e *Env, f1 string, exts ...string) (sxStrMap, string, error) {
+	t, err := treeOf(ctx, e)
+	if err != nil {
+		return nil, "", err
+	}
+	paths := t.Under("src", exts...)
+	if err = t.Prefetch(ctx, paths); err != nil {
+		return nil, "", err
+	}
+	files := sxStrMap{}
+	for _, p := range paths {
+		if files[p], err = t.Text(ctx, p); err != nil {
+			return nil, "", err
+		}
+	}
+	var s string
+	if f1 != "" && t.set[f1] {
+		s, err = t.Text(ctx, f1)
+	}
+	return files, s, err
+}
+
 // parseMeterList reads the exception list; a line that does not parse is returned as a finding.
 func parseMeterList(text string) (sxIntMap, sxFindings) {
-	return parseBBList(text, meterExceptions, "meter", "asm-only|c|clock", "write the line as path, TAB, class (asm-only, c or clock), TAB, the site count", meterClasses)
+	list := sxIntMap{}
+	var bad sxFindings
+	for _, ln := range dataLines(text, xtr, false) {
+		f := strings.Split(ln.text, "\t")
+		n, err := 0, error(nil)
+		if len(f) == 3 {
+			n, err = strconv.Atoi(xtr(f[2]))
+		}
+		if len(f) != 3 || err != nil || n < 0 || !meterClasses[f[1]] {
+			fnd := *hwFail(meterExceptions, "meter", "not `path<TAB>asm-only|c|clock<TAB>sites`: "+ln.text,
+				"write the line as path, TAB, class (asm-only, c or clock), TAB, the site count")
+			fnd.Line = ln.no
+			bad = append(bad, fnd)
+			continue
+		}
+		list[f[0]] += n
+	}
+	return list, bad
 }
 
 func judgeMeter(sites, list sxIntMap, bad sxFindings) sxFindings {
-	return judgeBBSites(sites, list, bad, "meter", meterExceptions,
-		"NEW: %d rdtsc/rdpmc/wrmsr site(s), not on the exception list",
-		"read the clock through the profiling module (src/pf.h: pf_now, pf_clk); the list in "+meterExceptions+" only shrinks, it does not take new files",
-		"GREW: %d site(s), the list says %d",
-		"remove the new rdtsc/rdpmc/wrmsr site and use the profiling module (src/pf.h)")
+	out := append(sxFindings(nil), bad...)
+	for _, p := range slices.Sorted(maps.Keys(sites)) {
+		n := sites[p]
+		if maxSites, ok := list[p]; !ok {
+			out = append(out, *hwFail(p, "meter",
+				xsp("NEW: %d rdtsc/rdpmc/wrmsr site(s), not on the exception list", n),
+				"read the clock through the profiling module (src/pf.h: pf_now, pf_clk); the list in "+meterExceptions+" only shrinks, it does not take new files"))
+		} else if n > maxSites {
+			out = append(out, *hwFail(p, "meter",
+				xsp("GREW: %d site(s), the list says %d", n, maxSites),
+				"remove the new rdtsc/rdpmc/wrmsr site and use the profiling module (src/pf.h)"))
+		}
+	}
+	for _, p := range slices.Sorted(maps.Keys(list)) {
+		if _, ok := sites[p]; !ok {
+			out = append(out, *hwFail(meterExceptions, "meter",
+				xsp("STALE %s: listed with %d site(s), none left", p, list[p]),
+				"delete that line from "+meterExceptions))
+		}
+	}
+	return out
 }
 
 func checkMeter(ctx xctx, e *Env) (sxFindings, error) {
-	files, listText, _, err := bbLoadSrc(ctx, e, meterExceptions, "", ".c", ".h", ".asm", ".inc")
+	files, listText, err := meterLoadSrc(ctx, e, meterExceptions, ".c", ".h", ".asm", ".inc")
 	if err != nil {
 		return nil, err
 	}

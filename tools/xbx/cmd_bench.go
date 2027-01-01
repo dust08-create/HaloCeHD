@@ -23,7 +23,7 @@ const (
 	benchMotionProfile = "walk_strafe_pan_v1"
 )
 
-var benchMemPressSettle, benchGownSettle = 200 * xms, 400 * xms
+var benchGownSettle = 400 * xms
 
 var (
 	benchMotionPhases = xfields("fwd back strafe_l strafe_r pan_slow pan_fast")
@@ -194,7 +194,6 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 		motion := fs.Bool("motion", true, "scripted motion")
 		baselineReceipt := fs.String("baseline-receipt", "", "baseline receipt")
 		noPerfFail := fs.Bool("no-perf-fail", false, "ignore perf regression")
-		memPressure := fs.Bool("mem-pressure", false, "force max memory pressure")
 		gownChk := fs.Bool("gown-chk", true, "enable gown_chk=2 fail-closed")
 		visualOracle := fs.Bool("visual-oracle", true, "A/B PNG diff + flicker burst")
 		smoke1080i := fs.Bool("smoke-1080i", false, "1080i smoke pass")
@@ -347,11 +346,6 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 							}
 						}
 					}
-					var mpAddr uint32
-					if *memPressure {
-						mpAddr = mustS(lookup("mem_press_force"))
-						defer s.pokeU32(mpAddr, 0, "mp off")
-					}
 					addM := func(dst, m *xfl, v xfl) {
 						if len(v) > 0 {
 							*dst = append(*dst, v...)
@@ -359,10 +353,6 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 						}
 					}
 					for i, tg := range targets {
-						if *memPressure {
-							mustSOK(s.pokeU32(mpAddr, 1, "mp on"))
-							xslp(benchMemPressSettle)
-						}
 						fms, cms, gms, peakMB, freeMB, err := s.benchScene(pm, c.Ticket, infos, fr, tg, *frames, ramAddrs, *motion)
 						mustSOK(err)
 						if *envOut == nil {
@@ -445,9 +435,6 @@ Exit codes: 0 passed; 1 RAM cap or perf failed; 2 refused; 3 console down; 4 CRA
 					m := M{"ok": ok, "ram_cap_mb": *ramCap, "samples": *samples, "frames": *frames, "ram_ok": head.RAMOK, "vpad_exclusive": true, "god_mode": true}
 					if *headSHA != "" {
 						m["head_sha"] = *headSHA
-					}
-					if *memPressure {
-						m["mem_pressure"] = true
 					}
 					if *motion {
 						m["motion_profile"], m["motion_phases"] = benchMotionProfile, slices.Clone(benchMotionPhases)
@@ -731,11 +718,7 @@ func saveBenchReceipt(sha string, m M) (p string, err error) {
 	f.Chmod(0o644)
 	_, err = f.Write(append(b, '\n'))
 	tryOK(errors.Join(err, f.Close()))
-	suf := ".json"
-	if mp, _ := m["mem_pressure"].(bool); mp {
-		suf = "_mempress.json"
-	}
-	p = pjoin(dir, sha[:min(8, len(sha))]+suf)
+	p = pjoin(dir, sha[:min(8, len(sha))]+".json")
 	return p, xrn(f.Name(), p)
 }
 

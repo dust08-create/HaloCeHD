@@ -30,7 +30,23 @@
 
 #include <stddef.h>
 #include <stdint.h>
-#include "../oxos/kernel/modules/mm_v2/oxos_mm_v2.h"
+
+typedef struct {
+	uint32_t abi_ver;
+	uint32_t mm_reclaim_tsc;
+	uint32_t zram_comp_tsc;
+	uint32_t zram_decomp_tsc;
+	uint32_t zswap_io_tsc;
+	uint32_t pf_handler_tsc;
+	uint32_t irq_tsc;
+	uint32_t reclaim_cnt;
+	uint32_t pf_cnt;
+	uint32_t irq_cnt;
+	uint32_t zram_pages;
+	uint32_t zram_stored_b;
+	uint32_t zswap_refaults;
+	uint32_t zram_incomp_rej;
+} oxos_kern_prof_t;
 
 /* What a caller waited on, for pf_wait_add ingestion. NONE is the
  * zero value so a cleared sample never claims a wait happened. */

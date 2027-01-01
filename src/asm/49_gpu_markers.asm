@@ -133,7 +133,6 @@ gpu_mark:
     xor     eax, eax
     call    telem_burn_pt
     pop     eax
-    CV0_CALL1 OCC_cv0_mark, eax               ; culler v2 V0, this marker's push position (src/dev/cv0.c)
 %endif
     pushad
     push    eax

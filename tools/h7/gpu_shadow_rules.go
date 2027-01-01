@@ -13,12 +13,10 @@ var gpuShadowWhitelist = map[string]bool{
 	"src/gpu_ctx.c":               true,
 	"src/gpu_own.c":               true,
 	"src/gpu_preempt.c":           true,
-	"src/occ_hyb.c":               true,
 	"src/gpu_res.c":               true,
 	"src/seam.c":                  true,
 	"src/seam_model.c":            true,
 	"src/asm/40_gpu_timing.asm":   true,
-	"src/asm/45_occ_glue.asm":     true,
 	"src/asm/80_data.asm":         true,
 }
 

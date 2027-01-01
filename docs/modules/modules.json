@@ -4,27 +4,11 @@
     "src/stock/thunks_shadows.asm",
     "src/shd_batch.c"
   ],
-  "culler": [
-    "src/occ.c",
-    "src/occ_cull.c",
-    "src/occ_draw.c",
-    "src/occ_disk.c",
-    "src/occ_hyb.c",
-    "src/occ_level.c",
-    "src/occ_objects.c",
-    "src/occ_raster.c",
-    "src/occ_scenery.c",
-    "src/occ_tests.c",
-    "src/dev/cv0.c",
-    "src/asm/45_occ_glue.asm",
-    "src/cbsp.c",
-    "src/asm/52_cbsp.asm"
-  ],
   "geaa": [
     "src/refl_elastic.h",
     "src/seam*.c",
     "src/seam*.h",
-    "src/dev/ea_skin.c"
+    "src/asm/45_geaa_glue.asm"
   ],
   "gpu_preempt": [
     "src/gpu_preempt.h",
@@ -45,6 +29,10 @@
     "src/gpu_resolve.c",
     "src/gpu_hybrid.c",
     "src/gpu_surf.c",
+    "src/fb_pool.c",
+    "src/gpu_arena.c",
+    "src/cbsp.c",
+    "src/asm/52_cbsp.asm",
     "src/occ_pbj.c",
     "src/asm/30_res_modes.asm",
     "src/res_modes.c",
@@ -61,16 +49,6 @@
     "src/asm/49_gpu_markers.asm",
     "src/gpu_markers.c",
     "src/asm/50_zoom.asm"
-  ],
-  "memory": [
-    "src/mem_contract.h",
-    "src/memory.h",
-    "src/memory.c",
-    "src/mem_sound.c",
-    "src/mem_tex.c",
-    "src/fb_pool.c",
-    "src/dev/dv_mem.c",
-    "src/gpu_arena.c"
   ],
   "frame": [
     "src/tick.c",
@@ -91,13 +69,11 @@
     "src/dev/i303.c",
     "src/dev/scall.c",
     "src/dev/disk_sim.c",
-    "src/dev/mem_pressure.c",
-    "src/dev/wkdm_p3.c",
+    "src/dev/dv_mem.c",
     "src/dev/devdir.c",
     "src/dev/disk_model.h",
     "src/dev/prof.c",
     "src/dev/burst.c",
-    "src/dev/t0d.c",
     "src/dev/hit.c",
     "src/dev/cov_pc.c",
     "src/asm/60_debug_tools.asm",
@@ -128,11 +104,8 @@
     "src/dev/ui_bake.h"
   ],
   "fx": [
-    "src/flare.c",
-    "src/late_sky.c",
     "src/lights.c",
-    "src/asm/43_lights.asm",
-    "src/asm/46_sky.asm"
+    "src/asm/43_lights.asm"
   ],
   "hal": [
     "src/hal/*"
@@ -141,6 +114,7 @@
     "src/stock/stock.h"
   ],
   "build": [
+    "src/occ.c",
     "src/halo720.asm",
     "src/asm/00_header.asm",
     "src/asm/10_core_hooks.asm",

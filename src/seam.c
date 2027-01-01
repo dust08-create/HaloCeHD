@@ -488,11 +488,40 @@ static u32 se_aused(void) { return se_model_bytes + se_nodebytes + se_aleak + se
  * (grow buffers now, shrink in the optimisation / compaction passes): telem on the 128 MB console 12 MB (HW b30:
  * the 6 MB arena filled with skinned tables, parts got none); release / playtest keep 6 / 2 MB. The decision is logged in every flavour:
  * seam_bst arbud and ardec (1 stock 64 MB, 2 the 128 MB console; 0 = not decided yet or the telem poke) when it is made. */
-#ifdef TELEM
-#define SE_ABIG       (12u << 20)
-#else
-#define SE_ABIG       (6u << 20)
-#endif
+/* Static 128 MB GEAA V1 baseline (#1507): 24 MiB arena budget holds all BSP + model tables in RAM with zero eviction. */
+#define SE_ABIG       (24u << 20)
+#define SE_MAX_RNG    1024u
+struct se_range { u16 *idx; u32 ntri; const u8 *vb; u32 stride, vcount; };
+static struct se_range se_rng[SE_MAX_RNG];
+static u8 se_rng_alpha[SE_MAX_RNG];
+static u32 se_nrng;
+
+/* 0x54010 callback for GEAA V1 (called from 45_geaa_glue.asm:geaa_bsp_walk when g_seam_on != 0). */
+void geaa_bsp_cb_c(u32 id, u32 first, s32 count, u32 desc, u32 shader)
+{
+    u32 alpha = *(const u32 *)(shader + 0x28) & 1u;
+    u32 ib, vb, vc;
+    s16 fmt, stride;
+    if (count <= 0 || id == 0xFFFFFFFFu || se_nrng >= SE_MAX_RNG) return;
+    ib = *(const u32 *)0x27FBB0u;
+    if (!ib || !desc) return;
+    fmt = *(const s16 *)desc;
+    if ((u32)(s32)fmt > 11u) return;
+    stride = ((const s16 *)0x1E0AB4u)[fmt];
+    if ((u32)(s32)stride < 12u) return;
+    vc = *(const u32 *)(desc + 4u);
+    vb = *(const u32 *)(desc + 0x10u);
+    if (!vb) return;
+    vb = *(const u32 *)(vb + 4u);
+    if (!vb) return;
+    se_rng[se_nrng].idx = (u16 *)((((const u32 *)0x27CBA8u)[id * 3u] + first) * 6u + *(const u32 *)(ib + 4u));
+    se_rng[se_nrng].ntri = (u32)count;
+    se_rng[se_nrng].vb = (const u8 *)(vb | 0x80000000u);
+    se_rng[se_nrng].stride = (u32)(s32)stride;
+    se_rng[se_nrng].vcount = vc > 0x10000u ? 0u : vc;
+    se_rng_alpha[se_nrng] = (u8)(alpha != 0u);
+    se_nrng++;
+}
 SE_NI u32 se_budget(void)
 {
     if (SE_ARKB) return SE_ARKB << 10;
@@ -684,7 +713,7 @@ SE_NI u32 se_ginit(void)
 #ifdef TELEM
     if (!seam_res && !(seam_res = se_dvalloc(SE_RES_BYTES, 4u))) return 0;
 #endif
-    if (!(g = gsurf_perm_alloc(32u * SE_MCN + SE_NL * SE_CAP * 4u + SE_MAXC * 4u + (2u << SE_LHB) + 4u * SE_EBW + 4u * SE_RRW * MAXR + 4u * SE_RLOGN + 4u * SE_RIDN
+    if (!(g = gsurf_perm_alloc(32u * SE_MCN + SE_NL * SE_CAP * 4u + SE_MAXC * 4u + (2u << SE_LHB) + 4u * SE_EBW + 4u * SE_RRW * SE_MAX_RNG + 4u * SE_RLOGN + 4u * SE_RIDN
                                + SE_NL * SE_CLL * 4u + SE_CBMAX * 25u, 4u))) return 0;   /* (+ clip lists 4 KB, BSP clipped lines 6.4 KB) */
     se_mc = (struct se_mc *)g; g += 32u * SE_MCN;                   /* (the vertex memo, first: 32 B aligned; zeros = no vertex this frame) */
     for (k = 0; k < SE_NL; k++) se_list[k] = (u16 *)(g + 4u * SE_CAP * k);
@@ -692,7 +721,7 @@ SE_NI u32 se_ginit(void)
     se_logh = (u16 *)(g + SE_NL * SE_CAP * 4u + SE_MAXC * 4u);
     se_seen = (u32 *)(g + SE_NL * SE_CAP * 4u + SE_MAXC * 4u + (2u << SE_LHB));
     se_rrg = (u32 *)(g + SE_NL * SE_CAP * 4u + SE_MAXC * 4u + (2u << SE_LHB) + 4u * SE_EBW);
-    se_rlg = se_rrg + SE_RRW * MAXR;
+    se_rlg = se_rrg + SE_RRW * SE_MAX_RNG;
     se_rid = se_rlg + SE_RLOGN;
     for (k = 0; k < SE_NL; k++) se_cl[k] = (u16 *)(se_rid + SE_RIDN) + 2u * SE_CLL * k;
     se_cbp = (float *)(se_rid + SE_RIDN + SE_NL * SE_CLL); se_cbk = (u8 *)(se_cbp + 6u * SE_CBMAX);
@@ -767,25 +796,6 @@ SE_NI u32 se_edge(struct se_set *s, u32 p, u32 q, u32 o, const float *n, float d
     eh[h] = (u16)(i + 1u); s->ne++;
     return i;
 }
-/* the culler's degenerate triangle at ix: its original indices from the undo log (hash built once per frame on first need) */
-SE_NI u32 se_logfind(const u16 *ix, u16 *tri)
-{
-    u32 h, i, n = occ_log_n < (1u << (SE_LHB - 1)) ? occ_log_n : 1u << (SE_LHB - 1), b;
-    if (se_logn != se_fs) {                                       /* A table of >= 2 n slots */
-        for (b = 6u; b < SE_LHB && (1u << b) < 2u * n; b++) ;
-        se_logb = b;
-        se_zero32((u32 *)se_logh, (2u << b) >> 2);
-        for (i = 0; i < n; i++) {
-            for (h = ((u32)occ_log[i].p * 2654435761u) >> (32 - b); se_logh[h]; h = (h + 1u) & ((1u << b) - 1u)) ;
-            se_logh[h] = (u16)(i + 1u);
-        }
-        se_logn = se_fs;
-    }
-    b = se_logb;
-    for (h = ((u32)ix * 2654435761u) >> (32 - b); (i = se_logh[h]); h = (h + 1u) & ((1u << b) - 1u))
-        if (occ_log[i - 1u].p == ix) { tri[0] = occ_log[i - 1u].a; tri[1] = occ_log[i - 1u].b; tri[2] = occ_log[i - 1u].c; return 1; }
-    return 0;
-}
 /* the unit plane n.p + d of triangle A B C (0: zero area). ONE function for the incremental and the bulk build: bit-identical planes */
 SE_NI u32 se_plane(const float *A, const float *B, const float *C, float *n, float *pd)
 {
@@ -808,7 +818,7 @@ SE_NI void se_vote(struct se_set *s, const struct se_fr *f, const float *A, cons
     se_xf(f->R, A, ca); se_xf(f->R, B, cb); se_xf(f->R, C, co);
     if (ca[3] > 0.1f && cb[3] > 0.1f && co[3] > 0.1f) {
         float xa = ca[0] / ca[3], ya = -ca[1] / ca[3], xb = cb[0] / cb[3], yb = -cb[1] / cb[3], xo = co[0] / co[3], yo = -co[1] / co[3];
-        float ar = ((xb - xa) * (yo - ya) - (yb - ya) * (xo - xa)) * front, sd = se_dot3(n, f->cam) + d;
+        float ar = ((xb - xa) * (yo - ya) - (yb - ya) * (xo - xa)), sd = se_dot3(n, f->cam) + d;
         if (fabsf_(ar) > 1e-5f && fabsf_(sd) > 1e-6f) {
             s32 h0 = s->H;
             s->vote += (ar > 0.0f) == (sd > 0.0f) ? 1 : -1; s->nvote++;
@@ -819,7 +829,7 @@ SE_NI void se_vote(struct se_set *s, const struct se_fr *f, const float *A, cons
 }
 /* triangle ix of range g into an incremental set: rec = its 3 edges' ids + 1, or {0xFFFF x 3} (decided: no edges). 0 = the set is full
  * (rec {0, 0, 0}: undecided) */
-SE_NI u32 se_tri(struct se_set *s, const struct se_fr *f, const struct range *g, const u16 *ix, u16 *rec)
+SE_NI u32 se_tri(struct se_set *s, const struct se_fr *f, const struct se_range *g, const u16 *ix, u16 *rec)
 {
     u16 tri[3];
     u32 v[3], k, e[3];
@@ -828,8 +838,7 @@ SE_NI u32 se_tri(struct se_set *s, const struct se_fr *f, const struct range *g,
     tri[0] = ix[0]; tri[1] = ix[1]; tri[2] = ix[2];
     rec[0] = rec[1] = rec[2] = 0xFFFFu; s->nbuilt++; s->gen++;
     if (tri[0] == tri[1] && tri[1] == tri[2]) {
-        if (!se_logfind(ix, tri)) { se_inc(&seam_bst[SB_NATIVE]); return 1; }
-        se_inc(&seam_bst[SB_DEGEN]);
+        se_inc(&seam_bst[SB_NATIVE]); return 1;
     }
     if (g->vcount && (tri[0] >= g->vcount || tri[1] >= g->vcount || tri[2] >= g->vcount)) { se_inc(&seam_bst[SB_BADV]); return 1; }
     for (k = 0; k < 3u; k++) {
@@ -884,11 +893,11 @@ SE_HOT SE_NI u32 se_gather(struct se_set *s, const struct se_fr *f)
             if (!hneed) break;
             if (!bud || s->full || acc >= lim) { need += hneed; break; }
         }
-        for (r = 0; occ_valid && r < nrng; r++) {
-            const struct range *g = &rng[r];
+        for (r = 0; r < se_nrng; r++) {
+            const struct se_range *g = &se_rng[r];
             const u16 *ix;
             const u32 *sid;
-            if (occ_rng_alpha[r] || !g->idx || !g->vb || g->stride < 12u || g->stride > 256u || (u32)g->idx < ib) continue;
+            if (se_rng_alpha[r] || !g->idx || !g->vb || g->stride < 12u || g->stride > 256u || (u32)g->idx < ib) continue;
             T = ((u32)g->idx - ib) / 6u;
             if (T * 6u != (u32)g->idx - ib) continue;
             n = g->ntri > 20000u ? 20000u : g->ntri;
@@ -1386,18 +1395,12 @@ SE_NI void se_zpe(u32 slot)
     if (e && push_packet(0x17CCu, d, 2)) { *ent = e; return; }
     d[1] = 0; push_packet(0x17CCu, d, 1);
 }
-SE_NI float se_occq(const struct se_fr *f, float x, float y)
-{
-    return (float)occ_zb[clampi((int)(y * OH / (float)f->H), 0, OH - 1) * OW + clampi((int)(x * OW / (float)f->W), 0, OW - 1)];
-}
-/* calibration silhouettes (seam2 design 3.2): long, wholly on screen, both opposite vertices on the same minor-axis side (the face
- * side), the far side >= 1.2x deeper and nothing nearer on the face side in occ_zb (flags 8 skips that), the np longest kept as
- * records {A, B, I, L, O, class | len << 8, x0, y0, x1, y1, w, edge} */
+/* calibration silhouettes */
 SE_NI void se_cand_probe(const struct se_set *s, const struct se_fr *f, u32 id, const float *ca, const float *cb,
                          const float *sa, const float *sb, u32 ax)
 { DEV_SCOPE();
-    u32 op = *SE_O(s, id), e = (u32)SE_L(s, id);                     /* (the record = the address of the edge's index pair) */
-    float dx = sb[0] - sa[0], dy = sb[1] - sa[1], co[4], so[2], cr[2], lmin = seam_lmin ? (float)seam_lmin : 40.0f, mj = ax ? dy : dx, mx, my, g;
+    u32 op = *SE_O(s, id), e = (u32)SE_L(s, id);
+    float dx = sb[0] - sa[0], dy = sb[1] - sa[1], co[4], so[2], cr[2], lmin = seam_lmin ? (float)seam_lmin : 40.0f, mj = ax ? dy : dx;
     u32 np = seam_np && seam_np < SE_MAXP ? seam_np : SE_MAXP, *pr = (u32 *)seam_res, i, j, L;
     if (!(ca[3] > 0.05f && cb[3] > 0.05f) || dx * dx + dy * dy < lmin * lmin) return;
     for (i = 0; i < 4u; i++) {
@@ -1412,11 +1415,6 @@ SE_NI void se_cand_probe(const struct se_set *s, const struct se_fr *f, u32 id, 
     }
     if ((cr[0] > 0.0f) != (cr[1] > 0.0f) || fabsf_(cr[0]) < 0.5f * mj * mj) return;
     seam_st[SM_PRCAND]++;
-    mx = 0.5f * (sa[0] + sb[0]); my = 0.5f * (sa[1] + sb[1]); g = cr[0] > 0.0f ? -6.0f : 6.0f;
-    if (!(SE_FLAGS & 8u) && occ_zb) {
-        float zm = 0.5f * (ca[3] + cb[3]);
-        if (se_occq(f, mx + (ax ? g : 0.0f), my + (ax ? 0.0f : g)) * 1.2f * zm > QK || se_occq(f, mx - (ax ? g : 0.0f), my - (ax ? 0.0f : g)) * 0.8f * zm > QK) return;
-    }
     L = (u32)sse_sqrt(dx * dx + dy * dy);
     if (se_prn == np && L <= pr[12u * (np - 1u) + 5] >> 8) return;
     j = se_prn < np ? se_prn++ : np - 1u;
@@ -1489,30 +1487,28 @@ SE_NI u32 se_rsame(const struct se_set *s, const struct se_fr *f)
 {
     u32 i, v[22];
     const u32 *q = se_rrg;
-    if (!se_rok || se_rser != se_nser || se_rgen != s->gen || se_rcap != SE_CAPV || se_rnr != nrng || se_rln != occ_log_n || !occ_valid) return 0;
+    if (!se_rok || se_rser != se_nser || se_rgen != s->gen || se_rcap != SE_CAPV || se_rnr != se_nrng || !se_nrng) return 0;
     if (se_rk != (u32)SE_BSL || se_rnid != SE_SIDN || (SE_BSL >= 0 && SE_BSL < 0x3FF && se_rtb != SE_TBASE(SE_BSL))) return 0;
     se_rfv(f, v);
     if (se_ne32(v, se_rf, 22)) return 0;
-    for (i = 0; i < nrng; i++, q += SE_RRW)
-        if (q[0] != (u32)rng[i].idx || q[1] != rng[i].ntri || q[2] != (u32)rng[i].vb || q[3] != rng[i].stride || q[4] != rng[i].vcount
-            || q[5] != occ_rng_alpha[i]) return 0;
-    for (i = 0; i < occ_log_n; i++) if (se_rlg[i] != (u32)occ_log[i].p) return 0;
-    for (i = 0; i < se_rnid; i++) if (se_rid[i] != SE_SID[i]) return 0;   /* (the same slots can hold other surfaces) */
+    for (i = 0; i < se_nrng; i++, q += SE_RRW)
+        if (q[0] != (u32)se_rng[i].idx || q[1] != se_rng[i].ntri || q[2] != (u32)se_rng[i].vb || q[3] != se_rng[i].stride || q[4] != se_rng[i].vcount
+            || q[5] != se_rng_alpha[i]) return 0;
+    for (i = 0; i < se_rnid; i++) if (se_rid[i] != SE_SID[i]) return 0;
     return 1;
 }
 SE_NI void se_rrec(const struct se_set *s, const struct se_fr *f)
 {
     u32 i, *q = se_rrg;
     se_rok = 0;
-    if (occ_log_n > SE_RLOGN || nrng > MAXR || SE_SIDN > SE_RIDN) return;
+    if (se_nrng > SE_MAX_RNG || SE_SIDN > SE_RIDN) return;
     se_rk = (u32)SE_BSL; se_rnid = SE_SIDN; se_rtb = SE_BSL >= 0 && SE_BSL < 0x3FF ? SE_TBASE(SE_BSL) : 0u;
     for (i = 0; i < se_rnid; i++) se_rid[i] = SE_SID[i];
-    se_rser = se_nser; se_rgen = s->gen; se_rcap = SE_CAPV; se_rnr = nrng; se_rln = occ_log_n;
+    se_rser = se_nser; se_rgen = s->gen; se_rcap = SE_CAPV; se_rnr = se_nrng; se_rln = 0u;
     se_rfv(f, se_rf);
-    for (i = 0; i < nrng; i++, q += SE_RRW) {
-        q[0] = (u32)rng[i].idx; q[1] = rng[i].ntri; q[2] = (u32)rng[i].vb; q[3] = rng[i].stride; q[4] = rng[i].vcount; q[5] = occ_rng_alpha[i];
+    for (i = 0; i < se_nrng; i++, q += SE_RRW) {
+        q[0] = (u32)se_rng[i].idx; q[1] = se_rng[i].ntri; q[2] = (u32)se_rng[i].vb; q[3] = se_rng[i].stride; q[4] = se_rng[i].vcount; q[5] = se_rng_alpha[i];
     }
-    for (i = 0; i < occ_log_n; i++) se_rlg[i] = (u32)occ_log[i].p;
     se_rok = 1;
 }
 
@@ -2062,7 +2058,7 @@ SE_NI void se_swstep(struct se_set *s, const struct se_fr *f)
             continue;
         }
         if (se_sw.S < se_sw.end) {
-            struct range g;
+            struct se_range g;
             S = se_sw.S;
             if (!s->tpg[S >> SE_TSH] && !(s->tpg[S >> SE_TSH] = se_palloc(&s->p, 6u << SE_TSH))) { s->full = 1; break; }
             pg = s->tpg[S >> SE_TSH]; rec = (u16 *)pg + 3u * (S & 4095u);
@@ -2109,18 +2105,19 @@ SE_NI float se_nsq(const float *r) { return se_dot3(r, r); }   /* (out of line: 
 void seam_frame_begin(void)
 {
     if (!g_seam_on) return;
-    CV_SCOPE(CV_OUT); /* GEAA's window snapshot is not culler CPU */
-    if (TF_WINP[0] != 0 || TF_WINP[1] != 0 || *(volatile const u8 *)0x2FC6ECu) return;   /* (0x2FC6EC = CAM_MIRROR) */
+    CV_SCOPE(CV_OUT);
+    if (TF_WINP[0] != 0 || TF_WINP[1] != 0 || *(volatile const u8 *)0x2FC6ECu) return;
+    se_nrng = 0u;
     se_srcmask = 15u;
 #ifdef TELEM
-    if (seam_drop & 255u) {                                           /* the forced-drop canary (see seam_drop) */
+    if (seam_drop & 255u) {
         u32 dm = (seam_drop >> 8 & 15u) ? (seam_drop >> 8 & 15u) : 1u, ds = (seam_drop >> 12 & 15u) ? (seam_drop >> 12 & 15u) : 15u;
-        if (occ_frame_no % (seam_drop & 255u) < dm) { se_srcmask &= ~ds; seam_dropc++; }
+        if (h7_frame_no % (seam_drop & 255u) < dm) { se_srcmask &= ~ds; seam_dropc++; }
     }
 #endif
     se_model_begin();
-    memcpy(se_rows, g_vsm_win, sizeof se_rows); memcpy(se_cam, CAM_POS, 12); se_snapf = occ_frame_no + 1u;
-    se_nw[0] = se_nsq(se_rows[0]); se_nw[1] = se_nsq(se_rows[3]);   /* (the window's constants |row0|^2, |row3|^2: once, not per object key) */
+    memcpy(se_rows, g_vsm_win, sizeof se_rows); memcpy(se_cam, CAM_POS, 12); se_snapf = h7_frame_no + 1u;
+    se_nw[0] = se_nsq(se_rows[0]); se_nw[1] = se_nsq(se_rows[3]);
 }
 
 #ifdef TELEM
@@ -2139,7 +2136,6 @@ void seam_post(u32 W, u32 H, u32 gcal, u32 vis)
     float c[4], ex = 0.0f, ez = 0.0f, d33;
 #ifdef TELEM
     CV_SCOPE(CV_OUT);
-    u32 cc0 = cull_time[0], cw0 = cull_time[1];
     u32 t0 = rt_tsc(), w0 = gpu_wait_clock(), t1, w1, t2 = 0, t3 = 0, t4 = 0, w2 = 0, w3 = 0, w4 = 0, cmd = seam_cmd;
 #endif
     u32 ovl = vis, sp = 0, bsp_lines = 0;   /* (the stats' CPU ms is pf's: the frame close books pf_us[PQ_SEAM] when pf_seam_ovl is set at the tail; no second clock here, #341) */
@@ -2177,9 +2173,9 @@ void seam_post(u32 W, u32 H, u32 gcal, u32 vis)
         if (((zh[4] >> 24) + 1u) * 64u != pitch || zw < rw || zhh < rh) { se_inc(&seam_st[SM_SKDEPTH]); return; }
         f.z = z;
     }
-    if (se_snapf != occ_frame_no + 1u) { se_inc(&seam_st[SM_SKNOSNAP]); return; }   /* this frame's window snapshot (occ_restore_win) */
-    if ((SE_SRC & 1u) && !occ_valid) {                                /* the BSP source needs the culler's walk of this window (occ_valid); a BSP-less shot has none: */
-        se_srcmask &= ~1u;                                            /* this frame without it (the model sources need no walk; seam_frame_begin sets the mask again next window, #305) */
+    if (se_snapf != h7_frame_no + 1u) { se_inc(&seam_st[SM_SKNOSNAP]); return; }
+    if ((SE_SRC & 1u) && !se_nrng) {
+        se_srcmask &= ~1u;
         if (!SE_SRC) { se_inc(&seam_st[SM_SKNOSNAP]); return; }
     }
     if (!gsurf_view(&se_sc, (const struct gsurf *)rt, GS_TEXTURE, GS_LIN_A8R8G8B8, W, H, pitch)) { se_inc(&seam_st[SM_SKBIND]); return; }
@@ -2356,16 +2352,6 @@ rigid_only:
         u32 wait = tl_us(w1 - w0 + ((SE_SRC & 14u) ? sem_rec_wait : 0u)), compute;
         if (wait > us) wait = us;                                    /* sub-us sampling / rounding */
         compute = us - wait;
-        if (cv0_on & 1u) {
-            u32 cw = tl_us(cull_time[1] - cw0 + ((SE_SRC & 14u) ? sem_rec_culler[1] : 0u));
-            u32 cc = tl_us(cull_time[0] - cc0 + ((SE_SRC & 14u) ? sem_rec_culler[0] : 0u));
-            cc = cc > cw ? cc - cw : 0u;
-            if (cc > compute) cc = compute;
-            seam_culler[2]++; seam_culler[5] += cc; seam_culler[6] += cw;
-            seam_culler[9] = cc; seam_culler[10] = cw; seam_culler[12] = compute - cc;
-            if (compute - cc > seam_culler[11]) seam_culler[11] = compute - cc;
-            if (!seam_hmax[0] || us > seam_hmax[2]) { seam_culler[13] = cc; seam_culler[14] = cw; }
-        }
         seam_wait[0] = 1; seam_wait[1]++; seam_wait[2] += wait;
         seam_wait[4] = us; seam_wait[5] = wait;
         if (seam_wait[1] == 1u || compute > seam_wait[3]) {

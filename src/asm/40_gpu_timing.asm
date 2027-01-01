@@ -137,130 +137,26 @@ g_xs_upsc  equ OCC_xs_upsc                    ; TSC: dynamic-resolution upscale 
     pop     eax
     popfd
 %endmacro
-%ifdef TELEM
-; (T0d, src/dev/t0d.c): a C point, only while the PC poke OCC_t0d_on != 0; every register and flag kept.
-; Args (cdecl): g_slow_pm, g_gcal, g_tl_burn (this frame's slow-down burn so far: native = wall - burn).
-%macro T0D_PT 1
-    pushfd
-    cmp     dword [OCC_t0d_on], 0
-    je      %%n
-    pushad
-    call    occ_xsave
-    push    dword [g_tl_burn]
-    push    dword [g_gcal]
-    push    dword [g_slow_pm]
-    call    %1
-    add     esp, 12
-    call    occ_xrest
-    popad
-%%n:
-%ifdef TELEM
-    popfd
-%endif
-%endmacro
-; (culler v2 V0, src/dev/cv0.c): the same kind of C point, only while the PC poke OCC_cv0_on != 0; every register and flag kept.
-%macro CV0_PT 1
-    pushfd
-    cmp     dword [OCC_cv0_on], 0
-    je      %%n
-    pushad
-    call    occ_xsave
-    push    dword [g_tl_burn]
-    push    dword [g_gcal]
-    push    dword [g_slow_pm]
-    call    %1
-    add     esp, 12
-    call    occ_xrest
-    popad
-%%n:
-    popfd
-%endmacro
-%macro CV0_CALL1 2                            ; C call(%2) while OCC_cv0_on != 0; every register and flag kept
-    pushfd
-    cmp     dword [OCC_cv0_on], 0
-    je      %%n
-    pushad
-    call    occ_xsave                         ; (gp registers untouched: %2 may be one)
-    push    %2
-    call    %1
-    add     esp, 4
-    call    occ_xrest
-    popad
-%%n:
-    popfd
-%endmacro
-t0d_pr:                                       ; called right after D3D_PRESENT in present_hook (31_present_pacing.asm)
-    CV0_PT  OCC_cv0_pt_p1                     ; the fence right after Present first (then T0d's)
-    T0D_PT  OCC_t0d_pt_pr
+occ_xsave:
+    movups  [occ_xmm], xmm0
+    movups  [occ_xmm + 16], xmm1
+    movups  [occ_xmm + 32], xmm2
+    movups  [occ_xmm + 48], xmm3
+    movups  [occ_xmm + 64], xmm4
+    movups  [occ_xmm + 80], xmm5
+    movups  [occ_xmm + 96], xmm6
+    movups  [occ_xmm + 112], xmm7
     ret
-cv0_p0:                                       ; called right before D3D_PRESENT in present_hook: the pre-flip fence
-    CV0_PT  OCC_cv0_pt_p0
+occ_xrest:
+    movups  xmm0, [occ_xmm]
+    movups  xmm1, [occ_xmm + 16]
+    movups  xmm2, [occ_xmm + 32]
+    movups  xmm3, [occ_xmm + 48]
+    movups  xmm4, [occ_xmm + 64]
+    movups  xmm5, [occ_xmm + 80]
+    movups  xmm6, [occ_xmm + 96]
+    movups  xmm7, [occ_xmm + 112]
     ret
-%endif
-%ifdef OCC_HYB
-%macro HYB_CALL0 1                            ; C call while OCC_hyb_on != 0; every register and flag kept
-    pushfd
-    cmp     dword [OCC_hyb_on], 0
-    je      %%n
-    pushad
-    call    occ_xsave
-    call    %1
-    call    occ_xrest
-    popad
-%%n:
-    popfd
-%endmacro
-%macro HYB_SLOT_ARM 1                         ; #1171 Slice 2: arm zero-cost 1-dword NOP-JUMP slot sid (%1)
-    pushfd
-    cmp     dword [OCC_hyb_on], 0
-    je      %%n
-    pushad
-    call    occ_xsave
-    push    dword %1
-    call    OCC_hyb_slot_arm_id
-    add     esp, 4
-    call    occ_xrest
-    popad
-%%n:
-    popfd
-%endmacro
-%macro HYB_E 0                                ; hyb_e(count, gcal) at CALL render_windows (count = its 2nd stdcall argument)
-    pushfd
-    cmp     dword [OCC_hyb_on], 0
-    je      %%n
-    pushad
-    call    occ_xsave
-    push    dword [g_gcal]
-    push    dword [esp + 4 + 32 + 4 + 8]      ; (gcal, pushad, pushfd, return address, arg 1)
-    call    OCC_hyb_e
-    add     esp, 8
-    call    occ_xrest
-    popad
-%%n:
-    popfd
-%endmacro
-; CALL 0x5DBC0 @0xBCCC9 (render_frame_windows -> render_windows, stdcall 6 args): point E (all flavours) + T0d/CV0 (TELEM)
-t0d_rw:
-    HYB_E                                     ; the hybrid depth pass (slot fill / head of N+1), first
-%ifdef TELEM
-    T0D_PT  OCC_t0d_pt_b
-    CV0_PT  OCC_cv0_pt_e
-%endif
-    jmp     0x05DBC0
-hyb_p0:                                       ; right before D3D_PRESENT (after cv0_p0): D-STALL bind (not before a mode switch)
-    pushfd
-    cmp     dword [OCC_hyb_on], 0
-    je      .n
-    pushad
-    call    occ_xsave
-    push    dword [g_res_pending]
-    call    OCC_hyb_present
-    add     esp, 4
-    call    occ_xrest
-    popad
-.n: popfd
-    ret
-%endif
 ; thunk: CALL site in render_window -> marker, then the original target
 %macro GM_THUNK 3                             ; name, marker, original target
 %1:
@@ -270,8 +166,7 @@ hyb_p0:                                       ; right before D3D_PRESENT (after 
 %endmacro
 gm_wb:
 %ifdef TELEM
-    T0D_PT  OCC_t0d_pt_wb                     ;
-    pushfd                                    ; EFLAGS kept (emu_t0d T0D_PT invariant: add esp / cld below would clear them)
+    pushfd                                    ; EFLAGS kept
     pushad                                    ; MEM v0 clock (gpu_arena.c mm_window): window seq + kind from Halo's
     cld                                       ; window params pointer = [esp + 4] at gm_wb entry (word +0: 1 mirror window, 0 screen)
     push    dword [esp + 40]
@@ -289,88 +184,28 @@ gm_wb:
     push    g_wb_flag
     call    OCC_gm_wb_c
     add     esp, 4
-    call    OCC_late_sky_on_wb                ; #1192: clear per-window late-sky pending/mode state
     pop     edx
     pop     ecx
     pop     eax
     popfd
-    ; #1171: run CPU occlusion culler (occ_fhook) BEFORE GM_WB / 0x0800E0 so NV2A never starves
-    ; between window_begin's Z-clear and render_sky (overlaps with prior frame/window in flight).
-%ifdef TELEM
-    cmp     dword [OCC_occ_prewb_off], 0
-    jne     .wb_nocull
-%endif
-    cmp     dword [0x2E3198], 0               ; Bink video playing: render_window skips gm_sky
-    jne     .wb_nocull
-    pushfd
-    pushad
-    cld
-    mov     esi, [esp + 40]                   ; entry [esp + 4] = window params (0x96 dwords)
-    test    esi, esi
-    jz      .wb_cdone
-    cmp     word [esi + 2], -1                ; non-3D window: let 0x0800E0 handle reset
-    je      .wb_cdone
-%ifdef OCC_HYB
-    call    occ_xsave
-    call    OCC_hyb_defer_prewb               ; if GPU cull pass still in flight, defer occ_fhook to gm_sky
-    call    occ_xrest
-    test    eax, eax
-    jnz     .wb_cdone
-%endif
-    mov     edi, 0x2FC6C0                     ; mirror 0x0800E0's copy so fc_window / occ_frame see this window
-    mov     ecx, 0x96
-    rep     movsd
-    call    0x07AA10                          ; reset dynamic VB/IB counters early for 0x0542F0 inside occ_fhook
-    mov     byte [g_dynbuf_early], 1          ; 0x08012C dynbuf_reset_hook skips duplicate reset
-    mov     byte [g_occ_prewb], 1
-    XS_BEGIN
-    call    occ_fhook                         ; CPU occluder pass + early BSP1 cull (pure CPU; kicks prior GPU work)
-    XS_END  g_xs_cull
-.wb_cdone:
-    popad
-    popfd
-.wb_nocull:
     push    dword 0x0800E0
     push    dword GM_WB
     jmp     gm_common
 gm_sky:
     mov     byte [g_wb_flag], 0
-%ifdef TELEM
-    T0D_PT  OCC_t0d_pt_a                      ; candidate (a), right after window begin
-%endif
-    cmp     byte [g_occ_prewb], 0             ; fallback if pre-GM_WB was skipped (or dev A/B occ_prewb_off=1)
-    jne     .sky_culled
-    XS_BEGIN
-    call    occ_fhook                         ; CPU occluder pass before the sky
-    XS_END  g_xs_cull                         ; (CULL column, not CLR)
-.sky_culled:
-    mov     byte [g_occ_prewb], 0
-    cmp     byte [OCC_g_seam_on], 0           ; SEAM needs g_vsm_win (uploaded by 0x0800E0 -> vsm_hook)
-    je      .sky_noseam
     pushfd
     pushad
+    cld
     call    occ_xsave
+    call    OCC_fc_window                     ; fill fc_w for this window (hy_zoomed, cbsp, GEAA)
+    cmp     byte [OCC_g_seam_on], 0           ; GEAA needs g_vsm_win (uploaded by 0x0800E0 -> vsm_hook)
+    je      .sky_noseam
     call    OCC_seam_frame_begin
-    call    occ_xrest
-    popad
-    popfd
 .sky_noseam:
-%ifdef DETCTR                                 ; (#796: the colour-clear probe is a --det-ctr build's)
-    pushfd                                   ; the fh point must inherit the complete hook context
-    pushad
-    call    occ_xsave
-    call    OCC_b42_clear                     ; full colour-only probe, never tiled/skipped
     call    occ_xrest
     popad
     popfd
-%endif
-%ifdef TELEM
-    T0D_PT  OCC_t0d_pt_fh                     ; the culler's CPU raster ends here
-%endif
-%ifdef OCC_HYB
-    mov     byte [OCC_gp_gate], 1             ; enable automatic draw-paced preemption for this 3D window (incl. mirror/split-screen)
-%endif
-    push    dword OCC_late_sky_early_pass     ; #1192/#1455: runs 0x17FCC0 + clr_fix in C (src/late_sky.c)
+    push    dword 0x17FCC0                    ; stock skybox pass (late sky & clear skip excised #1507)
     push    dword GM_SKY
     jmp     gm_common
 gm_prep:
@@ -378,22 +213,16 @@ gm_prep:
     push    dword GM_PREP
     jmp     gm_common
 gm_obj:
-%ifdef TELEM
-    T0D_PT  OCC_t0d_pt_obj                    ; collection point (render_objects entry)
-%endif
     push    dword 0x05B760
     push    dword GM_OBJ
     jmp     gm_common
 gm_bsp1:
+    call    geaa_bsp_walk                     ; GEAA V1: walk freshly-collected BSP1 ranges when GEAA on
     push    dword 0x054740
     push    dword GM_BSP1
     jmp     gm_common
 gm_bsp1e:
-    XS_BEGIN
-    call    occ_cull                          ; hidden env triangles -> degenerate
-    XS_END  g_xs_cull                         ; (CULL column, not BSP1)
-    call    OCC_late_sky_draw                 ; #1192/#1455: deferred late skybox + GM_LSKY_SLOT0 stamp (C)
-    push    dword OCC_flr_issue_entry
+    push    dword 0x060560                    ; stock lens flare pass (late sky & flare opt excised #1507)
     push    dword GM_FLR
     jmp     gm_common
 
@@ -420,9 +249,6 @@ GM_THUNK gm_wat,   GM_WAT,   0x054C10
 GM_THUNK gm_tr2,   GM_TR2,   OCC_gm_trs_b
 GM_THUNK gm_fog,   GM_FOG,   0x073FD0
 gm_post:
-%ifdef OCC_HYB
-    mov     byte [OCC_gp_gate], 0             ; pause draw-paced preemption before post-AA / HUD
-%endif
 %ifdef TELEM
     DETONLY cmp dword [OCC_gpass_on], 0       ; (6): empty pass (PC poke, default off; a --det-ctr build's, #796)
     DETONLY je .ne
@@ -432,7 +258,6 @@ gm_post:
     DETONLY call occ_xrest
     DETONLY popad
     DETONLY .ne:
-    T0D_PT  OCC_t0d_pt_gp                     ; end-of-frame fence probe (bit 32), after the 3D / the gpass
 %endif
     push    dword OCC_gm_post_entry           ; #1455: 0x606B0 sun glow + GEAA bracket + burst_post in C (src/gpu_markers.c)
     push    dword GM_POST

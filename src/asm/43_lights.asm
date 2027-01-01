@@ -73,9 +73,13 @@ lgt_rdraw:
     call    occ_xrest
     popad
     je      .sk
-    jmp     o3_sub
+    jmp     0x07A3D0
 .sk:ret     0xC                               ; nothing inside the volume: skip
-; scis_n : EAX = rect count (0 = viewport), EDX = rects (45_occ_glue partial scissor).
+rd_any:
+    cmp     byte [g_lgt_cur], 0
+    je      0x07A3D0
+    jmp     lgt_rdraw                         ; light-only receiver clip (43_lights)
+; scis_n : EAX = rect count (0 = viewport), EDX = rects.
 scis_n:
     pushad
     push    edx

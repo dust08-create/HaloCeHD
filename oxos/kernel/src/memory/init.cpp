@@ -10,7 +10,6 @@
 #define OXOS_SDK_IN_KERNEL // oxos_sdk.h without oxos_kernel.h: the kernel has its own types
 #include <oxos_sdk.h> // OXOS_KEPT_MEMORY_HIGHEST
 #include <filesystems/filesystems.h>
-#include <oxos_mm_v2.h>
 #include <memory/xkf_reclaim.h>
 
 namespace xk::memory {
@@ -415,7 +414,7 @@ static void CopyAndSwitch(ULONG src, ULONG dst, ULONG *pte, ULONG value, bool pa
         __asm__ volatile("rep movsl\n\tmovl %%edx, (%%ebx)\n\tmovl %%cr3, %%eax\n\tmovl %%eax, %%cr3" : "+S"(src), "+D"(dst), "+c"(n), "+a"(va) : "b"(pte),
                          "d"(value) : "memory");
     } else {
-        __asm__ volatile("rep movsl\n\tmovl %%edx, (%%ebx)\n\tinvlpg (%%eax)"
+        __asm__ volatile("rep movsl\n\tmovl %%edx, (%%ebx)\n\tinvlpg (%%eax)" /* cli-bounded: single-page copy + invlpg */
                          : "+S"(src), "+D"(dst), "+c"(n)
                          : "b"(pte), "d"(value), "a"(va)
                          : "memory");
@@ -697,7 +696,7 @@ static void CacheUpperMemory() {
     wrmsr(MTRR_DEFAULT_TYPE, defaultType & ~(ULONGLONG)MTRR_ENABLE);
     wrmsr(MTRR_PHYSICAL_MASK_0, MASK_128_MB);
     __asm__ volatile("wbinvd" ::: "memory");
-    ReloadCr3();
+    ReloadCr3(); // cli-bounded: single CR3 reload leaf
     wrmsr(MTRR_DEFAULT_TYPE, defaultType);
     __asm__ volatile("mov %0, %%cr0" ::"r"(cr0) : "memory");
     restore_flags(flags);
@@ -907,7 +906,6 @@ void InitMemoryManager(bool QuickReboot) {
     SystemPteRange.LastCommittedPte = SystemPteRange.FirstCommittedPte;
     InitPool();
     InitializeVirtualMemory();
-    oxos_mm_v2_init(nullptr, 0u, NumberOfPhysicalPages << PAGE_SHIFT);
 }
 
 } // namespace xk::memory

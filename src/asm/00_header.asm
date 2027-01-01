@@ -8,7 +8,6 @@
 
 ; Xbox Kernel
 %define KERNEL_BASE             0x80010000
-%define OCC_HYB                         ; #1206 Slice A: culler hybrid V1 in all flavours (src/occ_hyb.c; occ.c defines the same)
 %define ORDINAL_HalWriteSMBusValue      0x32
 %define ORDINAL_MmAllocateContiguous    0xA6
 %define ORDINAL_HalReturnToFirmware     0x31   ; 49 (v1 misnamed this MmQueryStatistics)

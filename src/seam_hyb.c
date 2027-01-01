@@ -54,7 +54,7 @@ SE_AI u32 semh_live(const struct sem_part *p) { return semh_hv(p) && !(p->h.hbyt
 SE_NI void semh_drop(struct sem_part *p)
 {
     if ((p->kind && !p->kx) || (!p->h.hvb && !p->h.hyb)) return;      /* (a skinned part's h is its bind sphere unless kx) */
-    if (occ_frame_no - p->h.hlast >= SEMH_AGE && occ_frame_no - p->h.hlast < 0x80000000u) {
+    if (h7_frame_no - p->h.hlast >= SEMH_AGE && h7_frame_no - p->h.hlast < 0x80000000u) {
         if (p->h.hvb) seam_hyc[SH_VBB] -= ((const u32 *)(p->h.hvb - 8u))[0];   /* (the pool chunks as the cap sees them: head + payload, 8 B rounded) */
         if (p->h.hyb) seam_hyc[SH_HDB] -= ((const u32 *)(p->h.hyb - 8u))[0];
         sem_tfree(&p->h.hvb); sem_tfree(&p->h.hyb); p->h.hbytes = 0; p->kx = 0;   /* (skinned: bs[3] = 0 - sems_bsph again) */
@@ -169,12 +169,12 @@ SE_NI u32 semh_build(struct sem_part *p)
     if (!ne) { semh_us(t0); return 0; }
     hb = 48u * p->nn + ne;
     if (!semh_fit(((hb + 7u) & ~7u) + 8u, ((vbb + 7u) & ~7u) + 8u)) {          /* refused up front, nothing allocated / evicted */
-        seam_hyc[SH_CREF]++; semh_rfr = occ_frame_no; semh_rneed = hb + vbb + 16u; semh_rfree = sem_fsum;
+        seam_hyc[SH_CREF]++; semh_rfr = h7_frame_no; semh_rneed = hb + vbb + 16u; semh_rfree = sem_fsum;
         semh_us(t0); return 0;
     }
     if (!sem_talk(&p->h.hyb, hb, 2u) || !sem_talk(&p->h.hvb, vbb, 3u)) {   /* (no eviction: semh_fit; a compaction may move p->tab: re-read below) */
         sem_tfree(&p->h.hyb); sem_tfree(&p->h.hvb); seam_hyc[SH_CFAIL]++;
-        semh_rfr = occ_frame_no; semh_rneed = hb + vbb + 16u; semh_rfree = sem_fsum;
+        semh_rfr = h7_frame_no; semh_rneed = hb + vbb + 16u; semh_rfree = sem_fsum;
         semh_us(t0); return 0;
     }
     {
@@ -206,7 +206,7 @@ SE_NI u32 semh_build(struct sem_part *p)
         if (vob != vbb) seam_hyc[SH_CFAIL]++;                     /* #179: written bytes must equal the allocation (never: counted if it ever does) */
 #endif
     }
-    p->h.hbytes = vbb; p->h.hlast = occ_frame_no;
+    p->h.hbytes = vbb; p->h.hlast = h7_frame_no;
     seam_hyc[SH_CONV]++; seam_hyc[SH_VBB] += ((const u32 *)(p->h.hvb - 8u))[0]; seam_hyc[SH_HDB] += ((const u32 *)(p->h.hyb - 8u))[0];
     {   /* the build's cost: the budget's clock , the rate for the next estimate (fast up, slow down) */
         u32 us = semh_us(t0), r = (us << 8) / ne;
@@ -227,16 +227,16 @@ SE_NI u32 semh_find(struct sem_part *p)
         if (semh_hv(p)) semh_drop(p);                                 /* (a stale one, fence-aged now or never drawn again) */
         /* never a failing conversion every frame - after a refusal none this frame, then only once the pool freed what it needed
          * (or SEM_RETRY frames passed); per part a SEM_RETRY cool-down (p->h.hbytes holds its retry frame while it has no VB) */
-        if (!semh_hv(p) && (s32)(occ_frame_no - *rt) >= 0 && semh_rfr != occ_frame_no && (!sem_wnl || semh_wblk >= 8u) &&   /* (no part waits for its
+        if (!semh_hv(p) && (s32)(h7_frame_no - *rt) >= 0 && semh_rfr != h7_frame_no && (!sem_wnl || semh_wblk >= 8u) &&   /* (no part waits for its
                                                                       * table - at most 8 frames in a row: a part that waits for good never starves them) */
-            (occ_frame_no - semh_rfr >= SEM_RETRY || sem_fsum - semh_rfree >= semh_rneed)) {
+            (h7_frame_no - semh_rfr >= SEM_RETRY || sem_fsum - semh_rfree >= semh_rneed)) {
             if (sem_buildus < sem_bcap() && est <= sem_bcap() - sem_buildus) {
                 u32 ok;
-                p->last = occ_frame_no;                               /* (its table: never this frame's eviction victim) */
+                p->last = h7_frame_no;                               /* (its table: never this frame's eviction victim) */
                 RK(RK_CONV, ok = p->kind ? semk_build(p) : semh_build(p));
                 if (!ok && !semh_hv(p)) {
-                    *rt = (occ_frame_no + SEM_RETRY) & 0x7FFFFFFFu;
-                    if (semh_rfr == occ_frame_no) { semh_mfr = occ_frame_no; semh_mine = semh_mine < SEMH_MINE ? SEMH_MINE : semh_mine < 4096u ? semh_mine << 1 : 4096u; }   /* (pool: large parts first) */
+                    *rt = (h7_frame_no + SEM_RETRY) & 0x7FFFFFFFu;
+                    if (semh_rfr == h7_frame_no) { semh_mfr = h7_frame_no; semh_mine = semh_mine < SEMH_MINE ? SEMH_MINE : semh_mine < 4096u ? semh_mine << 1 : 4096u; }   /* (pool: large parts first) */
                 }
             } else SEM_T(seam_hyc[SH_CWAIT]++);
         }
@@ -246,13 +246,13 @@ SE_NI u32 semh_find(struct sem_part *p)
      * drawing its VB until its release slot opens - slot = a hash of its id (0..SEMH_RELF - 1), open once semh_relk (frames since S-HYB
      * was last wanted) passed it: ~1/16 of the parts per frame, every part S-CPU within SEMH_RELF frames (the same answer for
      * every record of the part, no per-frame order dependence); once released it stays S-CPU (its VB ages) */
-    if (semh_live(p) && !semh_want && p->state == 1u && p->tab && occ_frame_no - p->h.hlast <= 1u && semh_relk <= ((p->id * 0x9E3779B1u) >> 28)) {
-        p->h.hlast = occ_frame_no; return 1;
+    if (semh_live(p) && !semh_want && p->state == 1u && p->tab && h7_frame_no - p->h.hlast <= 1u && semh_relk <= ((p->id * 0x9E3779B1u) >> 28)) {
+        p->h.hlast = h7_frame_no; return 1;
     }
-    if (semh_live(p) && (semh_want || p->state != 1u || !p->tab)) { p->h.hlast = occ_frame_no; return 1; }
+    if (semh_live(p) && (semh_want || p->state != 1u || !p->tab)) { p->h.hlast = h7_frame_no; return 1; }
     return p->state == 1u;
 }
-SE_AI u32 semh_use(const struct sem_part *p) { return semh_live(p) && !(p->kind && SEMK_OFF) && (semh_want || p->state != 1u || !p->tab || p->h.hlast == occ_frame_no); }
+SE_AI u32 semh_use(const struct sem_part *p) { return semh_live(p) && !(p->kind && SEMK_OFF) && (semh_want || p->state != 1u || !p->tab || p->h.hlast == h7_frame_no); }
 /* the vertex programs (created at the first S-HYB draw; a failure turns the path off for the session) */
 static const u32 *const semh_vsd[3][2] = { { semh_decl2, se_vs_h2 }, { semh_decl1, se_vs_h1 }, { semk_decl, se_vs_hs } };   /* (+ HS) */
 SE_NI u32 semh_vsok(void)
@@ -324,7 +324,7 @@ SE_NI u32 semh_node(const struct sem_part *p, const struct se_fr *f, u32 node, u
         SEMH_DRAWV(SE_LINELIST, 2u * (at - n), 2u * k);
         tot += k; seam_hyc[SH_DRAWS]++; if (SE_COUNT) { DET_SCOPE(); seam_st[SM_DRAWS]++; }
     }
-    if (tot) { seam_hyc[SH_NODES]++; seam_hyc[SH_EDGES] += tot; semh_dfr = occ_frame_no; }
+    if (tot) { seam_hyc[SH_NODES]++; seam_hyc[SH_EDGES] += tot; semh_dfr = h7_frame_no; }
     return tot;
 }
 /* ---- SKINNED S-HYB (design A2.2, format F-S, program HS: seam_gen, archived) ----------------------------------------------------
@@ -356,13 +356,13 @@ SEMK_CO u32 semk_build(struct sem_part *p)
     if (!ne) { semh_us(t0); return 0; }
     hb = 48u + 32u + ne; vbb = 64u * ne;
     if (!semh_fit(((hb + 7u) & ~7u) + 8u, ((vbb + 7u) & ~7u) + 8u)) {
-        seam_hyc[SH_CREF]++; semh_rfr = occ_frame_no; semh_rneed = hb + vbb + 16u; semh_rfree = sem_fsum;
+        seam_hyc[SH_CREF]++; semh_rfr = h7_frame_no; semh_rneed = hb + vbb + 16u; semh_rfree = sem_fsum;
         semh_us(t0); return 0;
     }
     p->h.hyb = p->h.hvb = 0;                                          /* (the slots were the sphere: kept in sph) */
     if (!sem_talk(&p->h.hyb, hb, 2u) || !sem_talk(&p->h.hvb, vbb, 3u)) {
         sem_tfree(&p->h.hyb); sem_tfree(&p->h.hvb); se_cpy32((u32 *)p->bs, (const u32 *)sph, 4u); seam_hyc[SH_CFAIL]++;
-        semh_rfr = occ_frame_no; semh_rneed = hb + vbb + 16u; semh_rfree = sem_fsum;
+        semh_rfr = h7_frame_no; semh_rneed = hb + vbb + 16u; semh_rfree = sem_fsum;
         semh_us(t0); return 0;
     }
     p->kx = 1;
@@ -402,7 +402,7 @@ SEMK_CO u32 semk_build(struct sem_part *p)
             }
         }
     }
-    p->h.hbytes = vbb; p->h.hlast = occ_frame_no;
+    p->h.hbytes = vbb; p->h.hlast = h7_frame_no;
     seam_hyc[SH_KCONV]++; seam_hyc[SH_VBB] += ((const u32 *)(p->h.hvb - 8u))[0]; seam_hyc[SH_HDB] += ((const u32 *)(p->h.hyb - 8u))[0];
     {   /* (the build budget's rate: shared with the rigid conversions) */
         u32 us = semh_us(t0), r = (us << 8) / ne;
@@ -459,7 +459,7 @@ SE_NI u32 semk_draw(const struct sem_rec *r, const struct sem_part *p, const str
         SEMH_DRAWV(SE_LINELIST, 2u * (at - n), 2u * kk);
         tot += kk; seam_hyc[SH_DRAWS]++; if (SE_COUNT) { DET_SCOPE(); seam_st[SM_DRAWS]++; }
     }
-    if (tot) { seam_hyc[SH_KREC]++; seam_hyc[SH_KEDGES] += tot; semh_dfr = occ_frame_no; }
+    if (tot) { seam_hyc[SH_KREC]++; seam_hyc[SH_KEDGES] += tot; semh_dfr = h7_frame_no; }
     return tot;
 }
 /* hw 60.. back to what the GPU held before SEAM's skinned draws (the mirror: g_c36 / sem_c36r / 0x278258, seam_model.c c36_hook): 0x7E530's
@@ -479,20 +479,8 @@ SEMK_CO void semk_rest(void)
  * leaves, so a table build rarely has to evict inside its own frame (its build + the evictions were one spike) */
 SE_NI void semh_hyg(void)
 {
-    struct sem_part *p, *q = 0; u32 cap = sem_pcap(), age, best = 7u;
-    /* Conversion admission requires reserve + requested bytes. Reclaim one cold chunk per frame for
-     * a recent request; never a table/edge VB used in the last 8 frames, never the writer's table. No cap growth,
-     * no eviction in the conversion, no bypass of semh_fit. The normal LRU handles bookkeeping for both kinds. */
-    if (semh_want && occ_frame_no - semh_rfr < SEM_RETRY && semh_rneed &&
-        sem_live + SEMH_MARGIN(cap) + semh_rneed > cap && sem_evf < SEM_EVFR) {
-        sem_evf++; RK(RK_EVICT, sem_evict_age(8u));
-    }
-    /* Freed space permits small parts again (a rigid refusal may have raised the shared floor to 4096). */
+    /* No eviction in static 128 MB GEAA V1 baseline; only reset shared floor when free space suffices. */
     if (semh_rneed && sem_fsum - semh_rfree >= semh_rneed) semh_mine = 1u;
-    if (sem_live + (cap >> 3) <= cap) return;
-    for (p = sem_all; p; p = p->all)
-        if (semh_hv(p) && (age = occ_frame_no - p->h.hlast) > best && age < 0x80000000u) { q = p; best = age; }
-    if (q) { RK(RK_EVICT, semh_drop(q)); seam_hyc[SH_EVICT]++; }
 }
 /* the frame's meters (sem_draw's end): EMA x 16 of the per-frame sums; the learned rates while a path runs */
 SE_NI void semh_frame(void)
@@ -515,12 +503,12 @@ SE_NI void semh_frame(void)
     seam_hyc[SH_PEND] = (semh_want && seam_hyc[SH_LEFT] != 0u);
     for (k = 0; k < 7u; k++) semh_fc[k] = 0;
     semh_hyg();
-    if (semh_mine > 1u && occ_frame_no - semh_mfr >= SEM_RETRY) { semh_mine = semh_mine > SEMH_MINE ? semh_mine >> 1 : 1u; semh_mfr = occ_frame_no; }   /* (no refusal for a while) */
+    if (semh_mine > 1u && h7_frame_no - semh_mfr >= SEM_RETRY) { semh_mine = semh_mine > SEMH_MINE ? semh_mine >> 1 : 1u; semh_mfr = h7_frame_no; }   /* (no refusal for a while) */
 #ifdef TELEM
-    if (!(occ_frame_no & 63u)) {                                       /* the working set both kinds need (WST + WSH KB) */
+    if (!(h7_frame_no & 63u)) {                                       /* the working set both kinds need (WST + WSH KB) */
         struct sem_part *p; u32 wt = 0, wh = 0;
         for (p = sem_all; p; p = p->all) {
-            u32 used = (p->state == 1u && occ_frame_no - p->last < 8u) || (semh_hv(p) && occ_frame_no - p->h.hlast < 8u);
+            u32 used = (p->state == 1u && h7_frame_no - p->last < 8u) || (semh_hv(p) && h7_frame_no - p->h.hlast < 8u);
             if (!used) continue;
             wt += sem_pb(p) + 8u;
             if (!p->kind && p->ne >= SEMH_MINE) wh += semh_live(p) ? (p->h.hbytes & ~SEMH_DEAD) + 48u * p->nn + p->ne + 16u : 49u * p->ne + 48u * p->nn + 16u;

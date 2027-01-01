@@ -39,8 +39,8 @@ void dv_avail_sample(void)
     for (i = 0; i < 9u; i++) mm[i] = 0;
     mm[0] = 36u;
     if (((s32 (WS_STDCALL *)(u32 *))kx_export(181))(mm) < 0 || !mm[1]) return;   /* MmQueryStatistics: mm[1] total pages, mm[2] available pages */
-    now_pg = mm[2] + (mem_arena_free_bytes() >> 12);
-    min_pg = mm[2] + (mem_arena_free_min_bytes() >> 12);
+    now_pg = mm[2];
+    min_pg = mm[2];
     dv_avail_tot = mm[1]; dv_avail_now = now_pg; dv_avail_n++;
     if (min_pg < dv_avail_min) dv_avail_min = min_pg;
 }
@@ -82,11 +82,7 @@ u32 WS_STDCALL dv_contig_alloc(u32 n, u32 lo, u32 hi, u32 align, u32 prot)
     if (!dv_take(sz)) return 0;
     if (hi > 0x04FFFFFFu) hi = 0x04FFFFFFu;                        /* #1335/#1381: keep top 48 MiB unfragmented for elastic fb_pool */
     va = dv_kmem(0, n, lo, hi, align, prot);
-    if (!va) {                                                     /* #95: release idle MEM_ZONE_GENERAL chunks hoarded below 0x04FFFFFF */
-        mem_trim_all_idle();
-        va = dv_kmem(0, n, lo, hi, align, prot);
-        if (!va && req_hi > hi) va = dv_kmem(0, n, lo, req_hi, align, prot);
-    }
+    if (!va && req_hi > hi) va = dv_kmem(0, n, lo, req_hi, align, prot);
     if (!va) dv_book(-(s32)sz);                                    /* (rolled back: the same brief over-booking as dv_pool_alloc) */
     return va;
 }

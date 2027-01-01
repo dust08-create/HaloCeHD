@@ -236,13 +236,9 @@ void pp_resolve_latch_c(void)             /* stats: resolves / hybrid this frame
     g_resolve_last_n = g_resolve_frame_n;
     g_resolve_frame_n = 0;
 }
-/* Post-dbg_present_tick frame-end safe point (#1206 Slice 3): runs strictly after
- * occ_pub -> occ_restore() so MEM_LIFE_FRAME culler scratch can be cleared cleanly
- * before mem_frame_tick() reclaims the frame bump arena. */
 void pp_frame_end_c(void)
 {
-    occ_arena_end_frame();
-    mem_frame_tick();
+    h7_frame_no++;
 }
 s32 pp_res_take_c(u32 boot_pp0)           /* a pending mode switch: return mode (>= 0), or -1 if none / no boot_pp */
 {
@@ -277,10 +273,8 @@ struct ip_hdr {
     u8  seen[PP_IP_SEEN_BYTES];
 };
 _Static_assert(sizeof(struct ip_hdr) == PP_IP_FIXED_B, "ip_hdr exact fixed prefix");
-MEM_CLIENT_CHECK(MEM_PROFILE_CONTINUOUS, MEM_LIFE_MAP, PP_IP_MIN_BYTES, PP_IP_MIN_BYTES,
-                 PP_IP_MAX_BYTES, 0u, MEM_PRIO_DEFAULT | MEM_FLAG_USAGE_FLOOR, sizeof(struct ip_hdr), PQ_IP);
 
-static mem_handle_t pp_h_ip;
+static void *pp_ip_buf;
 
 /* IP_CONT_BEGIN (compiled directly by tools/hosttest/ip_pools_test.go) */
 static u32 pp_ip_floats_for_bytes(u32 granted)
@@ -303,13 +297,11 @@ static void pp_ip_clear(void)
     ip_ready = 0; ip_nsv = 0; ip_pool_n = 0; ip_save_n = 0;
 }
 
-/* #1351/#1359/#1360/#95: IoC on_rebind callback; preserves struct ip_hdr (0..96 KB) across reloc. */
-static void pp_ip_rebind(void *base, uint32_t granted, void *ctx)
+static void pp_ip_rebind(void *base, u32 granted)
 {
     struct ip_hdr *h = (struct ip_hdr *)base;
     u32 nf, fresh;
     u8 *p;
-    (void)ctx;
     if (!base || granted <= PP_IP_FIXED_B) { pp_ip_clear(); return; }
     nf = pp_ip_floats_for_bytes(granted);
     fresh = (!ip_prev || nf < ip_tick_nodes * 13u);
@@ -329,12 +321,15 @@ static void pp_ip_rebind(void *base, uint32_t granted, void *ctx)
 
 __attribute__((noinline)) u32 pp_ip_need_nodes(u32 nodes)
 {
-    return (pp_h_ip.id && mem_need(&pp_h_ip, nodes + 32u) != 0) ? 1u : 0u;
+    return (pp_ip_buf != 0 && nodes * 13u <= ip_pool_n) ? 1u : 0u;
 }
 
-void pp_ip_map_teardown(void) /* called from ui_map_load_hook before MAP_LOAD_FUNC (MEM_LIFE_MAP) */
+void pp_ip_map_teardown(void)
 {
-    if (pp_h_ip.id) mem_release(&pp_h_ip);
+    if (pp_ip_buf) {
+        (*(void (__attribute__((stdcall)) **)(void *))0x1D677Cu)(pp_ip_buf);
+        pp_ip_buf = 0;
+    }
     pp_ip_clear();
     ip_alloc_failed = 0;
 }
@@ -345,24 +340,15 @@ void pp_ip_render_pre_c(u32 ip_en)
     ip_low = g_ip_low;
     ip_on = active;
     if (!active) {
-        if (pp_h_ip.id) pp_ip_map_teardown();
+        if (pp_ip_buf) pp_ip_map_teardown();
         return;
     }
     if (ip_alloc_failed) return;
-    if (!ip_prev) {
-        static const mem_client_desc_t d = {
-            .contract = { .req = { 0xC114u, 64u, PP_IP_MIN_BYTES, PP_IP_MIN_BYTES, PP_IP_MAX_BYTES,
-                (u16)(MEM_PRIO_DEFAULT | MEM_FLAG_USAGE_FLOOR), (u8)MEM_LIFE_MAP, (u8)MEM_CLASS_CPU,
-                (u8)MEM_OOM_DEGRADE, 0u }, .step_bytes = 0u,
-                .profile = (u8)MEM_PROFILE_CONTINUOUS, .zone = (u8)MEM_ZONE_GENERAL, .reserved = 0u },
-            .fixed_hdr_bytes = sizeof(struct ip_hdr), .elem_bytes = PP_IP_NODE_BYTES, .grow_quantum = 4096u,
-            .disk_max_bytes = 0u, .on_rebind = pp_ip_rebind, .ctx = 0,
-            .client_id = 0xC114u, .pf_stage = PQ_IP, .domain = MEM_DOM_CPU_CACHE, .base_prio = MEM_PRIO_DEFAULT
-        };
-        if (mem_bind_client(&pp_h_ip, &d) > (u32)MEM_ST_DEGRADED) ip_alloc_failed = 1;
-        return;
+    if (!pp_ip_buf) {
+        pp_ip_buf = (*(void *(__attribute__((stdcall)) **)(u32))0x1D66A0u)(PP_IP_MAX_BYTES);
+        if (!pp_ip_buf) { ip_alloc_failed = 1; return; }
+        pp_ip_rebind(pp_ip_buf, PP_IP_MAX_BYTES);
     }
-    (void)mem_need(&pp_h_ip, ip_tick_nodes > ip_st.nodes ? ip_tick_nodes : ip_st.nodes);
 }
 
 #pragma GCC pop_options

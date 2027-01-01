@@ -20,11 +20,7 @@
 #define UI_LIST_COUNT   15u             /* (the asm no longer mirrors the list, page and row counts: only C reads them since #413) */
 #define UI_PAGE_COUNT   8u              /* PAGE_COUNT */
 #define UI_PAGE_MAXR    7u              /* PAGE_MAXR */
-#if defined(TELEM) || defined(PLAYTEST)
-#define UI_OPT_COUNT    27u             /* total rows in mod_options (+1 PLAYTEST|TELEM 64MB SIM row; first 25 = MOD_OPT_COUNT ini-persisted) */
-#else
 #define UI_OPT_COUNT    26u             /* total rows in mod_options (first 25 = MOD_OPT_COUNT in 20_menu.asm are ini-persisted) */
-#endif
 /* GCC pads every array of 32 B or more to 32 B on x86 unless an alignment is stated: the strings and tables ask for what the asm had
  * (every string carries UI_A2 - without it each >= 32 B help string is 32-aligned and the padding is cave bytes) */
 #define UI_A2           __attribute__((aligned(2)))
@@ -361,10 +357,6 @@ u8 set_temp_cpu = 2;                    /* 50 + idx*5 C (default 2 = 60C) */
 u8 set_temp_board = 2;                  /* 45 + idx*5 C (default 2 = 55C) */
 u8 set_temp_hdd = 2;                    /* 40 + idx*5 C (default 2 = 50C) */
 static u8 sv_ui_dummy;                  /* SAVE IMPORT rows never persist to halo_hd.ini (live state lives in g_ui_scratch) */
-#if defined(TELEM) || defined(PLAYTEST)
-u8 set_sim64;                           /* #1367: 64MB SIM (0=OFF, 1=ON; PLAYTEST|TELEM only, 0 release bytes) */
-static const char s_lbl_sim64[] UI_A2 = "64MB SIM";
-#endif
 
 /* ---------------------------------------------------------------------------
  * Help tables: one string per VALUE of the option's list (same order). The bottom help line shows help[value] for the focused row
@@ -384,9 +376,6 @@ static const u16 help_stats[] UI_A2    = { H_ST0, H_ST1, H_ST2 };
 static const u16 help_shot[] UI_A2     = { H_SK0, H_SK1, H_SK2, H_SK3 };
 static const u16 help_vsync[] UI_A2    = { H_VS1, H_VS3, H_VS2 };
 static const u16 help_fps[] UI_A2      = { H_FP0, H_FP1 };
-#if defined(TELEM) || defined(PLAYTEST)
-static const u16 help_sim64[] UI_A2    = { H_LK4, H_LK4 };
-#endif
 static const u16 help_disk[] UI_A2     = { H_DK0, H_DK1, H_DK1, H_DK1, H_DK1, H_DK0, H_DK0, H_DKU, H_DKL, H_DKT };   /* 7 values, then the states UNAVAIL, LOCK, FELL (UD_HELP_N) */
 static const u16 help_svdrv[] UI_A2    = { H_SV_INIT, H_SV_INIT };
 static const u16 help_fan[] UI_A2      = { H_FN0, H_FN1, H_FN1, H_FN1, H_FN1, H_FN1, H_FN1, H_FN1, H_FN1 };
@@ -430,9 +419,6 @@ const struct ui_opt mod_options[UI_OPT_COUNT] UI_A4 = {
     UI_OPT(s_lbl_temp_board,13, set_temp_board, help_tboard,   "temp_board"),
     UI_OPT(s_lbl_temp_hdd,  14, set_temp_hdd,   help_thdd,     "temp_hdd"),
     UI_OPT(s_lbl_svdrv,     10, sv_ui_dummy,    help_svdrv,    0),               /* #772 S4: SAVE IMPORT drive spinner (key 0: never persisted in halo_hd.ini) */
-#if defined(TELEM) || defined(PLAYTEST)
-    UI_OPT(s_lbl_sim64,      1, set_sim64,      help_sim64,    0),               /* #1367: 64MB SIM session toggle (key 0: 0 release bytes) */
-#endif
     /* Triple buffering and interpolation are always on. AA follows the mode, FULL STATS supplies
      * performance counters, and VSYNC SOFT controls top-band tearing. */
 };
@@ -455,9 +441,6 @@ enum {
     O_RES_MENU, O_RES_SP, O_RES_MP, O_MSAA_MENU, O_MSAA_SP, O_MSAA_MP, O_STATS, O_SHOT, O_VSYNC_MENU, O_VSYNC_SP, O_VSYNC_MP,
     O_FPS_MENU, O_FPS_SP, O_FPS_MP, O_ANISO, O_ANISO_MENU, O_ANISO_SP, O_ANISO_MP, O_TFILT,
     O_DISK, O_DISK_TRY, O_FAN_FLOOR, O_TEMP_CPU, O_TEMP_BOARD, O_TEMP_HDD, O_SVIMP_DRV
-#if defined(TELEM) || defined(PLAYTEST)
-    , O_SIM64
-#endif
 };
 _Static_assert(O_TEMP_HDD + 1u == 25u && O_SVIMP_DRV == 25u, "first 25 rows = MOD_OPT_COUNT (20_menu.asm ini-persisted)");
 /* the root page: six rows that open the sub pages (links only: ui_menu.c asserts it, the live-apply of a root row is gone) */
@@ -471,11 +454,7 @@ const struct ui_page mod_pages[UI_PAGE_COUNT] UI_A4 = {
     { s_pg_res, H_LK1, 3, { O_RES_MENU, O_RES_SP, O_RES_MP, 0, 0, 0, 0 } },
     { s_pg_aa, H_LK2, 6, { O_MSAA_MENU, O_MSAA_SP, O_MSAA_MP, O_ANISO_MENU, O_ANISO_SP, O_ANISO_MP, 0 } },
     { s_pg_fps, H_LK3, 6, { O_FPS_MENU, O_FPS_SP, O_FPS_MP, O_VSYNC_MENU, O_VSYNC_SP, O_VSYNC_MP, 0 } },
-#if defined(TELEM) || defined(PLAYTEST)
-    { s_pg_adv, H_LK4, 4, { O_STATS, O_SHOT, O_DISK, O_SIM64, 0, 0, 0 } },
-#else
     { s_pg_adv, H_LK4, 3, { O_STATS, O_SHOT, O_DISK, 0, 0, 0, 0 } },
-#endif
     { s_pg_svimp, H_LK6, 3, { O_SVIMP_DRV, UI_LINK(6), UI_ACT(A_SV_RESTART), 0, 0, 0, 0 } },
     { s_pg_svcnf, H_LK7, 2, { UI_ACT(A_SV_CONFIRM), UI_ACT(A_SV_CANCEL), 0, 0, 0, 0, 0 } },
     { s_pg_cool, H_LK8, 4, { O_FAN_FLOOR, O_TEMP_CPU, O_TEMP_BOARD, O_TEMP_HDD, 0, 0, 0 } },

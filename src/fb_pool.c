@@ -25,9 +25,17 @@
 #define MEM_KALLOC (*(u32 (GC_STD **)(u32, u32, u32, u32, u32))0x1D6728)
 #define MEM_KFREE  (*(void (GC_STD **)(u32))0x1D66DC)
 
-void mem_trim_all_idle(void);           /* memory.c: return idle arena chunks before resizing fb_pool */
-extern u32 g_ram_mb, g_ram64;           /* memory.c: detected via MmQueryStatistics (#1367) */
-void mem_ram_detect(void);
+u32 g_ram_mb = 128u, g_ram64 = 0u;
+static void fb_ram_detect(void)
+{
+    u32 mm[9], i;
+    for (i = 0; i < 9u; i++) mm[i] = 0u;
+    mm[0] = 36u;
+    if (((s32 (GC_STD *)(u32 *))kx_export(181u))(mm) >= 0 && mm[1]) {
+        g_ram_mb = mm[1] >> 8;
+        g_ram64  = (u32)(mm[1] <= 16384u);
+    }
+}
 #if defined(TELEM) || defined(PLAYTEST)
 void h7_wd_oom_check_ptr(u32 ptr, u16 client_id, u32 req_bytes);
 #endif
@@ -75,7 +83,7 @@ static void kern_probe_game_memory(void)
 void fb_pool_init(void)
 {
     u32 size, lo, base;
-    mem_ram_detect();
+    fb_ram_detect();
     /* #1367: 64 MB console skips 42.5 MiB reservation so Halo's 51.3 MiB init fits; fb_pool_alloc uses kernel directly */
     size = FB_POOL_HUGE & (0u - (u32)!g_ram64);
     lo = (0u - (u32)(g_oxos != 0u && !g_ram64)) & FB_POOL_UPPER;
@@ -104,7 +112,6 @@ void fb_pool_resize(u32 phys_h, u32 ms)
         MEM_KFREE(g_fbpool_base);
         g_fbpool_base = g_fbpool_bump = g_fbpool_end = g_fbpool_last = 0u;
     }
-    mem_trim_all_idle();
     base = MEM_KALLOC(want, lo, FB_POOL_HIGH, FB_POOL_ALIGN, FB_POOL_PROT);
     g_fbpool_base = g_fbpool_bump = base;
     g_fbpool_end = base + (want & (0u - (u32)(base != 0u)));

@@ -34,7 +34,6 @@ const gotestMaxSec = 120.0
 var hostSrc = []string{
 	"src/diskmode.h", "src/pf_cal.h", "src/sv_path.h", "src/sv_scan.h", "src/sv_scan.c",
 	"src/sv_imp.h", "src/sv_ui.h", "src/fsx.c",
-	"src/mem_contract.h", "src/memory.h", "src/memory.c", "src/occ_*.c",
 }
 
 func hostSrcMatch(p string) bool {

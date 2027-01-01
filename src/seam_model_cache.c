@@ -81,7 +81,7 @@ SE_NI void sem_wend(u32 ok)
         if (ok && p->wq == 1u) { p->disk = p->ndisk; if (!p->state) p->state = 4; }
         p->wq = 0;
     }
-    sem_wfr = occ_frame_no; memset(&sem_w, 0, sizeof sem_w);
+    sem_wfr = h7_frame_no; memset(&sem_w, 0, sizeof sem_w);
 }
 SE_NI u32 sem_hash(const struct sem_rec *r, u32 *out)
 {
@@ -262,7 +262,7 @@ SE_NI u32 sem_arun(struct sem_ar *s)
         if (s->sum != p->dsum || !sem_verify(p)) break;
         if (p->kind) sems_mask(p);
         p->state = 1; s->st = 0; s->p = 0; seam_rst[SR_SHIT]++; seam_rst[SR_SBYTES] += n;
-        SEM_TMAX(SR_ALATF, occ_frame_no - s->fr); SEM_TMAX(SR_ALATUS, (se_tsc() - s->t0) / pf_k());
+        SEM_TMAX(SR_ALATF, h7_frame_no - s->fr); SEM_TMAX(SR_ALATUS, (se_tsc() - s->t0) / pf_k());
         return 1;
     }
     s->st = 0; s->p = 0; sem_pfree(p); p->state = 0; p->had = 4; sem_dirty = 1; seam_rst[SR_SFAIL]++;
@@ -299,9 +299,9 @@ SE_NI u32 sem_stream(struct sem_part *p)
     rh = sem_ropen(0);
     if (rh && !sem_ah) { sem_name(leaf); j = fz_dirp(leaf); fx_open(fx_pb, j, &sem_ah, 0x80100000u, 1, 0x48, 0x80); }   /* no FILE_SYNCHRONOUS_IO_*, FILE_NO_INTERMEDIATE_BUFFERING */
     if (!rh || !sem_ah || !sem_aalloc()) { sem_pfree(p); p->state = 0; p->had = 4; sem_dirty = 1; seam_rst[SR_SFAIL]++; return 0; }
-    if (!sem_talloc(&p->tab, sem_pb(p))) { p->rfr = occ_frame_no + (sem_evlim ? 1u : SEM_RETRY); sem_evlim = 0; sem_aus(t0); return 0; }   /* (the pool: PFULL counted; later - next frame after the eviction cap; charged) */
+    if (!sem_talloc(&p->tab, sem_pb(p))) { p->rfr = h7_frame_no + (sem_evlim ? 1u : SEM_RETRY); sem_evlim = 0; sem_aus(t0); return 0; }   /* (the pool: PFULL counted; later - next frame after the eviction cap; charged) */
     s = &sem_aq[k]; s->p = p; s->st = 2; s->off = 0; s->sum = 0; p->state = 5;
-    SEM_T(s->fr = occ_frame_no; s->t0 = t0);
+    SEM_T(s->fr = h7_frame_no; s->t0 = t0);
     k = sem_arun(s); sem_aus(t0);
     return k;
 }
@@ -313,8 +313,8 @@ SE_NI void sem_wstep(void)
 #endif
     if (fz_busy() || fx_corrupt || sem_diskoff || se_w.h) return;
     if (sem_w.on && (sem_w.epoch != sem_epoch || sem_w.bad)) { sem_wend(0); return; }
-    if (!sem_w.on && (!sem_loaded || !sem_dirty || (SE_FLAGS & 2u) || occ_frame_no - sem_wfr < (sem_wurg ? SEM_WURG : SEM_WGAP))) return;
-    quiet = sem_paused() || occ_frame_no - sem_gfr < SEM_GRACE;          /* a frame in which a stutter does not matter */
+    if (!sem_w.on && (!sem_loaded || !sem_dirty || (SE_FLAGS & 2u) || h7_frame_no - sem_wfr < (sem_wurg ? SEM_WURG : SEM_WGAP))) return;
+    quiet = sem_paused() || h7_frame_no - sem_gfr < SEM_GRACE;          /* a frame in which a stutter does not matter */
     DEV_SCOPE_IF(!quiet && SEM_WPLAY);       /* optional dev-only writer-in-game experiment */
     if (sem_abusy() || !(quiet || SEM_WPLAY)) { SEM_T(seam_rst[SR_WWAIT]++); return; }
     t0 = se_tsc();

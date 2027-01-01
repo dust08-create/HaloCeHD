@@ -2,33 +2,20 @@
 # `module = ["symbol", ...]`. A call from another module into a symbol not listed here is a finding of the `own`
 # own check (tests/integ_own_baseline.txt grandfathers the current ones). All empty until the owner decides question 3 on #56.
 shadows = [
-  "shb_t_setup", # asm label of thunks_shadows.asm, jumped to from 45_occ_glue.asm
-]
-culler = ["occ_sky_tiles", "occ_clear_tiles", "occ_sky_get", "occ_on_tick",
-  "occ_arena_end_frame", # called from present_pacing.c:pp_frame_end_c before mem_frame_tick() reclaims MEM_LIFE_FRAME arena
-  "cv_enter", # CV_SCOPE macro (occ.c): the cost-split scope of seam.c opens in dev/cv0.c
-  "cv_leave_i", # CV_SCOPE macro: the cleanup attribute of the scope calls it (a static inline of occ.c, reached through the macro)
-  "hyb_e", # HYB_E asm macro (40_gpu_timing.asm) calls OCC_hyb_e from the gpu asm
-  "hyb_present", # 31_present_pacing.asm D-STALL bind + pre-Present N+1 slot
+  "shb_t_setup",
 ]
 geaa = []
 gpu = ["sync_screen_alias", "loading_tick", "loading_present", "gpu_vs_keep", "gpu_vs_fix"]
-memory = ["kern_boot", # asm label call from 10_core_hooks.asm kernel_init (#770: kernel detect + the 64 MB limit patch, was patch_mem_limit_signature)
-  "kern_stop", # the readable boot stop (fb_pool.c; src/sv.c #778: the saves folder cannot be made); also reads g_oxos, which the caller sets with kx_has first
-  "smc_reset_polled", # the polled SMC reset (kern.c, was asm; #802): the ui module's EXIT GAME and the dev telemetry's PC command 5 (`xbx reboot`) call it
-  "dv_pool_alloc", "dv_pool_free", "dv_contig_alloc", "dv_contig_free",
-  "dv_avail_sample", # called by dev/telem.c and dev/xl/xl.c, both included into occ.c (unity build)
-  "mem_acquire", "mem_resize", "mem_release", "mem_arena_sweep", "mem_frame_tick",
-  "mem_stat_current", "mem_pressure_active", "mem_arena_free_bytes", "mem_arena_free_min_bytes",
-  "mem_set_priority", "mem_get_priority", "mem_temp_bump", "mem_is_disk_backed", "mem_pending_shrink", "mem_ack_shrink", "mem_safe_tick",
-  "mem_report_alloc", "mem_report_free", "mem_report_used_count",
-]
 frame = ["fc_players", "fc_window", "fc_pred_extrap_rows"]
 dev = [
   "put_hex8_a", # asm label of 60_debug_tools.asm, called from playtest/64_playtest.asm
-  "t0d_ev", # T0D_EV macro (t0d.c included into occ.c): a static, reached only through the macro in culler code
-  "t0d_msp_begin", # called from 45_occ_glue.asm (the culler asm) around the mirror pass
-  "t0d_msp_end", # called from 45_occ_glue.asm (the culler asm) around the mirror pass
+  "dv_pool_alloc", "dv_pool_free", "dv_contig_alloc", "dv_contig_free",
+  "dv_avail_sample", # called by dev/telem.c and dev/xl/xl.c, both included into occ.c (unity build)
+]
+boot = [
+  "kern_boot", # asm label call from 10_core_hooks.asm kernel_init (#770)
+  "kern_stop", # readable boot stop (fb_pool.c; src/sv.c #778)
+  "smc_reset_polled", # polled SMC reset (kern.c, #802)
 ]
 playtest = [
   "pt_boot", # asm label of playtest/64_playtest.asm, called from 10_core_hooks.asm
@@ -42,7 +29,7 @@ filesystem = ["ud_boot", # called by kern_boot (kern.c): the saved DISK SPEED at
   "svi_tick", # src/sv_imp.c (#867), the staged save import, called right after svs_tick
   "ss_shot_write_bmp", # src/shotfs.c (#50): 512 B aligned BMP + zero-WC non-cached FATX DMA writer, called by 60_debug_tools.asm
 ]
-fx = ["flr_update_entry", "flr_issue_entry", "flr_test_entry", "flr_update", "flr_batch_begin", "flr_batch_end", "flr_test_c", "flr_async_on", "flr_hiz_on"]
+fx = []
 hal = ["proj_view"]
 stock = []
 build = ["kx_export", "kx_has","sse_sqrt", "sse_rsqrt", "occ_node_r", "dev_lock", "dev_unlock"]

@@ -14,7 +14,6 @@
 #include <diagnostics/diagnostics.h>
 #endif
 #include <runtime/runtime.h>
-#include <oxos_mm_v2.h>
 
 namespace xk::memory {
 
@@ -101,8 +100,6 @@ XBAPI PVOID NTAPI ExAllocatePoolWithTag(SIZE_T NumberOfBytes, ULONG Tag) {
         KIRQL old = KeRaiseIrqlToDpcLevel();
         PoolAllocateCalls++;
         PVOID p = AllocatePoolPages(NumberOfBytes);
-        if (!p && oxos_mm_v2_ops()->reclaim_sync((uint32_t)NumberOfBytes, OXOS_MM_PRIO_DYNRES))
-            p = AllocatePoolPages(NumberOfBytes);
         if (p)
             PoolLargePages = PoolLargePages + ((NumberOfBytes + PAGE_SIZE - 1) >> PAGE_SHIFT);
 #if H720_PROBE1 && H720_WATCHDOG
@@ -135,8 +132,6 @@ XBAPI PVOID NTAPI ExAllocatePoolWithTag(SIZE_T NumberOfBytes, ULONG Tag) {
     while (IsListEmpty(head)) {
         if (++head == &PoolListHeads[POOL_UNITS_PER_PAGE]) {
             auto page = (POOL_HEADER *)AllocatePoolPages(PAGE_SIZE);
-            if (!page && oxos_mm_v2_ops()->reclaim_sync(PAGE_SIZE, OXOS_MM_PRIO_DYNRES))
-                page = (POOL_HEADER *)AllocatePoolPages(PAGE_SIZE);
             if (!page) {
 #if H720_PROBE1 && H720_WATCHDOG
                 diagnostics::WdNoteOom((ULONG)__builtin_return_address(0), NumberOfBytes);

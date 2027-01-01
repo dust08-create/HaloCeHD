@@ -195,8 +195,7 @@ gpu_idle:
 dbg_present_tick:
     pushad
     call    pf_tick                       ; per-frame profiler / window close / manual AF sync
-    call    occ_pub                       ;
-    call    ab_hotkey                     ; OCCLUSION apply + BACK combos (no BACK+UP)
+    call    ab_hotkey                     ; BACK combos
     DEV_BEGIN dev_present
 %ifdef PLAYTEST
     call    pt_tick                       ; bug snapshot in progress (core.bin copy)
@@ -682,58 +681,7 @@ g_shot_last:    dd 0                      ; the number of the shot just written 
 ; header (occ.c struct odump), the 256x144 u16 occlusion buffer, the box-test records of the
 ; last window. Rendered offline (tools/occ_view.py): buffer + green hidden / red visible boxes.
 occ_dump_write:
-    pushad
-    cmp     dword [OCC_occ_rec_on], 0
-    je      .x
-    cmp     dword [OCC_occ_zb], 0
-    je      .x
-    call    occ_xsave
-    call    OCC_occ_dump_prep
-    call    occ_xrest
-    mov     eax, [g_shot_last]
-    mov     edi, s_occname_num
-    call    put_dec4_a
-    mov     esi, s_occpath
-    mov     eax, 0x40110000               ; write + DELETE (a failed dump deletes itself)
-    mov     ecx, FILE_CREATE
-    mov     edx, OPT_FILE
-    mov     ebx, 0x80
-    call    f_open
-    test    eax, eax
-    jz      .x
-    mov     ebx, eax
-    mov     dword [g_fw_err], 0
-    mov     esi, OCC_occ_dumphdr
-    mov     ecx, 200
-    call    f_write
-    mov     esi, [OCC_occ_zb]
-    mov     ecx, OCC_ZB_BYTES
-    call    f_write
-    mov     ecx, [OCC_occ_rec_n]
-    imul    ecx, ecx, 24
-    jecxz   .c
-    mov     esi, [OCC_occ_rec]
-    test    esi, esi
-    jz      .c
-    call    f_write
-.c: cmp     dword [g_fw_err], 0           ; a failed write: no partial dump stays
-    je      .good
-    push    ebx
-    call    OCC_ss_unlink                 ; delete on close
-    add     esp, 4
-    mov     eax, ebx
-    call    f_close
-    jmp     .x
-.good:
-    call    f_close                       ; EAX is still the handle
-    push    1
-    call    OCC_ss_occ_note               ; counted in the folder's entries
-    add     esp, 4
-.x: popad
     ret
-s_occpath:     db '\??\D:\screenshots\occ'
-s_occname_num: db '0000'
-s_occname_ext: db '.bin', 0
 ALIGN 4
 
 ;  shot_gpu_copy: [g_shot_surf] (front buffer) -> new linear surface -> g_shot_tva

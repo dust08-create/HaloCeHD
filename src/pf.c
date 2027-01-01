@@ -140,7 +140,7 @@ static inline u32 pf_cal_irq_off(void)       /* the flags as they were, interrup
     __asm__ volatile("pushfl; popl %0; cli" : "=r"(f) :: "memory");
     return f;
 }
-static inline void pf_cal_irq_on(u32 f)      /* interrupts back as they were (never on if they were off) */
+static inline void pf_cal_irq_on(u32 f)      /* cli-bounded: interrupts back as they were (never on if they were off) */
 {
     if (f & 0x200u) __asm__ volatile("sti" ::: "memory");
 }
@@ -503,7 +503,6 @@ PF_CO static void pf_overhead(u32 k)
 }
 #endif
 static const oxos_kern_prof_t k_pf_kp_zero;
-static const oxos_mm_v2_api_t k_pf_mm_zero;
 const oxos_kern_prof_t *pf_kp_ptr = &k_pf_kp_zero;
 static oxos_kern_prof_t pf_kp_prev;
 pf_kern_delta_t pf_kp_delta;
@@ -752,13 +751,6 @@ __attribute__((target("no-sse,no-mmx"), noinline, optimize("Os"))) void pf_stats
     if (!set_pstats) {
         xs_cull = 0u;
         xs_upsc = 0u;
-        occ_rec_on = 0u;
-#if defined(TELEM) || defined(PLAYTEST)
-        {
-            void *p = __atomic_exchange_n(&occ_rec, (struct orec *)0, __ATOMIC_RELAXED);
-            if (p) dv_pool_free(p, OREC_N * (u32)sizeof(struct orec));
-        }
-#endif
     }
     g_gmark = 1u;
     g_gm_cheap = g_gm_cheap_set;
@@ -794,21 +786,6 @@ u32 pf_frame_t0;
 u8 pf_life_head, pf_stall_head;
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")
-
-/* #1411: Bind Ring-0 OXOS kern_prof pointer once at boot (100% branchless, NULL-safe
- * and backwards-compatible with older Ordinal 453 kernels lacking the kern_prof tail). */
-PF_CO void pf_kern_boot_attach(const oxos_mm_v2_api_t *api)
-{
-    uintptr_t ap = (uintptr_t)api;
-    const oxos_mm_v2_api_t *sa = (const oxos_mm_v2_api_t *)pf_k_sel_ptr(ap, (uintptr_t)&k_pf_mm_zero, ap != 0u);
-    u32 has_tail = (u32)(ap != 0u)
-                 & (u32)(sa->abi_ver >= 2u)
-                 & (u32)(sa->struct_size >= (u32)(offsetof(oxos_mm_v2_api_t, kern_prof) + sizeof(sa->kern_prof)));
-    const oxos_mm_v2_api_t *ta = (const oxos_mm_v2_api_t *)pf_k_sel_ptr(ap, (uintptr_t)&k_pf_mm_zero, (uintptr_t)has_tail);
-    const oxos_kern_prof_t *kp = ta->kern_prof;
-    pf_kp_ptr = (const oxos_kern_prof_t *)pf_k_sel_ptr((uintptr_t)kp, (uintptr_t)&k_pf_kp_zero, (uintptr_t)(kp != 0));
-    pf_kp_prev = *pf_kp_ptr;
-}
 
 /* #1411: Per-frame Ring-0 counter delta consumer (100% branchless, 0 __udivdi3, 0 SSE2). */
 PF_CO void pf_kern_frame_delta(const oxos_kern_prof_t *kp, oxos_kern_prof_t *prev,
