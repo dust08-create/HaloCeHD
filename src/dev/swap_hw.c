@@ -190,10 +190,15 @@ static void hw_nv_irq_off(void)
 static void hw_usb_stop(u32 va)           /* OHCI: no interrupts, controller reset (HCR), then the reset state (no list, no frame DMA) */
 {
     volatile u32 *r = (volatile u32 *)va;
-    u32 n;
+    u32 t0 = pm_now();
     r[0x14 / 4] = 0xC0000000u;            /* HcInterruptDisable: master and everything */
     r[0x08 / 4] = 1u;                     /* HcCommandStatus.HCR */
-    for (n = 0; n < 1000u && (r[0x08 / 4] & 1u); n++) pm_wait_ticks(4u);
+    while (r[0x08 / 4] & 1u) {            /* cli-bounded: 250 ms PM-timer deadline -> 0xCF9 cold reset */
+        if (((pm_now() - t0) & 0xFFFFFFu) >= 250u * 3375u) {
+            kio_out8(0xCF9u, 0x0Eu); for (;;) __asm__ volatile("hlt");
+        }
+        pm_wait_ticks(4u);
+    }
     r[0x04 / 4] = 0;                      /* HcControl: USBRESET, lists off */
 }
 static void hw_nic_stop(u32 va)           /* the MAC: interrupt mask off, transmitter and receiver off */

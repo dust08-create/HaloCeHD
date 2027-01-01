@@ -117,7 +117,12 @@ extern "C" void KiFaultTaskReport(ULONG Kind) {
         r.Cs = (USHORT)KiTss.Cs; r.Ss = (USHORT)KiTss.Ss; r.Ds = (USHORT)KiTss.Ds;
         r.Es = (USHORT)KiTss.Es; r.Fs = (USHORT)KiTss.Fs; r.Gs = (USHORT)KiTss.Gs;
         r.Vector = Kind;
-        diagnostics::WdHandoffRegs(Kind == 8 ? WD_CAUSE_DF : WD_CAUSE_EXC, Kind, &r, read_cr2(), 0);
+        ULONG cause = (Kind == 8) ? WD_CAUSE_DF
+                    : ((KiTss.EFlags & 0x200u) == 0u ? WD_CAUSE_HANG : WD_CAUSE_EXC);
+        diagnostics::WdHandoffRegs(cause, Kind, &r, read_cr2(), 0);
+        if (Kind == 2 && (KiTss.EFlags & 0x200u) == 0u) {
+            outb(0xCF9, 0x0E); // cli-immune MCPX cold reset fallback (zero SMBus/SMC dependency)
+        }
     }
 #endif
 }
