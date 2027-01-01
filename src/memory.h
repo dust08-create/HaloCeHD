@@ -61,6 +61,7 @@ const mem_stats_t *mem_stat_current(void);
 const mem_stats_t *gpu_arena_stat_current(void);
 uint32_t           mem_pressure_active(void);
 uint32_t           mem_arena_free_bytes(void);
+uint32_t           mem_avail_kb(void);
 uint32_t           mem_arena_free_min_bytes(void);
 
 /* Closed-loop elastic registry, ensure/HWM, and OOM/leak diagnostics (#1243). */

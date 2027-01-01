@@ -126,7 +126,7 @@ static u32              mem_rep_bm[MEM_REP_WORDS] __attribute__((aligned(4)));
 static mem_stats_t      mem_st_own __attribute__((aligned(4)));
 static mem_stats_t      mem_st_comb __attribute__((aligned(4)));
 static u32              mem_next_id = 1u, mem_frame_seq;
-static u32              mem_free_now, mem_free_win_min;
+static u32              mem_free_now, mem_free_win_min, mem_krnl_avail_kb;
 static u32              mem_ga_ref_prev, mem_ga_deg_prev;
 uint32_t                mem_frame_leaks; /* #1206 Slice 5: frame-arena handles swept by safety net (0 = clean requester releases) */
 u32                     g_ram_mb = 128u, g_ram64 = 0u; /* #1367: physical RAM detection via MmQueryStatistics */
@@ -737,8 +737,21 @@ uint32_t mem_acquire(const mem_contract_t *c, mem_handle_t *out)
     for (i = 0; i < MEM_MAX_SLOTS && mem_sl[i].id; i++) {}
     if (i >= MEM_MAX_SLOTS) return mem_fail(out, (u8)MEM_ST_REFUSED);
 #ifdef MEM_SIM64_EN
-    if (set_sim64 && !g_ram64)
+    if (set_sim64 && !g_ram64) {
         sim64_rel_before = mem_sim64_prepare_alloc(want, OXOS_MM_SCORE_UNLIM, 0u, c->req.lifetime);
+        if (c->profile != (u8)MEM_PROFILE_FIXED && c->req.lifetime != (u8)MEM_LIFE_FRAME) {
+            u32 cap_kb = MEM_SIM64_CAP_KB;
+            u32 want_kb = (want + 1023u) >> 10;
+            if (sim64_rel_before + want_kb > cap_kb) {
+                if (c->req.oom_policy == (u8)MEM_OOM_REFUSE)
+                    return mem_fail(out, (u8)MEM_ST_REFUSED);
+                {
+                    u32 avail_b = sim64_rel_before < cap_kb ? ((cap_kb - sim64_rel_before) << 10) : 0u;
+                    want = mem_clamp_step(avail_b, c->req.min_bytes, want, c->step_bytes, c->profile, al);
+                }
+            }
+        }
+    }
 #endif
     if (c->profile == (u8)MEM_PROFILE_ARENA) {
         va = mem_frame_bump(want, al, &chunk);
@@ -1067,8 +1080,11 @@ static uint32_t mem_resize(mem_handle_t *h, uint32_t new_target_bytes)
         u8 zone = mem_ch[sl->chunk].zone;
         u32 nva, my_sc = mem_slot_keep_score((u32)(sl - mem_sl));
 #ifdef MEM_SIM64_EN
-        if (set_sim64 && !g_ram64)
+        if (set_sim64 && !g_ram64) {
             sim64_rel_before = mem_sim64_prepare_alloc(want, my_sc, sl->id, sl->rsv0);
+            if (sl->size >= sl->min_b && sim64_rel_before + ((want + 1023u) >> 10) > MEM_SIM64_CAP_KB)
+                return (uint32_t)MEM_ST_BLOCKED;
+        }
 #endif
         nva = mem_span_alloc_or_refill(zone, want, MEM_DEF_ALIGN, 0u, 0u, &allow_refill, &nc);
         if (!nva) {
@@ -1104,8 +1120,11 @@ static uint32_t mem_resize(mem_handle_t *h, uint32_t new_target_bytes)
         u32 add = want - sl->size, end = sl->base + sl->size;
         u32 my_sc = mem_slot_keep_score((u32)(sl - mem_sl));
 #ifdef MEM_SIM64_EN
-        if (set_sim64 && !g_ram64)
+        if (set_sim64 && !g_ram64) {
             sim64_rel_before = mem_sim64_prepare_alloc(add, my_sc, sl->id, (u8)MEM_LIFE_MAP);
+            if (sl->size >= sl->min_b && sim64_rel_before + ((add + 1023u) >> 10) > MEM_SIM64_CAP_KB)
+                return (uint32_t)MEM_ST_BLOCKED;
+        }
 #endif
         nb = mem_span_find(sl->chunk, end, 0u);
         if (nb && nb->size >= add && end + add <= mem_chunk_limit(sl->chunk)) {
@@ -1599,6 +1618,7 @@ void mem_frame_tick(void)
          * once all elastic slots are at floor / pending (reset immediately on any new alloc/grow/toggle). */
         if ((mem_frame_seq & 31u) == 0u && mem_krnl_query(&tot_pg, &avail_pg)) {
             u32 cache_pg = avail_pg + (mem_arena_free_bytes() >> 12);
+            mem_krnl_avail_kb = avail_pg << 2;
 #ifdef MEM_SIM64_EN
             u32 rel_kb = mem_sim64_sample(tot_pg, avail_pg);
             if (set_sim64 && !g_ram64) {
@@ -1668,6 +1688,17 @@ uint32_t mem_pressure_active(void)
 uint32_t mem_arena_free_bytes(void)
 {
     return __atomic_load_n(&mem_free_now, __ATOMIC_RELAXED);
+}
+
+uint32_t mem_avail_kb(void)
+{
+#ifdef MEM_SIM64_EN
+    if (set_sim64 && !g_ram64) {
+        u32 cap = MEM_SIM64_CAP_KB;
+        return cap > g_sim64_est_rel_kb ? (cap - g_sim64_est_rel_kb) : 0u;
+    }
+#endif
+    return mem_krnl_avail_kb + (mem_arena_free_bytes() >> 10);
 }
 
 #if defined(TELEM) || defined(PLAYTEST) || defined(H7_MEMORY_HOSTTEST)

@@ -2338,7 +2338,8 @@ SE_NI float se_nsq(const float *r) { return se_dot3(r, r); }   /* (out of line: 
 /* occ_restore_win (occ_collect's first call at the window hook occ_fhook, every rendered window, BEFORE the culler's own gates: a BSP-less shot
  * (0x2D2B80 = 0, #305) never reaches occ_frame): window 0 outside the mirror pass: Halo's window-begin rows (mirror). Not for a mirrored camera (the culler's
  * occ_active.pre skipped those windows, so did SEAM). */
-static u8 se_mm_paused;     /* #1380: 1 = emergency-out active (GEAA shed to 0 B floor under RAM pressure/thrash) */
+static u8  se_mm_paused;    /* #1380: dwell frames while GEAA shed to 0 B floor under RAM pressure */
+static u32 se_mm_resume_kb; /* live working-set KiB before pressure shed (prevents thrash until headroom fits) */
 
 /* #1380 Wave B2: complete GPU-idle teardown across map loads (mem_map_end) and live GEAA OFF -> 0 B resident. */
 void seam_mm_map_end(void)
@@ -2363,7 +2364,15 @@ void seam_mm_map_end(void)
 /* Called every Present from mem_frame_tick() (integer-only; runs even when 40_gpu_timing skips seam_frame_begin). */
 __attribute__((target("no-sse,no-mmx"), noinline, optimize("Os"))) void seam_mm_idle_tick(void)
 {
-    if (!g_seam_on && (seam_mm_bytes[0] | seam_mm_bytes[1])) seam_mm_map_end();
+    if (!g_seam_on && (seam_mm_bytes[0] | seam_mm_bytes[1])) { seam_mm_map_end(); se_mm_resume_kb = 0u; }
+}
+
+static void se_mm_pause_shed(void)
+{
+    u32 live_kb = (seam_mm_bytes[0] + seam_mm_bytes[1] + 1023u) >> 10;
+    if (live_kb > se_mm_resume_kb) se_mm_resume_kb = live_kb;
+    seam_mm_map_end();
+    se_mm_paused = 30u;
 }
 
 void seam_frame_begin(void)
@@ -2371,22 +2380,23 @@ void seam_frame_begin(void)
     u32 pr;
     if (!g_seam_on) return;
     if (se_mm_paused) {
-        if (mem_pressure_active()) return;
-        se_mm_paused = 0u;
+        if (mem_pressure_active() || (se_mm_resume_kb && mem_avail_kb() < se_mm_resume_kb)) {
+            se_mm_paused = 30u;
+            return;
+        }
+        if (--se_mm_paused) return;
     }
     pr = se_mm_poll_extents();
     if (pr & 2u) {
         if (sem_tblk > 0u) sem_trim();
         /* Zero client veto: if any extent still cannot shrink in-place, release all GEAA extents to 0 B floor and pause. */
-        seam_mm_map_end();
-        se_mm_paused = 1u;
+        se_mm_pause_shed();
         return;
     }
     if (pr & 1u) {
         if (sem_tblk > sem_pcap()) sem_trim();
         if (mem_pressure_active() || (pf_us[PQ_SEAM] && pf_us[PQ_FRAME_CPU] && (pf_us[PQ_SEAM] << 1) > pf_us[PQ_FRAME_CPU])) {
-            seam_mm_map_end();
-            se_mm_paused = 1u;
+            se_mm_pause_shed();
             return;
         }
     } else {
@@ -2527,7 +2537,7 @@ void seam_post(u32 W, u32 H, u32 gcal, u32 vis)
         u32 ok = SE_PRE && !se_noread && se_cload(s, key);
         if (!ok && SE_PRE && se_bulk(s, key)) { ok = 1; se_dirty = 1; }
         se_noread = 0;
-        if (!ok && !se_create(s, key)) { seam_part = 1; se_inc(&seam_st[SM_SKNOMEM]); return; }
+        if (!ok && !se_create(s, key)) { seam_part = 1; se_inc(&seam_st[SM_SKNOMEM]); se_mm_pause_shed(); return; }
         seam_part = (u8)!s->cpl;
         se_lneed = 1;
     }
@@ -2622,6 +2632,7 @@ rigid_only:
 #endif
     if ((SE_SRC & 1u) && s->st) s->drawn = 1;
     se_fdrawn = 1;
+    se_mm_resume_kb = 0u;
     if (vis) { DEV_SCOPE();                                           /* the stats readout (61_stats reads and clears the sums once per refresh): the CPU ms is pf_us[PQ_SEAM], booked by the frame close */
         pf_seam_ovl = 1;
         seam_runs++;

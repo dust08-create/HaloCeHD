@@ -380,7 +380,11 @@ static u32 hy_alloc(void)
 
 static u32 hy_body_alloc(void)
 {
-	if (hyb_bva) { (void)mem_need(&hy_body_h, 2u); return 1; }
+	if (hyb_bva) {
+		if (mem_pending_shrink(&hy_body_h)) return 0u;
+		(void)mem_need(&hy_body_h, 2u);
+		return 1u;
+	}
 	if (mem_bind_client(&hy_body_h, &hy_body_desc) > (u32)MEM_ST_DEGRADED || !hyb_bva) return 0;
 	return mem_need(&hy_body_h, 2u) != 0;
 }
@@ -390,10 +394,14 @@ static u32 hy_body_alloc(void)
 static u32 hy_body_idle_k(u32 k)
 {
 	u32 bk = hy_bk(k), lo, hi;
+	s32 past;
 	if (hy_z_fence[k] && !hy_landed(hy_z_fence[k])) return 0u;
 	if (!hy_body_inuse[bk]) return 1u;
-	if (hy_body_fence[bk] && !hy_landed(hy_body_fence[bk])) return 0u;
-	if ((s32)(hs_glin() - hy_body_rlin[bk]) < 0) return 0u;
+	past = (s32)(hs_glin() - hy_body_rlin[bk]);
+	if (past < 0) return 0u;
+	/* NV2A PFIFO CACHE1 is 512 B: once DMA_GET is >= 4 KiB past rlin in the main ring,
+	 * the slot body either finished or was skipped (HC_LOST / prefetch race) and cannot run again. */
+	if (past < 4096 && hy_body_fence[bk] && !hy_landed(hy_body_fence[bk])) return 0u;
 	hy_body_inuse[bk] = 0u;
 	hy_body_fence[bk] = 0u;
 	lo = (hy_bva_of(k) & 0x0FFFFFFFu) | 0x80000000u;
@@ -417,7 +425,8 @@ static void hy_poll_idle(void)
 		hp.on = 0u;
 	}
 	for (k = 0; k < 2u; k++) {
-		if (hy_z_fence[k] && hy_landed(hy_z_fence[k]))
+		if (hy_z_fence[k] && (hy_landed(hy_z_fence[k]) ||
+		    (hy_z_rlin_valid && (s32)(hs_glin() - hy_z_rlin) >= 4096)))
 			hy_z_fence[k] = 0u;
 		(void)hy_body_idle_k(k);
 	}

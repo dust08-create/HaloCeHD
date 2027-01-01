@@ -503,11 +503,26 @@ int main(void)
         c_map.profile = (u8)MEM_PROFILE_FIXED; c_map.zone = (u8)MEM_ZONE_GENERAL;
         chk("t6_new_map_alloc_ok", mem_acquire(&c_map, &h_new) == MEM_ST_GRANTED);
         chk("t6_new_alloc_triggers_reclaim_now", g_sim64_reclaim_calls == rc0 + 1u);
-        /* And an elastic grow (mem_ensure) while backed off -> MUST also reset backoff & reclaim immediately! */
+        /* And an elastic grow (mem_ensure) while backed off -> MUST reset backoff & reclaim immediately,
+         * then return MEM_ST_BLOCKED (never grow an elastic cache past the 64 MiB cap once its floor is met!). */
         mem_sim64_reclaim_cool = MEM_SIM64_BACKOFF_FR;
         rc0 = g_sim64_reclaim_calls;
-        chk("t6_elastic_grow_ok", mem_ensure(&h_grow, 128u << 10) == MEM_ST_GRANTED);
+        chk("t6_elastic_grow_blocked_over_cap", mem_ensure(&h_grow, 128u << 10) == MEM_ST_BLOCKED);
         chk("t6_grow_triggers_reclaim_now", g_sim64_reclaim_calls == rc0 + 1u);
+        /* An optional elastic MEM_OOM_REFUSE acquisition (e.g. GEAA seam_cpu) over cap MUST refuse cleanly with 0 spill. */
+        {
+            mem_handle_t h_opt = {0};
+            mem_contract_t c_opt;
+            u32 sp0 = g_sim64_spill_b;
+            memset(&c_opt, 0, sizeof c_opt);
+            c_opt.req.owner_id = 0xC118u; c_opt.req.align = 4096u;
+            c_opt.req.min_bytes = 0u; c_opt.req.target_bytes = 256u << 10; c_opt.req.max_bytes = 6144u << 10;
+            c_opt.req.lifetime = (u8)MEM_LIFE_MAP; c_opt.req.mem_class = (u8)MEM_CLASS_CPU;
+            c_opt.req.oom_policy = (u8)MEM_OOM_REFUSE;
+            c_opt.profile = (u8)MEM_PROFILE_CONTINUOUS; c_opt.zone = (u8)MEM_ZONE_GENERAL;
+            chk("t6_opt_elastic_refused_over_cap", mem_acquire(&c_opt, &h_opt) == MEM_ST_REFUSED);
+            chk("t6_opt_elastic_zero_spill", g_sim64_spill_b == sp0);
+        }
         mem_release(&h_new); mem_release(&h_grow); mem_release(&h_floor);
     }
 
