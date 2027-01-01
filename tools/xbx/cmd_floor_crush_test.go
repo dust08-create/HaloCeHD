@@ -2,6 +2,14 @@ package main
 
 import "testing"
 
+const (
+	fcOffID      = 0
+	fcOffSize    = 8
+	fcOffMin     = 12
+	fcOffMax     = 16
+	fcOffProfile = 32
+)
+
 func TestFloorCrushScan(t *testing.T) {
 	raw := make(xbs, fcSlotStride*fcMaxSlots)
 	put := func(i int, id, size, min uint32, prof byte) {
